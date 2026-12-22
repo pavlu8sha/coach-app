@@ -86,12 +86,14 @@ done
 
 echo "-- Миграции ${FROM}–${latest} одной транзакцией. Сгенерировано scripts/make-apply-bundle.sh ${FROM} (статусы: preflight.sql)."
 echo "-- Перед запуском выполните db/ops/preflight.sql: NOT_APPLIED нельзя применять вслепую, сначала проверьте зависимости. После: db/ops/postcheck.sql."
+BOM=$'\xef\xbb\xbf'
 echo "begin;"
 for f in db/migrations/[0-9][0-9][0-9][0-9]_*.sql; do
   n=${f##*/}
   n=${n:0:4}
   if (( 10#$n < 10#$FROM )); then continue; fi
   echo; echo "-- ===== ${f##*/} ====="
-  sed -E '/^[[:space:]]*([Bb][Ee][Gg][Ii][Nn]|[Cc][Oo][Mm][Mm][Ii][Tt])[[:space:]]*;[[:space:]]*$/d' "$f"
+  # BOM в начале файла (0119): psql пропускает его только в начале входа, в середине пакета он даёт syntax error.
+  LC_ALL=C sed -E -e "1s/^${BOM}//" -e '/^[[:space:]]*([Bb][Ee][Gg][Ii][Nn]|[Cc][Oo][Mm][Mm][Ii][Tt])[[:space:]]*;[[:space:]]*$/d' "$f"
 done
 echo; echo "commit;"

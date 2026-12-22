@@ -367,7 +367,7 @@ describe('Родитель, ребенок, гость', () => {
     fake.db.club_articles = [art];
     const push = vi.spyOn(window.history, 'pushState');
     render(inApp('about', <About role="guest" onChangeRole={() => {}} />));
-    fireEvent.click(await screen.findByText('Новости клуба'));
+    fireEvent.click(await screen.findByText('Все новости'));
     fireEvent.click(await screen.findByText('Правила клуба'));
     expect(await screen.findByRole('heading', { name: 'Правила клуба' })).toBeInTheDocument();
     expect(push).toHaveBeenCalledTimes(2);
@@ -419,10 +419,10 @@ describe('Родитель, ребенок, гость', () => {
         </TwoTabs>
       </NavProvider>,
     );
-    fireEvent.click(await screen.findByRole('tab', { name: 'Результаты' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Результаты', pressed: false }));
     fireEvent.click(screen.getByText('to-other'));
     fireEvent.click(screen.getByText('to-money'));
-    expect(await screen.findByRole('tab', { name: 'Результаты', selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Результаты', pressed: true })).toBeInTheDocument();
   });
 });
 
@@ -449,7 +449,7 @@ describe('Предупреждение о несохраненном в форм
     expect(push).toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Уйти' }));
-    expect(await screen.findByText('Новости клуба')).toBeInTheDocument();
+    expect(await screen.findByText('Жизнь клуба')).toBeInTheDocument();
   });
 
   it('«Статьи клуба»: незаполненный редактор закрывается сразу, с правками — после подтверждения', async () => {

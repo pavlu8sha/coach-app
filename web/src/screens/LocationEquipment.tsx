@@ -57,7 +57,7 @@ export default function LocationEquipment() {
   return (
     <main className="page">
       <h1>{tr('Выдача формы')}</h1>
-      <Segmented label={tr('Показать')} value={only} onChange={setOnly} items={[{ value: 'no', label: tr('Не выданы') }, { value: 'all', label: tr('Все заказы') }]} />
+      <Segmented mode="filter" label={tr('Показать')} value={only} onChange={setOnly} items={[{ value: 'no', label: tr('Не выданы') }, { value: 'all', label: tr('Все заказы') }]} />
       <div style={{ height: 10 }} />
       <SearchInput label={tr('Найти игрока')} placeholder={tr('Фамилия или имя')} value={q} onChange={setQ} suggestions={q.trim().length >= 2 ? shown.slice(0, 8).map(o => o.players?.full_name ?? '').filter(Boolean) : []} />
       <select className="ks-select" aria-label={tr('Группа')} value={fGroup} onChange={e => setFGroup(e.target.value)}><option value="">{tr('Все группы')}</option>{groups.map(g => <option key={g}>{g}</option>)}</select>

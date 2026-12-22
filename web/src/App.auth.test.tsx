@@ -1,0 +1,122 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import App from './App';
+import { fake, supabase } from './test/fakeSupabase';
+import { mockShellAuth } from './test/shellAuth';
+
+const a = 'coach-a';
+const b = 'parent-b';
+const nav = () => screen.getByRole('navigation', { name: 'Разделы' });
+const coachTab = async () => within(await screen.findByRole('navigation', { name: 'Разделы' })).getByRole('button', { name: 'Группа' });
+const expectParent = async () => {
+  await screen.findByRole('button', { name: 'Оплата' });
+  expect(within(nav()).queryByRole('button', { name: 'Группа' })).toBeNull();
+};
+
+let auth: ReturnType<typeof mockShellAuth>;
+beforeEach(() => {
+  fake.user = { id: a };
+  fake.db.users = [
+    { id: a, is_admin: false, chosen_role: 'coach' },
+    { id: b, is_admin: false, chosen_role: 'parent' },
+  ];
+  fake.db.groups = [{ id: 'a-group', name: 'Учебная А' }];
+  fake.db.coach_groups = [{ user_id: a, groups: fake.db.groups[0] }];
+  fake.db.player_guardians = [{ user_id: b, players: { id: 'b-child', full_name: 'Ученик Б' } }];
+  auth = mockShellAuth();
+});
+afterEach(() => auth.restore());
+
+it('disposes the old coach menu and only mounts the verified new parent profile', async () => {
+  render(<App />);
+  fireEvent.click(await coachTab());
+  expect((await coachTab()).getAttribute('aria-current')).toBe('page');
+  await auth.change('SIGNED_IN', b);
+  await expectParent();
+  expect(screen.queryByText('Учебная А')).not.toBeInTheDocument();
+  expect(fake.rpcCalls('auth.verifyOtp')).toHaveLength(0);
+});
+
+it('does not reopen the former profile when verification still reports the old account', async () => {
+  const getUser = vi.spyOn(supabase.auth, 'getUser');
+  render(<App />);
+  await coachTab();
+  getUser.mockResolvedValueOnce({ data: { user: { id: a } }, error: null });
+  await auth.change('SIGNED_IN', b);
+  expect(await screen.findByRole('heading', { name: 'Профиль недоступен' })).toBeInTheDocument();
+  expect(screen.queryByRole('navigation', { name: 'Разделы' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+  await expectParent();
+  expect(fake.rpcCalls('auth.verifyOtp')).toHaveLength(0);
+});
+
+it('discards the earlier role bootstrap if the account changes while its read is pending', async () => {
+  const held = fake.hold('coach_groups');
+  render(<App />);
+  await waitFor(() => expect(fake.holds.coach_groups).toHaveLength(0));
+  await auth.change('SIGNED_IN', b);
+  await expectParent();
+  await act(async () => held.release());
+  await expectParent();
+});
+
+it('same-account refresh retains navigation; an explicit sign-out never retries a login by itself', async () => {
+  const getUser = vi.spyOn(supabase.auth, 'getUser');
+  render(<App />);
+  fireEvent.click(await coachTab());
+  const active = await coachTab();
+  await act(async () => {}); // finish already mounted Group reads before checking the auth events
+  const reads = getUser.mock.calls.length;
+  for (const event of ['INITIAL_SESSION', 'TOKEN_REFRESHED', 'SIGNED_IN']) {
+    await auth.change(event, a);
+    expect(await coachTab()).toBe(active);
+    expect(active.getAttribute('aria-current')).toBe('page');
+  }
+  expect(getUser).toHaveBeenCalledTimes(reads);
+  await auth.change('SIGNED_OUT', null);
+  expect(await screen.findByRole('heading', { name: 'Профиль недоступен' })).toBeInTheDocument();
+  expect(screen.queryByRole('navigation', { name: 'Разделы' })).toBeNull();
+  expect(getUser).toHaveBeenCalledTimes(reads);
+  expect(screen.getByRole('button', { name: 'Войти снова' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Повторить' })).toBeNull();
+  expect(fake.rpcCalls('auth.verifyOtp')).toHaveLength(0);
+  await auth.change('SIGNED_IN', a);
+  expect(await coachTab()).not.toBe(active);
+  expect(getUser.mock.calls.length).toBeGreaterThan(reads);
+});
+
+it('an unavailable new-user verification fails closed and only retries reading the profile', async () => {
+  const getUser = vi.spyOn(supabase.auth, 'getUser');
+  render(<App />);
+  await coachTab();
+  getUser.mockResolvedValueOnce({ data: { user: null }, error: { name: 'AuthRetryableFetchError', message: 'Synthetic offline' } });
+  await auth.change('SIGNED_IN', b);
+  expect(await screen.findByRole('heading', { name: 'Профиль недоступен' })).toBeInTheDocument();
+  expect(screen.queryByRole('navigation', { name: 'Разделы' })).toBeNull();
+  expect(fake.rpcCalls('auth.verifyOtp')).toHaveLength(0);
+  expect(screen.queryByRole('button', { name: 'Войти снова' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+  await expectParent();
+});
+
+it('explicit re-entry in a browser returns to the existing welcome and login route', async () => {
+  render(<App />);
+  await coachTab();
+  await auth.change('SIGNED_OUT', null);
+  fireEvent.click(await screen.findByRole('button', { name: 'Войти снова' }));
+  expect(await screen.findByRole('heading', { name: 'KicksApp' })).toBeInTheDocument();
+  expect(screen.queryByRole('navigation', { name: 'Разделы' })).toBeNull();
+  expect(fake.rpcCalls('auth.verifyOtp')).toHaveLength(0);
+});
+
+it('explicit re-entry in Telegram uses the existing close-for-fresh-opening action only on click', async () => {
+  render(<App />);
+  await coachTab();
+  const close = vi.fn();
+  vi.stubGlobal('Telegram', { WebApp: { initData: 'synthetic-launch', close } });
+  await auth.change('SIGNED_OUT', null);
+  expect(close).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole('button', { name: 'Войти снова' }));
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(fake.rpcCalls('auth.verifyOtp')).toHaveLength(0);
+});
