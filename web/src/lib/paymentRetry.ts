@@ -81,7 +81,7 @@ function reserve(slot: string, actor: string, purpose: Purpose, existingOnly: bo
 }
 
 export const plainPending = () => tr('Предыдущая попытка была обычным платежом. Повторите ее без скидки либо сверьтесь с журналом.');
-export const retryTicket = async (kind: 'payment_add' | 'camp_refund', fields: unknown[], purpose: Purpose = 'plain', existingOnly = false) => {
+export const retryTicket = async (kind: 'payment_add' | 'camp_refund' | 'lead_submit_trial', fields: unknown[], purpose: Purpose = 'plain', existingOnly = false) => {
   const { data, error } = await supabase.auth.getSession();
   const actor = data.session?.user.id;
   if (error || !actor) throw new Error('no session');
