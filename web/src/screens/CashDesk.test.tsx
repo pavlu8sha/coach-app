@@ -308,6 +308,22 @@ describe('«Прием оплат»', () => {
     expect(await within(c).findByText(/Нет прав/i)).toBeInTheDocument();
   });
 
+  it('локальный администратор: «Скидка или закрыть без оплаты» у доп. посещения нет, оплату принять можно', async () => {
+    seed();
+    fake.db.session_guests = [{ session_id: 's9', player_id: 'p1', paid: false, amount: 15, sessions: { starts_at: '2020-02-03T15:00:00+04:00', groups: { name: 'U9-B' } } }];
+    render(<LocationCash locations={['Isani', 'Ortachala']} />);
+    fireEvent.change(await screen.findByLabelText(/^Игрок/), { target: { value: 'Иванов' } });
+    fireEvent.click(await screen.findByRole('button', { name: /^Иванов Петр/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Наличные' }));
+    await screen.findByText(/к оплате:/);
+    await screen.findByText(/Доп. посещение 03.02.2020 · U9-B/);
+    const c = card(/Доп. посещение 03.02.2020 · U9-B/);
+    await waitFor(() => expect(within(c).getByRole('button', { name: 'Принять оплату' })).toBeEnabled());
+    fireEvent.click(within(c).getByRole('button', { name: 'Принять оплату' }));
+    expect(within(c).getByRole('button', { name: /^Отметить оплаченным/ })).toBeInTheDocument();
+    expect(within(c).queryByRole('button', { name: /скидк|без оплаты/i })).toBeNull();
+  });
+
   it('кнопки скидки на доп. посещение нет у оплаты за визит и других долгов', async () => {
     seed();
     fake.db.own_visits = [{ session_id: 's9', player_id: 'p1', paid: false, amount: 20, sessions: { starts_at: '2020-02-03T15:00:00+04:00', groups: { name: 'U9-B' } } }];

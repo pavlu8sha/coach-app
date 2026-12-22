@@ -34,7 +34,7 @@ const JUMPS = [
 const errText = (m: string) => (m.includes('paid above total') ? tr('Оплата больше суммы заказа.') : m.includes('bad amount') ? tr('Сумма указана неверно.') : feePayError(m, coachError));
 
 // «Прием оплат»: найти игрока, увидеть все, что к оплате, и принять платеж одним шагом (миграции 0023, 0034–0037).
-// discounts=false: локальный администратор. Скидку месяца в базе ставит только главный администратор, поэтому кнопок скидки абонемента у него нет: платеж записался бы, а скидка нет.
+// discounts=false: локальный администратор. Скидку месяца и скидку (закрытие без оплаты) доп. посещения база разрешает только главному администратору, поэтому этих кнопок у него нет.
 export default function CashDesk({ discounts = true }: { discounts?: boolean } = {}) {
   // Выбранный игрок, поиск, день и способ оплаты возвращаются при смене вкладок. Введенные суммы (черновики) не сохраняются.
   const [q, setQ] = useNavState('cd.q', '');
@@ -443,7 +443,7 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playe
           {err && <p className="error">{err}</p>}
           <button type="button" className="ks-btn" disabled={busy} onClick={() => void run(save)}>{fixedAmount ? tr('Отметить оплаченным ({x})', { x: gel(left) }) : tr('Записать платеж')}</button>
           {discounts && !fixedAmount && due.discount && Number.isFinite(num) && r2(num) > 0 && (r2(num) < left || recoverableDiscount) && <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy} onClick={() => void run(payWithDiscount)}>{r2(num) < left ? tr('Оплатить со скидкой') : tr('Завершить скидку')}</button>}
-          {due.closeFree && (
+          {discounts && due.closeFree && (
             <>
               <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy} aria-expanded={discOpen} onClick={() => { setDiscOpen(v => !v); setErr(null); }}>{tr('Скидка или закрыть без оплаты')}</button>
               {discOpen && (
