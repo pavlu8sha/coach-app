@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0422 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0433 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1516,6 +1516,14 @@ with m(migration, applied) as (values
     and has_function_privilege('authenticated', to_regprocedure('public.schedule_holiday_set(uuid[],date,date,text,boolean)'), 'execute')
     and not has_function_privilege('anon', to_regprocedure('public.schedule_holiday_set(uuid[],date,date,text,boolean)'), 'execute')
     and not has_function_privilege('authenticated', to_regprocedure('public.sdc_holiday_slots(uuid[],date,date)'), 'execute')
+  ), false)),
+  ('0433_schedule_holiday_manual_resume', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.schedule_day_change_set(uuid,date,uuid,time without time zone,time without time zone,text,boolean,text,boolean)')
+      and position('holiday = false' in p.prosrc) > 0 and p.prosecdef
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.sdc_holiday_resume(uuid,date)')
+      and position('moved_from' in p.prosrc) > 0 and p.prosecdef and p.proconfig = array['search_path=""']
+      and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
   ), false)),
   ('0420_camp_diary_parallel', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.camp_diary_write(uuid,integer,uuid,text,jsonb)')

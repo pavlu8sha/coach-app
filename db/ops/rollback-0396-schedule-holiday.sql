@@ -1,4 +1,5 @@
 -- Откат 0396. Удаляет функции и колонку holiday. Уже поставленные отмены остаются как обычные отмены дня.
+-- Если применена 0433, сначала db/ops/rollback-0433-schedule-holiday-manual-resume.sql: иначе изменение тренировки на день перестанет сохраняться.
 drop function if exists schedule_holiday_preview(uuid[], date, date, text);
 drop function if exists schedule_holiday_set(uuid[], date, date, text, boolean);
 drop function if exists schedule_holiday_clear(uuid[], date, date, boolean);
