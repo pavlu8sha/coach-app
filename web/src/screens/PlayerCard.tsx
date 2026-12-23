@@ -23,6 +23,7 @@ import { nextMonthDueFor } from '../lib/nextMonth';
 import { monthIso, monthName, nextMonth, Row, tariffFor, type Sub } from './MonthPayments';
 import type { PlayerForm } from './PlayerEdit';
 import { tr } from '../i18n';
+import './PlayerCard.css';
 
 interface Price { group_id: string | null; amount: number; valid_from: string; valid_to: string | null }
 interface Pay { amount: number; paid_on: string; pay_month?: string | null }
@@ -176,7 +177,7 @@ function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope,
   const currentJersey = player.jersey_number !== null && player.jersey_team === playerTeam(player.group_name) && player.jersey_season_start === seasonStart(today()) ? player.jersey_number : null;
 
   return (
-    <main className="page ks-calm">
+    <main className="page ks-calm ks-player-card">
       <BackNav onBack={onBack} managed={managed} />
       <div className="ks-line" style={{ margin: "8px 0 4px", justifyContent: "flex-start", flexWrap: "nowrap" }}>
         {photo ? <img className="ks-avatar lg ks-avatar-photo" src={`data:image/jpeg;base64,${photo}`} alt={tr('Фото игрока')} /> : <Avatar name={player.full_name} large />}
@@ -193,7 +194,7 @@ function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope,
       <button type="button" className="ks-btn secondary" onClick={onEdit}>{tr('Изменить данные')}</button>
 
       <SectionTabs label={tr('Раздел карточки')} value={tab} onChange={setTab} items={[
-        { value: 'sub', label: tr('Абонемент') }, { value: 'dues', label: tr('К оплате') }, { value: 'sessions', label: tr('Занятия') }, { value: 'attend', label: tr('Посещаемость') },
+        { value: 'sub', label: tr('Абонемент') }, { value: 'dues', label: tr('К оплате') }, { value: 'sessions', label: tr('Занятия') }, { value: 'attend', label: tr('Посещения') },
         { value: 'equip', label: tr('Экипировка') }, { value: 'matches', label: tr('Матчи') }, { value: 'points', label: tr('Баллы') }, { value: 'progress', label: tr('Прогресс') },
       ]}>
       <div style={{ height: 12 }} />
