@@ -1430,6 +1430,8 @@ echo "== db/tests/concurrency_club_setting_write.sh"
 DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_club_setting_write.sh || fail=1
 echo "== db/tests/concurrency_club_owner_setup.sh"
 DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_club_owner_setup.sh || fail=1
+echo "== db/tests/concurrency_club_self_create.sh"
+DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_club_self_create.sh || fail=1
 echo "== db/tests/concurrency_payment_add.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_payment_add.sh || fail=1
 echo "== db/tests/concurrency_player_save.sh"

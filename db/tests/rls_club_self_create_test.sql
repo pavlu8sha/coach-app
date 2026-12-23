@@ -36,20 +36,28 @@ select is(has_function_privilege(r, f, 'execute'), r = 'service_role', 'К7: '||
 select ok(not has_table_privilege(r, 'owner_private.club_invites', 'select'), 'П2: таблица закрыта для '||r) from unnest(array['anon','authenticated','service_role']) r;
 
 -- П1: чужие
-select pg_temp.login(n) , throws_ok($$select club_invite_create('x')$$, '42501', 'forbidden', 'П1: отказ создать, '||n),
-  throws_ok($$select club_invite_list()$$, '42501', 'forbidden', 'П1: отказ читать, '||n),
-  throws_ok($$select club_invite_revoke(gen_random_uuid())$$, '42501', 'forbidden', 'П1: отказ отозвать, '||n)
-  from unnest(array[12,13,14]) n;
+select pg_temp.login(12);
+select throws_ok($$select club_invite_create('x')$$, '42501', 'forbidden', 'П1: отказ создать, 12');
+select throws_ok($$select club_invite_list()$$, '42501', 'forbidden', 'П1: отказ читать, 12');
+select throws_ok($$select club_invite_revoke(gen_random_uuid())$$, '42501', 'forbidden', 'П1: отказ отозвать, 12');
+select pg_temp.login(13);
+select throws_ok($$select club_invite_create('x')$$, '42501', 'forbidden', 'П1: отказ создать, 13');
+select throws_ok($$select club_invite_list()$$, '42501', 'forbidden', 'П1: отказ читать, 13');
+select throws_ok($$select club_invite_revoke(gen_random_uuid())$$, '42501', 'forbidden', 'П1: отказ отозвать, 13');
+select pg_temp.login(14);
+select throws_ok($$select club_invite_create('x')$$, '42501', 'forbidden', '[public.club_invite_create(text)] cross-club');
+select throws_ok($$select club_invite_list()$$, '42501', 'forbidden', '[public.club_invite_list()] cross-club');
+select throws_ok($$select club_invite_revoke(gen_random_uuid())$$, '42501', 'forbidden', '[public.club_invite_revoke(uuid)] cross-club');
 
 -- П2, П3, П4
 select pg_temp.login(11);
-select throws_ok(format('select club_invite_create(%L)', repeat('я',61)), '22023', 'bad note', 'П2: пометка длиннее 60');
+select throws_ok(format('select club_invite_create(%L)', repeat('я',61)), '22023', 'bad note', '[public.club_invite_create(text)] direct');
 insert into tok select k, r->>'token', (r->>'id')::uuid from (select k, club_invite_create(' '||k||' ') r from unnest(array['ok','revoked','expired','bad']) k offset 0) x;
 select ok(bool_and(t ~ '^[0-9a-f]{32}$') and count(distinct t) = 4, 'П2: ссылки разные, 32 знака') from tok;
-select is(jsonb_array_length(club_invite_list()), 4, 'П4: в списке 4');
+select is(jsonb_array_length(club_invite_list()), 4, '[public.club_invite_list()] direct');
 select is((select x->>'state' from jsonb_array_elements(club_invite_list()) x where x->>'note' = 'ok'), 'active', 'П4: ждет');
 select ok(position((select t from tok where k = 'ok') in club_invite_list()::text) = 0, 'П2: список не отдает ссылку');
-select lives_ok($$select club_invite_revoke(id) from tok where k = 'revoked'$$, 'П3: отзыв');
+select lives_ok($$select club_invite_revoke(id) from tok where k = 'revoked'$$, '[public.club_invite_revoke(uuid)] direct');
 select throws_ok($$select club_invite_revoke(gen_random_uuid())$$, 'P0002', 'invite not found', 'П3: неизвестное приглашение');
 reset role;
 update owner_private.club_invites set expires_at = now() - interval '1 second' where id = (select id from tok where k = 'expired');
@@ -65,6 +73,12 @@ select is(club_invite_ok(t), false, 'К4: без new_') from tok where k = 'ok';
 select throws_ok(format($$select club_self_create('shared_446','new_%s',pg_temp.uid(21),44621,'Н','{"title":"Клуб","currency":"RUB","time_zone":"Europe/Moscow"}')$$, t), 'P0002', 'club link inactive', 'К4: создание, '||k)
   from tok where k in ('revoked','expired');
 
+reset role;
+create temp table code2 as select invite_code v from club_profile where club_id = pg_temp.uid(2);
+grant select on code2 to service_role;
+set local role service_role;
+select is(bool_or(club_invite_ok(p||v)), false, '[public.club_invite_ok(text)] cross-club') from code2, unnest(array['','new_','club_']) p;
+
 -- К2: ошибки ничего не оставляют
 reset role;
 create temp table n0 as select (select count(*) from clubs) c, (select count(*) from users) u;
@@ -76,13 +90,13 @@ select throws_ok(format($$select club_self_create(%L,'new_%s',pg_temp.uid(21),44
 select throws_ok(format($$select club_self_create('shared_446','new_%s',pg_temp.uid(13),44613,'Р','{"title":"Клуб","currency":"RUB","time_zone":"Europe/Moscow"}')$$, (select t from tok where k = 'bad')), '55000', 'user has club', 'К5: у человека уже есть клуб');
 reset role;
 select ok((select count(*) from clubs) = c and (select count(*) from users) = u, 'К2: отказы ничего не создали') from n0;
-select is(club_id, pg_temp.uid(1), 'К5: клуб человека прежний') from users where id = pg_temp.uid(13);
+select is(club_id, pg_temp.uid(1), '[public.club_self_create(text,text,uuid,bigint,text,jsonb)] cross-club') from users where id = pg_temp.uid(13);
 set local role service_role;
 select is(club_invite_ok('new_'||t), true, 'К2: ссылка осталась рабочей') from tok where k = 'bad';
 
 -- К2: создание
-select lives_ok(format($$select club_self_create('shared_446','new_%s',pg_temp.uid(21),44621,'Новый владелец','{"title":" Клуб Мечта ","short_title":"Мечта","currency":"RUB","time_zone":"Europe/Moscow"}')$$, t), 'К2: клуб создан') from tok where k = 'ok';
-select is(club_invite_ok('new_'||t), false, 'П3: ссылка одноразовая') from tok where k = 'ok';
+select lives_ok(format($$select club_self_create('shared_446','new_%s',pg_temp.uid(21),44621,'Новый владелец','{"title":" Клуб Мечта ","short_title":"Мечта","currency":"RUB","time_zone":"Europe/Moscow"}')$$, t), '[public.club_self_create(text,text,uuid,bigint,text,jsonb)] direct') from tok where k = 'ok';
+select is(club_invite_ok('new_'||t), false, '[public.club_invite_ok(text)] direct') from tok where k = 'ok';
 select throws_ok(format($$select club_self_create('shared_446','new_%s',pg_temp.uid(22),44622,'Второй','{"title":"Клуб 2","currency":"RUB","time_zone":"Europe/Moscow"}')$$, t), 'P0002', 'club link inactive', 'К6: второй клуб по той же ссылке') from tok where k = 'ok';
 reset role;
 create temp table made as select u.club_id c from users u where u.id = pg_temp.uid(21);

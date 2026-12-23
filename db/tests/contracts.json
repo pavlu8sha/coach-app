@@ -1,25 +1,37 @@
 {
   "contracts": {
-    "public.club_access_cash(uuid)": {
+    "public.club_invite_create(text)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_owner_access_fixes_test.sql"
+      "test": "rls_club_self_create_test.sql",
+      "concurrency": "concurrency_club_self_create.sh"
     },
-    "public.groups": {
-      "test": "rls_owner_access_fixes_test.sql"
-    },
-    "public.location_admins": {
-      "test": "rls_owner_access_fixes_test.sql"
-    },
-    "public.club_setting_write(uuid,text,text,text)": {
+    "public.club_invite_list()": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_owner_access_fixes_test.sql",
-      "concurrency": "concurrency_club_setting_write.sh",
-      "idempotent": true,
-      "legacy": true
+      "test": "rls_club_self_create_test.sql"
+    },
+    "public.club_invite_revoke(uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_club_self_create_test.sql",
+      "concurrency": "concurrency_club_self_create.sh"
+    },
+    "public.club_invite_ok(text)": {
+      "roles": [
+        "service_role"
+      ],
+      "test": "rls_club_self_create_test.sql"
+    },
+    "public.club_self_create(text,text,uuid,bigint,text,jsonb)": {
+      "roles": [
+        "service_role"
+      ],
+      "test": "rls_club_self_create_test.sql",
+      "concurrency": "concurrency_club_self_create.sh"
     }
   },
   "exceptions": []
