@@ -3,6 +3,8 @@
 // Схема как у tg-auth: подпись проверяем сами (login-widget.js), пользователя заводим в Supabase Auth (админ-ключ),
 // сессию клиент получает обычным способом от Supabase — свои JWT не подписываем.
 // Секреты функции: TELEGRAM_BOT_TOKEN (тот же, что у tg-auth). Ограничение частоты — общие счётчики с tg-auth.
+// #1236 этап 4: TELEGRAM_BOT_USERNAME — имя бота Kickstart (как у tg-auth). С ним новый человек сразу получает клуб этого бота
+// (auth_login_club, 0362): когда клубов несколько, база сама клуб не ставит, и без него экраны были бы пустыми.
 // ВАЖНО: файл не проверялся на живом проекте — первая проверка на staging (см. README.md).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { validateLoginWidget } from './login-widget.js';
@@ -57,8 +59,18 @@ async function handle(req: Request): Promise<Response> {
     return r.data === true;
   };
   if (!(await hit(`tg:${v.user.id}`, PER_USER))) return json({ error: 'rate_limited' }, 429, { 'Retry-After': String(PER_USER.seconds) });
-  const known = await admin.from('users').select('id').eq('telegram_id', v.user.id).maybeSingle();
+  const known = await admin.from('users').select('id, club_id').eq('telegram_id', v.user.id).maybeSingle();
   if (known.error) return json({ error: 'users_select', detail: known.error.message }, 500);
+  // Клуб: вход из браузера есть только у бота Kickstart (Р3). Отказ — до создания аккаунта.
+  let club: string | null = null;
+  const bot = (Deno.env.get('TELEGRAM_BOT_USERNAME') ?? '').trim();
+  if (bot) {
+    const pick = await admin.rpc('auth_login_club', { p_bot: bot, p_start: null, p_user_club: known.data?.club_id ?? null });
+    if (pick.error) return json({ error: 'login_club', detail: pick.error.message }, 500);
+    const got = (pick.data ?? {}) as { club?: string; error?: string };
+    if (!got.club) return json({ error: got.error ?? 'no_club_invite' }, 403);
+    club = got.club;
+  }
   if (!known.data && !(await hit('new_users', NEW_USERS))) return json({ error: 'rate_limited' }, 429, { 'Retry-After': String(NEW_USERS.seconds) });
 
   // 1) пользователь Auth: создаём, если нет (повторный вход получит ошибку «уже есть» — это нормально)
@@ -75,8 +87,12 @@ async function handle(req: Request): Promise<Response> {
   if (selErr) return json({ error: 'users_select', detail: selErr.message }, 500);
   if (row && row.id !== authId) return json({ error: 'identity_mismatch' }, 409); // строка заведена раньше с другим id — разбирает администратор
   if (!row) {
-    const { error: insErr } = await admin.from('users').insert({ id: authId, telegram_id: v.user.id, display_name: name });
+    const { error: insErr } = await admin.from('users').insert({ id: authId, telegram_id: v.user.id, display_name: name, ...(club ? { club_id: club } : {}) });
     if (insErr) return json({ error: 'users_insert', detail: insErr.message }, 500);
+  }
+  if (club && row && !known.data?.club_id) {
+    const upd = await admin.from('users').update({ club_id: club }).eq('telegram_id', v.user.id).is('club_id', null);
+    if (upd.error) return json({ error: 'users_club', detail: upd.error.message }, 500);
   }
   return json({ token_hash: link.data.properties.hashed_token, email });
 }

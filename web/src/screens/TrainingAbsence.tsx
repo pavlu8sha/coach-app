@@ -99,7 +99,7 @@ export function AbsenceControl({ playerId, childName, day, onChanged }: { player
           onCancel={() => setOpen(false)}
         >
           <div style={{ marginTop: 14 }}>
-          <Segmented label={tr('Какие дни')} value={mode} onChange={setMode} items={[
+          <Segmented mode="filter" label={tr('Какие дни')} value={mode} onChange={setMode} items={[
             { value: 'day', label: absenceDate(day.day) },
             { value: 'range', label: day.absent ? tr('Все дни') : tr('До даты') },
           ]} />

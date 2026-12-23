@@ -14,6 +14,8 @@ insert into users (id, telegram_id, display_name, is_admin, notifications_enable
   ('00000000-0000-0000-0000-0000000000b1', 9916, 'Мама Ани', false, true),
   ('00000000-0000-0000-0000-0000000000b2', 9917, 'Гость с уведомлениями', false, true),
   ('00000000-0000-0000-0000-0000000000b3', 9918, 'Гость без уведомлений', false, false);
+-- 0363: один аккаунт = один клуб (users.club_id); пользователи фикстуры в клубе c001.
+update users set club_id = '00000000-0000-0000-0000-00000000c001' where club_id is null;
 -- На базе из двух клубов администраторы клуба заданы явно.
 update users set club_id = '00000000-0000-0000-0000-00000000c001' where is_admin;
 insert into location_admins (user_id, location) values
