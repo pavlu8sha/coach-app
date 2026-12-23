@@ -1508,6 +1508,17 @@ with m(migration, applied) as (values
         and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 3
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.month_note_access(uuid)') and p.prosecdef and not has_function_privilege('authenticated', p.oid, 'execute'))
   ), false)),
+  ('0423_club_currency', coalesce((
+    exists (select 1 from pg_attribute a where a.attrelid = to_regclass('public.club_profile') and a.attname = 'currency' and a.attnotnull and not a.attisdropped)
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.club_currency()'), to_regprocedure('public.club_currency_set(uuid,text)'))
+        and p.prosecdef and p.proconfig = array['search_path=""']
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 2
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.club_currency_sign(uuid)'), to_regprocedure('public.club_money_started(uuid)'))
+        and p.prosecdef and not has_function_privilege('authenticated', p.oid, 'execute')) = 2
+    and not exists (select 1 from pg_proc p where p.oid in (to_regprocedure('public.camp_broadcast_audience(uuid,text,text)'), to_regprocedure('public.camp_notify_event()'), to_regprocedure('owner_private.cash_notify_event()'),
+          to_regprocedure('public.owner_pay_rate_event_set(text,text,numeric,text)'), to_regprocedure('public.owner_salary_calc_apply(date)'), to_regprocedure('public.camp_public(text)'),
+          to_regprocedure('public.booking_options_by_telegram(bigint)')) and position('club_currency_sign' in p.prosrc) = 0)
+  ), false)),
   ('0396_schedule_holiday', coalesce((
     exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'schedule_day_changes' and column_name = 'holiday')
     and to_regprocedure('public.schedule_holiday_preview(uuid[],date,date,text)') is not null

@@ -1,3 +1,4 @@
+import { currencySign } from '../lib/currency';
 import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { PAYMENT_METHODS } from '../lib/paymentMethods';
 import { SectionTabs } from '../ui/SectionTabs';
@@ -22,7 +23,7 @@ interface Booking extends WaivePayment { player_id: string; attended: boolean | 
 interface Session { id: string; starts_on: string; starts_time: string | null; ends_time: string | null; amount: number; place: string | null; capacity?: number | null; cancelled_at?: string | null; cancel_reason?: string | null; extra_bookings: Booking[] }
 interface DebtRow { session_id: string; player_id: string; players: { full_name: string } | null; extra_sessions: { starts_on: string; amount: number; place: string | null } }
 
-const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
+const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ${currencySign()}`;
 const BOOKING_COLS = 'player_id, paid, attended, paid_amount, method, players(full_name)';
 type ReadError = { message: string; code?: string; status?: number };
 // Don't infer that a migration is missing from an unrelated error or stale relationship cache.

@@ -1,3 +1,4 @@
+import { currencySign } from '../lib/currency';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { coachError, errMsg } from '../lib/coach';
 import { isFormerChild, loadMyChildren } from '../lib/myChildren';
@@ -33,7 +34,7 @@ const err = (m: string) =>
   : coachError(m);
 const KIND_LABEL: Record<Kind, string> = { individual: tr('Индивидуальная'), goalkeeper: tr('Вратарская'), extra: tr('Дополнительная') };
 const clockOf = (iso: string) => iso.slice(11, 16);
-const gel = (n: number | string | null) => (n === null ? '' : `${Number(n)} ₾`);
+const gel = (n: number | string | null) => (n === null ? '' : `${Number(n)} ${currencySign()}`);
 const rowKey = (r: Row) => r.kind + ':' + r.session_id;
 const actionKey = (r: Row, k: Kid) => rowKey(r) + ':' + k.id;
 
