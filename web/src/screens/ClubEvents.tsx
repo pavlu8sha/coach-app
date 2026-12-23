@@ -13,6 +13,7 @@ import { supabase } from '../lib/supabase';
 import { EmptyState, ListRow, Pill, Segmented, SkeletonRows } from '../ui/components';
 import { MoreMenu, type MoreItem } from '../ui/MoreMenu';
 import { useConfirm } from '../ui/ConfirmSheet';
+import EventParentSignup from './EventParentSignup';
 import { BackNav } from '../ui/nav';
 import { useIsOwner } from '../lib/ownerAccess';
 import { Failure, Loading } from './Message';
@@ -288,7 +289,8 @@ function ListText({ parts }: { parts: Participant[] }) {
 }
 
 function EventView({ id, index, ver, onBack }: { id: string; index: number; ver: number; onBack: () => void }) {
-  const { current, rpc } = useEventAccess();
+  const access = useEventAccess();
+  const { current, rpc } = access;
   const nav = useNav();
   const owner = useIsOwner(); // блок «Бюджет» (#269, шаг 4а): только если сервер подтвердил роль владельца
   const [tab, setTab] = useNavState<Tab>('ce.tab', 'people', { entry: index, persist: { kind: 'enum', values: ['people', 'finance', 'list'] } });
@@ -383,6 +385,7 @@ function EventView({ id, index, ver, onBack }: { id: string; index: number; ver:
       <p>{[whenText(ev.starts_on, ev.starts_time), ev.place, gel(ev.base_price), ev.signup_deadline ? tr('запись до {x}', { x: deadlineText(ev.signup_deadline) }) : ''].filter(Boolean).join(' · ')}</p>
       <p className="muted">{ev.club_wide ? tr('Весь клуб') : (ev.group_names ?? []).join(', ')} · {seatsText(ev)}{ev.over_limit ? tr(' · превышение лимита') : ''}</p>
       {ev.description && <Description text={ev.description} />}
+      {(ev.status === 'draft' || ev.status === 'active') && <EventParentSignup eventId={ev.id} signupDeadline={ev.signup_deadline} access={access} />}
       {fin && (
         <div className="ks-ce-tiles">
           <div className="ks-tile"><b>{tr('Записано')}</b>{parts.filter(p => p.status === 'active').length}</div>

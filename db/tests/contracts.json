@@ -1,45 +1,34 @@
 {
   "contracts": {
-    "public.group_save(uuid,text,text,boolean)": {
+    "public.club_events": {
+      "test": "rls_parent_event_signup_test.sql"
+    },
+    "public.club_event_signup_set(uuid,boolean,timestamp without time zone)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_club_owner_setup_test.sql",
-      "concurrency": "concurrency_club_owner_setup.sh"
+      "test": "rls_parent_event_signup_test.sql",
+      "concurrency": "concurrency_parent_event_signup.sh"
     },
-    "public.group_delete(uuid)": {
+    "public.parent_events()": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_club_owner_setup_test.sql",
-      "concurrency": "concurrency_club_owner_setup.sh"
+      "test": "rls_parent_event_signup_test.sql"
     },
-    "public.club_access_set(uuid,boolean,text[])": {
+    "public.parent_event_join(uuid,uuid)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_club_owner_setup_test.sql",
-      "concurrency": "concurrency_club_owner_setup.sh"
+      "test": "rls_parent_event_signup_test.sql",
+      "concurrency": "concurrency_parent_event_signup.sh"
     },
-    "public.group_admin_list()": {
+    "public.parent_event_leave(uuid,uuid)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_club_owner_setup_test.sql"
-    },
-    "public.club_access_list(text)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_club_owner_setup_test.sql"
-    },
-    "public.club_admin_grant(text,bigint)": {
-      "roles": [
-        "service_role"
-      ],
-      "test": "rls_club_owner_setup_test.sql",
-      "concurrency": "concurrency_club_owner_setup.sh",
-      "legacy": true
+      "test": "rls_parent_event_signup_test.sql",
+      "concurrency": "concurrency_parent_event_signup.sh"
     }
   },
   "exceptions": []

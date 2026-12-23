@@ -81,6 +81,8 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     [ "$f" = db/migrations/0324_camp_diary.sql ] && continue
     # 0420 replaces only the 0324 writer and refuses without it.
     [ "$f" = db/migrations/0420_camp_diary_parallel.sql ] && continue
+    # 0438 дополняет таблицы и функции мероприятий (0202, 0204).
+    if [ "$f" = db/migrations/0438_parent_event_signup.sql ] && [[ "$skip" =~ (0202_club_events|0204_club_event_participants) ]]; then continue; fi
     # 0410 intentionally refuses an incomplete cash/ACL predecessor.
     if [ "$f" = db/migrations/0410_payment_method_cash_guard.sql ] &&
        [[ "$skip" =~ (0202_club_events|0216_payment_set_method|0240_owner_foundation|0247_definer_batch1|0284_cash_handover|0313_payment_intake_snapshot|0325_cash_refund_issue|0326_cash_settlement) ]]; then continue; fi
@@ -141,6 +143,8 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
 # 0210 (платежи мероприятий) зависит от 0204 и 0202, 0211 (скрытие черновика) от 0210: при пропуске зависимости пропускается и зависимая миграция.
 # 0317 использует клубную идентификацию из 0202 и проверяет ее наличие до создания RPC.
 preflight_partial "без 0202, 0204, 0210 и 0211" '0202_club_events|0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft|0317_coach_workspace|0356_coach_today_club_match|0318_coach_today|0393_coach_history' 0202_club_events 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft 0317_coach_workspace 0318_coach_today 0356_coach_today_club_match
+# 0438 (#1353, запись на мероприятия родителем): на базе без нее строка NOT_APPLIED.
+preflight_partial "без 0438" '0438_parent_event_signup' 0438_parent_event_signup
 preflight_partial "без 0204, 0210 и 0211" '0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft' 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft
 preflight_partial "без 0210 и 0211" '0210_club_event_payments|0211_club_event_delete_draft' 0210_club_event_payments 0211_club_event_delete_draft
 preflight_partial "без 0211" '0211_club_event_delete_draft' 0211_club_event_delete_draft
@@ -1376,6 +1380,8 @@ echo "== db/tests/concurrency_cash_settlement.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_cash_settlement.sh || fail=1
 echo "== db/tests/concurrency_owner_idempotency.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_owner_idempotency.sh || fail=1
+echo "== db/tests/concurrency_parent_event_signup.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_parent_event_signup.sh || fail=1
 echo "== db/tests/concurrency_club_event_seats.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_club_event_seats.sh || fail=1
 echo "== db/tests/concurrency_club_event_pay.sh"
