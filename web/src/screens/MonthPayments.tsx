@@ -47,6 +47,9 @@ export function tariffFor(prices: Price[], group: string, month: string): number
   return ok[0] ? Number(ok[0].amount) : null;
 }
 
+/** За месяц внесена вся цена: отметка «Скидка» тогда не нужна. */
+export const paidInFull = (got: number, tariff: number | null) => tariff !== null && tariff > 0 && got >= tariff;
+
 interface Pl extends Player { group_id: string }
 
 /** Кто числится в списке месяца. Прошедший месяц: только игроки, у которых за него есть абонемент или платеж (в листе месяца есть строка у всех, кто платит или должен), иначе пришедший в октябре висел бы должником за сентябрь. Текущий и будущие месяцы: все активные. Если за прошедший месяц данных нет вовсе, показываем всех. */
@@ -274,14 +277,17 @@ export function Row({ player, title, month, tariff, got, sub, paidUp, uncalc = f
     if (r.error) return setErr(paymentError(r.error));
     onSaved(r.warning ?? (r.duplicate ? DUPLICATE_PAYMENT_NOTE : undefined));
   };
+  // Скидку оформили по прежней цене, а цена месяца снизилась до внесенного: месяц оплачен полностью, скидки нет (Б9)
+  const staleDiscount = !uncalc && !!sub?.discount && !sub.written_off && (sub.closed_kind ?? 'discount') === 'discount' && paidInFull(got, tariff);
+  const closure = sub && (sub.written_off || sub.discount) && !staleDiscount ? CLOSURE_LABELS[sub.closed_kind ?? (sub.written_off ? 'forgiven' : 'discount')] : null;
   return (
     <div className="ks-card">
-      {/* имя и фамилия в одну строку; длинный бейдж («Скидка · внесено …») переносится внутри себя справа, а не сдвигает имя (#706, #1044) */}
+      {/* имя и фамилия в одну строку; длинный бейдж («Оплачено вне приложения · …») переносится внутри себя справа, а не сдвигает имя (#706, #1044) */}
       <div className="ks-line pin-end ks-pay-head">
         <b title={title ?? player.full_name}>{title ?? player.full_name}</b>
-        <Pill tone={uncalc || (advance && !paidUp) ? 'neutral' : paidUp ? 'success' : 'danger'} dot>{sub?.written_off || sub?.discount ? `${CLOSURE_LABELS[sub.closed_kind ?? (sub.written_off ? 'forgiven' : 'discount')]}${got > 0 ? tr(' · внесено {x}', { x: gel(got) }) : ''}` : `${gel(got)}${tariff !== null && !uncalc ? tr(' из {x}', { x: gel(tariff) }) : ''}`}</Pill>
+        <Pill tone={uncalc || (advance && !paidUp) ? 'neutral' : paidUp ? 'success' : 'danger'} dot>{closure ? `${closure}${got > 0 ? ` · ${gel(got).replace(' ₾', '\u00a0₾')}` : ''}` : `${gel(got)}${tariff !== null && !uncalc ? tr(' из {x}', { x: gel(tariff) }) : ''}`}</Pill>
       </div>
-      {(sub?.discount || sub?.written_off) && sub.closed_reason && sub.closed_reason !== LEGACY_REASON && <p className="ks-muted" style={{ fontSize: 13, margin: '4px 0 0' }}>{tr('Причина: {closed_reason}', { closed_reason: sub.closed_reason })}</p>}
+      {closure && sub?.closed_reason && sub.closed_reason !== LEGACY_REASON && <p className="ks-muted" style={{ fontSize: 13, margin: '4px 0 0' }}>{tr('Причина: {closed_reason}', { closed_reason: sub.closed_reason })}</p>}
       {uncalc && <p className="ks-muted" style={{ fontSize: 13, margin: '8px 0 0' }}>{tr('Режим оплаты не загружен: платеж и закрытие месяца недоступны, пока не выполнена повторная загрузка.')}</p>}
       {!uncalc && <button type="button" className={paidUp && !open ? 'ks-btn secondary sm' : 'ks-btn secondary'} style={{ marginTop: 8 }} onClick={onOpen}>{open ? tr('Свернуть') : tr('Внести платеж')}</button>}
       {!paidUp && !uncalc && (
