@@ -34,6 +34,9 @@
 .cd-days button[aria-pressed='true'], .cd-chips button[aria-pressed='true'], .cd-scale button[aria-pressed='true'] { background: var(--ks-primary); border-color: var(--ks-primary); color: var(--ks-on-primary); }
 
 .cd-all { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--ks-tap); font-size: 14px; }
+.cd-all > span > span { display: block; }
+.cd-all > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.cd-all > p { flex-basis: 100%; margin: 0; }
 .cd-all .ks-btn { width: auto; margin: 0; min-height: var(--ks-tap); padding: 0 14px; font-size: 14px; }
 .diary progress { width: 100%; height: 6px; appearance: none; border: 0; border-radius: 6px; overflow: hidden; background: var(--ks-neutral-fill); }
 .diary progress::-webkit-progress-bar { background: var(--ks-neutral-fill); }
@@ -51,6 +54,14 @@ button.cd-name { min-height: var(--ks-tap); padding: 0; border: 0; background: n
 .cd-scale { display: flex; flex: none; gap: 4px; }
 .cd-scale button { min-width: 36px; height: var(--ks-tap); padding: 0 4px; border: 1px solid transparent; border-radius: 10px; background: var(--ks-primary-subtle); color: var(--ks-text); font: 700 15px var(--ks-font); cursor: pointer; }
 .cd-scale button:only-child { padding: 0 14px; }
+/* Все номинации ребенка: сколько помещается в ряд, столько и стоит рядом. */
+.cd-cells { display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); gap: 6px; padding: 0 12px 12px; }
+.cd-cells button { display: flex; flex-direction: column; justify-content: space-between; gap: 2px; min-height: 54px; padding: 6px; border: 1px solid var(--ks-border); border-radius: 10px; background: none; color: var(--ks-text); font: 400 12px var(--ks-font); text-align: left; cursor: pointer; }
+.cd-cells button.set { border-color: transparent; background: var(--ks-primary-subtle); }
+.cd-cells button[aria-expanded='true'] { outline: 2px solid var(--ks-primary); }
+.cd-cells small { font-size: 11px; line-height: 1.2; color: var(--ks-text-muted); overflow-wrap: anywhere; }
+.cd-cells strong { font-size: 18px; line-height: 1.2; }
+.cd-more .cd-scale button { flex: 1; }
 .cd-more { display: grid; gap: 10px; padding: 0 12px 12px; }
 .cd-more .ks-seg, .cd-more form { margin: 0; }
 .cd-row input[type='checkbox'] { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--ks-primary); }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ERR_GENERIC, ERR_NETWORK, fallbackError, userError } from './userError';
+import { ERR_DB_TIMEOUT, ERR_GENERIC, ERR_NETWORK, fallbackError, userError } from './userError';
 import { coachError, errMsg } from './coach';
 
 // Условия приемки: docs/acceptance/link-trial-error-handling-2026-11-20.md №1–3
@@ -28,6 +28,12 @@ describe('fallbackError / coachError / errMsg', () => {
     expect(fallbackError('permission denied for function x (SQLSTATE 42501)')).toBe(ERR_GENERIC);
     expect(coachError('FetchError: network request failed')).toBe(ERR_NETWORK);
     expect(coachError('relation "players" does not exist')).toBe(ERR_GENERIC);
+  });
+  // Инцидент 23.12.2026: «Каникулы» Красного парка упали по лимиту базы, а экран писал «Нет связи»
+  it('К-11: лимит времени базы не выдается за отсутствие связи', () => {
+    const raw = 'canceling statement due to statement timeout';
+    for (const out of [fallbackError(raw), coachError(raw), errMsg({ message: raw }), userError({ message: raw }, () => null)]) expect(out).toBe(ERR_DB_TIMEOUT);
+    expect(coachError(ERR_DB_TIMEOUT)).toBe(ERR_DB_TIMEOUT);
   });
   it('известное показывается понятным текстом', () => {
     expect(coachError('note required')).toBe('Напишите, за что баллы.');
