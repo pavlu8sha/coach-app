@@ -774,7 +774,7 @@ with m(migration, applied) as (values
       and p.prorettype='pg_catalog.jsonb'::regtype and p.pronargdefaults=1
       and p.proargnames=array['p_audit']
       and pg_get_expr(p.proargdefaults,0)='false'
-      and encode(sha256(convert_to(replace(p.prosrc,chr(13),''),'UTF8')),'hex') =
+      and encode(sha256(convert_to(replace(replace(replace(p.prosrc,'tbilisi_day((select public.club_tz()), ','tbilisi_day('),'(select public.club_tz())','''Asia/Tbilisi'''),chr(13),''),'UTF8')),'hex') =
           '3f33cc14811721f6339a15094a3e5c2276edb444dd663cee4639bd61ab0bd5df'
       and has_function_privilege('authenticated',p.oid,'execute')
       and not has_function_privilege('anon',p.oid,'execute')
@@ -979,7 +979,7 @@ with m(migration, applied) as (values
       and p.proconfig=array['search_path=""'] and p.proowner=(select proowner from pg_catalog.pg_proc where oid=pg_catalog.to_regprocedure('public.trainer_list(boolean)'))
       and p.prorettype='pg_catalog.jsonb'::pg_catalog.regtype and p.pronargdefaults=0
       and p.proargnames=array['p_block'] and p.proargmodes is null
-      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')='6c541d2afa0eedd26e4e8c88dcdd500815942ce3a1f06441e0e961e99e6179ef'
+      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(replace(replace(p.prosrc,'tbilisi_day((select public.club_tz()), ','tbilisi_day('),'(select public.club_tz())','''Asia/Tbilisi'''),pg_catalog.chr(13),''),'UTF8')),'hex')='6c541d2afa0eedd26e4e8c88dcdd500815942ce3a1f06441e0e961e99e6179ef'
       and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
       and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
       and not pg_catalog.has_function_privilege('service_role',p.oid,'execute')
@@ -1030,7 +1030,7 @@ with m(migration, applied) as (values
     exists (select from pg_proc p where p.oid = to_regprocedure('public.coach_today_schedule(text)')
       and p.prosecdef and p.provolatile = 's' and p.prorettype = 'jsonb'::regtype
       and p.proconfig = array['search_path=""'] and p.proargnames = array['p_block']
-      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')='8cbbfb0f0763a9abb273da03e95c8e9dfac68f589f3cb0d04869e1124e58d824'
+      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(replace(replace(p.prosrc,'tbilisi_day((select public.club_tz()), ','tbilisi_day('),'(select public.club_tz())','''Asia/Tbilisi'''),pg_catalog.chr(13),''),'UTF8')),'hex')='8cbbfb0f0763a9abb273da03e95c8e9dfac68f589f3cb0d04869e1124e58d824'
       and p.proowner = (select proowner from pg_proc where oid = to_regprocedure('public.coach_today(text)'))
       and has_function_privilege('authenticated', p.oid, 'execute')
       and not has_function_privilege('anon', p.oid, 'execute')
@@ -1199,7 +1199,7 @@ with m(migration, applied) as (values
           and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='plpgsql')
           and not p.prosecdef and not p.proretset and not p.proisstrict and p.provolatile='v'
           and p.proretType=spec.result and p.proargnames=spec.args and p.proconfig=array['search_path=""']
-          and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')=any(spec.digest)
+          and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(replace(replace(p.prosrc,'tbilisi_day((select public.club_tz()), ','tbilisi_day('),'(select public.club_tz())','''Asia/Tbilisi'''),pg_catalog.chr(13),''),'UTF8')),'hex')=any(spec.digest)
           and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
           and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
           and not pg_catalog.has_function_privilege('service_role',p.oid,'execute')
@@ -1235,7 +1235,7 @@ with m(migration, applied) as (values
       and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='plpgsql')
       and not p.prosecdef and p.provolatile='s' and not p.proretset and not p.proisstrict
       and p.proconfig=array['search_path=""'] and p.prorettype='pg_catalog.jsonb'::pg_catalog.regtype
-      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')='a0ae7083f4976ff28ad6e146c7ff38164117c936adfc001a0f545e982f4055b1'
+      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(replace(replace(p.prosrc,'tbilisi_day((select public.club_tz()), ','tbilisi_day('),'(select public.club_tz())','''Asia/Tbilisi'''),pg_catalog.chr(13),''),'UTF8')),'hex')='a0ae7083f4976ff28ad6e146c7ff38164117c936adfc001a0f545e982f4055b1'
       and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
       and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
       and not pg_catalog.has_function_privilege('service_role',p.oid,'execute')
@@ -1508,6 +1508,38 @@ with m(migration, applied) as (values
         and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 3
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.month_note_access(uuid)') and p.prosecdef and not has_function_privilege('authenticated', p.oid, 'execute'))
   ), false)),
+  ('0425_owner_access_fixes', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_access_cash(uuid)') and p.prosecdef and p.proconfig = array['search_path=""']
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.group_name_used(uuid)') and position('lived' in p.prosrc) > 0)
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_setting_history_key(text)') and position('equipment.parent_order' in p.prosrc) > 0)
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_setting_write(uuid,text,text,text)') and position('equipment.parent_order' in p.prosrc) > 0)
+    and exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.groups') and t.tgname = 'groups_no_direct_update' and t.tgenabled = 'O')
+    and not has_table_privilege('authenticated', to_regclass('public.groups'), 'insert') and not has_table_privilege('authenticated', to_regclass('public.groups'), 'delete')
+    and not has_table_privilege('authenticated', to_regclass('public.location_admins'), 'insert') and not has_table_privilege('authenticated', to_regclass('public.location_admins'), 'delete')
+  ), false)),
+  ('0429_club_time_zone', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.club_currency()'), to_regprocedure('public.club_time_zone_set(uuid,text)'))
+        and p.prosecdef and p.proconfig = array['search_path=""'] and position('time_zone' in p.prosrc) > 0
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 2
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.club_tz_of(uuid)'), to_regprocedure('public.club_schedule_started(uuid)'))
+        and p.prosecdef and not has_function_privilege('authenticated', p.oid, 'execute')) = 2
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_tz()') and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute'))
+    -- Более поздняя миграция вернула в функцию постоянный пояс: применить 0429 еще раз (она повторяемая)
+    and not exists (select 1 from pg_proc p join pg_namespace s on s.oid = p.pronamespace where p.prokind = 'f' and s.nspname not like 'pg\_%'
+        and p.proname <> 'match_rsvp_deadline' and p.prosrc like '%time zone ''Asia/Tbilisi''%')
+  ), false)),
+  ('0423_club_currency', coalesce((
+    exists (select 1 from pg_attribute a where a.attrelid = to_regclass('public.club_profile') and a.attname = 'currency' and a.attnotnull and not a.attisdropped)
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.club_currency()'), to_regprocedure('public.club_currency_set(uuid,text)'))
+        and p.prosecdef and p.proconfig = array['search_path=""']
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 2
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.club_currency_sign(uuid)'), to_regprocedure('public.club_money_started(uuid)'))
+        and p.prosecdef and not has_function_privilege('authenticated', p.oid, 'execute')) = 2
+    and not exists (select 1 from pg_proc p where p.oid in (to_regprocedure('public.camp_broadcast_audience(uuid,text,text)'), to_regprocedure('public.camp_notify_event()'), to_regprocedure('owner_private.cash_notify_event()'),
+          to_regprocedure('public.owner_pay_rate_event_set(text,text,numeric,text)'), to_regprocedure('public.owner_salary_calc_apply(date)'), to_regprocedure('public.camp_public(text)'),
+          to_regprocedure('public.booking_options_by_telegram(bigint)')) and position('club_currency_sign' in p.prosrc) = 0)
+  ), false)),
   ('0396_schedule_holiday', coalesce((
     exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'schedule_day_changes' and column_name = 'holiday')
     and to_regprocedure('public.schedule_holiday_preview(uuid[],date,date,text)') is not null
@@ -1520,14 +1552,14 @@ with m(migration, applied) as (values
   ('0420_camp_diary_parallel', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.camp_diary_write(uuid,integer,uuid,text,jsonb)')
       and p.prosecdef and p.proconfig = array['search_path=""']
-      and md5(replace(p.prosrc, chr(13)||chr(10), chr(10))) in ('528ca784d491c3ec48107d0b9f9b627f', '4822855120a9bd19e4fb3983cad180de')
+      and md5(replace(replace(replace(p.prosrc,'tbilisi_day((select public.club_tz()), ','tbilisi_day('),'(select public.club_tz())','''Asia/Tbilisi'''), chr(13)||chr(10), chr(10))) in ('528ca784d491c3ec48107d0b9f9b627f', '4822855120a9bd19e4fb3983cad180de')
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
       and not has_function_privilege('service_role', p.oid, 'execute'))
   ), false)),
   ('0428_camp_diary_score_all', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.camp_diary_write(uuid,integer,uuid,text,jsonb)')
       and p.prosecdef and p.proconfig = array['search_path=""']
-      and md5(replace(p.prosrc, chr(13)||chr(10), chr(10))) = '4822855120a9bd19e4fb3983cad180de'
+      and md5(replace(replace(replace(p.prosrc,'tbilisi_day((select public.club_tz()), ','tbilisi_day('),'(select public.club_tz())','''Asia/Tbilisi'''), chr(13)||chr(10), chr(10))) = '4822855120a9bd19e4fb3983cad180de'
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
       and not has_function_privilege('service_role', p.oid, 'execute'))
   ), false)),
@@ -1543,7 +1575,7 @@ with m(migration, applied) as (values
       and p.prosecdef and p.provolatile='s' and not p.proretset and not p.proisstrict
       and p.proconfig=array['search_path=""'] and p.prorettype='pg_catalog.jsonb'::pg_catalog.regtype
       and p.proargnames=array['g','p'] and p.pronargdefaults=1
-      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')='a70038efefd80a5dff11e2589323b01edaf7090fd4534b429a8cc9f6bdb132be'
+      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(replace(replace(p.prosrc,'tbilisi_day((select public.club_tz()), ','tbilisi_day('),'(select public.club_tz())','''Asia/Tbilisi'''),pg_catalog.chr(13),''),'UTF8')),'hex')='a70038efefd80a5dff11e2589323b01edaf7090fd4534b429a8cc9f6bdb132be'
       and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
       and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
       and not pg_catalog.has_function_privilege('service_role',p.oid,'execute')
@@ -1631,7 +1663,7 @@ with m(migration, applied) as (values
   ), false)),
   ('0401_transfer_next_month_subscription', coalesce((
     exists (select 1 from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure('public.player_transfer_group(uuid,uuid,date,boolean,jsonb)')
-      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex') = '25b2a9a93a29be6c75a30b242906357df563db22633df62cfeb2a2777b13d779')
+      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(replace(replace(p.prosrc,'tbilisi_day((select public.club_tz()), ','tbilisi_day('),'(select public.club_tz())','''Asia/Tbilisi'''),pg_catalog.chr(13),''),'UTF8')),'hex') = '25b2a9a93a29be6c75a30b242906357df563db22633df62cfeb2a2777b13d779')
   ), false)),
   ('0389_player_card_link_photo', (
     exists (select from pg_catalog.pg_attribute where attrelid = to_regclass('public.player_card_links') and attname = 'show_photo' and not attisdropped)

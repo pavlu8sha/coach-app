@@ -1,3 +1,4 @@
+import { currencySign } from '../lib/currency';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { coachError, errMsg } from '../lib/coach';
 import { isFormerChild, loadMyChildren } from '../lib/myChildren';
@@ -33,15 +34,15 @@ const err = (m: string) =>
   : coachError(m);
 const KIND_LABEL: Record<Kind, string> = { individual: tr('Индивидуальная'), goalkeeper: tr('Вратарская'), extra: tr('Дополнительная') };
 const clockOf = (iso: string) => iso.slice(11, 16);
-const gel = (n: number | string | null) => (n === null ? '' : `${Number(n)} ₾`);
+const gel = (n: number | string | null) => (n === null ? '' : `${Number(n)} ${currencySign()}`);
 const rowKey = (r: Row) => r.kind + ':' + r.session_id;
 const actionKey = (r: Row, k: Kid) => rowKey(r) + ':' + k.id;
 
-// booking_board возвращает местное время Тбилиси без часового пояса.
+// booking_board возвращает местное время клуба без часового пояса.
 function sessionDate(r: Row) {
-  const day = new Date(r.starts_at.slice(0, 10) + 'T12:00:00+04:00');
+  const day = new Date(r.starts_at.slice(0, 10) + 'T12:00:00Z');
   const label = (options: Intl.DateTimeFormatOptions) =>
-    day.toLocaleDateString(locale(), { ...options, timeZone: 'Asia/Tbilisi' });
+    day.toLocaleDateString(locale(), { ...options, timeZone: 'UTC' });
   const start = clockOf(r.starts_at);
   const timed = start && (r.kind !== 'extra' || start !== '00:00');
   const time = timed ? start + (r.ends_at ? '–' + clockOf(r.ends_at) : '') : '';
