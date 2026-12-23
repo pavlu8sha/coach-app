@@ -86,11 +86,16 @@ select throws_ok($$select training_absence_set('00000000-0000-0000-0000-00000000
 -- НП-07: тренер и администратор своего клуба видят, чужие нет
 select results_eq($$select player_id, until - (select today from t) from group_absences_on_date('00000000-0000-0000-0000-0000000000e1', (select today from t))$$,
   $$values ('00000000-0000-0000-0000-00000000d001'::uuid, 1)$$, 'НП-07: тренер видит ребенка и последний день');
+select is((select count(*)::int from group_absences_on_date('00000000-0000-0000-0000-0000000000e1', (select today from t))), 1, '[public.group_absences_on_date(uuid,date)] direct');
+-- старое приложение читает только player_id и until: имена и значения прежние
+select results_eq($$select x->>'player_id', (x->>'until')::date - (select today from t) from (select to_jsonb(r) as x from group_absences_on_date('00000000-0000-0000-0000-0000000000e1', (select today from t)) r) j$$, $$values ('00000000-0000-0000-0000-00000000d001', 1)$$, '[public.group_absences_on_date(uuid,date)] legacy');
+select is((select marked_by from group_absences_on_date('00000000-0000-0000-0000-0000000000e1', (select today from t))), 'Родитель', 'НП-07а: тренер видит, кто из родителей отметил');
 select is((select count(*)::int from group_absences_on_date('00000000-0000-0000-0000-0000000000e2', (select today from t))), 0, 'НП-07: в другой группе его нет');
 select as_user('00000000-0000-0000-0000-0000000000a1');
 select is((select count(*)::int from group_absences_on_date('00000000-0000-0000-0000-0000000000e1', (select today from t))), 1, 'НП-07: администратор видит');
 select as_user('00000000-0000-0000-0000-0000000000a2');
 select throws_ok($$select * from group_absences_on_date('00000000-0000-0000-0000-0000000000e1', (select today from t))$$, '42501', 'forbidden', 'НП-07: админ другого клуба');
+select throws_ok($$select * from group_absences_on_date('00000000-0000-0000-0000-0000000000e1', (select today from t))$$, '42501', 'forbidden', '[public.group_absences_on_date(uuid,date)] cross-club');
 select as_user('00000000-0000-0000-0000-0000000000c2');
 select throws_ok($$select * from group_absences_on_date('00000000-0000-0000-0000-0000000000e1', (select today from t))$$, '42501', 'forbidden', 'НП-07: тренер другого клуба');
 reset role;

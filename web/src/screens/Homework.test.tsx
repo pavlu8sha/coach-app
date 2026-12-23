@@ -162,7 +162,7 @@ describe('семья: отправка (Э2)', () => {
     await act(async () => end.bad(new Error('network')));
     expect(await screen.findByRole('alert')).toHaveTextContent('Нет связи');
     expect(screen.getByText(/Выбрано: a.mp4/)).toBeInTheDocument();
-    expect(dirtyGuard.isDirty()).toBe(false);
+    await waitFor(() => expect(dirtyGuard.isDirty()).toBe(false));
     fireEvent.click(screen.getByText('Отправить еще раз'));
     await screen.findByText(/Отправляю: 40%/);
     history = [sub({})];
