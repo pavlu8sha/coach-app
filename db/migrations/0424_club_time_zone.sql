@@ -8,6 +8,7 @@ begin
   if to_regclass('public.club_profile') is not null and to_regprocedure('public.club_currency()') is null then raise exception '0424: сначала примените 0423'; end if;
 end $m$;
 
+alter table if exists public.club_profile add column if not exists time_zone text not null default 'Asia/Tbilisi';
 alter table if exists public.club_profile drop constraint if exists club_profile_time_zone_tbilisi, drop constraint if exists club_profile_time_zone_known;
 alter table if exists public.club_profile add constraint club_profile_time_zone_known check (time_zone in (
   'Europe/Lisbon', 'Europe/London', 'Europe/Madrid', 'Europe/Paris', 'Europe/Berlin', 'Europe/Rome', 'Europe/Prague', 'Europe/Warsaw', 'Europe/Belgrade',

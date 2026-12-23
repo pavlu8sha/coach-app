@@ -50,14 +50,19 @@ fi
 [ "$fail" = 0 ] && echo "ok - preflight.sql выполняется, статусы APPLIED/SUPERSEDED ($(printf '%s\n' "$pf" | grep -cE '\|APPLIED\|'))"
 echo "== db/tests/preflight_0180.sh"
 PSQL="$PSQL" db/tests/preflight_0180.sh || fail=1
+# 0317, 0318 и 0356 откатываются только на точных прежних телах функций, а 0424 меняет в них пояс: порядок отката от новых к старым.
+db424="${DB}_no424"
+$PSQL -q -d postgres -c "drop database if exists $db424" -c "create database $db424 template $DB"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$db424" -f db/ops/rollback-0424-club-time-zone.sql || { echo "not ok - rollback 0424 перед проверками 0317, 0318 и 0356"; fail=1; }
 echo "== db/tests/migration_0317_coach_workspace.sh"
-DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0317_coach_workspace.sh || fail=1
+DB_NAME="$db424" PSQL="$PSQL" db/tests/migration_0317_coach_workspace.sh || fail=1
 echo "== db/tests/migration_0318_coach_today.sh"
-DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0318_coach_today.sh || fail=1
+DB_NAME="$db424" PSQL="$PSQL" db/tests/migration_0318_coach_today.sh || fail=1
 echo "== db/tests/migration_0410_payment_method_cash_guard.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0410_payment_method_cash_guard.sh || fail=1
 echo "== db/tests/migration_0356_coach_today_club_match.sh"
-DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0356_coach_today_club_match.sh || fail=1
+DB_NAME="$db424" PSQL="$PSQL" db/tests/migration_0356_coach_today_club_match.sh || fail=1
+$PSQL -q -d postgres -c "drop database if exists $db424"
 # preflight.sql на базе БЕЗ новых миграций не должен падать: строка неприменённой миграции даёт NOT_APPLIED (урок 2026-11-16: ::regclass падал на отсутствующей таблице).
 # Случай 1: нет миграций мероприятий (0202, 0204); случай 2: нет только 0204 (0202 применена).
 # Пакет второго клуба (#1236: 0359-0363, 0367, 0368, 0376-0384, 0387) пересоздаёт функции многих старых миграций.
