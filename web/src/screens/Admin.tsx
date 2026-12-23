@@ -11,6 +11,7 @@ import { VerifiedPlayers } from './Players';
 import { errMsg } from '../lib/coach';
 import { genericKnown, userError } from '../lib/userError';
 import { tr } from '../i18n';
+import './Admin.css';
 
 interface Pending {
   id: string;
@@ -217,10 +218,10 @@ export default function Admin({ canOpenGuardianCoverage = false }: { canOpenGuar
         {tab === 'requests' && !error && queue.length === 0 && <EmptyState icon="box" title={tr('Новых запросов нет')} text={tr('Когда родитель попросит связать его с ребенком, запрос появится здесь.')} />}
         {tab === 'requests' && queue.map(r => (
           <section className="ks-card" key={r.id}>
-            <h2>{r.players?.full_name}</h2>
+            <h2 className="ks-admin-request-name">{r.players?.full_name}</h2>
             <p className="muted">{r.players?.groups?.name ?? tr('без группы')}</p>
             <p>
-              {tr('Запрашивает:')} <strong>{r.users?.display_name ?? tr('без имени')}</strong> <span className="muted">(Telegram ID {r.users?.telegram_id})</span>
+              {tr('Запрашивает:')} <strong className="ks-admin-request-name">{r.users?.display_name ?? tr('без имени')}</strong> <span className="muted">(Telegram ID {r.users?.telegram_id})</span>
             </p>
             {!closed[r.id] && hints[r.id] && (
               <p className="muted">
@@ -255,7 +256,7 @@ export default function Admin({ canOpenGuardianCoverage = false }: { canOpenGuar
             </p>}
             {deletions.status === 'ready' && deletions.rows.map(d => (
               <article className="ks-card" key={d.id}>
-                <h2>{d.users?.display_name ?? tr('без имени')}</h2>
+                <h2 className="ks-admin-request-name">{d.users?.display_name ?? tr('без имени')}</h2>
                 <p className="muted">Telegram ID {d.users?.telegram_id} · {d.created_at.slice(0, 10).split('-').reverse().join('.')}</p>
                 {rowErrors[d.id] && <p role="alert">{rowErrors[d.id]}</p>}
                 {closed[d.id] ? <p role="status">{tr('Запрос уже обработан. Делать ничего не нужно.')}</p> : <div className="ks-btns">

@@ -62,6 +62,23 @@ describe('Загрузка очереди', () => {
 });
 
 describe('Решение по запросу', () => {
+  it('длинные имена остаются целиком в своих карточках, обычное имя и действия сохранены (#1472)', async () => {
+    const child = 'Первый Тестовый Игрок Александрович ОченьдлиннаяФамилиядляПроверки';
+    const parent = 'ТестовыйРодительОченьДлинноеИмяБезПробеловДляПроверки';
+    const deletion = 'ОченьДлинноеИмяДляЗапросаУдаленияБезПробелов';
+    reads.link_requests.mockResolvedValue({ data: [
+      { ...link('a', child), users: { display_name: parent, telegram_id: 1 } },
+      link('b', 'Второй Игрок'),
+    ], error: null });
+    reads.data_requests.mockResolvedValue({ data: [{ ...del, users: { ...del.users, display_name: deletion } }], error: null });
+    render(<Admin />);
+    const first = await card(child);
+    expect(first.getByRole('heading', { name: child })).toHaveClass('ks-admin-request-name');
+    expect(first.getByText(parent)).toHaveClass('ks-admin-request-name');
+    expect((await card(deletion)).getByRole('heading', { name: deletion })).toHaveClass('ks-admin-request-name');
+    expect((await card('Второй Игрок')).getByRole('button', { name: 'Подтвердить' })).toBeEnabled();
+  });
+
   it.each(['Подтвердить', 'Отклонить'])('З-3: «%s» по уже решенному или отмененному запросу', async button => {
     rpc.mockResolvedValue({ error: { message: 'request not found or already decided', code: 'P0001' } });
     render(<Admin />);
