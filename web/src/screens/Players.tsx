@@ -17,6 +17,7 @@ import { tariffFor } from './MonthPayments';
 import PlayerCard, { type CardPlayer } from './PlayerCard';
 import PlayerEdit, { type PlayerForm } from './PlayerEdit';
 import GuardianCoverage from './GuardianCoverage';
+import PlayersImport from './PlayersImport';
 import { tr } from '../i18n';
 
 interface ProfileRow { first_name: string | null; last_name: string | null; primary_position: string | null; jersey_number: number | null; jersey_team: string | null; jersey_season_start: string | null }
@@ -219,6 +220,9 @@ export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope
     nav.backToRoot();
     setReload(n => n + 1);
   };
+  if (nav.top.screen === 'import') {
+    return <PlayersImport groups={groups} onBack={() => nav.back()} onChanged={() => setReload(n => n + 1)} onDone={() => nav.backToRoot()} />;
+  }
   // Карточка и правка — вложенные экраны стека; игрока берем из уже загруженного списка по id
   const topId = nav.top.params.id;
   const found = topId ? players.find(p => p.id === topId) : undefined;
@@ -263,6 +267,7 @@ export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope
         {memoScope && <button type="button" className="ks-chip" onClick={() => nav.push('guardian.coverage')}>{tr('Привязки родителей')}</button>}
         <button type="button" className="ks-chip" onClick={() => setSheet(true)}>{count ? tr('Фильтры · {count}', { count }) : tr('Фильтры')}</button>
         <button type="button" className="ks-chip" aria-pressed={onlyUnpaid} onClick={() => setOnlyUnpaid(v => !v)}>{tr('Не оплатили')}</button>
+        <button type="button" className="ks-chip" onClick={() => nav.push('import')}>{tr('Загрузить из таблицы')}</button>
       </div>
       {count > 0 && (
         <div className="ks-pills">
