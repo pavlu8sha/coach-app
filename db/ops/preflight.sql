@@ -1191,15 +1191,15 @@ with m(migration, applied) as (values
       and z.proname in ('player_transfer_group','player_save_group_checked')) = 2
     and not exists (
       select 1 from (values
-        ('public.player_transfer_group(uuid,uuid,date,boolean,jsonb)', array['p','new_group','d','apply','p_expected'], 'jsonb'::pg_catalog.regtype, '661ec3200f97937d71cf3d0c4f8a6900e5869362f3f0c556673eff8a7cd5f817'),
-        ('public.player_save_group_checked(uuid,uuid,jsonb,jsonb,uuid,boolean)', array['p_id','p_club','p_row','p_profile','p_expected_group','p_keep_jersey'], 'uuid'::pg_catalog.regtype, 'f5aa36d3488066adf7fd3a3a892d2a3c7c9fbd1dd0d01f559d615f691589297a')
+        ('public.player_transfer_group(uuid,uuid,date,boolean,jsonb)', array['p','new_group','d','apply','p_expected'], 'jsonb'::pg_catalog.regtype, array['661ec3200f97937d71cf3d0c4f8a6900e5869362f3f0c556673eff8a7cd5f817', '25b2a9a93a29be6c75a30b242906357df563db22633df62cfeb2a2777b13d779']),
+        ('public.player_save_group_checked(uuid,uuid,jsonb,jsonb,uuid,boolean)', array['p_id','p_club','p_row','p_profile','p_expected_group','p_keep_jersey'], 'uuid'::pg_catalog.regtype, array['f5aa36d3488066adf7fd3a3a892d2a3c7c9fbd1dd0d01f559d615f691589297a'])
       ) spec(signature,args,result,digest)
       where not exists (
         select 1 from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure(spec.signature)
           and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='plpgsql')
           and not p.prosecdef and not p.proretset and not p.proisstrict and p.provolatile='v'
           and p.proretType=spec.result and p.proargnames=spec.args and p.proconfig=array['search_path=""']
-          and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')=spec.digest
+          and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')=any(spec.digest)
           and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
           and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
           and not pg_catalog.has_function_privilege('service_role',p.oid,'execute')
@@ -1435,6 +1435,21 @@ with m(migration, applied) as (values
            to_regprocedure('public.camp_notify_application()'), to_regprocedure('public.camp_notify_event()'))
       and p.prosrc like '%enqueue_to_club_admins(%') = 6
   ), false)),
+  ('0358_server_now', coalesce((
+    (select count(*)=1 from pg_catalog.pg_proc p where p.pronamespace='public'::pg_catalog.regnamespace and p.proname='server_now')
+    and exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.server_now()')
+      and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='sql')
+      and not p.prosecdef and p.provolatile='v' and not p.proisstrict and not p.proretset
+      and p.prorettype='pg_catalog.timestamptz'::pg_catalog.regtype and p.pronargs=0
+      and p.proconfig=array['search_path=""']
+      and pg_catalog.btrim(p.prosrc, E' \t\r\n')='select pg_catalog.clock_timestamp();'
+      and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
+      and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
+      and not pg_catalog.has_function_privilege('service_role',p.oid,'execute')
+      and not exists (select 1 from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+        where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or
+          (a.grantee<>p.proowner and (a.grantee is distinct from (select oid from pg_catalog.pg_roles where rolname='authenticated') or a.is_grantable)))))
+  ), false)),
   ('0385_club_brand_color', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_brand_color()')
       and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%brand.color%'
@@ -1577,6 +1592,86 @@ with m(migration, applied) as (values
       and not has_function_privilege('service_role', p.oid, 'execute')
     from pg_proc p where p.oid = to_regprocedure('public.coach_history(date)')
   ), false)),
+  ('0395_cash_handover_notify', coalesce((
+    to_regprocedure('owner_private.cash_notify_event()') is not null
+    and to_regprocedure('owner_private.cash_notify_enabled(uuid)') is not null
+    and to_regprocedure('owner_private.cash_notify_amt(numeric)') is not null
+    and exists (select 1 from pg_proc where oid = to_regprocedure('owner_private.cash_notify_event()') and prosecdef and proconfig = array['search_path=""'])
+    and not has_function_privilege('authenticated', to_regprocedure('owner_private.cash_notify_event()'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('owner_private.cash_notify_event()'), 'execute')
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('owner_private.cash_handovers') and tgname = 'cash_handover_notify_ins' and tgdeferrable and tginitdeferred)
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('owner_private.cash_handovers') and tgname = 'cash_handover_notify_upd' and tgdeferrable and tginitdeferred)
+  ), false))
+,
+  ('0402_notify_switches_in_app', coalesce((
+    to_regprocedure('public.club_setting_history_key(text)') is not null
+    and (select position('equipment.notify_parent' in prosrc) > 0 and position('booking.notify' in prosrc) > 0 and position('schedule.notify' in prosrc) > 0
+                and position('equipment.digest' in prosrc) > 0 and position('equipment.notify_each' in prosrc) > 0 and position('camps.notify''' in prosrc) > 0
+                and position('cash.notify' in prosrc) > 0 and position('brand.color' in prosrc) > 0
+           from pg_proc where oid = to_regprocedure('public.club_setting_history_key(text)'))
+    and not has_function_privilege('authenticated', to_regprocedure('public.club_setting_history_key(text)'), 'execute')
+  ), false))
+,
+  ('0400_subscription_month_player_lock', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.create_subscription_month(date)'), to_regprocedure('public.subscription_month_auto(date)'))
+        and p.prosecdef and p.prosrc ~ 'into v_locked from \(select p\.id from public\.players p where p\.status = ''active'' order by p\.id for share\)'
+        and p.prosrc like '%pl.id = any(v_locked)%') = 2
+  ), false)),
+  ('0401_transfer_next_month_subscription', coalesce((
+    exists (select 1 from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure('public.player_transfer_group(uuid,uuid,date,boolean,jsonb)')
+      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex') = '25b2a9a93a29be6c75a30b242906357df563db22633df62cfeb2a2777b13d779')
+  ), false)),
+  ('0389_player_card_link_photo', (
+    exists (select from pg_catalog.pg_attribute where attrelid = to_regclass('public.player_card_links') and attname = 'show_photo' and not attisdropped)
+    and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.public_card_photo(text)') and prosecdef and proconfig = array['search_path=""']
+      and prosrc like '%l.show_photo%' and prosrc like '%parent_access_ok(l.photo_by%' and prosrc like '%public.public_player_card(tok) is not null%'
+      and has_function_privilege('anon', oid, 'execute') and not has_function_privilege('service_role', oid, 'execute'))
+    and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.pcl_fields_ok(jsonb)') and prosrc like '%''photo''%')
+    and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.player_card_link_set(uuid,jsonb)') and prosrc like '%show_photo%')
+    and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.player_card_link_create(uuid,jsonb)') and prosrc like '%show_photo%')
+    and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.player_card_link_get(uuid)') and prosrc like '%show_photo%')
+  )),
+  ('0369_match_stats_not_cancelled', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_stats(date,date,text)')
+      and not p.prosecdef and p.proconfig = array['search_path=public']
+      and p.prosrc like '%tournament_label%' and p.prosrc like '%lifecycle_status <> ''cancelled''%'
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+  ), false)),
+  ('0412_parent_history_opening_balance', coalesce((
+    select p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""'] and p.prosrc like '%sp.op = ''opening_balance'' and sp.kind = ''equipment''%'
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
+      from pg_proc p where p.oid = to_regprocedure('public.parent_payment_history(uuid,integer,integer,text)')
+  ), false)),
+  ('0397_quarter_summary', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.quarter_notes_list(uuid,date)'),
+          to_regprocedure('public.quarter_note_set(uuid,date,text)'), to_regprocedure('public.child_quarter_summary(uuid,date)'), to_regprocedure('public.group_absences_on_date(uuid,date)'))
+        and p.prosecdef and p.proconfig = array['search_path=""']
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 4
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.group_absences_on_date(uuid,date)') and 'marked_by' = any(p.proargnames))
+    and to_regprocedure('public.month_note_access(uuid)') is not null
+    and to_regprocedure('public.child_month_summary(uuid,date)') is null
+    and to_regprocedure('public.month_note_set(uuid,date,text)') is null and to_regprocedure('public.month_notes_list(uuid,date)') is null
+  ), false)),
+  ('0388_club_photos_guest_read', (
+    to_regclass('public.club_photos') is not null
+    and exists (select from pg_catalog.pg_policies where schemaname='public' and tablename='club_photos'
+      and policyname='club_photos_guest_read' and cmd='SELECT' and roles=array['anon']::name[] and qual like '%club_photos_guest_ok(club_id)%')
+    and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.club_photos_guest_ok(uuid)') and prosecdef
+      and proconfig = array['search_path=""'] and prosrc like '%kicksapp%' and has_function_privilege('anon', oid, 'execute'))
+    and pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'select')
+    and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'insert')
+    and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
+    and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
+  )),
+  ('0421_club_owner_setup', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.group_admin_list()'), to_regprocedure('public.group_save(uuid,text,text,boolean)'),
+          to_regprocedure('public.group_delete(uuid)'), to_regprocedure('public.club_access_list(text)'), to_regprocedure('public.club_access_set(uuid,boolean,text[])'))
+        and p.prosecdef and p.proconfig = array['search_path=""']
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 5
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.group_name_used(uuid)'), to_regprocedure('public.group_is_empty(uuid)'), to_regprocedure('public.club_access_locations(uuid)'))
+        and p.prosecdef and not has_function_privilege('authenticated', p.oid, 'execute')) = 3
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_admin_grant(text,bigint)') and position('owner_private.grants' in p.prosrc) > 0)
+  ), false)),
   ('0394_public_card_color', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.public_card_color(text)')
       and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
@@ -1586,6 +1681,12 @@ with m(migration, applied) as (values
   ), false))
 ),
 overrides(migration, status) as (
+  select '0358_server_now', case
+    when coalesce((select applied from m where migration='0358_server_now'),false) then 'APPLIED'
+    when exists (select 1 from pg_catalog.pg_proc p where p.pronamespace='public'::pg_catalog.regnamespace and p.proname='server_now') then 'UNKNOWN'
+    else 'NOT_APPLIED'
+  end
+  union all
   select '0047_ind_no_autobook', case
     when not coalesce((select applied from m where migration = '0047_ind_no_autobook'), false) then 'NOT_APPLIED'
     when to_regprocedure('public.ind_create_session(date,time,boolean,text)') is not null then 'APPLIED'
@@ -1689,6 +1790,20 @@ overrides(migration, status) as (
     when (select pg_catalog.count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='coach_today')<>0 then 'UNKNOWN'
     else 'NOT_APPLIED'
   end
+  union all select '0389_player_card_link_photo', case
+    when coalesce((select applied from m where migration='0389_player_card_link_photo'),false) then 'APPLIED'
+    when exists (select from pg_catalog.pg_attribute where attrelid = to_regclass('public.player_card_links') and attname = 'show_photo' and not attisdropped) then 'UNKNOWN'
+    else 'NOT_APPLIED' end
+  union all select '0392_child_month', case
+    when coalesce((select applied from m where migration = '0392_child_month'), false) then 'APPLIED'
+    when coalesce((select applied from m where migration = '0397_quarter_summary'), false) then 'SUPERSEDED'
+    else 'NOT_APPLIED'
+  end
+  union all select '0388_club_photos_guest_read', case
+    when coalesce((select applied from m where migration='0388_club_photos_guest_read'),false) then 'APPLIED'
+    when to_regclass('public.club_photos') is not null and (
+      exists (select from pg_catalog.pg_policies where schemaname='public' and tablename='club_photos' and policyname='club_photos_guest_read')) then 'UNKNOWN'
+    else 'NOT_APPLIED' end
   union all select '0173_consent_access', case
     when not coalesce((select applied from m where migration = '0173_consent_access'), false) then 'NOT_APPLIED'
     when not (

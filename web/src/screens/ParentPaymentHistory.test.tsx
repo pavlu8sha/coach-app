@@ -52,6 +52,25 @@ it('#698: абонементы выбраны сразу, а все платеж
   expect(screen.queryByRole('region', { name: historyName(2) })).toBeNull();
 });
 
+it('#1364: входящий остаток экипировки показан отдельной записью, а не платежом', async () => {
+  configureKids();
+  fake.rpc.parent_payment_history = () => ({ snapshot: 'initial', changed: false, rows: [
+    { kind: 'equipment', purpose: 'Форма', paid_on: '2026-12-03', amount: 40, method: 'Наличные' },
+    { kind: 'opening_balance', purpose: 'Форма + Куртка', paid_on: null, amount: 60, method: null },
+  ] });
+  render(<Payments />);
+  const history = await openHistory();
+  fireEvent.change(history.getByRole('combobox', { name: 'Категория' }), { target: { value: 'equipment' } });
+  const [paid, opening] = await history.findAllByRole('listitem');
+  expect(within(paid).getByText('Дата платежа: 03.12.2026')).toBeVisible();
+  expect(within(paid).queryByText('Внесено до начала учета')).toBeNull();
+  expect(within(opening).getByText('Экипировка · Форма + Куртка')).toBeVisible();
+  expect(within(opening).getByText('Внесено до начала учета')).toBeVisible();
+  expect(within(opening).getByText('Точная дата и способ оплаты не сохранились.')).toBeVisible();
+  expect(within(opening).getByText('60 ₾')).toBeVisible();
+  expect(within(opening).queryByText(/Дата платежа|Способ оплаты:/)).toBeNull();
+});
+
 it('#698: частично загруженная история не выглядит пустой, фильтр не влияет на курсор и не сбрасывается при ответе', async () => {
   configureKids();
   let release!: (response: unknown) => void;

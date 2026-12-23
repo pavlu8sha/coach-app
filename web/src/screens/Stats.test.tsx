@@ -5,6 +5,7 @@ import { addDays, today } from '../lib/coach';
 import { seasonStart } from '../lib/seasonStats';
 import Stats from './Stats';
 import { resetDetachedNav } from '../nav';
+import { EN } from '../i18n/en';
 
 vi.useFakeTimers({ toFake: ['Date'] });
 vi.setSystemTime(new Date(2026, 10, 15, 12, 0, 0));
@@ -300,5 +301,51 @@ describe('«Статистика»', () => {
     resetDetachedNav(); // второй экран — как новый вход: состояние вкладок прежнего не наследует
     render(<Stats />);
     expect(await screen.findByText('Нет проведенных занятий')).toBeInTheDocument();
+  });
+
+  it('#893 процент побед: пример Павла 3 из 5 = 60%, у нескольких команд победы и матчи складываются, 0 матчей — «—»', async () => {
+    fake.rpc.attendance_stats = () => [];
+    // две победы, ничья, поражение и техпобеда: match_stats (0369) отдает 5 матчей и 3 победы
+    fake.rpc.match_stats = () => [
+      { kind: 'team', team: 'U9', name: null, games: 5, wins: 3, draws: 1, losses: 1, goals_for: 9, goals_against: 4, played: null, goals: null },
+      { kind: 'team', team: 'U11', name: null, games: 1, wins: 0, draws: 0, losses: 1, goals_for: 0, goals_against: 2, played: null, goals: null },
+    ];
+    fake.db.matches = [];
+    const { unmount } = render(<Stats />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Матчи' }));
+    const sum = await screen.findByLabelText('Сводка матчей');
+    expect(sum).toHaveTextContent('50%процент побед'); // 3 из 6, а не среднее 60% и 0% (30%)
+    const u9 = screen.getByRole('heading', { name: 'U9' }).nextElementSibling as HTMLElement;
+    expect(u9).toHaveTextContent('Процент побед60%');
+    const u11 = screen.getByRole('heading', { name: 'U11' }).nextElementSibling as HTMLElement;
+    expect(u11).toHaveTextContent('Процент побед0%'); // 0 побед из 1 матча
+    fireEvent.change(screen.getByLabelText('Команда'), { target: { value: 'U9' } });
+    expect(screen.getByLabelText('Сводка матчей')).toHaveTextContent('60%процент побед');
+    unmount();
+    resetDetachedNav();
+    fake.rpc.match_stats = () => [{ kind: 'team', team: 'U9', name: null, games: 0, wins: 0, draws: 0, losses: 0, goals_for: 0, goals_against: 0, played: null, goals: null }];
+    render(<Stats />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Матчи' }));
+    expect(await screen.findByLabelText('Сводка матчей')).toHaveTextContent('—процент побед');
+  });
+
+  it('#893 отмененный матч со счетом не попадает в «Последние матчи», как и в сводку', async () => {
+    fake.rpc.attendance_stats = () => [];
+    fake.rpc.match_stats = () => [{ kind: 'team', team: 'U9', name: null, games: 1, wins: 1, draws: 0, losses: 0, goals_for: 2, goals_against: 0, played: null, goals: null }];
+    fake.db.matches = [
+      { team: 'U9', played_on: addDays(today(), -2), opponent: 'Динамо', goals_for: 2, goals_against: 0, lifecycle_status: 'legacy' },
+      { team: 'U9', played_on: addDays(today(), -1), opponent: 'Отменен', goals_for: 5, goals_against: 0, lifecycle_status: 'cancelled' },
+    ];
+    render(<Stats />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Матчи' }));
+    await screen.findByLabelText('Сводка матчей');
+    const items = within(screen.getByText('Последние матчи').closest('details') as HTMLElement).getAllByRole('listitem').map(e => e.textContent);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatch(/Динамо/);
+  });
+
+  it('#893 в английском интерфейсе подпись процента побед на английском', () => {
+    expect(EN['процент побед']).toBe('win rate');
+    expect(EN['Процент побед']).toBe('Win rate');
   });
 });

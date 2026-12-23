@@ -140,7 +140,8 @@ end $$;
 select pg_temp.login(41);
 create temp table zb on commit drop as select pg_temp.zero_arg() v;
 select pg_temp.login(11);
-select is((select v from zb), pg_temp.zero_arg(), 'С2: экраны на пустом клубе ведут себя как у администратора Kickstart');
+-- С 0421 первый администратор клуба ещё и получатель наличных: сводка расчётов ему открыта (Д9), у администратора Kickstart отказ
+select is(replace((select v from zb), 'cash_settlement_overview: forbidden; ', ''), replace(pg_temp.zero_arg(), 'cash_settlement_overview: forbidden; ', ''), 'С2: экраны на пустом клубе ведут себя как у администратора Kickstart');
 select is(regexp_replace((select v from zb), '[a-z_]+: forbidden; ', '', 'g'), '', 'С2: ошибок, кроме отказа по роли, нет');
 select pg_temp.login(41);
 
