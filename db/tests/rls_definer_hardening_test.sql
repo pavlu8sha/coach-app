@@ -262,6 +262,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'missed_trainings_list',
         -- 0397: итоги за 3 месяца; итоги только родителю (is_guardian_of внутри), слово пишут тренер этой группы и администратор клуба (month_note_access внутри)
         'child_quarter_summary', 'quarter_notes_list', 'quarter_note_set',
+        -- 0438: настройку записи меняет администратор своего клуба, список и запись — родитель с действующим доступом к ребёнку (parent_access_ok внутри)
+        'club_event_signup_set', 'parent_events', 'parent_event_join', 'parent_event_leave',
         -- 0421: группы ведёт администратор своего клуба (is_admin() и my_club внутри), права выдаёт только активный Owner (is_owner внутри)
         'group_admin_list', 'group_save', 'group_delete', 'club_access_list', 'club_access_set');
 

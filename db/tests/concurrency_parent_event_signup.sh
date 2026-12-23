@@ -31,4 +31,10 @@ leave() { { as "$1"; for e in $EVS; do echo "select public.parent_event_leave('$
 leave "$P1" "$K1" & A=$!; leave "$P1" "$K1" & B=$!; wait $A; wait $B
 n=$(q -c "select count(*) filter (where l.to_status = 'cancelled') = count(distinct p.id) filter (where p.status = 'cancelled') from club_event_participants p join club_events e on e.id = p.event_id join club_event_participant_log l on l.participant_id = p.id where e.club_id = '$CL'")
 [ "$n" = t ] && ok "двойная отмена записана один раз" || bad "двойная отмена задвоила историю"
+# одно и то же изменение настройки двумя окнами: одна запись в истории мероприятия
+EV=$(echo "$EVS" | head -1)
+toggle() { { as "$AD"; echo "select public.club_event_signup_set('$EV', false, null);"; } | $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" >/dev/null 2>&1; }
+toggle & A=$!; toggle & B=$!; wait $A; wait $B
+n=$(q -c "select (select count(*) from club_event_log where event_id = '$EV' and action = 'updated') || '|' || parent_signup from club_events where id = '$EV'")
+[ "$n" = "1|false" ] && ok "двойное изменение настройки записано один раз" || bad "настройка: $n"
 exit $fail
