@@ -70,7 +70,10 @@ select pg_temp.actor('admin2');
 select throws_ok(format('select pg_temp.chg(%L, %L)', s, k), 'P0002', 'payment not found', 'С4. чужой клуб: ' || s)
   from (values ('camp_payments', 'camp1'), ('match_payments', 'match'), ('tournament_payments', 'tour'), ('service_payments', 'own'), ('payments', 'sub')) v(s, k);
 select throws_ok($$select pg_temp.chg('service_payments', 'own')$$, 'P0002', 'payment not found', '[public.payment_method_change(text,uuid,text,text)] cross-club');
-select pg_temp.actor(a), throws_ok($$select pg_temp.chg('service_payments', 'own')$$, '42501', 'forbidden', 'С4. закрыто: ' || a) from unnest(array['local', 'parent']) a;
+select pg_temp.actor('local');
+select throws_ok($$select pg_temp.chg('service_payments', 'own')$$, '42501', 'forbidden', 'С4. закрыто: local');
+select pg_temp.actor('parent');
+select throws_ok($$select pg_temp.chg('service_payments', 'own')$$, '42501', 'forbidden', 'С4. закрыто: parent');
 select throws_ok($$select 1 from public.payment_method_source('service_payments', pg_temp.id('own'))$$, '42501', null, 'внутренняя функция клиенту закрыта');
 
 -- С1, С2, С8: каждый вид
