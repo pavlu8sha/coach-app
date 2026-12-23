@@ -141,6 +141,12 @@
       ],
       "test": "homework_contracts_test.sql",
       "concurrency": "concurrency_homework.sh"
+    },
+    "public.player_guardians": {
+      "test": "homework_contracts_test.sql"
+    },
+    "public.parental_consents": {
+      "test": "homework_contracts_test.sql"
     }
   },
   "exceptions": []
