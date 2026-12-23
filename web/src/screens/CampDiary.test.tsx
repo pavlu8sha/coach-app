@@ -739,3 +739,25 @@ it('В1, В3: при одной номинации 1–5 остается пре
   expect(screen.queryByRole('button', { name: 'Остальным 4' })).toBeNull();
   expect(within(row('Test Player')).getByRole('button', { name: /^Дисциплина/ })).toBeDisabled();
 });
+
+it('В9: последний день выбирается только из дней сбора, поля даты нет; «До конца» снимает выезд', async () => {
+  fake.rpc.camp_diary_read = () => ({ ...two, role: 'admin', people: [{ id: 'p', name: 'Test Player', last: null }, { id: 'q', name: 'Second Player', last: '2025-01-02' }] });
+  const write = vi.fn(() => 8);
+  fake.rpc.camp_diary_write = write;
+  const { container } = renderScoped(<CampDiary cid="camp" />);
+  await openTab('Состав');
+  await click('Выезд');
+  expect(container.querySelector('input[type="date"]')).toBeNull();
+  const day = screen.getByRole('combobox', { name: /Test Player/ });
+  expect(within(day).getAllByRole('option').map(o => (o as HTMLOptionElement).value)).toEqual(['', '2025-01-02', '2025-01-03']);
+  fireEvent.focus(day);
+  fireEvent.click(day);
+  expect(write).not.toHaveBeenCalled();
+  fireEvent.change(day, { target: { value: '2025-01-02' } });
+  await waitFor(() => expect(write).toHaveBeenCalledWith(expect.objectContaining({ op: 'departure', payload: { participant: 'p', day: '2025-01-02' } })));
+  const second = screen.getByRole('combobox', { name: /Second Player/ });
+  expect(second).toHaveValue('2025-01-02');
+  await waitFor(() => expect(second).toBeEnabled());
+  fireEvent.change(second, { target: { value: '' } });
+  await waitFor(() => expect(write).toHaveBeenLastCalledWith(expect.objectContaining({ op: 'departure', payload: { participant: 'q', day: null } })));
+});

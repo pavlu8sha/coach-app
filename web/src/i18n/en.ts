@@ -70,6 +70,7 @@ export const EN: Record<string, string> = {
   'Открыть исправления': 'Start correction',
   'Распределение': 'Assignment',
   'Выезд': 'Departure',
+  'До конца': 'Full camp',
   'Номинации': 'Categories',
   'Все участники': 'All participants',
   'Комнаты': 'Rooms',
