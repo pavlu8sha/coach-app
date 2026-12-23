@@ -1669,6 +1669,26 @@ with m(migration, applied) as (values
         where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or (a.grantee<>p.proowner and
           (a.grantee is distinct from (select oid from pg_catalog.pg_roles where rolname='authenticated') or a.is_grantable)))))
   ), false)),
+  ('0427_equipment_catalog_identity', coalesce((
+    pg_catalog.to_regclass('public.equipment_products') is not null
+    and pg_catalog.to_regclass('public.equipment_catalog') is not null
+    and pg_catalog.to_regprocedure('public.parent_access_ok(uuid,uuid)') is not null
+    and exists (select 1 from pg_catalog.pg_proc p
+      where p.oid=pg_catalog.to_regprocedure('public.equipment_catalog_identity(uuid,uuid)')
+      and p.proargnames=array['p_club','p_player'] and p.pronargdefaults=0
+      and p.prosecdef and p.provolatile='s' and p.proconfig=array['search_path=""']
+      and p.prorettype='pg_catalog.jsonb'::pg_catalog.regtype and p.prokind='f'
+      and p.prolang=(select oid from pg_catalog.pg_language where lanname='plpgsql')
+      and not p.proisstrict and not p.proretset
+      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)),'UTF8')),'hex')='2bc7394654a867018b9936e0291dc9afb661f2453860a88b70f5b1d66e31c588'
+      and (select count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='equipment_catalog_identity')=1
+      and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
+      and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
+      and not pg_catalog.has_function_privilege('service_role',p.oid,'execute')
+      and not exists (select 1 from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+        where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or (a.grantee<>p.proowner and
+          (a.grantee is distinct from (select oid from pg_catalog.pg_roles where rolname='authenticated') or a.is_grantable))))
+    )),false)),
   ('0405_equipment_product_identity', coalesce((
     exists (select 1 from pg_class c where c.oid = to_regclass('public.equipment_products')
       and c.relkind = 'r' and c.relrowsecurity and not c.relforcerowsecurity
@@ -1856,6 +1876,10 @@ overrides(migration, status) as (
   union all select '0365_guardian_coverage', case
     when coalesce((select applied from m where migration = '0365_guardian_coverage'), false) then 'APPLIED'
     when exists (select from pg_catalog.pg_proc where pronamespace = 'public'::pg_catalog.regnamespace and proname = 'guardian_coverage') then 'UNKNOWN'
+    else 'NOT_APPLIED' end
+  union all select '0427_equipment_catalog_identity', case
+    when coalesce((select applied from m where migration='0427_equipment_catalog_identity'),false) then 'APPLIED'
+    when exists(select 1 from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='equipment_catalog_identity') then 'UNKNOWN'
     else 'NOT_APPLIED' end
   union all select '0405_equipment_product_identity', case
     when coalesce((select applied from m where migration='0405_equipment_product_identity'), false) then 'APPLIED'

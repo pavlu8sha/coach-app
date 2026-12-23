@@ -1,59 +1,10 @@
 {
   "contracts": {
-    "public.player_manual_telegram": {
-      "test": "rls_player_manual_telegram_test.sql"
-    },
-    "public.player_manual_telegram_source": {
-      "test": "rls_player_manual_telegram_test.sql"
-    },
-    "public.users": {
-      "test": "rls_player_manual_telegram_test.sql"
-    },
-    "public.player_guardians": {
-      "test": "rls_player_manual_telegram_test.sql"
-    },
-    "public.parental_consents": {
-      "test": "rls_player_manual_telegram_test.sql"
-    },
-    "public.players": {
-      "test": "rls_player_manual_telegram_test.sql"
-    },
-    "public.club_settings": {
-      "test": "rls_player_manual_telegram_test.sql"
-    },
-    "public.consent_test_parents": {
-      "test": "rls_player_manual_telegram_test.sql"
-    },
-    "public.consent_versions": {
-      "test": "rls_player_manual_telegram_test.sql"
-    },
-    "public.consent_doc_versions": {
-      "test": "rls_player_manual_telegram_test.sql"
-    },
-    "public.player_manual_telegram_guardian_removed()": {
-      "roles": []
-    },
-    "public.player_manual_telegram_guardian_added()": {
-      "roles": []
-    },
-    "public.player_manual_telegram_advance(uuid,uuid,boolean,text)": {
-      "roles": []
-    },
-    "public.player_manual_telegram_source_changed()": {
-      "roles": []
-    },
-    "public.player_manual_telegram_policy_changed()": {
-      "roles": []
-    },
-    "public.player_manual_telegram_contact(uuid,uuid,text,text,boolean,text)": {
+    "public.equipment_catalog_identity(uuid,uuid)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_player_manual_telegram_test.sql",
-      "concurrency": "concurrency_manual_parent_telegram.sh"
-    },
-    "public.child_links": {
-      "test": "rls_player_manual_telegram_test.sql"
+      "test": "rls_equipment_catalog_identity_test.sql"
     }
   },
   "exceptions": []
