@@ -1,7 +1,12 @@
 -- 0440: «Каникулы» для индивидуальных и вратарских занятий клуба: не создавать на эти даты и отменить уже созданные.
 -- Условия: docs/SCHEDULE_HOLIDAY_ACCEPTANCE.md (К-12). Тесты: db/tests/rls_individual_holiday_test.sql, db/tests/concurrency_individual_holiday.sh.
 -- Автосоздание (ind_autocreate) уже пропускает занятия из individual_skips, его тело не меняется.
--- Применять в SQL Editor целиком, сначала db/ops/preflight.sql. Откат: db/ops/rollback-0440-individual-holiday.sql.
+-- Требует 0429 (пояс клуба). Применять в SQL Editor целиком, сначала db/ops/preflight.sql. Откат: db/ops/rollback-0440-individual-holiday.sql.
+
+do $m$
+begin
+  if to_regprocedure('public.club_tz()') is null then raise exception '0440: сначала примените 0429'; end if;
+end $m$;
 
 -- Отличает пропуск из-за каникул от занятия, удаленного вручную: снятие каникул возвращает только свои
 alter table public.individual_skips add column if not exists holiday boolean not null default false;
@@ -12,7 +17,7 @@ declare club uuid := public.my_club();
 begin
   if public.current_user_id() is null or not public.is_admin() or club is null then raise exception 'forbidden' using errcode = '42501'; end if;
   if d_from is null or d_to is null or d_from > d_to or d_to - d_from > 90 then raise exception 'invalid date range' using errcode = '22023'; end if;
-  if d_to < public.tbilisi_day(now()) then raise exception 'date in the past' using errcode = '22023'; end if;
+  if d_to < public.tbilisi_day((select public.club_tz()), now()) then raise exception 'date in the past' using errcode = '22023'; end if;
   return club;
 end $$;
 
@@ -23,14 +28,14 @@ language sql stable security definer set search_path = '' as $$
   select s.external_id, s.starts_at, s.goalkeepers, s.id, s.auto,
          case when exists (select 1 from public.individual_bookings b where b.session_id = s.id and (b.paid or b.attended is not null)) then 'kept' else 'cancel' end
     from public.individual_sessions s
-   where s.club_id = club and s.starts_at >= d_from and s.starts_at < d_to + 1 and s.starts_at > (now() at time zone 'Asia/Tbilisi')
+   where s.club_id = club and s.starts_at >= d_from and s.starts_at < d_to + 1 and s.starts_at > (now() at time zone (select public.club_tz()))
   union all
   select x.ext, x.starts, x.goalkeepers, null::uuid, true,
          case when exists (select 1 from public.individual_skips k where k.club_id = club and k.external_id = x.ext) then 'skipped' else 'new' end
     from (select public.ind_ext_id(d::date, t.start_time, t.goalkeepers) as ext, d::date + t.start_time as starts, t.goalkeepers
             from public.individual_templates t cross join generate_series(d_from::timestamp, d_to::timestamp, interval '1 day') d
            where t.club_id = club and t.active and extract(isodow from d)::int = t.isodow) x
-   where x.starts > (now() at time zone 'Asia/Tbilisi')
+   where x.starts > (now() at time zone (select public.club_tz()))
      and not exists (select 1 from public.individual_sessions s where s.club_id = club and s.external_id = x.ext)
 $$;
 
@@ -102,7 +107,7 @@ end $$;
 -- Снятие: автосоздание снова разрешено на будущие даты периода. Удаленные вручную занятия и прежние записи не возвращаются.
 create or replace function public.ind_holiday_clear(d_from date, d_to date) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare club uuid := public.ind_holiday_check(d_from, d_to); n int; first_ date := greatest(d_from, public.tbilisi_day(now()));
+declare club uuid := public.ind_holiday_check(d_from, d_to); n int; first_ date := greatest(d_from, public.tbilisi_day((select public.club_tz()), now()));
 begin
   perform pg_advisory_xact_lock(hashtextextended('ind_holiday|' || club, 0));
   delete from public.individual_skips k where k.club_id = club and k.holiday

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import { backStack } from '../nav/backStack';
 import AdminPrices from './AdminPrices';
+import { setCurrency } from '../lib/currency';
 
 const month = (n: number) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + n, 1).toLocaleDateString('en-CA').slice(0, 7); };
 const lastDay = (n: number) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + n + 1, 0).toLocaleDateString('en-CA'); };
@@ -62,6 +63,18 @@ describe('Цена на период', () => {
     expect(screen.getByRole('checkbox', { name: 'Isani U12' })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'U13-A' })).not.toBeChecked();
     expect(screen.getByLabelText('По месяц включительно')).toHaveValue(month(1));
+  });
+
+  it('ЦП-01: предел суммы берется из валюты клуба', async () => {
+    setCurrency('KZT');
+    try {
+      await open();
+      fireEvent.click(screen.getByRole('checkbox', { name: 'U13-A' }));
+      fireEvent.change(screen.getByLabelText('Цена, ₸'), { target: { value: '150000' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Проверить' }));
+      await waitFor(() => expect(fake.rpcCalls('price_period_preview')).toHaveLength(1));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    } finally { act(() => setCurrency('GEL')); }
   });
 
   it('ЦП-01: без групп, без суммы, с прошлым месяцем и с концом раньше начала запрос не уходит', async () => {

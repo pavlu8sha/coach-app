@@ -1,3 +1,5 @@
+import { currencySign, maxAmount } from '../lib/currency';
+import { clubDay } from '../lib/clubTime';
 import { useEffect, useState } from 'react';
 import { canonicalLocation } from '../lib/branches';
 import { supabase } from '../lib/supabase';
@@ -18,13 +20,13 @@ interface Preview { groups: PreviewGroup[]; update: number; closed: number; manu
 interface Result { groups: number; rows: number }
 interface Period { key: string; ids: string[]; names: string[]; amount: number; from: string; to: string }
 
-const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)}\u00a0₾`;
+const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)}\u00a0${currencySign()}`;
 const monthLabel = (iso: string) => {
   const [y, m] = iso.split('-').map(Number);
   const s = new Date(y, m - 1, 1).toLocaleDateString(lang() === 'en' ? 'en' : 'ru', { month: 'long', year: 'numeric' }).replace(/\sг\.$/, '');
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
-const thisMonth = () => new Date().toLocaleDateString('en-CA').slice(0, 7);
+const thisMonth = () => clubDay().slice(0, 7);
 const rangeLabel = (from: string, to: string) => (from.slice(0, 7) === to.slice(0, 7) ? monthLabel(from) : `${monthLabel(from)} – ${monthLabel(to)}`);
 const subs = (n: number) => trn(n, ['абонемент', 'абонемента', 'абонементов'], ['subscription', 'subscriptions']);
 const playersWord = (n: number) => trn(n, ['игрок', 'игрока', 'игроков'], ['player', 'players']);
@@ -35,7 +37,7 @@ const known = (m: string): string | null => {
   if (conflict) return tr('Внутри этого периода уже есть своя цена: {x}. Отмените ее или выберите другие месяцы.', { x: conflict[1] });
   if (m.includes('price period in the past')) return tr('Цену можно задать с текущего или будущего месяца: прошлые месяцы остаются по своей цене.');
   if (m.includes('invalid price period')) return tr('Проверьте месяцы: «по» не раньше «с», период не больше 12 месяцев.');
-  if (m.includes('invalid price amount')) return tr('Цена — число от 0 до 100000.');
+  if (m.includes('invalid price amount')) return tr('Цена — число от 0 до {n}.', { n: maxAmount() });
   if (m.includes('group has no subscription')) return tr('В одной из выбранных групп нет абонемента.');
   return genericKnown(m);
 };
@@ -100,7 +102,7 @@ export default function PricePeriod({ onBack, onSaved }: { onBack: () => void; o
 
   const check = async () => {
     if (!picked.length) return setError(tr('Выберите хотя бы одну группу.'));
-    if (!amount.trim() || !Number.isFinite(num) || num < 0 || num > 100000) return setError(tr('Цена — число от 0 до 100000.'));
+    if (!amount.trim() || !Number.isFinite(num) || num < 0 || num > maxAmount()) return setError(tr('Цена — число от 0 до {n}.', { n: maxAmount() }));
     if (!from || !to) return setError(tr('Укажите месяцы.'));
     if (from < thisMonth()) return setError(tr('Цену можно задать с текущего или будущего месяца: прошлые месяцы остаются по своей цене.'));
     if (to < from) return setError(tr('Конец периода раньше начала.'));

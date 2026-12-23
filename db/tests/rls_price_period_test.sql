@@ -4,7 +4,7 @@ begin;
 create extension if not exists pgtap;
 create function tp(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-000004390' || lpad(n::text, 3, '0'))::uuid $$;
 create function m(n int) returns date language sql stable as $$ select (date_trunc('month', tbilisi_day(now())) + make_interval(months => n))::date $$;
-select plan(58);
+select plan(60);
 
 insert into clubs (id, name) values (tp(1), 'Клуб Ц'), (tp(2), 'Другой клуб Ц');
 insert into users (id, telegram_id, display_name, is_admin) values (tp(3), 43900003, 'Админ Ц', true), (tp(4), 43900004, 'Админ другого клуба', true), (tp(5), 43900005, 'Тренер Ц', false), (tp(6), 43900006, 'Родитель Ц', false);
@@ -57,6 +57,8 @@ select throws_ok($$select price_period_set(array[tp(11)], m(1), m(13), 100)$$, '
 select throws_ok($$select price_period_set(array[tp(11)], m(1) + 1, m(2), 100)$$, '22023', 'invalid price period', 'ЦП-01: не первое число');
 select throws_ok($$select price_period_set(array[tp(11)], m(1), m(1), -1)$$, '22023', 'invalid price amount', 'ЦП-01: отрицательная сумма');
 select throws_ok($$select price_period_set(array[tp(11)], m(1), m(1), 'NaN')$$, '22023', 'invalid price amount', 'ЦП-01: NaN');
+select throws_ok($$select price_period_preview(array[tp(11)], m(1), m(1), 10000001)$$, '22023', 'invalid price amount', 'ЦП-01: сумма больше предела');
+select lives_ok($$select price_period_preview(array[tp(11)], m(1), m(1), 150000)$$, 'ЦП-01: у клуба в другой валюте цена бывает больше 100000');
 select throws_ok($$select price_period_set(array[tp(11), tp(14)], m(1), m(1), 100)$$, '42501', null, 'ЦП-08: группа другого клуба в списке отклоняет все');
 
 -- ЦП-03: предпросмотр

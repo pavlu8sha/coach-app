@@ -1,12 +1,17 @@
 -- 0439: цена абонемента на период (несколько групп, месяцы «с» и «по») из приложения вместо SQL-скрипта.
 -- Условия: docs/PRICE_PERIOD_ACCEPTANCE.md. Тесты: db/tests/rls_price_period_test.sql, db/tests/concurrency_price_period.sh.
 -- Таблицы не меняются: период это строка prices с группой и valid_to (последний день месяца «по»); tariff_for уже берет ее на эти месяцы.
--- Применять в SQL Editor целиком, сначала db/ops/preflight.sql. Откат: db/ops/rollback-0439-price-period.sql.
+-- Требует 0429 (пояс клуба). Применять в SQL Editor целиком, сначала db/ops/preflight.sql. Откат: db/ops/rollback-0439-price-period.sql.
+
+do $m$
+begin
+  if to_regprocedure('public.club_tz()') is null then raise exception '0439: сначала примените 0429'; end if;
+end $m$;
 
 -- Проверка входа. Группы своего клуба, с абонементом; месяцы первым числом, не раньше текущего, не больше 12.
 create or replace function public.price_period_check(gids uuid[], m_from date, m_to date, amt numeric) returns uuid
 language plpgsql stable security definer set search_path = '' as $$
-declare club uuid := public.my_club(); cur date := date_trunc('month', public.tbilisi_day(now()))::date;
+declare club uuid := public.my_club(); cur date := date_trunc('month', public.tbilisi_day((select public.club_tz()), now()))::date;
 begin
   if public.current_user_id() is null or not public.is_admin() or club is null then raise exception 'forbidden' using errcode = '42501'; end if;
   if gids is null or cardinality(gids) = 0 or cardinality(gids) > 100 then raise exception 'groups required' using errcode = '22023'; end if;
@@ -20,7 +25,7 @@ begin
     raise exception 'invalid price period' using errcode = '22023';
   end if;
   if m_from < cur then raise exception 'price period in the past' using errcode = '22023'; end if;
-  if amt is null or amt < 0 or amt > 100000 then raise exception 'invalid price amount' using errcode = '22023'; end if;
+  if amt is null or amt < 0 or amt > 10000000 then raise exception 'invalid price amount' using errcode = '22023'; end if;
   return club;
 end $$;
 
@@ -104,7 +109,7 @@ end $$;
 -- Отмена: ids строк prices. Будущий период удаляется, идущий обрывается концом прошлого месяца.
 create or replace function public.price_period_cancel(ids uuid[]) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare club uuid := public.my_club(); cur date := date_trunc('month', public.tbilisi_day(now()))::date;
+declare club uuid := public.my_club(); cur date := date_trunc('month', public.tbilisi_day((select public.club_tz()), now()))::date;
         pr record; subs uuid[]; one uuid[]; log_rows jsonb; log_prices jsonb := '[]'::jsonb; n_rows int := 0; n int := 0; locked uuid[];
 begin
   if public.current_user_id() is null or not public.is_admin() or club is null then raise exception 'forbidden' using errcode = '42501'; end if;

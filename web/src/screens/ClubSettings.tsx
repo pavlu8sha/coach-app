@@ -1,5 +1,7 @@
 import ClubPassportEditor from './ClubPassportEditor';
 import ClubColor from './ClubColor';
+import ClubCurrency from './ClubCurrency';
+import ClubTimeZone from './ClubTimeZone';
 import { BRAND_COLOR_KEY } from '../lib/clubColor';
 import { SettingHistory } from './SettingHistory';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
@@ -7,6 +9,7 @@ import { useDirtyGuard } from '../nav';
 import { useEffect, useRef, useState } from 'react';
 import { useApplyGroupOrder, useRefreshGroupOrder } from '../lib/groupOrder';
 import { CAMPS_SIGNUP_NOTIFY_KEY, CHAMP_FEE_KEY, MATCH_DURATION_KEY, SETTINGS, campSignupNotifyOn, settingError, settingFlagOn, settingText, useClubSettings, type SettingDef, type SettingValues } from '../lib/clubSettings';
+import { useIsOwner } from '../lib/ownerAccess';
 import { writeSetting } from '../lib/settingWrite';
 import { Pill, SwitchRow } from '../ui/components';
 import { Loading } from './Message';
@@ -101,7 +104,7 @@ function FlagRow({ def, savedOn, inherited, clubId, onSaved }: { def: SettingDef
   const inputId = `setting-${def.key}`;
   const toggle = async (next: boolean) => {
     if (busy) return;
-    const failText = next ? tr('Не удалось включить уведомления.') : tr('Не удалось выключить уведомления.');
+    const failText = def.ownerOnly ? tr('Не удалось сохранить настройку.') : next ? tr('Не удалось включить уведомления.') : tr('Не удалось выключить уведомления.');
     setBusy(true);
     setMsg(null);
     try {
@@ -133,7 +136,7 @@ function FlagRow({ def, savedOn, inherited, clubId, onSaved }: { def: SettingDef
 }
 
 interface TeamLabels { heading: string; team: string; value: string; add: string; reset: string; placeholder: string }
-const FEE_LABELS: TeamLabels = { heading: tr('Свои значения команд'), team: tr('Команда'), value: tr('Взнос, ₾'), add: tr('Добавить'), reset: tr('Команда снова берет общий взнос.'), placeholder: tr('Например U13-A') };
+const FEE_LABELS: TeamLabels = { heading: tr('Свои значения команд'), team: tr('Команда'), get value() { return tr('Взнос, ₾'); }, add: tr('Добавить'), reset: tr('Команда снова берет общий взнос.'), placeholder: tr('Например U13-A') };
 const DURATION_LABELS: TeamLabels = { heading: tr('Своя длительность матча у команд'), team: tr('Команда (длительность матча)'), value: tr('Длительность, минут'), add: tr('Добавить длительность'), reset: tr('Команда снова берет общую длительность.'), placeholder: tr('Например U8') };
 
 // Свои значения настройки по командам (область = название команды): взнос за чемпионат (matches.champFee) и длительность матча (matches.durationMin).
@@ -178,6 +181,7 @@ function TeamValues({ settingKey, labels, clubId, teams, onSaved }: { settingKey
 
 export default function ClubSettings() {
   const s = useClubSettings(undefined, true);
+  const isOwner = useIsOwner();
   const [historyVersion, setHistoryVersion] = useState(0);
   const saved = () => {
     setHistoryVersion(v => v + 1);
@@ -196,7 +200,8 @@ export default function ClubSettings() {
   const general = SETTINGS.filter(d => d.kind !== 'flag');
   const groups = [...new Set(general.map(x => x.group))];
   // Все переключатели уведомлений в одном разделе, по группам в порядке списка SETTINGS.
-  const flags = SETTINGS.filter(d => d.kind === 'flag');
+  const flags = SETTINGS.filter(d => d.kind === 'flag' && !d.ownerOnly);
+  const ownerFlags = isOwner ? SETTINGS.filter(d => d.kind === 'flag' && d.ownerOnly) : [];
   const flagGroups = [...new Set(flags.map(x => x.group))];
   const values: SettingValues = s.values;
   return (
@@ -205,6 +210,8 @@ export default function ClubSettings() {
       <p className="muted" style={{ marginBottom: 12 }}>{tr('Общие значения для всего приложения. Цены, расписание и реквизиты оплаты правятся в своих разделах.')}</p>
       <SettingHistory club={s.clubId} version={historyVersion} />
       <ClubPassportEditor clubId={s.clubId} />
+      <ClubCurrency clubId={s.clubId} onSaved={saved} />
+      <ClubTimeZone clubId={s.clubId} onSaved={saved} />
       <ClubColor clubId={s.clubId} saved={values[BRAND_COLOR_KEY]} onSaved={saved} />
       <section aria-labelledby="club-notifications-title">
         <h2 id="club-notifications-title" className="ks-section-title">{tr('Уведомления')}</h2>
@@ -217,6 +224,12 @@ export default function ClubSettings() {
           </div>
         ))}
       </section>
+      {ownerFlags.length > 0 && (
+        <section aria-labelledby="club-owner-flags-title">
+          <h2 id="club-owner-flags-title" className="ks-section-title">{tr('Только для владельца')}</h2>
+          {ownerFlags.map(d => <FlagRow key={d.key} def={d} savedOn={settingFlagOn(values[d.key])} inherited={false} clubId={s.clubId!} onSaved={saved} />)}
+        </section>
+      )}
       {groups.map(g => (
         <section key={g}>
           <h3 className="ks-section-title">{g}</h3>
