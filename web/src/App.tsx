@@ -507,7 +507,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
     : (admin || coach) && tab === 'cmatches' ? <CoachMatches groups={allGroups.length ? allGroups : coachGroups} admin={admin} allTeams={!admin} mine={coachGroups} />
     : coach && tab === 'group' ? <Group groups={coachGroups} notify />
     : coach && tab === 'attendance' ? <Stats own />
-    : coach && tab === 'ledger' ? <TrainerLog readOnly />
+    : coach && tab === 'ledger' ? <TrainerLog key={uid} readOnly />
     : tab === 'schedule' ? (admin || coach || !hasKids ? <Schedule all={admin} results={!guestOnly} linkCta={!admin && !coach && !locAdmin && !hasKids} /> : <ParentSchedule />)
     : !admin && !coach && tab === 'matches' ? <Matches />
     : !admin && !coach && tab === 'profile' ? <Profile />

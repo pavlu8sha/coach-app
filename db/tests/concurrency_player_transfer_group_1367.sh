@@ -134,6 +134,7 @@ state() {
    (select jsonb_agg(to_jsonb(z) order by z.id) from player_group_history z where z.player_id in ('$p','$p2')))"
 }
 before=$(state)
+q -f db/ops/rollback-0401-transfer-next-month-subscription.sql  # 0401 дополняет тело 0364: сначала ее откат
 q -f db/ops/rollback-0364-player-transfer-group.sql
 [[ "$(state)" == "$before" ]]
 [[ "$(q -c "select to_regprocedure('public.player_transfer_group(uuid,uuid,date,boolean,jsonb)') is null and to_regprocedure('public.player_save_group_checked(uuid,uuid,jsonb,jsonb,uuid,boolean)') is null and to_regprocedure('public.player_save(uuid,uuid,jsonb,jsonb)') is not null")" == t ]]
