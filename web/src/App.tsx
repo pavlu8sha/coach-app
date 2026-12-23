@@ -20,6 +20,9 @@ import { myKidsAuthEvent } from './screens/MyKids';
 import { progressAuthEvent } from './screens/PlayerProgress';
 import { parentEquipmentAuthEvent } from './screens/ParentEquipment';
 import { attentionAuthEvent } from './screens/Attention';
+import { onCurrency, currency } from './lib/currency';
+import { clubZone, onClubZone } from './lib/clubTime';
+import { clubCurrencyAuthEvent, loadClubCurrency } from './lib/clubCurrency';
 import { clubColorAuthEvent, restoreClubColor, restoreTelegramColor } from './lib/clubColor';
 import { ownerRequestKeysAuthEvent } from './lib/ownerRequestKey';
 import { clubProfileAuthEvent } from './lib/clubProfile';
@@ -97,6 +100,7 @@ export function Shell({ onReenter = closeApp }: { onReenter?: () => void } = {})
       attentionAuthEvent(ev, session);
       ownerRequestKeysAuthEvent(ev, session);
       clubColorAuthEvent(ev, session);
+      clubCurrencyAuthEvent(ev, session);
       diaryLinksAuthEvent(ev, session);
     });
     return () => sub?.data?.subscription?.unsubscribe();
@@ -136,6 +140,8 @@ function AccountShell({ actor, epoch }: { actor: ShellActor; epoch: number }) {
 function ShellInner({ preview, setPreview, actor, epoch }: {
   preview: Role | null; setPreview: (r: Role | null) => void; actor: ShellActor; epoch: number;
 }) {
+  useSyncExternalStore(onCurrency, currency, currency); // смена валюты клуба перерисовывает суммы
+  useSyncExternalStore(onClubZone, clubZone, clubZone); // смена пояса клуба перерисовывает даты и время
   const [adminReal, setAdmin] = useState(false);
   const [assigned, setCoachGroups] = useState<CoachGroup[]>([]);
   const [available, setAllGroups] = useState<CoachGroup[]>([]); // все группы: администратору и тренеру (тренеры ведут все группы, миграция 0042)
@@ -290,8 +296,9 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
       const isAdm = Boolean(r.data.is_admin);
       // у администратора вкладка «Ребенок» нужна, только если он сам родитель
       // дети по серверному списку (my_children, 0215): тот же предикат доступа, что в RLS; ошибка не открывает вкладку «Ребенок»
-      const mine = await loadMyChildren();
+      const [mine, currencyError] = await Promise.all([loadMyChildren(), loadClubCurrency(userId)]);
       if (!current()) return;
+      if (currencyError) return failSections('валюта клуба', currencyError); // суммы без верной валюты не показываем (0423)
       // #1360: ошибка чтения детей, групп тренера или локаций не равна «ничего нет»: иначе родитель или тренер молча попадает в чужой набор разделов
       if (mine.error) return failSections('список детей', mine.error);
       const kidsCount = mine.kids?.length ?? 0;
