@@ -1,0 +1,25 @@
+name: Exact weekend preview focused web proof
+on:
+  push:
+    branches: [ci/1227-weekend-scoped-current-20261223]
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3e2d78f615124168f1dd1505722482f12f5961f0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          test "$(git rev-parse HEAD)" = 3e2d78f615124168f1dd1505722482f12f5961f0
+          test "$(git rev-parse HEAD^{tree})" = 501014a4666227701e48d00ec5ffafc2152ae040
+          cd web
+          npm ci
+          npm test -- src/screens/WeekendPlacesPreview.test.tsx src/screens/Individual.test.tsx src/AppSections.test.tsx src/App.auth.test.tsx src/screens/CoachToday.week.app.test.tsx src/i18n/i18n.test.tsx src/noRawErrors.test.ts src/noYo.test.ts
+          npm run build
