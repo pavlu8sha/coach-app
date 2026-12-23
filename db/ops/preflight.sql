@@ -1652,6 +1652,17 @@ with m(migration, applied) as (values
     and to_regprocedure('public.child_month_summary(uuid,date)') is null
     and to_regprocedure('public.month_note_set(uuid,date,text)') is null and to_regprocedure('public.month_notes_list(uuid,date)') is null
   ), false)),
+  ('0388_club_photos_guest_read', (
+    to_regclass('public.club_photos') is not null
+    and exists (select from pg_catalog.pg_policies where schemaname='public' and tablename='club_photos'
+      and policyname='club_photos_guest_read' and cmd='SELECT' and roles=array['anon']::name[] and qual like '%club_photos_guest_ok(club_id)%')
+    and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.club_photos_guest_ok(uuid)') and prosecdef
+      and proconfig = array['search_path=""'] and prosrc like '%kicksapp%' and has_function_privilege('anon', oid, 'execute'))
+    and pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'select')
+    and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'insert')
+    and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
+    and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
+  )),
   ('0394_public_card_color', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.public_card_color(text)')
       and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
@@ -1779,6 +1790,11 @@ overrides(migration, status) as (
     when coalesce((select applied from m where migration = '0397_quarter_summary'), false) then 'SUPERSEDED'
     else 'NOT_APPLIED'
   end
+  union all select '0388_club_photos_guest_read', case
+    when coalesce((select applied from m where migration='0388_club_photos_guest_read'),false) then 'APPLIED'
+    when to_regclass('public.club_photos') is not null and (
+      exists (select from pg_catalog.pg_policies where schemaname='public' and tablename='club_photos' and policyname='club_photos_guest_read')) then 'UNKNOWN'
+    else 'NOT_APPLIED' end
   union all select '0173_consent_access', case
     when not coalesce((select applied from m where migration = '0173_consent_access'), false) then 'NOT_APPLIED'
     when not (

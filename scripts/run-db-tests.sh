@@ -66,7 +66,7 @@ DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0422_session_moved_unscheduled.sh 
 # Пакет второго клуба (#1236: 0359-0363, 0367, 0368, 0376-0384, 0387) пересоздаёт функции многих старых миграций.
 # Откат идёт от новых миграций к старым, поэтому откат старой миграции проверяется на базе без этого пакета;
 # откаты самого пакета проверяются ниже своими блоками.
-club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422)_ ]]; }
+club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388)_ ]]; }
 preflight_partial() {  # $1 метка, $2 шаблон пропускаемых файлов (egrep), остальные аргументы: ожидаемые NOT_APPLIED строки
   local label=$1 skip=$2; shift 2
   local pdb="${DB}_pre"
@@ -1144,9 +1144,9 @@ $PSQL -q -d postgres -c "drop database if exists $rb81"
 preflight_partial "без 0282" '0282_fee_pay_request_id' 0282_fee_pay_request_id
 preflight_partial "без 0340" '0340_player_lifecycle' 0340_player_lifecycle
 # 0362 строится на паспорте 0359–0361 (bot_username, club_profile_save), поэтому на базе без них пропускается вместе с ними.
-preflight_partial "без 0359, 0360, 0361 и 0362" '0359_club_profile|0360_club_profile_short_logo|0361_club_profile_bot|0362_club_invite_login' 0359_club_profile 0360_club_profile_short_logo 0361_club_profile_bot 0362_club_invite_login
-preflight_partial "без 0360, 0361 и 0362" '0360_club_profile_short_logo|0361_club_profile_bot|0362_club_invite_login' 0360_club_profile_short_logo 0361_club_profile_bot 0362_club_invite_login
-preflight_partial "без 0361 и 0362" '0361_club_profile_bot|0362_club_invite_login' 0361_club_profile_bot 0362_club_invite_login
+preflight_partial "без 0359, 0360, 0361 и 0362" '0359_club_profile|0360_club_profile_short_logo|0361_club_profile_bot|0362_club_invite_login|0388_club_photos_guest_read' 0359_club_profile 0360_club_profile_short_logo 0361_club_profile_bot 0362_club_invite_login 0388_club_photos_guest_read
+preflight_partial "без 0360, 0361 и 0362" '0360_club_profile_short_logo|0361_club_profile_bot|0362_club_invite_login|0388_club_photos_guest_read' 0360_club_profile_short_logo 0361_club_profile_bot 0362_club_invite_login 0388_club_photos_guest_read
+preflight_partial "без 0361 и 0362" '0361_club_profile_bot|0362_club_invite_login|0388_club_photos_guest_read' 0361_club_profile_bot 0362_club_invite_login 0388_club_photos_guest_read
 preflight_partial "без 0362" '0362_club_invite_login' 0362_club_invite_login
 preflight_partial "без 0362 и 0363" '0362_club_invite_login|0363_club_isolation_base' 0362_club_invite_login 0363_club_isolation_base
 preflight_partial "без 0363" '0363_club_isolation_base' 0363_club_isolation_base
@@ -1162,8 +1162,8 @@ preflight_partial "без 0377" '0377_club_isolation_events' 0377_club_isolation
 preflight_partial "без 0377, 0378 и 0379" '0377_club_isolation_events|0378_club_isolation_sessions|0379_club_isolation_payments|0422_session_moved_unscheduled' 0377_club_isolation_events 0378_club_isolation_sessions 0379_club_isolation_payments
 preflight_partial "без 0378 и 0379" '0378_club_isolation_sessions|0379_club_isolation_payments|0422_session_moved_unscheduled' 0378_club_isolation_sessions 0379_club_isolation_payments
 preflight_partial "без 0379 и 0380" '0379_club_isolation_payments|0380_club_isolation_players|0422_session_moved_unscheduled' 0379_club_isolation_payments 0380_club_isolation_players
-preflight_partial "без 0380 и 0381" '0380_club_isolation_players|0381_club_isolation_single|0422_session_moved_unscheduled' 0380_club_isolation_players 0381_club_isolation_single
-preflight_partial "без 0381 и 0382" '0381_club_isolation_single|0382_club_isolation_points' 0381_club_isolation_single 0382_club_isolation_points
+preflight_partial "без 0380 и 0381" '0380_club_isolation_players|0381_club_isolation_single|0422_session_moved_unscheduled|0388_club_photos_guest_read' 0380_club_isolation_players 0381_club_isolation_single 0388_club_photos_guest_read
+preflight_partial "без 0381 и 0382" '0381_club_isolation_single|0382_club_isolation_points|0388_club_photos_guest_read' 0381_club_isolation_single 0382_club_isolation_points 0388_club_photos_guest_read
 preflight_partial "без 0382 и 0383" '0382_club_isolation_points|0383_club_isolation_points_check' 0382_club_isolation_points 0383_club_isolation_points_check
 preflight_partial "без 0382" '0382_club_isolation_points' 0382_club_isolation_points
 preflight_partial "без 0383 и 0384" '0383_club_isolation_points_check|0384_club_isolation_notify' 0383_club_isolation_points_check 0384_club_isolation_notify
@@ -1492,6 +1492,20 @@ if [ "$(st422)" = APPLIED ] \
 else echo "${out422:-}" | grep -E '^ *not ok|ERROR' || true; echo "not ok - rollback 0422 не отработал (0422=$(st422))"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb422"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0422-session-moved-unscheduled.sql >/dev/null 2>&1 || { echo "not ok - rollback 0422 перед откатом 0387"; fail=1; }
+# Откат 0388 (#828): гость не читает фото клуба, 0381 остается APPLIED; повторное применение снова APPLIED, тест проходит.
+# Затем 0388 снимается: ее политика держит колонку club_photos.club_id, которую убирает откат 0381.
+st388() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
+echo "== rollback 0388 (db/ops/rollback-0388-club-photos-guest-read.sql)"
+if [ "$(st388 0388_club_photos_guest_read)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0388-club-photos-guest-read.sql >/dev/null 2>&1 \
+   && [ "$(st388 0388_club_photos_guest_read)" = NOT_APPLIED ] && [ "$(st388 0381_club_isolation_single)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0388_club_photos_guest_read.sql >/dev/null 2>&1 \
+   && [ "$(st388 0388_club_photos_guest_read)" = APPLIED ] \
+   && out388=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_club_photos_guest_test.sql 2>&1) \
+   && ! printf '%s\n' "$out388" | grep '^not ok' >/dev/null && printf '%s\n' "$out388" | grep '^ok' >/dev/null; then
+  echo "ok - rollback 0388 закрыл фото клуба гостю, повторное применение дает APPLIED и тест проходит"
+else echo "${out388:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0388 не отработал (0388=$(st388 0388_club_photos_guest_read))"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0388-club-photos-guest-read.sql >/dev/null 2>&1 || { echo "not ok - rollback 0388 перед откатом пакета"; fail=1; }
 # Откат 0387 (#1236 этап 4): без создания клуба и правил общего бота; 0384 остается APPLIED, 0387 NOT_APPLIED;
 # повторное применение снова APPLIED, тест проходит. Затем 0387 снимается перед откатом 0384.
 st387() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0387_second_club_launch" {print $3}'; }
