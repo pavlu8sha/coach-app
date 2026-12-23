@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { clubDay } from '../lib/clubTime';
 import { fmtDate, groupInOrder, plural } from '../lib/coach';
 import {
   CONSENT_VERSION, SKILLS, checkVideoFile, cleanupVideos, homeworkError, hwRpc, loadHomeworkState, sendVideo, skillLabel,
@@ -22,8 +23,8 @@ const STATUS: Record<SubmissionStatus, { label: string; tone: Tone }> = {
   retry: { label: tr('Повторить'), tone: 'danger' },
 };
 const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
-/** Дата по Тбилиси из времени сервера. */
-export const dayOf = (ts: string) => fmtDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tbilisi' }).format(new Date(ts)));
+/** День по часам клуба из времени сервера. */
+export const dayOf = (ts: string) => fmtDate(clubDay(ts));
 
 /** Показывать ли семье вход: раздел включен клубом (Э1) или выключен, но есть что отозвать (Д6). */
 export function useHomeworkForFamily(): boolean {

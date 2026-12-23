@@ -1,3 +1,4 @@
+import { intlZone } from './clubTime';
 import { locale, tr } from '../i18n';
 export type ArticleAudience = 'guest' | 'parent' | 'both';
 export type ArticleStatus = 'draft' | 'published';
@@ -61,7 +62,7 @@ export function articleDate(value: string | null | undefined): string {
   if (!value) return '';
   const date = value.length > 10 ? new Date(value) : new Date(`${value}T12:00:00`);
   if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Tbilisi' });
+  return date.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric', timeZone: intlZone() });
 }
 
 export const SECTION_LABEL: Record<ArticleSection, string> = {
