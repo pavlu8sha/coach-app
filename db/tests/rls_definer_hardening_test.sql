@@ -270,7 +270,9 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         -- 0429: пояс клуба меняет администратор своего клуба (is_admin() и my_club внутри); club_tz отдает только пояс клуба вошедшего
         'club_tz', 'club_time_zone_set',
         -- 0426: загрузка игроков из таблицы, её отмена и список; только администратор своего клуба (is_admin() и my_club внутри)
-        'players_import', 'players_import_undo', 'players_import_list');
+        'players_import', 'players_import_undo', 'players_import_list',
+        -- 0447: выгрузка данных клуба; только владелец своего клуба (is_owner и my_club внутри)
+        'club_export_begin', 'club_export_section');
 
 select is(
   (select coalesce(string_agg(proname, ', ' order by proname), '') from pg_temp.unexpected_authenticated_definers),

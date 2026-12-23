@@ -1,27 +1,40 @@
 {
   "contracts": {
-    "public.players_import(uuid,jsonb,boolean)": {
+    "public.club_export_begin()": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_players_import_test.sql",
-      "concurrency": "concurrency_players_import.sh"
+      "test": "rls_club_export_test.sql",
+      "concurrency": "concurrency_club_export.sh"
     },
-    "public.players_import_undo(uuid)": {
+    "public.club_export_section(uuid,text,integer)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_players_import_test.sql",
-      "concurrency": "concurrency_players_import.sh"
+      "test": "rls_club_export_test.sql"
     },
-    "public.players_import_list()": {
+    "public.club_export_finish(uuid,boolean)": {
       "roles": [
-        "authenticated"
+        "service_role"
       ],
-      "test": "rls_players_import_test.sql"
+      "test": "rls_club_export_test.sql",
+      "concurrency": "concurrency_club_export.sh"
     },
-    "public.player_imports": {
-      "test": "rls_players_import_test.sql"
+    "public.club_export_stale()": {
+      "roles": [
+        "service_role"
+      ],
+      "test": "rls_club_export_test.sql"
+    },
+    "public.club_export_removed(uuid[])": {
+      "roles": [
+        "service_role"
+      ],
+      "test": "rls_club_export_test.sql",
+      "concurrency": "concurrency_club_export.sh"
+    },
+    "public.club_exports": {
+      "test": "rls_club_export_test.sql"
     }
   },
   "exceptions": []

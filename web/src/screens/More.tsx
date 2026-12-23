@@ -36,7 +36,7 @@ export default function More({ groups, mine = [], bar, onMenuChanged, onGroupsCh
   // раздел — вторая запись стека; вложенные экраны раздела (карточка, форма) лежат выше и каталогом не подменяются
   const base = nav.entries[1];
   const subId = base?.screen === 'section' ? base.params.id : null;
-  const sub: SectionId | 'owner' | 'owner-access' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | 'owner-directions' | 'owner-other-income' | 'cash-handover' | null = (subId === 'owner' || subId === 'owner-access' || subId === 'owner-expenses' || subId === 'owner-salaries' || subId === 'owner-pay-rates' || subId === 'owner-report' || subId === 'owner-directions' || subId === 'owner-other-income') && owner ? subId : subId === 'cash-handover' ? subId : subId && isSection(subId) ? subId : null;
+  const sub: SectionId | 'owner' | 'owner-access' | 'owner-export' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | 'owner-directions' | 'owner-other-income' | 'cash-handover' | null = (subId === 'owner' || subId === 'owner-access' || subId === 'owner-export' || subId === 'owner-expenses' || subId === 'owner-salaries' || subId === 'owner-pay-rates' || subId === 'owner-report' || subId === 'owner-directions' || subId === 'owner-other-income') && owner ? subId : subId === 'cash-handover' ? subId : subId && isSection(subId) ? subId : null;
   if (sub) {
     return (
       <NavEntry index={nav.depth - 1}>
@@ -84,6 +84,7 @@ export default function More({ groups, mine = [], bar, onMenuChanged, onGroupsCh
           <ListRow icon="wallet-cards" title={tr('Итоги за период')} sub={[tr('Получено, расходы, выплаты и остаток к выплате')]} onClick={() => nav.push('section', { id: 'owner-report' })} />
           <ListRow icon="wallet-cards" title={tr('Прочие поступления')} sub={[tr('Спонсоры и другие деньги клубу, внесенные вручную')]} onClick={() => nav.push('section', { id: 'owner-other-income' })} />
         <ListRow icon="wallet-cards" title={tr('Результат по направлениям')} sub={[tr('Деньги по направлениям, мероприятия и сборы, филиалы')]} onClick={() => nav.push('section', { id: 'owner-directions' })} />
+          <ListRow icon="wallet-cards" title={tr('Выгрузка данных')} sub={[tr('Все данные клуба одним файлом Excel')]} onClick={() => nav.push('section', { id: 'owner-export' })} />
         </div>
       )}
       {onPreview && (

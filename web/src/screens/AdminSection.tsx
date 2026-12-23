@@ -27,6 +27,7 @@ import CashHandover from './CashHandover';
 import OwnerOtherIncome from './OwnerOtherIncome';
 import OwnerReport from './OwnerReport';
 import OwnerSalaries from './OwnerSalaries';
+import ClubExport from './ClubExport';
 import OwnerIncome from './OwnerIncome';
 import PaymentInfoEditor from './PaymentInfoEditor';
 import { VerifiedPlayers } from './Players';
@@ -38,7 +39,7 @@ import Stats from './Stats';
 import TrainerLog from './TrainerLog';
 
 // Экран раздела администратора: одинаков, лежит ли раздел на нижней панели или в «Еще»
-export default function AdminSection({ id, groups, mine, onMenuChanged, onGroupsChanged, canOpenGuardianCoverage = false, clubEventActor }: { id: SectionId | 'owner' | 'owner-access' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | 'owner-directions' | 'owner-other-income' | 'cash-handover'; groups: CoachGroup[]; mine?: CoachGroup[]; onMenuChanged: () => void; onGroupsChanged?: () => void; canOpenGuardianCoverage?: boolean; clubEventActor?: TodayMutationActor }) {
+export default function AdminSection({ id, groups, mine, onMenuChanged, onGroupsChanged, canOpenGuardianCoverage = false, clubEventActor }: { id: SectionId | 'owner' | 'owner-access' | 'owner-export' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | 'owner-directions' | 'owner-other-income' | 'cash-handover'; groups: CoachGroup[]; mine?: CoachGroup[]; onMenuChanged: () => void; onGroupsChanged?: () => void; canOpenGuardianCoverage?: boolean; clubEventActor?: TodayMutationActor }) {
   switch (id) {
     case 'sessions': return <Sessions groups={groups} admin />;
     case 'players': return <VerifiedPlayers />;
@@ -67,6 +68,7 @@ export default function AdminSection({ id, groups, mine, onMenuChanged, onGroups
     case 'pcheck': return <PointsCheck />;
     case 'menu': return <MenuSettings onChanged={onMenuChanged} />;
     case 'owner-access': return <OwnerAccess />; // право проверяет сервер (0421)
+    case 'owner-export': return <ClubExport />; // право проверяет сервер (0447)
     case 'owner-expenses': return <OwnerExpenses />; // право проверяет сервер (0250)
     case 'owner-salaries': return <OwnerSalaries />; // право проверяет сервер (0257)
     case 'owner-pay-rates': return <OwnerPayRates />; // право проверяет сервер (0258)
