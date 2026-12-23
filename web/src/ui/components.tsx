@@ -317,6 +317,12 @@ const NAV_ICONS = {
     </>
   ),
   star: <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z" />,
+  layers: (
+    <>
+      <path d="M12 3l9 5-9 5-9-5z" />
+      <path d="M3 12.5l9 5 9-5M3 17l9 5 9-5" />
+    </>
+  ),
   'user-round-cog': (
     <>
       <circle cx="10" cy="8" r="4" />
