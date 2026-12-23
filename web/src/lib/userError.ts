@@ -1,7 +1,10 @@
 import { tr } from '../i18n';
 export const ERR_NETWORK = tr('Нет связи. Проверьте интернет и попробуйте еще раз.');
+/** База отменила запрос по лимиту времени: запрос откатывается целиком, связь ни при чем (инцидент 23.12.2026, «Каникулы»). */
+export const ERR_DB_TIMEOUT = tr('База не успела выполнить действие, оно не сохранено. Попробуйте еще раз. Если не поможет, сообщите администратору.');
 export const ERR_GENERIC = tr('Не удалось выполнить действие. Попробуйте еще раз.');
 
+const DB_TIMEOUT = /statement timeout|lock timeout|57014|55P03/i;
 const NETWORK = /fetch|network|failed to load|timeout|load failed/i;
 
 /**
@@ -11,6 +14,7 @@ const NETWORK = /fetch|network|failed to load|timeout|load failed/i;
  */
 export function fallbackError(raw: string): string {
   console.error('ошибка действия', raw);
+  if (raw === ERR_DB_TIMEOUT || DB_TIMEOUT.test(raw)) return ERR_DB_TIMEOUT;
   return raw === ERR_NETWORK || NETWORK.test(raw) ? ERR_NETWORK : ERR_GENERIC;
 }
 

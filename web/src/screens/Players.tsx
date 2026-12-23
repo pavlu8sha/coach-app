@@ -13,10 +13,10 @@ import { EmptyState, ListRow, Pill, SearchInput, type Tone } from '../ui/compone
 import { FilterSheet } from '../ui/FilterSheet';
 import { BackNav } from '../ui/nav';
 import { Failure, Loading } from './Message';
-import { tariffFor } from './MonthPayments';
+import { paidInFull, tariffFor } from './MonthPayments';
 import PlayerCard, { type CardPlayer } from './PlayerCard';
 import PlayerEdit, { type PlayerForm } from './PlayerEdit';
-import GuardianCoverage from './GuardianCoverage';
+import GuardianCoverage, { CoverageLoading } from './GuardianCoverage';
 import { tr } from '../i18n';
 
 interface ProfileRow { first_name: string | null; last_name: string | null; primary_position: string | null; jersey_number: number | null; jersey_team: string | null; jersey_season_start: string | null }
@@ -40,7 +40,7 @@ const monthLabel = (month: string) => new Date(month + 'T12:00:00').toLocaleDate
 /** Статус оплаты абонемента за месяц: как в «Оплатах за месяц» (списано и скидка считаются оплаченным). */
 function payState(got: number, tariff: number | null, sub?: Sub): { tone: Tone; label: string } {
   if (sub?.written_off) return { tone: 'neutral', label: tr('Списано') };
-  if (sub?.discount && got > 0) return { tone: 'success', label: tr('Скидка') };
+  if (sub?.discount && got > 0 && !paidInFull(got, tariff)) return { tone: 'success', label: tr('Скидка') };
   if (tariff !== null && got >= tariff) return { tone: 'success', label: tr('Оплачено') };
   if (got > 0) return { tone: 'warning', label: tr('Частично') };
   return { tone: 'danger', label: tr('Не платил') };
@@ -103,7 +103,7 @@ export function VerifiedPlayers({ coverageBack }: { coverageBack?: () => void } 
   if (access?.active()) return coverageBack
     ? <GuardianCoverage key={access.epoch} back={coverageBack} isScopeActive={access.active} fromRequests />
     : <Players key={access.epoch} memoScope={access} />;
-  if (coverageBack) return <main className="page">{coverageReturn}<h1>{tr('Игроки · Привязки родителей')}</h1><p role="status">{tr('Загрузка…')}</p></main>;
+  if (coverageBack) return <main className="page guardian-coverage">{coverageReturn}<h1>{tr('Игроки · Привязки родителей')}</h1><CoverageLoading /></main>;
   return <Loading title={tr('Игроки')} />;
 }
 
