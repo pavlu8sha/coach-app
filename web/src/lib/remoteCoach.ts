@@ -55,7 +55,10 @@ export async function loadRemoteState(): Promise<RemoteState | null> {
 }
 
 /** Функций 0423 еще нет в базе: раздела подписки нет, это не ошибка. */
-export const remoteMissing = (e: unknown): boolean => /Could not find the function|schema cache/.test((e as { message?: string })?.message ?? '');
+export const remoteMissing = (e: unknown): boolean => {
+  const err = (e ?? {}) as { message: string };
+  return /Could not find the function|schema cache/.test(err.message);
+};
 
 /** Можно ли отправить видео: у игрока клуба ограничений подписки нет. */
 export const remoteCanSend = (r: RemoteView | null | undefined): boolean => !r || (r.state === 'active' && videosLeft(r) > 0);
