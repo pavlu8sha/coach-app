@@ -24,8 +24,8 @@ begin
   perform set_config('role', case when t = 'server' then 'service_role' else 'authenticated' end, true);
   perform set_config('request.jwt.claims', case when t = 'server' then '{"role":"service_role"}' else json_build_object('sub', pg_temp.id(t), 'role', 'authenticated')::text end, true);
 end $$;
-create function pg_temp.pl(n int) returns uuid language sql security definer as $$ select player_id from public.remote_members where club_id = pg_temp.id('c' || n) order by created_at, id limit 1 $$;
-create function pg_temp.mem(n int) returns uuid language sql security definer as $$ select id from public.remote_members where club_id = pg_temp.id('c' || n) order by created_at, id limit 1 $$;
+create function pg_temp.pl(n int) returns uuid language sql security definer as $$ select player_id from public.remote_members where club_id = pg_temp.id('c' || n) order by request_id limit 1 $$;
+create function pg_temp.mem(n int) returns uuid language sql security definer as $$ select id from public.remote_members where club_id = pg_temp.id('c' || n) order by request_id limit 1 $$;
 create function pg_temp.per(n int) returns uuid language sql security definer as $$ select id from public.remote_periods where member_id = pg_temp.mem(n) order by starts_at desc limit 1 $$;
 create function pg_temp.sub(p uuid) returns uuid language sql security definer as $$ select id from public.homework_submissions where player_id = p order by created_at desc, id limit 1 $$;
 -- все данные подписки, заданий и денег клуба n: попытка из другого клуба не меняет ни одной строки
