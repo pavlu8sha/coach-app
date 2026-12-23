@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fmtDate, groupInOrder, plural } from '../lib/coach';
 import {
-  CONSENT_VERSION, SKILLS, checkVideoFile, homeworkError, hwRpc, loadHomeworkState, sendVideo, skillLabel,
+  CONSENT_VERSION, REMOTE_CONSENT_VERSION, SKILLS, checkVideoFile, homeworkError, hwRpc, loadHomeworkState, sendVideo, skillLabel,
   type FamilyTask, type FamilyView, type Submission, type SubmissionStatus, type UploadProgress,
 } from '../lib/homework';
 import { remoteCanSend, tbilisiDate, videosLeft, type RemoteView } from '../lib/remoteCoach';
@@ -140,7 +140,7 @@ function Consent({ view, playerId, reload }: { view: FamilyView; playerId: strin
     setBusy(true);
     setError(null);
     try {
-      await hwRpc('homework_consent_set', { p: playerId, p_on: on, p_version: CONSENT_VERSION });
+      await hwRpc('homework_consent_set', { p: playerId, p_on: on, p_version: view.remote ? REMOTE_CONSENT_VERSION : CONSENT_VERSION });
       await reload();
     } catch (e) {
       setError(homeworkError(e));

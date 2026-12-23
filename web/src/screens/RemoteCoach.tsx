@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ADMIN_CHAT } from '../lib/clubInfo';
 import { CONSENT_VERSIONS } from '../lib/consent';
 import { newFeeKey } from '../lib/feePay';
 import { hwRpc } from '../lib/homework';
@@ -7,6 +6,7 @@ import { loadRemoteState, remoteError, tbilisiDate, videosLeft, type RemoteOffer
 import { useDirtyGuard, useNav, useSubEntry } from '../nav';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
+import { ClubLink } from '../ui/ClubLinks';
 import { EmptyState, Pill } from '../ui/components';
 import { BackNav } from '../ui/nav';
 import HomeworkFamily from './HomeworkFamily';
@@ -92,7 +92,7 @@ export default function RemoteCoach({ onBack }: { onBack: () => void }) {
         <>
           <h2>{tr('Как оплатить')}</h2>
           <p>{tr('Переведите {price} ₾ по реквизитам и пришлите чек администратору. В сообщении укажите имя ребенка.', { price: data.offer.price })}</p>
-          <a className="ks-btn" href={ADMIN_CHAT} target="_blank" rel="noreferrer">{tr('Отправить чек администратору')}</a>
+          <ClubLink kind="adminChat" className="ks-btn">{tr('Отправить чек администратору')}</ClubLink>
           <PaymentInfo />
         </>
       )}

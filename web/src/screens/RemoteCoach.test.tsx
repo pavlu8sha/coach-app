@@ -149,6 +149,14 @@ describe('задания дистанционного ученика', () => {
     expect(screen.queryByLabelText('Снять или выбрать видео')).toBeNull();
     expect(screen.getByText(/оплатите следующий месяц/)).toBeInTheDocument();
   });
+  it('разрешение на видео: текст про назначенного тренера и своя версия', async () => {
+    fake.rpc.homework_player = () => ({ enabled: true, name: 'Ваня', active: true, consent: false, can_consent: true, can_submit: true, my_consent: null, tasks: [task], history: [], remote: view() });
+    fake.rpc.homework_consent_set = () => null;
+    open(nav => <HomeworkFamily playerId="p1" onBack={() => nav.back()} />);
+    expect(await screen.findByText('Видео видят только вы, тренер, которого назначил клуб, и администратор клуба.')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Разрешаю отправлять видео тренеру'));
+    await waitFor(() => expect(fake.rpcCalls('homework_consent_set')).toEqual([{ p: 'p1', p_on: true, p_version: 'remote-v1' }]));
+  });
   it('игрока клуба подписка не касается', async () => { await show(null); expect(screen.getByLabelText('Снять или выбрать видео')).toBeInTheDocument(); expect(screen.queryByText(/Осталось видео/)).toBeNull(); });
 });
 

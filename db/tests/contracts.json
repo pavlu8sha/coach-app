@@ -1,146 +1,178 @@
 {
   "contracts": {
-    "public.homework_tasks": {
-      "test": "homework_contracts_test.sql"
+    "public.remote_settings": {
+      "test": "remote_contracts_test.sql"
     },
-    "public.homework_assignments": {
-      "test": "homework_contracts_test.sql"
+    "public.remote_members": {
+      "test": "remote_contracts_test.sql"
     },
-    "public.homework_video_consents": {
-      "test": "homework_contracts_test.sql"
+    "public.remote_periods": {
+      "test": "remote_contracts_test.sql"
     },
-    "public.homework_submissions": {
-      "test": "homework_contracts_test.sql"
+    "public.players": {
+      "test": "remote_contracts_test.sql"
     },
-    "public.points_ledger": {
-      "test": "homework_contracts_test.sql"
+    "public.service_payments": {
+      "test": "remote_contracts_test.sql"
     },
-    "public.homework_state()": {
+    "public.remote_state()": {
       "roles": [
         "authenticated"
       ],
-      "test": "homework_contracts_test.sql"
+      "test": "remote_contracts_test.sql"
+    },
+    "public.remote_admin()": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "remote_contracts_test.sql"
+    },
+    "public.remote_students()": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "remote_contracts_test.sql"
+    },
+    "public.remote_apply(uuid,text,integer,text,text)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "remote_contracts_test.sql",
+      "concurrency": "concurrency_remote_coach.sh"
+    },
+    "public.remote_leave(uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "remote_contracts_test.sql",
+      "concurrency": "concurrency_remote_coach.sh"
+    },
+    "public.remote_settings_save(boolean,numeric,integer,integer)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "remote_contracts_test.sql",
+      "concurrency": "concurrency_remote_coach.sh"
+    },
+    "public.remote_set_coach(uuid,uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "remote_contracts_test.sql",
+      "concurrency": "concurrency_remote_coach.sh"
+    },
+    "public.remote_confirm_payment(uuid,numeric,timestamp with time zone,text,date,uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "remote_contracts_test.sql",
+      "concurrency": "concurrency_remote_coach.sh"
+    },
+    "public.remote_void_payment(uuid,text)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "remote_contracts_test.sql",
+      "concurrency": "concurrency_remote_coach.sh"
+    },
+    "public.remote_remind_ending()": {
+      "roles": [
+        "service_role"
+      ],
+      "test": "remote_contracts_test.sql",
+      "concurrency": "concurrency_remote_coach.sh"
     },
     "public.homework_library()": {
       "roles": [
         "authenticated"
       ],
-      "test": "homework_contracts_test.sql"
+      "test": "remote_contracts_test.sql"
     },
     "public.homework_queue(integer)": {
       "roles": [
         "authenticated"
       ],
-      "test": "homework_contracts_test.sql"
+      "test": "remote_contracts_test.sql"
     },
     "public.homework_player(uuid)": {
       "roles": [
         "authenticated"
       ],
-      "test": "homework_contracts_test.sql"
-    },
-    "public.homework_upload_path(uuid)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "homework_contracts_test.sql"
-    },
-    "public.homework_video_path(uuid)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "homework_contracts_test.sql"
-    },
-    "public.homework_set_enabled(boolean)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "homework_contracts_test.sql",
-      "concurrency": "concurrency_homework.sh"
-    },
-    "public.homework_task_save(uuid,jsonb)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "homework_contracts_test.sql",
-      "concurrency": "concurrency_homework.sh"
-    },
-    "public.homework_task_status(uuid,text)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "homework_contracts_test.sql",
-      "concurrency": "concurrency_homework.sh"
+      "test": "remote_contracts_test.sql"
     },
     "public.homework_assign(uuid,uuid[],uuid,date)": {
       "roles": [
         "authenticated"
       ],
-      "test": "homework_contracts_test.sql",
+      "test": "remote_contracts_test.sql",
       "concurrency": "concurrency_homework.sh"
     },
     "public.homework_unassign(uuid)": {
       "roles": [
         "authenticated"
       ],
-      "test": "homework_contracts_test.sql",
+      "test": "remote_contracts_test.sql",
       "concurrency": "concurrency_homework.sh"
     },
     "public.homework_review(uuid,boolean,integer,text)": {
       "roles": [
         "authenticated"
       ],
-      "test": "homework_contracts_test.sql",
-      "concurrency": "concurrency_homework.sh"
-    },
-    "public.homework_review_cancel(uuid)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "homework_contracts_test.sql",
+      "test": "remote_contracts_test.sql",
       "concurrency": "concurrency_homework.sh"
     },
     "public.homework_consent_set(uuid,boolean,text)": {
       "roles": [
         "authenticated"
       ],
-      "test": "homework_contracts_test.sql",
+      "test": "remote_contracts_test.sql",
       "concurrency": "concurrency_homework.sh"
     },
     "public.homework_submit_begin(uuid,uuid,bigint,text)": {
       "roles": [
         "authenticated"
       ],
-      "test": "homework_contracts_test.sql",
-      "concurrency": "concurrency_homework.sh"
-    },
-    "public.homework_withdraw(uuid)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "homework_contracts_test.sql",
+      "test": "remote_contracts_test.sql",
       "concurrency": "concurrency_homework.sh"
     },
     "public.homework_submit_finish(uuid,boolean,bigint)": {
       "roles": [
         "service_role"
       ],
-      "test": "homework_contracts_test.sql",
+      "test": "remote_contracts_test.sql",
       "concurrency": "concurrency_homework.sh"
     },
     "public.homework_purge_list(integer)": {
       "roles": [
         "service_role"
       ],
-      "test": "homework_contracts_test.sql",
+      "test": "remote_contracts_test.sql",
       "concurrency": "concurrency_homework.sh"
     },
-    "public.homework_purge_done(uuid[])": {
+    "public.cash_find_players(text)": {
       "roles": [
-        "service_role"
+        "authenticated"
       ],
-      "test": "homework_contracts_test.sql",
-      "concurrency": "concurrency_homework.sh"
+      "test": "remote_contracts_test.sql"
+    },
+    "public.cash_day_service(date)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "remote_contracts_test.sql"
+    },
+    "public.cash_report(date,date,text,uuid,text)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "remote_contracts_test.sql"
+    },
+    "public.erase_parent(uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "remote_contracts_test.sql",
+      "concurrency": "concurrency_remote_coach.sh"
     }
   },
   "exceptions": []

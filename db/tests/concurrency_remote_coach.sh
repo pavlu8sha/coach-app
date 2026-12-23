@@ -20,6 +20,7 @@ delete from players where id in (select id from gone);
 alter table service_payments enable trigger user;
 delete from notifications where user_id in ('${P}a1', '${P}a2', '${P}d1');
 delete from audit_log where actor_id in ('${P}a1', '${P}a2', '${P}d1') or entity_id in (select id from gone) or entity_id = '${P}c1';
+delete from data_requests where user_id = '${P}d1'; delete from coach_groups where user_id = '${P}a2'; delete from groups where club_id = '${P}c1';
 delete from users where id in ('${P}a1', '${P}a2', '${P}d1'); delete from clubs where id = '${P}c1'; delete from consent_versions where version = 'rc-conc';
 commit;
 SQL
@@ -47,10 +48,36 @@ if [ "$(grep -l 'subscription changed' "$out"/p* | wc -l)" = 1 ] && [ "$(q -c "s
   echo "ok - remote: из двух одновременных подтверждений записано одно"
 else echo "not ok - remote: одновременные подтверждения"; cat "$out"/p*; fail=1; fi
 # В1: два разных задания на одно оставшееся место
-q -c "insert into homework_video_consents (player_id, parent_id, granted) values ('$PL', '${P}d1', true)"
+q -c "insert into homework_video_consents (player_id, parent_id, granted, text_version) values ('$PL', '${P}d1', true, 'remote-v1')"
 for n in 1 2; do (ids d1; echo "select homework_submit_begin('$PL', '${P}1$n', 10, 'video/mp4'); select pg_sleep(0.6); commit;") | $PSQL -At -d "$DB" >"$out/v$n" 2>&1 & done; wait
 if [ "$(grep -l 'video limit reached' "$out"/v* | wc -l)" = 1 ] && [ "$(q -c "select count(*) from homework_submissions where player_id = '$PL'")" = 1 ]; then
   echo "ok - remote: две одновременные отправки не превышают лимит видео"
 else echo "not ok - remote: лимит при одновременных отправках"; cat "$out"/v*; fail=1; fi
+# Повтор одной операции из двух сеансов: twice <кто|srv> <вызов>
+twice() {
+  for n in 1 2; do ( { [ "$1" = srv ] && echo "begin; select set_config('role','service_role',true), set_config('request.jwt.claims','{\"role\":\"service_role\"}',true);" || ids "$1"; }
+    echo "select 'r=' || coalesce(($2)::text, ''); select pg_sleep(0.4); commit;") | $PSQL -At -d "$DB" >"$out/t$n" 2>&1 & done; wait
+}
+# check <описание> <сколько ошибок допустимо> <ожидаемо> <запрос>
+check() {
+  local got err; got=$(q -c "$4"); err=$(cat "$out"/t1 "$out"/t2 | grep -c ERROR)
+  [ "$got" = "$3" ] && [ "$err" = "$2" ] && echo "ok - remote: $1" || { echo "not ok - remote: $1, получено $got, ошибок $err"; cat "$out"/t*; fail=1; }
+}
+q -c "insert into groups (id, club_id, name) values ('${P}91', '${P}c1', 'U9'); insert into coach_groups (user_id, group_id) values ('${P}a2', '${P}91')"
+twice a1 "remote_set_coach('$M', '${P}a2')"
+check "двойное назначение тренера: одно сообщение" 0 1 "select count(*) from notifications where user_id = '${P}a2' and kind = 'remote_coach'"
+twice a1 "remote_settings_save(true, 95, 2, 24)"
+check "двойное сохранение условий: одна запись в журнале" 0 "95.00 1" "select (select price from remote_settings where club_id = '${P}c1') || ' ' || (select count(*) from audit_log where entity_id = '${P}c1' and action = 'remote_settings')"
+q -c "update remote_periods set ends_at = now() + interval '1 day' where member_id = '$M'"
+twice srv "remote_remind_ending()"
+check "двойное напоминание: одно сообщение" 0 1 "select count(*) from notifications where user_id = '${P}d1' and kind = 'remote_ending'"
+R=$(q -c "select id from remote_periods where member_id = '$M'")
+twice a1 "remote_void_payment('$R', 'Ошибка')"
+check "двойная отмена оплаты: одно сторно" 0 "1 0.00" "select count(*) filter (where op = 'reversal') || ' ' || sum(amount) from service_payments where player_id = '$PL'"
+twice d1 "remote_leave('$M')"
+check "двойной уход: ученик закрыт, платежи на месте" 0 "t 2" "select (select (closed_at is not null)::text::char from remote_members where id = '$M') || ' ' || (select count(*) from service_payments where player_id = '$PL')"
+q -c "insert into data_requests (id, user_id, kind, status) values ('${P}51', '${P}d1', 'delete', 'open')"
+twice a1 "erase_parent('${P}51')"
+check "двойное удаление данных родителя: выполнено один раз" 2 1 "select count(*) from audit_log where action = 'erase_parent' and entity_id = '${P}d1'"
 rm -rf "$out"; clean
 exit $fail

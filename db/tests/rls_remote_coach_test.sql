@@ -56,7 +56,7 @@ select is((select count(*)::int from pg_proc where pronamespace = 'public'::regn
 select is((select string_agg(proname, ',' order by proname) from pg_proc where pronamespace = 'public'::regnamespace and proname like 'remote\_%' and has_function_privilege('authenticated', oid, 'execute')),
   'remote_admin,remote_apply,remote_confirm_payment,remote_leave,remote_set_coach,remote_settings_save,remote_state,remote_students,remote_void_payment', 'П1: приложению открыты только девять функций');
 select is((select string_agg(proname, ',') from pg_proc where pronamespace = 'public'::regnamespace and proname like 'remote\_%' and has_function_privilege('service_role', oid, 'execute')), 'remote_remind_ending', 'П1: серверу только напоминание');
-select is((select count(*)::int from pg_proc where pronamespace = 'public'::regnamespace and (proname like 'remote\_%' or proname like 'homework\_%') and not (prosecdef and proconfig = array['search_path=public, pg_temp'])), 0,
+select is((select count(*)::int from pg_proc where pronamespace = 'public'::regnamespace and (proname like 'remote\_%' or proname like 'homework\_%') and not (prosecdef and proconfig = array['search_path=""'])), 0,
   'П1: безопасный search_path, в том числе у исправленных функций');
 
 -- О1: настройки

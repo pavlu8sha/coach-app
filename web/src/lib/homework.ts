@@ -17,6 +17,8 @@ export const skillLabel = (s: string) => SKILL_LABEL[s as Skill] ?? s;
 
 /** Версия текста разрешения на экране семьи. Меняется вместе с текстом, homework_consent_set и docs/HOMEWORK_ACCEPTANCE.md. */
 export const CONSENT_VERSION = 'v1';
+/** То же для дистанционного ученика (0423): видео видит назначенный клубом тренер, а не тренер группы. */
+export const REMOTE_CONSENT_VERSION = 'remote-v1';
 
 export interface HomeworkState { enabled: boolean; keep?: boolean; staff: boolean; admin: boolean; pending: number | null }
 export interface FamilyTask {

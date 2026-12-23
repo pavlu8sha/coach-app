@@ -21,6 +21,7 @@ end $h$;
 
 select pg_temp.swap_text('public.erase_parent(uuid)', $a$  perform public.remote_erase_parent(req.user_id);
   update users set display_name = null where id = req.user_id;$a$, $b$  update users set display_name = null where id = req.user_id;$b$);
+select pg_temp.swap_text('public.erase_parent(uuid)', $a$from data_requests where id = r and status = 'open' for update;$a$, $b$from data_requests where id = r and status = 'open';$b$);
 select pg_temp.swap_text('public.cash_day_service(date)', $a$when 'event' then 'Мероприятие' when 'remote' then 'Дистанционный тренер' else$a$, $b$when 'event' then 'Мероприятие' else$b$);
 select pg_temp.swap_text('public.cash_report(date,date,text,uuid,text)', $a$when 'event' then 'Мероприятие' when 'remote' then 'Дистанционный тренер' else$a$, $b$when 'event' then 'Мероприятие' else$b$);
 select pg_temp.swap_text('public.cash_find_players(text)', $a$p.status <> 'remote' and position(needle in lower(p.full_name)) > 0$a$, $b$position(needle in lower(p.full_name)) > 0$b$);
