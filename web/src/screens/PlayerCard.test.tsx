@@ -1,10 +1,12 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEBT_START } from '../lib/debtSeason';
-import { fake } from '../test/fakeSupabase';
+import { fake, supabase } from '../test/fakeSupabase';
+import { mockShellAuth } from '../test/shellAuth';
 import { CashTestScope } from '../test/cashScope';
 import { createPlayerCardMemoScope } from '../lib/playerCardMemo';
 import PlayerCard from './PlayerCard';
+import App from '../App';
 
 const player = { id: 'p1', full_name: 'Иванов Петр', first_name: null, last_name: null, primary_position: null, jersey_number: null, jersey_team: null, jersey_season_start: null, birth_date: '2017-03-10', group_id: 'g1', status: 'active' as const, external_id: 'KS-001', group_name: 'U9-A' };
 function seed() {
@@ -437,4 +439,247 @@ it('не публикует карточку, если отложенная за
   first.unmount();
   await act(async () => { held.release(); });
   expect(write).not.toHaveBeenCalled();
+});
+
+function seedContact() {
+  seed();
+  fake.user = { id: 'u' };
+  fake.db.users = [{ id: 'u', club_id: 'fixture-club', is_admin: true, chosen_role: null }];
+  fake.db.players[0].club_id = 'fixture-club';
+}
+
+describe('ручной Telegram родителя в реестре (#699)', () => {
+  it('создает ручной контакт после явного подтверждения; актуальный адрес запрашивает при открытии', async () => {
+    seedContact();
+    const telegramOpen = vi.fn();
+    vi.stubGlobal('Telegram', { WebApp: { openTelegramLink: telegramOpen } });
+    try {
+      fake.rpc.player_manual_telegram_contact = (a: { p_action: string }) => a.p_action === 'status' ? { club_id: 'fixture-club', state: 'missing', source_version: '0'.repeat(64) }
+        : a.p_action === 'confirm' ? { club_id: 'fixture-club', state: 'ready', canRevoke: true } : { club_id: 'fixture-club', state: 'ready', canRevoke: true, username: 'SyntheticParent' };
+      render(<PlayerCard memoScope={createPlayerCardMemoScope('u', 'fixture-club')} playerClubId="fixture-club" player={player} onBack={() => {}} onEdit={() => {}} />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Указать контакт' }));
+      fireEvent.change(await screen.findByLabelText('Имя пользователя личного Telegram'), { target: { value: '@SyntheticParent' } });
+      const save = screen.getByRole('button', { name: 'Сохранить контакт' });
+      expect(save).toBeDisabled();
+      fireEvent.click(screen.getByRole('checkbox'));
+      fireEvent.click(save);
+      fireEvent.click(await screen.findByRole('button', { name: 'Написать в Telegram' }));
+      await screen.findByText(/внесен администратором/);
+      expect(fake.rpcCalls('player_manual_telegram_contact')).toEqual([
+        { p_player: 'p1', p_club: 'fixture-club', p_action: 'status' },
+        { p_player: 'p1', p_club: 'fixture-club', p_action: 'status' },
+        { p_player: 'p1', p_club: 'fixture-club', p_action: 'confirm', p_username: '@SyntheticParent', p_confirmed: true, p_source_version: '0'.repeat(64) },
+        { p_player: 'p1', p_club: 'fixture-club', p_action: 'open' },
+      ]);
+      expect(telegramOpen).toHaveBeenCalledExactlyOnceWith('https://t.me/SyntheticParent');
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('не открывает Telegram, если согласие отозвали между показом кнопки и нажатием', async () => {
+    seedContact();
+    const telegramOpen = vi.fn();
+    vi.stubGlobal('Telegram', { WebApp: { openTelegramLink: telegramOpen } });
+    try {
+      fake.rpc.player_manual_telegram_contact = (a: { p_action: string }) => a.p_action === 'status'
+        ? { club_id: 'fixture-club', state: 'ready', canRevoke: true } : { club_id: 'fixture-club', state: 'blocked', canRevoke: true };
+      render(<PlayerCard memoScope={createPlayerCardMemoScope('u', 'fixture-club')} playerClubId="fixture-club" player={player} onBack={() => {}} onEdit={() => {}} />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Написать в Telegram' }));
+      expect(await screen.findByText(/проверьте согласие/)).toBeVisible();
+      expect(telegramOpen).not.toHaveBeenCalled();
+      expect(screen.queryByRole('button', { name: 'Написать в Telegram' })).not.toBeInTheDocument();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('без группы не открывает диалог и позволяет только отозвать ранее сохраненный контакт', async () => {
+    seedContact();
+    fake.rpc.player_manual_telegram_contact = (a: { p_action: string }) => a.p_action === 'status'
+      ? { club_id: 'fixture-club', state: 'withdraw_only', canRevoke: true } : { club_id: 'fixture-club', state: 'revoked' };
+    render(<PlayerCard memoScope={createPlayerCardMemoScope('u', 'fixture-club')} playerClubId="fixture-club" player={{ ...player, group_id: null, group_name: null }} onBack={() => {}} onEdit={() => {}} />);
+    const revoke = await screen.findByRole('button', { name: 'Отозвать контакт' });
+    expect(screen.queryByRole('button', { name: 'Написать в Telegram' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Указать контакт' })).not.toBeInTheDocument();
+    fireEvent.click(revoke);
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Telegram родителя' })).not.toBeInTheDocument());
+    expect(fake.rpcCalls('player_manual_telegram_contact')).toEqual([
+      { p_player: 'p1', p_club: 'fixture-club', p_action: 'status' }, { p_player: 'p1', p_club: 'fixture-club', p_action: 'revoke' },
+    ]);
+  });
+
+  it('при изменении источника сбрасывает старую форму и не открывает Telegram', async () => {
+    seedContact();
+    const telegramOpen = vi.fn();
+    vi.stubGlobal('Telegram', { WebApp: { openTelegramLink: telegramOpen } });
+    try {
+      fake.rpc.player_manual_telegram_contact = (a: { p_action: string }) => a.p_action === 'status'
+        ? { club_id: 'fixture-club', state: 'missing', source_version: '0'.repeat(64) } : { club_id: 'fixture-club', state: 'stale' };
+      render(<PlayerCard memoScope={createPlayerCardMemoScope('u', 'fixture-club')} playerClubId="fixture-club" player={player} onBack={() => {}} onEdit={() => {}} />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Указать контакт' }));
+      fireEvent.change(await screen.findByLabelText('Имя пользователя личного Telegram'), { target: { value: 'SyntheticParent' } });
+      fireEvent.click(screen.getByRole('checkbox'));
+      fireEvent.click(screen.getByRole('button', { name: 'Сохранить контакт' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Контакт или согласие изменились');
+      fireEvent.click(screen.getByRole('button', { name: 'Указать контакт' }));
+      expect(await screen.findByLabelText('Имя пользователя личного Telegram')).toHaveValue('');
+      expect(screen.getByRole('checkbox')).not.toBeChecked();
+      expect(telegramOpen).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('при сетевой ошибке не использует адрес из предыдущего ответа', async () => {
+    seedContact();
+    const telegramOpen = vi.fn();
+    vi.stubGlobal('Telegram', { WebApp: { openTelegramLink: telegramOpen } });
+    try {
+      fake.rpc.player_manual_telegram_contact = (a: { p_action: string }) => a.p_action === 'status'
+        ? { club_id: 'fixture-club', state: 'ready', username: 'SyntheticParent' } : { error: { message: 'network' } };
+      render(<PlayerCard memoScope={createPlayerCardMemoScope('u', 'fixture-club')} playerClubId="fixture-club" player={player} onBack={() => {}} onEdit={() => {}} />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Написать в Telegram' }));
+      expect(await screen.findByText('Не удалось проверить или сохранить контакт родителя.')).toBeVisible();
+      expect(telegramOpen).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); }
+  });
+});
+
+describe('ручной Telegram: защита текущего аккаунта и адреса', () => {
+  it('не открывает зарезервированный Telegram путь даже при ошибочном ответе', async () => {
+    seedContact();
+    const openLink = vi.fn();
+    vi.stubGlobal('Telegram', { WebApp: { openTelegramLink: openLink } });
+    fake.rpc.player_manual_telegram_contact = (a: { p_action: string }) => a.p_action === 'status'
+      ? { club_id: 'fixture-club', state: 'ready', canRevoke: true, source_version: '0'.repeat(64) }
+      : { club_id: 'fixture-club', state: 'ready', canRevoke: true, username: 'share' };
+    render(<PlayerCard memoScope={createPlayerCardMemoScope('u', 'fixture-club')} playerClubId="fixture-club" player={player} onBack={() => {}} onEdit={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Написать в Telegram' }));
+    expect(await screen.findByText('Не удалось проверить контакт родителя. Telegram не открыт.')).toBeVisible();
+    expect(openLink).not.toHaveBeenCalled();
+  });
+
+  it('не выполняет открытие с сессией другого аккаунта', async () => {
+    seedContact();
+    const openLink = vi.fn();
+    vi.stubGlobal('Telegram', { WebApp: { openTelegramLink: openLink } });
+    fake.rpc.player_manual_telegram_contact = (a: { p_action: string }) => a.p_action === 'status'
+      ? { club_id: 'fixture-club', state: 'ready', canRevoke: true, source_version: '0'.repeat(64) }
+      : { club_id: 'fixture-club', state: 'ready', username: 'SyntheticParent' };
+    render(<PlayerCard memoScope={createPlayerCardMemoScope('u', 'fixture-club')} playerClubId="fixture-club" player={player} onBack={() => {}} onEdit={() => {}} />);
+    const btn = await screen.findByRole('button', { name: 'Написать в Telegram' });
+    vi.spyOn(supabase.auth, 'getSession').mockResolvedValueOnce({ data: { session: { user: { id: 'other' }, access_token: 'other-token' } }, error: null });
+    fireEvent.click(btn);
+    expect(await screen.findByText('Не удалось проверить или сохранить контакт родителя.')).toBeVisible();
+    expect(fake.rpcCalls('player_manual_telegram_contact')).toEqual([{ p_player: 'p1', p_club: 'fixture-club', p_action: 'status' }]);
+    expect(openLink).not.toHaveBeenCalled();
+  });
+
+  it('не открывает отложенный адрес после смены аккаунта A → B → A', async () => {
+    seedContact();
+    const auth = mockShellAuth();
+    try {
+      const openLink = vi.fn();
+      vi.stubGlobal('Telegram', { WebApp: { openTelegramLink: openLink } });
+      let release!: (v: {club_id: string; state: string; username: string}) => void;
+      const pending = new Promise<{club_id: string; state: string; username: string}>(resolve => { release = resolve; });
+      fake.rpc.player_manual_telegram_contact = (a: { p_action: string }) => a.p_action === 'status'
+        ? { club_id: 'fixture-club', state: 'ready', canRevoke: true, source_version: '0'.repeat(64) } : pending;
+      render(<PlayerCard memoScope={createPlayerCardMemoScope('u', 'fixture-club')} playerClubId="fixture-club" player={player} onBack={() => {}} onEdit={() => {}} />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Написать в Telegram' }));
+      await waitFor(() => expect(fake.rpcCalls('player_manual_telegram_contact')).toHaveLength(2));
+      await auth.change('SIGNED_IN', 'other');
+      await auth.change('SIGNED_IN', 'u');
+      await act(async () => release({ club_id: 'fixture-club', state: 'ready', username: 'SyntheticParent' }));
+      expect(openLink).not.toHaveBeenCalled();
+      expect(screen.queryByRole('button', { name: 'Написать в Telegram' })).not.toBeInTheDocument();
+    } finally { auth.restore(); }
+  });
+});
+
+it('actual App player route refuses a held Telegram open across A → B → A before dispatch', async () => {
+  seedContact();
+  fake.user = { id: 'u' };
+  fake.db.clubs = [{ id: 'fixture-club', name: 'Synthetic A' }, { id: 'other-club', name: 'Synthetic B' }];
+  fake.db.users = [
+    { id: 'u', is_admin: true, club_id: 'fixture-club', chosen_role: null },
+    { id: 'other', is_admin: true, club_id: 'other-club', chosen_role: null },
+  ];
+  fake.db.groups = [{ id: 'g1', name: 'U9-A', club_id: 'fixture-club' }];
+  fake.db.players = [{ ...fake.db.players[0], ...player, club_id: 'fixture-club', pay_mode: 'subscription' }];
+  fake.rpc.player_manual_telegram_contact = (a: { p_action: string }) => a.p_action === 'status'
+    ? { club_id: 'fixture-club', state: 'ready', canRevoke: true, source_version: '0'.repeat(64) }
+    : { club_id: 'fixture-club', state: 'ready', username: 'SyntheticParent' };
+  const auth = mockShellAuth();
+  const openLink = vi.fn();
+  vi.stubGlobal('Telegram', { WebApp: { openTelegramLink: openLink } });
+  try {
+    render(<App />);
+    fireEvent.click(within(await screen.findByRole('navigation', { name: 'Разделы' })).getByRole('button', { name: 'Игроки' }));
+    fireEvent.click(await screen.findByText(player.full_name));
+    const button = await screen.findByRole('button', { name: 'Написать в Telegram' });
+    let release!: (v: { data: { user: { id: string } }; error: null }) => void;
+    const pending = new Promise<{ data: { user: { id: string } }; error: null }>(resolve => { release = resolve; });
+    let started = false;
+    const original = supabase.auth.getUser.bind(supabase);
+    vi.spyOn(supabase.auth,'getUser').mockImplementation((token?: unknown) => {
+      if (typeof token === 'string' && token && !started) { started = true; return pending; }
+      return original(token);
+    });
+    fireEvent.click(button);
+    await waitFor(() => expect(started).toBe(true));
+    await auth.change('SIGNED_IN', 'other');
+    await auth.change('SIGNED_IN', 'u');
+    await act(async () => release({ data: { user: { id: 'u' } }, error: null }));
+    expect(fake.rpcCalls('player_manual_telegram_contact').filter((a: { p_action: string })=>a.p_action==='open')).toHaveLength(0);
+    expect(openLink).not.toHaveBeenCalled();
+  } finally { auth.restore(); }
+});
+
+it('не запрашивает ручной контакт без подтвержденного клуба', async () => {
+  seedContact();
+  fake.rpc.player_manual_telegram_contact = () => ({ club_id: 'fixture-club', state: 'ready', canRevoke: true });
+  render(<PlayerCard memoScope={createPlayerCardMemoScope('u', null)} playerClubId="fixture-club" player={player} onBack={() => {}} onEdit={() => {}} />);
+  expect(await screen.findByText(/Сентябрь 2026/)).toBeInTheDocument();
+  expect(fake.rpcCalls('player_manual_telegram_contact')).toHaveLength(0);
+  expect(screen.queryByRole('button', { name: 'Написать в Telegram' })).not.toBeInTheDocument();
+});
+
+it('отклоняет открытие при той же сессии, если профиль уже в другом клубе', async () => {
+  seedContact();
+  const openLink = vi.fn();
+  vi.stubGlobal('Telegram', { WebApp: { openTelegramLink: openLink } });
+  try {
+    fake.rpc.player_manual_telegram_contact = () => ({ club_id: 'fixture-club', state: 'ready', canRevoke: true, username: 'SyntheticParent' });
+    render(<PlayerCard memoScope={createPlayerCardMemoScope('u','fixture-club')} playerClubId="fixture-club" player={player} onBack={() => {}} onEdit={() => {}} />);
+    const btn = await screen.findByRole('button', { name: 'Написать в Telegram' });
+    fake.db.users[0].club_id = 'other-club';
+    fireEvent.click(btn);
+    expect(await screen.findByText('Не удалось проверить или сохранить контакт родителя.')).toBeVisible();
+    expect(fake.rpcCalls('player_manual_telegram_contact')).toEqual([{ p_player: 'p1', p_club: 'fixture-club', p_action: 'status' }]);
+    expect(openLink).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('actual App: same UID A → B → A cannot use contact from B returned while old route was active', async () => {
+  seedContact();
+  fake.db.clubs = [{ id: 'fixture-club', name: 'Synthetic A' }, { id: 'other-club', name: 'Synthetic B' }];
+  fake.db.groups = [{ id: 'g1', name: 'U9-A', club_id: 'fixture-club' }];
+  fake.db.players = [{ ...fake.db.players[0], ...player, club_id: 'fixture-club', pay_mode: 'subscription' }];
+  const auth = mockShellAuth();
+  let release!: (v: { club_id: string; state: string; username: string }) => void;
+  const held = new Promise<{ club_id: string; state: string; username: string }>(resolve => { release = resolve; });
+  fake.rpc.player_manual_telegram_contact = (a: { p_action: string }) => a.p_action === 'status'
+    ? { club_id: 'fixture-club', state: 'ready', canRevoke: true }
+    : held;
+  const openLink = vi.fn();
+  vi.stubGlobal('Telegram', { WebApp: { openTelegramLink: openLink } });
+  try {
+    render(<App />);
+    fireEvent.click(within(await screen.findByRole('navigation', { name: 'Разделы' })).getByRole('button', { name: 'Игроки' }));
+    fireEvent.click(await screen.findByText(player.full_name));
+    fireEvent.click(await screen.findByRole('button', { name: 'Написать в Telegram' }));
+    await waitFor(() => expect(fake.rpcCalls('player_manual_telegram_contact').filter((x: { p_action: string }) => x.p_action === 'open')).toHaveLength(1));
+    fake.db.users[0].club_id = 'other-club';
+    fake.db.users[0].club_id = 'fixture-club';
+    await act(async () => release({ club_id: 'other-club', state: 'ready', username: 'SyntheticOtherClubParent' }));
+    expect(await screen.findByText('Не удалось проверить или сохранить контакт родителя.')).toBeVisible();
+    expect(openLink).not.toHaveBeenCalled();
+    expect(screen.queryByText('SyntheticOtherClubParent')).toBeNull();
+  } finally { auth.restore(); vi.unstubAllGlobals(); }
 });
