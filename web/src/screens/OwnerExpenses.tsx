@@ -26,7 +26,7 @@ interface Tpl { id: string; name: string; category_id: string; category_name: st
 interface TplForm { id: string | null; name: string; category: string; amount: string; location: string; method: string; comment: string }
 interface Form { template: string; id: string | null; category: string; spent_on: string; amount: string; location: string; method: string; comment: string }
 
-/** Календарный день клуба (0424): по нему сервер проверяет дату расхода (0250), а не по часовому поясу устройства. */
+/** Календарный день клуба (0428): по нему сервер проверяет дату расхода (0250), а не по часовому поясу устройства. */
 export const tbilisiToday = () => clubDay();
 const PAGE = 50;
 const ERR: [string, string][] = [

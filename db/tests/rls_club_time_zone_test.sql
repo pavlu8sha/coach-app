@@ -1,10 +1,10 @@
--- pgTAP: часовой пояс клуба (0424, docs/CLUB_TIME_ZONE_ACCEPTANCE.md). Права на базе с привилегиями по умолчанию Supabase.
+-- pgTAP: часовой пояс клуба (0428, docs/CLUB_TIME_ZONE_ACCEPTANCE.md). Права на базе с привилегиями по умолчанию Supabase.
 begin;
 create extension if not exists pgtap;
 select no_plan();
 alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
-create function pg_temp.uid(n int) returns uuid language sql as $$ select ('04240000-0000-0000-0000-'||lpad(n::text,12,'0'))::uuid $$;
+create function pg_temp.uid(n int) returns uuid language sql as $$ select ('04280000-0000-0000-0000-'||lpad(n::text,12,'0'))::uuid $$;
 create function pg_temp.login(n int) returns void language plpgsql as $$
 begin
   perform set_config('role','authenticated',true);

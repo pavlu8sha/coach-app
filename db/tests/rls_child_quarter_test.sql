@@ -32,7 +32,7 @@ create temp table clock as select date '2027-04-02' as today;
 grant select on clock to authenticated;
 create or replace function tbilisi_day(ts timestamptz) returns date language sql stable set search_path = '' as
   $$ select case when ts = now() then (select today from pg_temp.clock) else (ts at time zone 'Asia/Tbilisi')::date end $$;
--- 0424: функции зовут tbilisi_day(пояс, время); то же «сегодня», только если такая функция уже есть
+-- 0428: функции зовут tbilisi_day(пояс, время); то же «сегодня», только если такая функция уже есть
 do $d$ begin
   if to_regprocedure('public.tbilisi_day(text,timestamptz)') is not null then
     execute $f$create or replace function public.tbilisi_day(tz text, ts timestamptz) returns date language sql stable

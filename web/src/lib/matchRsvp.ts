@@ -26,7 +26,7 @@ export function fmtWhen(iso: string): string {
   const t = clubLocal(iso);
   return `${t.slice(8, 10)}.${t.slice(5, 7)}.${t.slice(0, 4)} ${t.slice(11, 16)}`;
 }
-/** Значение для поля datetime-local из момента времени, по часам клуба (0424; имя прежнее). */
+/** Значение для поля datetime-local из момента времени, по часам клуба (0428; имя прежнее). */
 export function toTbilisiLocal(iso: string): string {
   return clubLocal(iso).slice(0, 16);
 }
