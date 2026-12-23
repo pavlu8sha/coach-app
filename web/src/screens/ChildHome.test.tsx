@@ -40,7 +40,26 @@ describe('ввод кода ребенком', () => {
     type('ABCD2345');
     expect(await screen.findByText('К этому игроку уже привязан другой аккаунт.')).toBeInTheDocument();
   });
-  it('главная ребенка без баллов и истории; журнал не читается', async () => {
+  it('#1111: ребенок видит серию своей карточки на главной', async () => {
+    fake.db.match_players = [];
+    fake.rpc.points_series_info = () => ({ current: 4, record: 8, next_threshold: '6', next_bonus: '1', remaining: 2 });
+    render(<ChildHome player={{ id: 'p1', name: 'Иван', group: 'U9' }} />);
+    expect(await screen.findByText('осталось 2')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Серия посещений' })).toBeInTheDocument();
+    expect(fake.rpcCalls('points_series_info')).toEqual([{ p: 'p1' }]);
+  });
+  it('#1111: ребенок видит подтвержденный бонус своей серии', async () => {
+    fake.rpc.points_series_info = () => ({ current: 6, record: 7, current_from: '2026-12-01', next_threshold: '12', next_bonus: '2', remaining: 6 });
+    fake.db.points_ledger = [
+      { id: 'a', player_id: 'p1', status: 'active', event_date: '2026-12-08', source_type: 'series_bonus', points: 1, components: { threshold: 6 } },
+      { id: 'b', player_id: 'p2', status: 'active', event_date: '2026-12-09', source_type: 'series_bonus', points: 5, components: { threshold: 6 } },
+    ];
+    render(<ChildHome player={{ id: 'p1', name: 'Иван', group: 'U9' }} />);
+    expect(await screen.findByText('Поздравляем! Бонус +1')).toBeInTheDocument();
+    expect(screen.queryByText('Поздравляем! Бонус +5')).toBeNull();
+  });
+
+  it('главная ребенка без общей суммы баллов и истории', async () => {
     const row = (id: string, player_id: string, points: number) => ({ id, player_id, points, event_date: '2026-11-03', source_type: 'group_session', reason_code: 'attended', components: { class: 'regular', base: points }, status: 'active' });
     fake.db.points_ledger = [row('l1', 'p1', 3)];
     fake.errors.points_ledger = 'журнал не должен читаться';

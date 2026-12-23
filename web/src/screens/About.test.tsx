@@ -129,7 +129,7 @@ describe('«О клубе» для гостя', () => {
       { kit: 'Тренировочная форма', price: 100, valid_from: '2019-01-01' },
       { kit: 'Тренировочная форма', price: 999, valid_from: '2999-01-01' },
       { kit: 'Спортивный костюм', price: 155, valid_from: '2020-01-01' },
-      { kit: 'Термобельё', price: 90, valid_from: '2020-01-01' },
+      { kit: 'Термобель\u0451', price: 90, valid_from: '2020-01-01' },
       { kit: 'Шапка', price: 35, valid_from: '2020-01-01' },
       { kit: 'Новая позиция', price: 22, valid_from: '2020-01-01' },
     ];
@@ -145,7 +145,7 @@ describe('«О клубе» для гостя', () => {
     expect(screen.queryByText('525 GEL')).toBeNull();
     expect(screen.queryByText(/620 GEL/)).toBeNull();
     expect(screen.getByRole('button', { name: /Шапка.*35 GEL/ }).querySelector('img')).toHaveAttribute('src', '/img/kit-beanie.jpg');
-    expect(screen.getByRole('button', { name: /Термобельё.*90 GEL/ }).querySelector('img')).toHaveAttribute('src', '/img/kit-thermal.jpg');
+    expect(screen.getByRole('button', { name: /Термобель\u0451.*90 GEL/ }).querySelector('img')).toHaveAttribute('src', '/img/kit-thermal.jpg');
     open(/Спортивный костюм/);
     expect(screen.getByRole('heading', { name: 'Спортивный костюм' })).toBeInTheDocument();
     expect(await screen.findByText('128 / 134')).toBeInTheDocument();

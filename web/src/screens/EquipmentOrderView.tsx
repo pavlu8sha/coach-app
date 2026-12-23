@@ -323,7 +323,7 @@ export function OrderView({ order, knownNumber, onBack, onChanged }: { order: Or
         {(addSelectionChanged || invalidAddKit) && <p role="alert">{tr('Выбранная вещь больше недоступна. Выберите другую вещь.')}</p>}
         <ParentEquipmentCatalog kits={available.map(k => ({ kit: k.kit, priceText: gel(k.price) }))} sizes={sizes} value={invalidAddKit ? '' : addKit} onPick={pickAddKit} label={tr('Вещь')} initiallyOpen={false} allowMissingSizes sizesUnknown={sizesLoading || sizesError} />
         <label className="field">{tr('Вещь')}<select value={invalidAddKit ? '' : addKit} onChange={e => pickAddKit(e.target.value)}><option value="">{tr('Выберите вещь')}</option>{available.map(k => <option key={k.kit} value={k.kit}>{k.kit} — {gel(k.price)}</option>)}</select></label>
-        <div className="field"><span>{tr('Размер новой вещи')}</span><EquipmentSizeSuggestions label={tr('Размер новой вещи')} sizes={sizes[addKit] ?? []} value={addSize} onChange={setAddSize} /></div>
+        <div className="field"><span>{tr('Размер новой вещи')}</span><EquipmentSizeSuggestions label={tr('Размер новой вещи')} sizes={validAddKit ? sizes[addKit] ?? [] : []} value={invalidAddKit ? '' : addSize} onChange={setAddSize} /></div>
         <button type="button" className="ks-btn secondary" disabled={repriceUnresolved || busy === 'add' || !validAddKit || !catalog || catalogError} onClick={() => { if (!validAddKit || !catalog || catalogError) return; void run('add', () => supabase.rpc('eq_add_line', { o: o.id, k: addKit, sz: addSize, qty: 1 }), tr('Вещь добавлена.')).then(ok => { if (ok) { setAddKit(''); setAddSize(''); } }); }}>{tr('Добавить в заказ')}</button>
       </div>
 

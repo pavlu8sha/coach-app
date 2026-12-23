@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { Failure, Loading } from './Message';
+import AttendanceSeriesCard from './AttendanceSeriesCard';
 import { errMsg } from '../lib/coach';
 import { tr } from '../i18n';
 
@@ -76,6 +77,7 @@ export default function ChildHome({ player }: { player: ChildPlayer }) {
           </div>
         </div>
         <p className="muted">{tr('Матчей сыграно: {played} · голов: {goals}', { played: t.played, goals: t.goals })}</p>
+        <AttendanceSeriesCard playerId={player.id} embedded />
       </section>
     </main>
   );
