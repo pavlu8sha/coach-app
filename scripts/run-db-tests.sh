@@ -1815,6 +1815,7 @@ if [ "$(st385 0389_player_card_link_photo)" = APPLIED ] \
 else echo "${out389:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0389 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb385"
 # 0390 («Не придем»): на базе без неё строка NOT_APPLIED; откат убирает функции, но оставляет предупреждения; повторное применение дает APPLIED.
+preflight_partial "без 0412" '0412_parent_history_opening_balance' 0412_parent_history_opening_balance
 preflight_partial "без 0390, 0391 и 0392" '0390_training_absences|0391_missed_trainings|0392_child_month' 0390_training_absences 0391_missed_trainings 0392_child_month
 echo "== rollback 0390 (db/ops/rollback-0390-training-absences.sql)"
 rb390="${DB}_rb390"
