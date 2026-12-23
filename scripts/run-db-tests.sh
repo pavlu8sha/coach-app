@@ -966,6 +966,7 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0259-salary-calc.sq
   echo "ok - rollback 0259 убрал расчёт, ставки и зарплаты на месте, повторное применение проходит"
 else echo "not ok - rollback 0259 не отработал"; fail=1; fi
 # 0264 (Поступления: абонементы за месяц): на базе без неё строка 0264 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0444" '0444_owner_subscription_groups' 0444_owner_subscription_groups
 preflight_partial "без 0264" '0264_owner_income_subscriptions' 0264_owner_income_subscriptions
 # Откат 0264: убирает функцию; повторное применение проходит.
 echo "== rollback 0264 (db/ops/rollback-0264-owner-income-subscriptions.sql)"

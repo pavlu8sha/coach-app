@@ -1,20 +1,10 @@
 {
   "contracts": {
-    "public.schedule_holiday_set(uuid[],date,date,text,boolean)": {
+    "public.owner_income_subscription_groups(date)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_schedule_holiday_test.sql",
-      "concurrency": "concurrency_schedule_holiday.sh",
-      "legacy": true
-    },
-    "public.schedule_holiday_clear(uuid[],date,date,boolean)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_schedule_holiday_test.sql",
-      "concurrency": "concurrency_schedule_holiday.sh",
-      "legacy": true
+      "test": "rls_owner_subscription_groups_test.sql"
     }
   },
   "exceptions": []

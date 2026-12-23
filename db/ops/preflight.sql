@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0428 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0444 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1523,6 +1523,10 @@ with m(migration, applied) as (values
       and md5(replace(p.prosrc, chr(13)||chr(10), chr(10))) in ('528ca784d491c3ec48107d0b9f9b627f', '4822855120a9bd19e4fb3983cad180de')
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
       and not has_function_privilege('service_role', p.oid, 'execute'))
+  ), false)),
+  ('0444_owner_subscription_groups', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.owner_income_subscription_groups(date)')
+      and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
   ), false)),
   ('0428_camp_diary_score_all', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.camp_diary_write(uuid,integer,uuid,text,jsonb)')
