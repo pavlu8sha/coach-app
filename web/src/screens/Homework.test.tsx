@@ -122,6 +122,16 @@ describe('семья: согласие (Д5)', () => {
     fireEvent.click(within(await screen.findByRole('dialog')).getByText('Отозвать видео'));
     await waitFor(() => expect(fake.rpcCalls('homework_withdraw')).toEqual([{ p_id: 's9' }]));
   });
+  it('раздел выключен: второй родитель, который не отвечал, тоже может отозвать; ребенок нет', async () => {
+    fake.rpc.homework_player = () => family({ enabled: false, consent: true, my_consent: null, tasks: [], history: [] });
+    const a = openFamily();
+    expect(await screen.findByText('Отозвать разрешение')).toBeInTheDocument();
+    a.unmount();
+    fake.rpc.homework_player = () => family({ enabled: false, consent: true, my_consent: null, can_consent: false, tasks: [], history: [] });
+    openFamily();
+    expect(await screen.findByText('Раздел сейчас выключен')).toBeInTheDocument();
+    expect(screen.queryByText('Отозвать разрешение')).toBeNull();
+  });
   it('раздел выключен и отзывать нечего: разрешение не предлагается', async () => {
     fake.rpc.homework_player = () => family({ enabled: false, consent: false, my_consent: null, tasks: [], history: [] });
     openFamily();
