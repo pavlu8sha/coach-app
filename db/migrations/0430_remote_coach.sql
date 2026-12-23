@@ -251,7 +251,7 @@ end $$;
 create or replace function public.remote_apply(p_req uuid, p_name text, p_year int, p_about text, p_consent text) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare u uuid := public.current_user_id(); c uuid := public.club_event_current_club(); nm text := regexp_replace(btrim(coalesce(p_name, '')), '\s+', ' ', 'g');
-        ab text := btrim(coalesce(p_about, '')); y int := extract(year from public.tbilisi_day(now()))::int; pid uuid;
+        ab text := btrim(coalesce(p_about, '')); y int := extract(year from public.tbilisi_day((select public.club_tz()), now()))::int; pid uuid;
 begin
   if u is null or c is null or exists (select 1 from public.child_links l where l.user_id = u) then raise exception 'forbidden' using errcode = '42501'; end if;
   if p_req is null then raise exception 'request id required' using errcode = '22023'; end if;
@@ -364,7 +364,7 @@ end $$;
 create or replace function public.remote_confirm_payment(p_member uuid, p_price numeric, p_renew_from timestamptz, p_method text, p_paid_on date, p_req uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare c uuid := public.remote_admin_club(); m public.remote_members; s public.remote_settings; ex public.remote_periods; pay uuid; rid uuid := gen_random_uuid();
-        d date := public.tbilisi_day(now()); z text := public.club_tz_of(c); last_end timestamptz; a timestamptz; b timestamptz;
+        d date := public.tbilisi_day((select public.club_tz()), now()); z text := public.club_tz_of(c); last_end timestamptz; a timestamptz; b timestamptz;
 begin
   if p_req is null then raise exception 'request id required' using errcode = '22023'; end if;
   select * into m from public.remote_members where id = p_member and club_id = c for update;
@@ -408,7 +408,7 @@ begin
   end if;
   select * into strict sp from public.service_payments where id = r.payment_id;
   insert into public.service_payments (kind, ref_id, player_id, amount, paid_on, method, op, cancels, note)
-  values ('remote', r.id, sp.player_id, -sp.amount, public.tbilisi_day(now()), sp.method, 'reversal', sp.id, why);
+  values ('remote', r.id, sp.player_id, -sp.amount, public.tbilisi_day((select public.club_tz()), now()), sp.method, 'reversal', sp.id, why);
   update public.remote_periods set voided_at = now(), voided_by = public.current_user_id(), void_reason = why where id = r.id;
   insert into public.audit_log (actor_id, action, entity, entity_id, after)
   values (public.current_user_id(), 'remote_void', 'remote_periods', r.id, jsonb_build_object('payment_id', sp.id, 'amount', sp.amount, 'reason', why));
