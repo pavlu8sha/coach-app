@@ -203,6 +203,52 @@ describe('семья: согласие (Д5)', () => {
 
 describe('семья: отправка (Э2)', () => {
   const openTask = async () => { openFamily(); fireEvent.click(await screen.findByText('Восьмерка')); return screen.findByLabelText('Снять или выбрать видео'); };
+  it('ребенок видит подтвержденные лимиты в списке и в форме отправки независимо от текста согласия', async () => {
+    fake.rpc.homework_player = () => family({ can_consent: false, my_consent: null });
+    openFamily();
+    expect(await screen.findByText(/До 50 МБ на видео.*3 видео на проверке/)).toBeInTheDocument();
+    expect(screen.getByText(/Через 30 дней после проверки.*60 дней/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Восьмерка'));
+    expect(await screen.findByText(/До 50 МБ на видео.*3 видео на проверке/)).toBeInTheDocument();
+  });
+  it('родитель видит английский перевод лимитов и срока хранения', async () => {
+    localStorage.setItem('ks.lang', 'en');
+    fake.rpc.homework_player = () => family();
+    openFamily();
+    expect(await screen.findByText(/Up to 50 MB per video.*3 videos awaiting review/)).toBeInTheDocument();
+    expect(screen.getByText(/30 days after review.*60 days/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Восьмерка'));
+    expect(await screen.findByText(/Up to 50 MB per video.*3 videos awaiting review/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Record or choose a video')).toBeInTheDocument();
+  });
+  it.each([
+    ['http 503', 'Видео временно недоступны'],
+    ['http 507', 'Сейчас недостаточно места для видео'],
+    ['too many videos', 'не больше 3 видео одновременно'],
+  ])('понятная ошибка %s сохраняет выбранный ролик и не показывает успешную отправку', async (reason, message) => {
+    fake.rpc.homework_player = () => family();
+    const send = vi.spyOn(lib, 'sendVideo').mockRejectedValue(new Error(reason));
+    fireEvent.change(await openTask(), { target: { files: [video()] } });
+    fireEvent.click(await screen.findByText('Отправить тренеру'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(screen.getByText(/Выбрано: a.mp4/)).toBeInTheDocument();
+    expect(screen.queryByText('На проверке')).toBeNull();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    ['http 503', 'Videos are temporarily unavailable'],
+    ['http 507', 'There is not enough room for videos right now'],
+  ])('английская форма показывает понятную ошибку %s', async (reason, message) => {
+    localStorage.setItem('ks.lang', 'en');
+    fake.rpc.homework_player = () => family();
+    vi.spyOn(lib, 'sendVideo').mockRejectedValue(new Error(reason));
+    openFamily();
+    fireEvent.click(await screen.findByText('Восьмерка'));
+    fireEvent.change(await screen.findByLabelText('Record or choose a video'), { target: { files: [video()] } });
+    fireEvent.click(await screen.findByText('Send to coach'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(screen.getByText(/Selected: a.mp4/)).toBeInTheDocument();
+  });
   it('большой файл отклоняется сразу, отправки нет', async () => {
     fake.rpc.homework_player = () => family();
     const send = vi.spyOn(lib, 'sendVideo');
@@ -238,7 +284,8 @@ describe('семья: отправка (Э2)', () => {
     fireEvent.click(await screen.findByText('Восьмерка'));
     expect(await screen.findByText('Тренер: Ближе к мячу')).toBeInTheDocument();
     expect(screen.getByText('Отправить новое видео')).toBeInTheDocument();
-    expect(screen.getByText('Видео удалено по сроку хранения.')).toBeInTheDocument();
+    expect(screen.getByText('Видео больше недоступно.')).toBeInTheDocument();
+    expect(screen.getByText(/Через 30 дней после проверки.*60 дней/)).toBeInTheDocument();
     expect(screen.queryByText('Смотреть видео')).toBeNull();
   });
   it('видео открывается по нажатию; битая ссылка дает понятный текст и повтор', async () => {

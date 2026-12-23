@@ -72,7 +72,7 @@ export default function HomeworkFamily({ playerId, onBack }: { playerId: string;
   if (!view.enabled) return <main className="page hw-page">{back}<h1>{tr('Домашние задания')}</h1>{refresh}<EmptyState icon="calendar" title={tr('Раздел сейчас выключен')} text={tr('Клуб временно не выдает домашние задания.')} />
     {error && <p className="error" role="alert">{error}</p>}
     {view.can_consent && (view.consent || view.my_consent) && <Consent view={view} playerId={playerId} reload={load} />}
-    {view.history.length > 0 && <><h2>{tr('Мои видео')}</h2><div className="hw-list">{view.history.map(h => <Sent key={h.id} item={h} playerId={playerId} mayWithdraw={view.can_submit} reload={load} />)}</div></>}
+    {view.history.length > 0 && <><h2>{tr('Мои видео')}</h2><VideoRetention /><div className="hw-list">{view.history.map(h => <Sent key={h.id} item={h} playerId={playerId} mayWithdraw={view.can_submit} reload={load} />)}</div></>}
   </main>;
 
   const lastOf = (id: string) => view.history.find(h => h.task_id === id); // сервер отдает новые первыми
@@ -115,6 +115,8 @@ export default function HomeworkFamily({ playerId, onBack }: { playerId: string;
       {refresh}
       {error && <p className="error" role="alert">{error}</p>}
       <Consent view={view} playerId={playerId} reload={load} />
+      <VideoLimits />
+      {(view.consent || !view.can_consent) && <VideoRetention />}
       {!view.tasks.length && <EmptyState icon="calendar" title={tr('Заданий пока нет')} text={tr('Когда тренер добавит задание, оно появится здесь.')} />}
       {urgent.length > 0 && <section><h2>{tr('От тренера')}</h2><div className="hw-list">{urgent.map(row)}</div></section>}
       {groupInOrder(rest, t => t.skill).map(([skill, items]) => (
@@ -185,6 +187,15 @@ function Consent({ view, playerId, reload }: { view: FamilyView; playerId: strin
   );
 }
 
+// Informational only: the server decides whether another video may be sent.
+function VideoLimits() {
+  return <p className="muted">{tr('До 50 МБ на видео. Не больше 3 видео на проверке одновременно для одного ребенка.')}</p>;
+}
+
+function VideoRetention() {
+  return <p className="muted">{tr('Через 30 дней после проверки видео удаляется. Непроверенное удаляется через 60 дней.')}</p>;
+}
+
 function Task({ task, view, playerId, reload }: { task: FamilyTask; view: FamilyView; playerId: string; reload: () => Promise<void> }) {
   const history = view.history.filter(h => h.task_id === task.id);
   const last = history[0];
@@ -202,7 +213,7 @@ function Task({ task, view, playerId, reload }: { task: FamilyTask; view: Family
       {task.criteria && <section className="ks-card"><h2>{tr('На что смотрит тренер')}</h2><p className="hw-text">{task.criteria}</p></section>}
       {!view.consent && canSend && <Consent view={view} playerId={playerId} reload={reload} />}
       {view.consent && canSend && <Send task={task} playerId={playerId} again={Boolean(last)} reload={reload} />}
-      {history.length > 0 && <h2>{tr('Мои видео')}</h2>}
+      {history.length > 0 && <><h2>{tr('Мои видео')}</h2>{(view.consent || !canSend || !view.can_consent || view.my_consent) && <VideoRetention />}</>}
       <div className="hw-list">{history.map(h => <Sent key={h.id} item={h} playerId={playerId} mayWithdraw={view.can_submit} reload={reload} />)}</div>
     </>
   );
@@ -242,7 +253,8 @@ function Send({ task, playerId, again, reload }: { task: FamilyTask; playerId: s
   return (
     <section className="ks-card">
       <h2>{again ? tr('Отправить новое видео') : tr('Отправить видео')}</h2>
-      <p className="muted">{tr('До 50 МБ, обычно это до минуты съемки. В кадре должны быть видны ноги и мяч.')}</p>
+      <VideoLimits />
+      <p className="muted">{tr('Снимите короткое видео. В кадре должны быть видны ноги и мяч.')}</p>
       {percent === null ? (
         <>
           {file && <p className="hw-text">{tr('Выбрано: {name}, {size} МБ', { name: file.name, size: Math.max(0.1, file.size / 1048576).toFixed(1) })}</p>}
@@ -290,7 +302,7 @@ function Sent({ item, playerId, mayWithdraw, reload }: { item: Submission; playe
       </div>
       {item.stars ? <p aria-label={tr('Оценка: {n} из 3', { n: item.stars })}>{stars(item.stars)}{item.points ? ` · +${item.points} ${plural(item.points)}` : ''}</p> : null}
       {item.comment && <p className="hw-text">{tr('Тренер: {comment}', { comment: item.comment })}</p>}
-      {item.has_video ? <SubmissionVideo id={item.id} /> : <p className="muted">{tr('Видео удалено по сроку хранения.')}</p>}
+      {item.has_video ? <SubmissionVideo id={item.id} /> : <p className="muted">{tr('Видео больше недоступно.')}</p>}
       {item.status === 'pending' && mayWithdraw && <button type="button" className="ks-btn sm danger" disabled={busy} onClick={() => void withdraw()}>{tr('Отозвать видео')}</button>}
       {error && <p className="error" role="alert">{error}</p>}
       {dialog}

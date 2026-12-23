@@ -90,6 +90,15 @@ describe('отправка (В2, Э2)', () => {
     await expect(run()).rejects.toThrow('not_uploaded');
     expect(calls.map(c => c.action)).toEqual(['begin']);
   });
+  it.each([
+    [503, 'Видео временно недоступны'],
+    [507, 'Сейчас недостаточно места для видео'],
+  ])('ответ хранилища %s даёт понятную ошибку, не вызывая проверку незагруженного файла', async (status, message) => {
+    putStatus = status;
+    const error = await run().catch(e => e);
+    expect(homeworkError(error)).toContain(message);
+    expect(calls.map(c => c.action)).toEqual(['begin']);
+  });
   it('уход с экрана обрывает отправку', async () => {
     putStatus = 0;
     const ctl = new AbortController();
