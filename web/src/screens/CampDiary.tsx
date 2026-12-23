@@ -1,3 +1,4 @@
+import { intlZone } from '../lib/clubTime';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DiaryBack, DiaryDays, campDays, shortDate, useDiary, useDiaryScope, type Body } from '../lib/useDiary';
 import { recallDiaryLinks, rememberDiaryLinks } from '../lib/diaryLinksMemory';
@@ -773,7 +774,7 @@ function Settings({ book: b, save, edit }: { book: Book; save: Write; edit: bool
         {b.history.map(h => (
           <details key={h.revision}>
             <summary>#{h.revision} · {operations[h.operation] ?? h.operation} · {b.authors[h.actor]}</summary>
-            {new Date(h.created).toLocaleString('en-GB', { timeZone: 'Asia/Tbilisi' })}
+            {new Date(h.created).toLocaleString('en-GB', { timeZone: intlZone() })}
             {h.previous && <div>{tr('Было')} {describe(h.previous)}</div>}
             {tr('Стало')} {describe(h.body)}
           </details>
