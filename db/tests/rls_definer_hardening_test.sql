@@ -263,7 +263,11 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         -- 0397: итоги за 3 месяца; итоги только родителю (is_guardian_of внутри), слово пишут тренер этой группы и администратор клуба (month_note_access внутри)
         'child_quarter_summary', 'quarter_notes_list', 'quarter_note_set',
         -- 0421: группы ведёт администратор своего клуба (is_admin() и my_club внутри), права выдаёт только активный Owner (is_owner внутри)
-        'group_admin_list', 'group_save', 'group_delete', 'club_access_list', 'club_access_set',
+        'group_admin_list', 'group_save', 'group_delete', 'club_access_list', 'club_access_set', 'club_access_cash',
+        -- 0423: валюту клуба читает любой вошедший (только код своего клуба), меняет администратор своего клуба (is_admin() и my_club внутри)
+        'club_currency', 'club_currency_set',
+        -- 0429: пояс клуба меняет администратор своего клуба (is_admin() и my_club внутри); club_tz отдает только пояс клуба вошедшего
+        'club_tz', 'club_time_zone_set',
         -- 0398 (#265): домашние видеозадания. Библиотека, назначение и проверка: администратор или тренер (homework_staff_club, homework_can_review внутри), включение раздела: только is_admin()
         'homework_set_enabled', 'homework_library', 'homework_task_save', 'homework_task_status', 'homework_assign', 'homework_unassign', 'homework_queue', 'homework_review', 'homework_review_cancel',
         -- 0398: семья видит и отправляет только за своего игрока (homework_is_family), согласие дает только родитель (is_guardian_of), путь к видео после homework_can_review или homework_is_family; чужим и без пользователя отказ 42501

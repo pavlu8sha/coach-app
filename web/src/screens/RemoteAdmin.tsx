@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
-import { tbilisiToday } from '../lib/campAttention';
+import { clubDay } from '../lib/clubTime';
+import { currencySign, maxAmount } from '../lib/currency';
 import { newFeeKey } from '../lib/feePay';
 import { hwRpc } from '../lib/homework';
-import { remoteError, tbilisiDate, videosLeft, type RemoteAdminData, type RemoteMember, type RemoteSettings } from '../lib/remoteCoach';
+import { remoteError, remoteDate, videosLeft, type RemoteAdminData, type RemoteMember, type RemoteSettings } from '../lib/remoteCoach';
 import { useDirtyGuard, useNav } from '../nav';
 import { ConfirmSheet, useConfirm } from '../ui/ConfirmSheet';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
@@ -29,7 +30,7 @@ export function RemoteAdminList({ data, hasTasks, reload }: { data: RemoteAdminD
               {items.map(m => (
                 <ListRow key={m.member_id} title={m.name} avatar={m.name}
                   sub={[
-                    m.state === 'active' && m.paid_until ? tr('Оплачено до {date}', { date: tbilisiDate(m.paid_until) }) : tr('Заявка от {date}', { date: tbilisiDate(m.requested_at) }),
+                    m.state === 'active' && m.paid_until ? tr('Оплачено до {date}', { date: remoteDate(m.paid_until) }) : tr('Заявка от {date}', { date: remoteDate(m.requested_at) }),
                     m.coach_id ? data.coaches.find(c => c.id === m.coach_id)?.name ?? tr('Тренер назначен') : tr('Тренер не назначен'),
                   ]}
                   end={m.overdue ? <Pill tone="danger">{tr('Просрочено: {n}', { n: m.overdue })}</Pill> : undefined}
@@ -57,10 +58,11 @@ function Settings({ settings, hasTasks, reload }: { settings: RemoteSettings; ha
     if (busy) return;
     const price = num(f.price), videos = num(f.videos), hours = num(f.hours);
     if ([price, videos, hours].some(n => Number.isNaN(n)) || [videos, hours].some(n => n !== null && !Number.isInteger(n))) return setError(remoteError('bad terms'));
+    if (price !== null && price > maxAmount()) return setError(remoteError('bad terms'));
     if (on && [price, videos, hours].includes(null)) return setError(remoteError('terms required'));
     if (on && !(await ask({
       title: settings.enabled ? tr('Сохранить новые условия?') : tr('Включить подписку?'),
-      lines: [[tr('Цена за месяц'), `${price} ₾`], [tr('Видео за месяц'), String(videos)], [tr('Ответ тренера'), tr('{n} ч', { n: hours! })]],
+      lines: [[tr('Цена за месяц'), `${price} ${currencySign()}`], [tr('Видео за месяц'), String(videos)], [tr('Ответ тренера'), tr('{n} ч', { n: hours! })]],
       note: tr('Родители увидят эти условия в «О клубе». Уже оплаченные месяцы не изменятся.'), confirmLabel: settings.enabled ? tr('Сохранить') : tr('Включить'),
     }))) return;
     if (!on && settings.enabled && !(await ask({ title: tr('Выключить подписку?'), note: tr('Новые заявки и оплаты закроются. Оплаченные месяцы продолжат действовать.'), confirmLabel: tr('Выключить') }))) return;
@@ -100,7 +102,7 @@ export function RemoteStudentCard({ m, data, reload, onRemoved }: { m: RemoteMem
   const { ask, dialog } = useConfirm();
   const [sheet, setSheet] = useState<'pay' | 'void' | null>(null);
   const [method, setMethod] = useState('');
-  const [date, setDate] = useState(tbilisiToday);
+  const [date, setDate] = useState(() => clubDay());
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -130,7 +132,7 @@ export function RemoteStudentCard({ m, data, reload, onRemoved }: { m: RemoteMem
     if (key.current?.from !== from) key.current = { from, id: newFeeKey() };
     const r = await hwRpc<{ ends_at: string }>('remote_confirm_payment', { p_member: m.member_id, p_price: price, p_renew_from: m.renew_from, p_method: method, p_paid_on: date, p_req: key.current.id });
     key.current = null;
-    return tr('Оплата записана, подписка до {date}. Родитель получит сообщение.', { date: tbilisiDate(r.ends_at) });
+    return tr('Оплата записана, подписка до {date}. Родитель получит сообщение.', { date: remoteDate(r.ends_at) });
   });
   const cancelPay = () => act(async () => {
     await hwRpc('remote_void_payment', { p_period: m.last_period!.id, p_reason: reason.trim() });
@@ -155,7 +157,7 @@ export function RemoteStudentCard({ m, data, reload, onRemoved }: { m: RemoteMem
   return (
     <>
       <h1>{m.name}</h1>
-      <p className="muted">{[m.birth_year ? tr('{n} г. р.', { n: m.birth_year }) : null, tr('Заявка от {date}', { date: tbilisiDate(m.requested_at) })].filter(Boolean).join(' · ')}</p>
+      <p className="muted">{[m.birth_year ? tr('{n} г. р.', { n: m.birth_year }) : null, tr('Заявка от {date}', { date: remoteDate(m.requested_at) })].filter(Boolean).join(' · ')}</p>
       <section className="ks-card" style={{ marginBottom: 12 }}>
         <p>{tr('Родитель: {name}', { name: m.parent_name || tr('Без имени') })}{m.parent_username && <> · <a href={`https://t.me/${encodeURIComponent(m.parent_username)}`} target="_blank" rel="noreferrer">@{m.parent_username}</a></>}</p>
         {m.about && <p className="hw-text">{m.about}</p>}
@@ -170,9 +172,9 @@ export function RemoteStudentCard({ m, data, reload, onRemoved }: { m: RemoteMem
         <h2>{tr('Подписка')}</h2>
         {m.state === 'waiting' && <p>{tr('Оплаты пока нет, задания закрыты.')}</p>}
         {m.state === 'ended' && <p>{tr('Оплаченный месяц закончился, новые задания закрыты.')}</p>}
-        {m.state === 'active' && <p>{tr('Осталось видео: {n} из {total}', { n: videosLeft(m), total: m.video_limit ?? 0 })}{m.paid_until && <> · {tr('Оплачено до {date}', { date: tbilisiDate(m.paid_until) })}</>}</p>}
+        {m.state === 'active' && <p>{tr('Осталось видео: {n} из {total}', { n: videosLeft(m), total: m.video_limit ?? 0 })}{m.paid_until && <> · {tr('Оплачено до {date}', { date: remoteDate(m.paid_until) })}</>}</p>}
         {m.overdue > 0 && <p><Pill tone="danger">{tr('Просрочено: {n}', { n: m.overdue })}</Pill></p>}
-        {m.last_period && <p className="muted">{tr('Последняя оплата: {sum} ₾', { sum: m.last_period.price })}{m.last_period.method && `, ${tr(m.last_period.method)}`}{m.last_period.paid_on && `, ${tbilisiDate(`${m.last_period.paid_on}T12:00:00Z`)}`}</p>}
+        {m.last_period && <p className="muted">{tr('Последняя оплата: {sum} ₾', { sum: m.last_period.price })}{m.last_period.method && `, ${tr(m.last_period.method)}`}{m.last_period.paid_on && `, ${remoteDate(`${m.last_period.paid_on}T12:00:00Z`)}`}</p>}
         {!data.settings.enabled ? <p className="muted">{tr('Подписка выключена: новую оплату записать нельзя.')}</p>
           : paidAhead ? <p className="muted">{tr('Следующий месяц уже оплачен.')}</p>
           : <button type="button" className="ks-btn" disabled={busy} onClick={() => { setError(null); setSheet('pay'); }}>{m.renew_from ? tr('Записать оплату следующего месяца') : tr('Подтвердить оплату')}</button>}
@@ -183,17 +185,17 @@ export function RemoteStudentCard({ m, data, reload, onRemoved }: { m: RemoteMem
       </section>
       {sheet === 'pay' && (
         <ConfirmSheet title={tr('Деньги получены?')} busy={busy} confirmDisabled={!method || !date} confirmLabel={tr('Записать оплату')} onCancel={() => setSheet(null)} onConfirm={() => void pay()}
-          lines={[[tr('Ребенок'), m.name], [tr('Сумма'), `${price} ₾`], [tr('Месяц начнется'), m.renew_from ? tbilisiDate(m.renew_from) : tr('Сегодня')]]}
+          lines={[[tr('Ребенок'), m.name], [tr('Сумма'), `${price} ${currencySign()}`], [tr('Месяц начнется'), m.renew_from ? remoteDate(m.renew_from) : tr('Сегодня')]]}
           note={tr('Платеж появится в кассе как «Дистанционный тренер».')}>
           <label className="ks-field-label" htmlFor="rc-method">{tr('Способ оплаты')}</label>
           <select id="rc-method" className="ks-select" value={method} disabled={busy} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите')}</option><PaymentMethodOptions /></select>
           <label className="ks-field-label" htmlFor="rc-date">{tr('Дата оплаты')}</label>
-          <input id="rc-date" type="date" className="ks-input" value={date} max={tbilisiToday()} disabled={busy} onChange={e => setDate(e.target.value)} />
+          <input id="rc-date" type="date" className="ks-input" value={date} max={clubDay()} disabled={busy} onChange={e => setDate(e.target.value)} />
         </ConfirmSheet>
       )}
       {sheet === 'void' && m.last_period && (
         <ConfirmSheet title={tr('Отменить оплату?')} danger busy={busy} confirmDisabled={reason.trim().length < 3} confirmLabel={tr('Отменить оплату')} cancelLabel={tr('Не отменять')} onCancel={() => setSheet(null)} onConfirm={() => void cancelPay()}
-          lines={[[tr('Ребенок'), m.name], [tr('Сумма'), `${m.last_period.price} ₾`], [tr('Месяц до'), tbilisiDate(m.last_period.ends_at)]]}
+          lines={[[tr('Ребенок'), m.name], [tr('Сумма'), `${m.last_period.price} ${currencySign()}`], [tr('Месяц до'), remoteDate(m.last_period.ends_at)]]}
           note={tr('Этот месяц закроется сразу, в кассе появится возврат на всю сумму. Деньги родителю верните отдельно.')}>
           <ExpandableTextarea label={tr('Причина')} value={reason} onChange={setReason} rows={2} maxLength={300} readOnly={busy} />
         </ConfirmSheet>

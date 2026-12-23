@@ -1,3 +1,4 @@
+import { currencySign } from '../lib/currency';
 import { watchLandscapePaymentSwipes } from '../lib/paymentLandscape';
 import { useEffect, useRef, useState } from 'react';
 import { loadMyChildren } from '../lib/myChildren';
@@ -37,7 +38,7 @@ function payModeLine(pm: PayMode | null | undefined, today: string): string | nu
   if (until) return tr('Платил за визит с {from} до {x}, дальше абонемент', { from, x: fmt(until) });
   return null;
 }
-const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
+const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ${currencySign()}`;
 const monthName = (iso: string) => {
   const [y, m] = iso.split('-').map(Number);
   const s = new Date(y, m - 1, 1).toLocaleDateString(locale(), { month: 'long', year: 'numeric' });

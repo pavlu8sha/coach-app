@@ -5,9 +5,13 @@
 --  * Продажа выключена, пока администратор не задаст цену, лимит видео и срок ответа.
 --  * Функции 0398 и кассы правятся точечной заменой текста в действующем определении, а не копией тела: параллельные изменения этих
 --    функций не теряются, а если место правки изменилось, миграция останавливается с ошибкой и ничего не меняет.
--- Зависит от 0398, 0188, 0379. Откат: db/ops/rollback-0430-remote-coach.sql.
+-- Зависит от 0398, 0188, 0379, 0429 (часовой пояс клуба). Откат: db/ops/rollback-0430-remote-coach.sql.
 -- Применять в SQL Editor целиком, сначала db/ops/preflight.sql.
 begin;
+
+do $$ begin
+  if to_regprocedure('public.club_tz_of(uuid)') is null then raise exception '0430: сначала примените 0429' using errcode = '55000'; end if;
+end $$;
 
 create or replace function pg_temp.swap_text(f regprocedure, a text, b text) returns void language plpgsql as $h$
 declare d text := pg_get_functiondef(f);
@@ -45,7 +49,7 @@ create policy players_remote_hidden on public.players as restrictive for all to 
 create table if not exists public.remote_settings (
   club_id uuid primary key references public.clubs(id),
   enabled boolean not null default false,
-  price numeric(10,2) check (price between 1 and 10000),
+  price numeric(10,2) check (price between 1 and 10000000),
   video_limit int check (video_limit between 1 and 200),
   reply_hours int check (reply_hours between 1 and 336),
   updated_by uuid references public.users(id) on delete set null,
@@ -326,7 +330,7 @@ declare c uuid := public.remote_admin_club(); o public.remote_settings; n public
 begin
   perform pg_advisory_xact_lock(hashtextextended('remote_settings:' || c::text, 0));
   if p_enabled is null or (p_enabled and (p_price is null or p_videos is null or p_reply_hours is null)) then raise exception 'terms required' using errcode = '22023'; end if;
-  if p_price <> round(p_price, 2) or p_price not between 1 and 10000 or p_videos not between 1 and 200 or p_reply_hours not between 1 and 336 then
+  if p_price <> round(p_price, 2) or p_price not between 1 and 10000000 or p_videos not between 1 and 200 or p_reply_hours not between 1 and 336 then
     raise exception 'bad terms' using errcode = '22023';
   end if;
   select * into o from public.remote_settings where club_id = c;
@@ -360,7 +364,7 @@ end $$;
 create or replace function public.remote_confirm_payment(p_member uuid, p_price numeric, p_renew_from timestamptz, p_method text, p_paid_on date, p_req uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare c uuid := public.remote_admin_club(); m public.remote_members; s public.remote_settings; ex public.remote_periods; pay uuid; rid uuid := gen_random_uuid();
-        d date := public.tbilisi_day(now()); last_end timestamptz; a timestamptz; b timestamptz;
+        d date := public.tbilisi_day(now()); z text := public.club_tz_of(c); last_end timestamptz; a timestamptz; b timestamptz;
 begin
   if p_req is null then raise exception 'request id required' using errcode = '22023'; end if;
   select * into m from public.remote_members where id = p_member and club_id = c for update;
@@ -379,12 +383,12 @@ begin
     raise exception 'already paid ahead' using errcode = '22023';
   end if;
   a := coalesce(last_end, now());
-  b := ((a at time zone 'Asia/Tbilisi') + interval '1 month') at time zone 'Asia/Tbilisi';
+  b := ((a at time zone z) + interval '1 month') at time zone z;
   insert into public.service_payments (kind, ref_id, player_id, amount, paid_on, method, op, request_id)
   values ('remote', rid, m.player_id, s.price, p_paid_on, btrim(p_method), 'payment', p_req) returning id into pay;
   insert into public.remote_periods (id, member_id, starts_at, ends_at, price, video_limit, reply_hours, payment_id, confirmed_by, request_id)
   values (rid, m.id, a, b, s.price, s.video_limit, s.reply_hours, pay, public.current_user_id(), p_req);
-  perform public.enqueue_notification(m.parent_id, 'remote_paid', '✅ Дистанционный тренер: оплата получена, подписка действует до ' || to_char(b at time zone 'Asia/Tbilisi', 'DD.MM.YYYY')
+  perform public.enqueue_notification(m.parent_id, 'remote_paid', '✅ Дистанционный тренер: оплата получена, подписка действует до ' || to_char(b at time zone z, 'DD.MM.YYYY')
     || E'\nУченик: ' || (select full_name from public.players where id = m.player_id) || E'\nВидео за месяц: ' || s.video_limit, null::uuid[]);
   return jsonb_build_object('id', rid, 'ends_at', b, 'duplicate', false);
 end $$;
@@ -426,12 +430,12 @@ create or replace function public.remote_remind_ending() returns int
 language plpgsql security definer set search_path = '' as $$
 declare r record; n int := 0;
 begin
-  for r in select p.id, p.ends_at, m.parent_id, pl.full_name from public.remote_periods p join public.remote_members m on m.id = p.member_id join public.players pl on pl.id = m.player_id
+  for r in select p.id, p.ends_at, m.parent_id, pl.full_name, public.club_tz_of(m.club_id) as tz from public.remote_periods p join public.remote_members m on m.id = p.member_id join public.players pl on pl.id = m.player_id
             where p.voided_at is null and p.reminded_at is null and m.closed_at is null and p.ends_at > now() and p.ends_at <= now() + interval '3 days'
               and not exists (select 1 from public.remote_periods x where x.member_id = m.id and x.voided_at is null and x.starts_at > p.starts_at)
             order by p.id for update of p skip locked
   loop
-    perform public.enqueue_notification(r.parent_id, 'remote_ending', '⏳ Дистанционный тренер: подписка заканчивается ' || to_char(r.ends_at at time zone 'Asia/Tbilisi', 'DD.MM')
+    perform public.enqueue_notification(r.parent_id, 'remote_ending', '⏳ Дистанционный тренер: подписка заканчивается ' || to_char(r.ends_at at time zone r.tz, 'DD.MM')
       || E'\nУченик: ' || r.full_name || E'\nЧтобы продолжить, оплатите следующий месяц: «О клубе», «Тренер онлайн».', null::uuid[]);
     update public.remote_periods set reminded_at = now() where id = r.id;
     n := n + 1;

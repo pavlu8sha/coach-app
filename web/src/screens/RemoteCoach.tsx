@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CONSENT_VERSIONS } from '../lib/consent';
 import { newFeeKey } from '../lib/feePay';
 import { hwRpc } from '../lib/homework';
-import { loadRemoteState, remoteError, tbilisiDate, videosLeft, type RemoteOffer, type RemoteState, type RemoteView } from '../lib/remoteCoach';
+import { loadRemoteState, remoteError, remoteDate, videosLeft, type RemoteOffer, type RemoteState, type RemoteView } from '../lib/remoteCoach';
 import { useDirtyGuard, useNav, useSubEntry } from '../nav';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
@@ -147,7 +147,7 @@ function Member({ m, offer, reload }: { m: RemoteView; offer: RemoteOffer | null
       {m.state === 'active' && (
         <>
           <p>{tr('Осталось видео: {n} из {total}', { n: videosLeft(m), total: m.video_limit ?? 0 })}</p>
-          {m.paid_until && <p className="muted">{tr('Оплачено до {date}', { date: tbilisiDate(m.paid_until) })}</p>}
+          {m.paid_until && <p className="muted">{tr('Оплачено до {date}', { date: remoteDate(m.paid_until) })}</p>}
         </>
       )}
       {m.state === 'ended' && <p>{tr('Ответы тренера сохранились. Новые уроки и отправка видео откроются после оплаты.')}</p>}

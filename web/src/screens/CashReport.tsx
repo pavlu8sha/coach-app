@@ -1,3 +1,4 @@
+import { clubDay, intlZone } from '../lib/clubTime';
 import { PAYMENT_METHODS, UNSPECIFIED_METHOD } from '../lib/paymentMethods';
 import { useEffect, useState } from 'react';
 import { coachError, fmtDate, today } from '../lib/coach';
@@ -38,8 +39,8 @@ function subset(r: Report, keep: (x: Row) => boolean): Report {
 /** Порядок внесения (14.12): последние внесенные сверху, как в «Приеме оплат»; записи без времени (импорт) в конце. */
 const entered = (x: Row) => { const t = x.recorded_at ? Date.parse(x.recorded_at) : NaN; return Number.isFinite(t) ? t : -Infinity; };
 export const byEntry = (rows: Row[]): Row[] => [...rows].sort((a, b) => entered(b) - entered(a) || (a.paid_on < b.paid_on ? 1 : a.paid_on > b.paid_on ? -1 : 0) || String(a.id).localeCompare(String(b.id)));
-const timeOf = (iso: string) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tbilisi' }).format(new Date(iso));
-const dayOf = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tbilisi' }).format(new Date(iso)); // YYYY-MM-DD по Тбилиси
+const timeOf = (iso: string) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: intlZone() }).format(new Date(iso));
+const dayOf = (iso: string) => clubDay(iso); // YYYY-MM-DD по часам клуба
 /** Когда внесли: в день оплаты только время, иначе «внесено 14.12.2026 18:40», чтобы запись задним числом было видно. */
 const whenOf = (x: Row) => (!x.recorded_at || !Number.isFinite(Date.parse(x.recorded_at)) ? null : dayOf(x.recorded_at) === x.paid_on ? timeOf(x.recorded_at) : tr('внесено {x} {x2}', { x: fmtDate(dayOf(x.recorded_at)), x2: timeOf(x.recorded_at) }));
 

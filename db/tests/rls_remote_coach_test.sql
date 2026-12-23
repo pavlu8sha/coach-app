@@ -320,5 +320,28 @@ reset role;
 select is((select full_name from players where id = pg_temp.v('p')), 'Удаленный ученик', 'В7: имя стёрто');
 select is((select about || coalesce(birth_year::text, '') from remote_members where id = pg_temp.v('m')), '', 'В7: сведения стёрты');
 
+-- О6, О7: второй клуб в Нью-Йорке. Месяц кончается завтра в 23:30 по часам клуба: в Тбилиси это уже послезавтра
+insert into club_profile (club_id, title, bot_username, currency, time_zone) values (pg_temp.id('c2'), 'Клуб Б', 'bot_b_430', 'KZT', 'America/New_York')
+  on conflict (club_id) do update set currency = 'KZT', time_zone = 'America/New_York';
+insert into users (id, telegram_id, display_name, is_admin, club_id, notifications_enabled) values (pg_temp.id('d3'), 42309, 'Родитель клуба Б', false, pg_temp.id('c2'), true);
+insert into players (id, club_id, full_name, status) values (pg_temp.id('f3'), pg_temp.id('c2'), 'Ученик клуба Б', 'remote');
+insert into remote_members (id, club_id, player_id, parent_id, consent_version, request_id) values (pg_temp.id('a30'), pg_temp.id('c2'), pg_temp.id('f3'), pg_temp.id('d3'), 'rc', pg_temp.id('a31'));
+create function pg_temp.ny_end() returns timestamptz language sql stable as $$ select ((now() at time zone 'America/New_York')::date + 1 + time '23:30') at time zone 'America/New_York' $$;
+grant execute on function pg_temp.ny_end() to authenticated;
+insert into service_payments (id, kind, ref_id, player_id, amount, paid_on, method, op, request_id) values (pg_temp.id('a32'), 'remote', pg_temp.id('a33'), pg_temp.id('f3'), 1, current_date - 28, 'Перевод', 'payment', pg_temp.id('a32'));
+insert into remote_periods (id, member_id, starts_at, ends_at, price, video_limit, reply_hours, payment_id, request_id)
+  values (pg_temp.id('a33'), pg_temp.id('a30'), now() - interval '28 days', pg_temp.ny_end(), 1, 3, 48, pg_temp.id('a32'), pg_temp.id('a32'));
+select is(remote_remind_ending(), 1, 'О7: напоминание клубу в другом поясе');
+select ok((select text like '%заканчивается ' || to_char(pg_temp.ny_end() at time zone 'America/New_York', 'DD.MM') || E'\n%' from notifications where user_id = pg_temp.id('d3') and kind = 'remote_ending'),
+  'О7: в напоминании день по часам клуба, а не Тбилиси');
+select pg_temp.act('a2');
+select throws_ok($$select remote_settings_save(true, 10000001, 3, 48)$$, '22023', 'bad terms', 'О6: граница цены');
+select lives_ok($$select remote_settings_save(true, 45000, 3, 48)$$, 'О6: цена в тенге больше 10 000');
+select is((remote_confirm_payment(pg_temp.id('a30'), 45000, pg_temp.ny_end(), 'Перевод', tbilisi_day(now()), pg_temp.id('a34')) ->> 'ends_at')::timestamptz,
+  ((pg_temp.ny_end() at time zone 'America/New_York') + interval '1 month') at time zone 'America/New_York', 'О7: месяц прибавляется по часам клуба');
+reset role;
+select ok((select text like '%действует до ' || to_char((pg_temp.ny_end() at time zone 'America/New_York') + interval '1 month', 'DD.MM.YYYY') || E'\n%' from notifications where user_id = pg_temp.id('d3') and kind = 'remote_paid'),
+  'О7: в сообщении об оплате день по часам клуба');
+
 select * from finish();
 rollback;

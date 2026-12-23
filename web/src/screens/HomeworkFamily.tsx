@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { clubDay } from '../lib/clubTime';
 import { fmtDate, groupInOrder, plural } from '../lib/coach';
 import {
   CONSENT_VERSION, REMOTE_CONSENT_VERSION, SKILLS, checkVideoFile, cleanupVideos, homeworkError, hwRpc, loadHomeworkState, sendVideo, skillLabel,
   type FamilyTask, type FamilyView, type Submission, type SubmissionStatus, type UploadProgress,
 } from '../lib/homework';
-import { remoteCanSend, tbilisiDate, videosLeft, type RemoteView } from '../lib/remoteCoach';
+import { remoteCanSend, videosLeft, type RemoteView } from '../lib/remoteCoach';
 import { useDirtyGuard, useNav, useSubEntry } from '../nav';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { EmptyState, ListRow, Pill, type Tone } from '../ui/components';
@@ -23,8 +24,8 @@ const STATUS: Record<SubmissionStatus, { label: string; tone: Tone }> = {
   retry: { label: tr('Повторить'), tone: 'danger' },
 };
 const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
-/** Дата по Тбилиси из времени сервера. */
-export const dayOf = tbilisiDate;
+/** День по часам клуба из времени сервера. */
+export const dayOf = (ts: string) => fmtDate(clubDay(ts));
 
 /** Показывать ли семье вход: раздел включен клубом (Э1) или выключен, но есть что отозвать (Д6). */
 export function useHomeworkForFamily(): boolean {
@@ -42,29 +43,38 @@ export default function HomeworkFamily({ playerId, onBack }: { playerId: string;
   const taskId = useSubEntry('hw.task')?.params.id;
   const [view, setView] = useState<FamilyView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const seq = useRef(0);
   const load = useCallback(async () => {
     const mine = ++seq.current;
+    setRefreshing(true);
     try {
       const v = await hwRpc<FamilyView>('homework_player', { p: playerId });
       if (mine === seq.current) { setView(v); setError(null); }
     } catch (e) {
       if (mine === seq.current) setError(homeworkError(e));
+    } finally {
+      if (mine === seq.current) setRefreshing(false);
     }
   }, [playerId]);
   useEffect(() => {
     setView(null);
     void load();
-    return () => { seq.current++; };
+    // A parent may grant or withdraw permission on another phone while this screen stays open.
+    const resume = () => { if (!document.hidden) void load(); };
+    document.addEventListener('visibilitychange', resume);
+    return () => { seq.current++; document.removeEventListener('visibilitychange', resume); };
   }, [load]);
 
   const back = <BackNav onBack={taskId ? () => nav.back() : onBack} managed />;
   if (error && !view) return <Failure title={tr('Не удалось загрузить задания')} text={error} back={back} onRetry={() => { setError(null); void load(); }} />;
   if (!view) return <>{back}<Loading title={tr('Домашние задания')} /></>;
-  if (!view.enabled) return <main className="page hw-page">{back}<h1>{tr('Домашние задания')}</h1><EmptyState icon="calendar" title={tr('Раздел сейчас выключен')} text={tr('Клуб временно не выдает домашние задания.')} />
+  // Keep the current task mounted while refreshing, preserving a file selection or progress if nothing changed.
+  const refresh = <button type="button" className="ks-btn secondary sm" aria-label={tr('Обновить')} disabled={refreshing} onClick={() => void load()}>{refreshing ? tr('Обновляю…') : tr('Обновить')}</button>;
+  if (!view.enabled) return <main className="page hw-page">{back}<h1>{tr('Домашние задания')}</h1>{refresh}<EmptyState icon="calendar" title={tr('Раздел сейчас выключен')} text={tr('Клуб временно не выдает домашние задания.')} />
     {error && <p className="error" role="alert">{error}</p>}
     {view.can_consent && (view.consent || view.my_consent) && <Consent view={view} playerId={playerId} reload={load} />}
-    {view.history.length > 0 && <><h2>{tr('Мои видео')}</h2><div className="hw-list">{view.history.map(h => <Sent key={h.id} item={h} playerId={playerId} mayWithdraw={view.can_submit} reload={load} />)}</div></>}
+    {view.history.length > 0 && <><h2>{tr('Мои видео')}</h2><VideoRetention /><div className="hw-list">{view.history.map(h => <Sent key={h.id} item={h} playerId={playerId} mayWithdraw={view.can_submit} reload={load} />)}</div></>}
   </main>;
 
   const lastOf = (id: string) => view.history.find(h => h.task_id === id); // сервер отдает новые первыми
@@ -73,6 +83,7 @@ export default function HomeworkFamily({ playerId, onBack }: { playerId: string;
     return (
       <main className="page hw-page">
         {back}
+        {refresh}
         {error && <p className="error" role="alert">{error}</p>}
         {task?.open
           ? <Task key={task.id} task={task} view={view} playerId={playerId} reload={load} />
@@ -103,9 +114,12 @@ export default function HomeworkFamily({ playerId, onBack }: { playerId: string;
       {back}
       <h1>{tr('Домашние задания')}</h1>
       <p className="muted">{view.name}</p>
+      {refresh}
       {error && <p className="error" role="alert">{error}</p>}
       {view.remote && <Subscription r={view.remote} />}
       <Consent view={view} playerId={playerId} reload={load} />
+      <VideoLimits />
+      {(view.consent || !view.can_consent) && <VideoRetention />}
       {!view.tasks.length && <EmptyState icon="calendar" title={tr('Заданий пока нет')} text={tr('Когда тренер добавит задание, оно появится здесь.')} />}
       {urgent.length > 0 && <section><h2>{tr('От тренера')}</h2><div className="hw-list">{urgent.map(row)}</div></section>}
       {groupInOrder(rest, t => t.skill).map(([skill, items]) => (
@@ -121,7 +135,7 @@ function Subscription({ r }: { r: RemoteView }) {
   if (r.state !== 'active') return <p className="ks-card" style={{ marginBottom: 12 }}>{tr('Подписка закончилась. Ответы тренера сохранились, а новые уроки и отправка видео откроются после оплаты.')}</p>;
   return (
     <section className="ks-card" style={{ marginBottom: 12 }}>
-      <p><b>{tr('Осталось видео: {n} из {total}', { n: videosLeft(r), total: r.video_limit ?? 0 })}</b>{r.ends_at && <> · {tr('до {date}', { date: tbilisiDate(r.ends_at) })}</>}</p>
+      <p><b>{tr('Осталось видео: {n} из {total}', { n: videosLeft(r), total: r.video_limit ?? 0 })}</b>{r.ends_at && <> · {tr('до {date}', { date: dayOf(r.ends_at) })}</>}</p>
       <p className="muted" style={{ marginBottom: 0 }}>{tr('Тренер отвечает на видео в течение {n} ч', { n: r.reply_hours ?? 0 })}</p>
     </section>
   );
@@ -153,7 +167,7 @@ function Consent({ view, playerId, reload }: { view: FamilyView; playerId: strin
     return (
       <details className="ks-details" style={{ marginBottom: 12 }}>
         <summary>{tr('Видео разрешены')}</summary>
-        <p className="muted">{who} {tr('Через 30 дней после проверки видео удаляется. Непроверенное удаляется через 60 дней.')}</p>
+        <p className="muted">{who}</p>
         <button type="button" className="ks-btn sm danger" disabled={busy} onClick={() => void set(false)}>{tr('Отозвать разрешение')}</button>
         {error && <p className="error" role="alert">{error}</p>}
         {dialog}
@@ -188,6 +202,15 @@ function Consent({ view, playerId, reload }: { view: FamilyView; playerId: strin
   );
 }
 
+// Informational only: the server decides whether another video may be sent.
+function VideoLimits() {
+  return <p className="muted">{tr('До 50 МБ на видео. Не больше 3 видео на проверке одновременно для одного ребенка.')}</p>;
+}
+
+function VideoRetention() {
+  return <p className="muted">{tr('Через 30 дней после проверки видео удаляется. Непроверенное удаляется через 60 дней.')}</p>;
+}
+
 function Task({ task, view, playerId, reload }: { task: FamilyTask; view: FamilyView; playerId: string; reload: () => Promise<void> }) {
   const history = view.history.filter(h => h.task_id === task.id);
   const last = history[0];
@@ -208,7 +231,7 @@ function Task({ task, view, playerId, reload }: { task: FamilyTask; view: Family
       {view.remote && !remoteCanSend(view.remote) && last?.status !== 'pending' && last?.status !== 'accepted' && (
         <p className="ks-card">{view.remote.state === 'active' ? tr('Лимит видео за этот месяц исчерпан.') : tr('Подписка закончилась. Чтобы отправлять видео, оплатите следующий месяц.')}</p>
       )}
-      {history.length > 0 && <h2>{tr('Мои видео')}</h2>}
+      {history.length > 0 && <><h2>{tr('Мои видео')}</h2>{(view.consent || !canSend || !view.can_consent || view.my_consent) && <VideoRetention />}</>}
       <div className="hw-list">{history.map(h => <Sent key={h.id} item={h} playerId={playerId} mayWithdraw={view.can_submit} reload={reload} />)}</div>
     </>
   );
@@ -248,7 +271,8 @@ function Send({ task, playerId, again, reload }: { task: FamilyTask; playerId: s
   return (
     <section className="ks-card">
       <h2>{again ? tr('Отправить новое видео') : tr('Отправить видео')}</h2>
-      <p className="muted">{tr('До 50 МБ, обычно это до минуты съемки. В кадре должны быть видны ноги и мяч.')}</p>
+      <VideoLimits />
+      <p className="muted">{tr('Снимите короткое видео. В кадре должны быть видны ноги и мяч.')}</p>
       {percent === null ? (
         <>
           {file && <p className="hw-text">{tr('Выбрано: {name}, {size} МБ', { name: file.name, size: Math.max(0.1, file.size / 1048576).toFixed(1) })}</p>}
@@ -296,7 +320,7 @@ function Sent({ item, playerId, mayWithdraw, reload }: { item: Submission; playe
       </div>
       {item.stars ? <p aria-label={tr('Оценка: {n} из 3', { n: item.stars })}>{stars(item.stars)}{item.points ? ` · +${item.points} ${plural(item.points)}` : ''}</p> : null}
       {item.comment && <p className="hw-text">{tr('Тренер: {comment}', { comment: item.comment })}</p>}
-      {item.has_video ? <SubmissionVideo id={item.id} /> : <p className="muted">{tr('Видео удалено по сроку хранения.')}</p>}
+      {item.has_video ? <SubmissionVideo id={item.id} /> : <p className="muted">{tr('Видео больше недоступно.')}</p>}
       {item.status === 'pending' && mayWithdraw && <button type="button" className="ks-btn sm danger" disabled={busy} onClick={() => void withdraw()}>{tr('Отозвать видео')}</button>}
       {error && <p className="error" role="alert">{error}</p>}
       {dialog}

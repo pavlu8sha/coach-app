@@ -1,5 +1,7 @@
 import { tr } from '../i18n';
+import { clubClock, clubDay } from './clubTime';
 import { fmtDate } from './coach';
+import { maxAmount } from './currency';
 import { hwRpc } from './homework';
 import { genericKnown, userError } from './userError';
 
@@ -29,7 +31,7 @@ const known = (m: string): string | null => {
     ['too many requests', tr('Уже есть три заявки без оплаты. Оплатите или удалите одну из них.')],
     ['subscription active', tr('Подписка еще действует. Сначала отмените оплату или дождитесь конца месяца.')],
     ['terms required', tr('Чтобы включить подписку, заполните цену, число видео и срок ответа.')],
-    ['bad terms', tr('Проверьте условия: цена от 1 до 10000 ₾, видео от 1 до 200, срок ответа от 1 до 336 часов.')],
+    ['bad terms', tr('Проверьте условия: цена от 1 до {max} ₾, видео от 1 до 200, срок ответа от 1 до 336 часов.', { max: maxAmount() })],
     ['bad coach', tr('Этого тренера назначить нельзя: у него нет групп в клубе.')],
     ['price changed', tr('Цена изменилась, пока экран был открыт. Проверьте сумму и подтвердите еще раз.')],
     ['subscription changed', tr('Подписка изменилась, пока экран был открыт. Проверьте данные и подтвердите еще раз.')],
@@ -64,8 +66,7 @@ export const remoteMissing = (e: unknown): boolean => {
 export const remoteCanSend = (r: RemoteView | null | undefined): boolean => !r || (r.state === 'active' && videosLeft(r) > 0);
 export const videosLeft = (r: RemoteView): number => Math.max(0, (r.video_limit ?? 0) - (r.videos_used ?? 0));
 
-const tb = (ts: string, o: Intl.DateTimeFormatOptions, l = 'en-CA') => new Intl.DateTimeFormat(l, { timeZone: 'Asia/Tbilisi', ...o }).format(new Date(ts));
-/** Дата по Тбилиси из времени сервера. */
-export const tbilisiDate = (ts: string) => fmtDate(tb(ts, {}));
-export const tbilisiDateTime = (ts: string) => `${tbilisiDate(ts)}, ${tb(ts, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, 'en-GB')}`;
+/** День и время по часам клуба из времени сервера. */
+export const remoteDate = (ts: string) => fmtDate(clubDay(ts));
+export const remoteDateTime = (ts: string) => `${remoteDate(ts)}, ${clubClock(ts)}`;
 export const isOverdue = (due: string | null | undefined): boolean => Boolean(due) && new Date(due as string).getTime() < Date.now();

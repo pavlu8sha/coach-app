@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { fmtDate, groupInOrder, plural, type CoachGroup } from '../lib/coach';
 import { useGroupOrder } from '../lib/groupOrder';
 import { SKILLS, homeworkError, hwRpc, reviewIsStale, skillLabel, youtubeId, type HomeworkState, type LibraryTask, type QueueItem } from '../lib/homework';
-import { isOverdue, remoteError, remoteMissing, tbilisiDateTime, type RemoteAdminData, type RemoteStudent } from '../lib/remoteCoach';
+import { isOverdue, remoteError, remoteMissing, remoteDateTime, type RemoteAdminData, type RemoteStudent } from '../lib/remoteCoach';
 import { useDirtyGuard, useNav, useNavState, useSubEntry } from '../nav';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
@@ -31,7 +31,7 @@ const loadRemote = async (s: HomeworkState): Promise<Data['remote']> => {
     return remoteMissing(e) ? null : { data: null, error: remoteError(e) };
   }
 };
-const dueLabel = (q: QueueItem) => (q.due_at ? tr('Ответить до {when}', { when: tbilisiDateTime(q.due_at) }) : null);
+const dueLabel = (q: QueueItem) => (q.due_at ? tr('Ответить до {when}', { when: remoteDateTime(q.due_at) }) : null);
 const STATUS: Record<LibraryTask['status'], { label: string; tone: Tone }> = {
   draft: { label: tr('Черновик'), tone: 'warning' }, published: { label: tr('Опубликовано'), tone: 'success' }, archived: { label: tr('В архиве'), tone: 'neutral' },
 };

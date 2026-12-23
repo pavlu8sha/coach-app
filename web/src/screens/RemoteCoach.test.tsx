@@ -6,6 +6,8 @@ import { backStack } from '../nav/backStack';
 import { CONSENT_VERSIONS } from '../lib/consent';
 import type { QueueItem } from '../lib/homework';
 import { loadRemoteState, type RemoteAdminData, type RemoteMember, type RemoteView } from '../lib/remoteCoach';
+import { setClubZone } from '../lib/clubTime';
+import { setCurrency } from '../lib/currency';
 import About from './About';
 import HomeworkFamily from './HomeworkFamily';
 import HomeworkStaff from './HomeworkStaff';
@@ -182,6 +184,26 @@ describe('администратор', () => {
     expect(await screen.findByText('Все проверено')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Подписка' }));
     expect(await screen.findByText(/Не удалось загрузить подписку/)).toBeInTheDocument();
+  });
+  it('О6, О7: цена в валюте клуба с ее границей, дата по часам клуба', async () => {
+    setCurrency('USD');
+    setClubZone('America/New_York');
+    try {
+      staffRpc(admin({ members: [member({ paid_until: '2027-01-21T03:30:00Z' })] })); // в Тбилиси уже 21 января
+      fake.rpc.remote_settings_save = () => null;
+      await tab();
+      expect(await screen.findByText(/Оплачено до 20\.01/)).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText('Цена за месяц, $'), { target: { value: '100001' } });
+      fireEvent.click(screen.getByText('Сохранить'));
+      expect(await screen.findByText(/цена от 1 до 100000 \$/)).toBeInTheDocument();
+      expect(fake.rpcCalls('remote_settings_save')).toHaveLength(0);
+      fireEvent.change(screen.getByLabelText('Цена за месяц, $'), { target: { value: '78' } });
+      fireEvent.click(screen.getByText('Сохранить'));
+      expect(within(await screen.findByRole('dialog')).getByText('78 $')).toBeInTheDocument();
+    } finally {
+      setCurrency('GEL');
+      setClubZone('Asia/Tbilisi');
+    }
   });
   it('поля пустые, пока владелец их не заполнил; включить без условий нельзя', async () => {
     staffRpc(admin({ settings: { enabled: false, price: null, video_limit: null, reply_hours: null } }));

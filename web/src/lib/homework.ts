@@ -58,7 +58,9 @@ const known = (m: string): string | null => {
     ['already accepted', tr('Это задание уже принято.')],
     ['already pending', tr('Видео по этому заданию уже на проверке.')],
     ['task is locked', tr('Это задание пока закрыто.')],
-    ['too many videos', tr('Слишком много видео на проверке или попыток за сутки. Подождите ответа тренера.')],
+    ['too many videos', tr('На проверке может быть не больше 3 видео одновременно. Дождитесь ответа тренера или попробуйте позже, если достигнут суточный лимит попыток.')],
+    ['http 503', tr('Видео временно недоступны. Попробуйте позже. Если проблема повторится, сообщите администратору.')],
+    ['http 507', tr('Сейчас недостаточно места для видео. Попробуйте позже или сообщите администратору.')],
     ['subscription ended', tr('Подписка закончилась. Чтобы отправлять видео, оплатите следующий месяц.')],
     ['video limit reached', tr('Лимит видео за этот месяц исчерпан.')],
     ['stopped', tr('Отправка остановлена: разрешение на видео отозвано или раздел недоступен.')],
@@ -179,7 +181,10 @@ function putFile(url: string, file: File, mime: string, onProgress: (percent: nu
     const end = (fn: () => void) => { signal.removeEventListener('abort', abort); fn(); };
     x.open('PUT', url);
     x.upload.onprogress = e => { if (e.lengthComputable && e.total) onProgress(Math.min(100, Math.round((e.loaded / e.total) * 100))); };
-    x.onload = () => end(() => (x.status >= 200 && x.status < 300 ? resolve() : reject(new Error('not_uploaded'))));
+    x.onload = () => end(() => {
+      if (x.status >= 200 && x.status < 300) resolve();
+      else reject(new Error(x.status === 503 || x.status === 507 ? `http ${x.status}` : 'not_uploaded'));
+    });
     x.onerror = () => end(() => reject(new Error('network')));
     x.onabort = () => end(() => reject(new Error('aborted')));
     x.send(form);
