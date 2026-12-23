@@ -3,6 +3,7 @@ import { useNav, useSubEntry } from '../nav';
 import { isFormerChild, loadMyChildren } from '../lib/myChildren';
 import { loadMyLinkRequests, loadPendingConsents, type PendingConsent } from '../lib/linkRequests';
 import FamilyUpcoming from './FamilyUpcoming';
+import AttendanceSeriesCard from './AttendanceSeriesCard';
 import ConsentAccept from './ConsentAccept';
 import { supabase } from '../lib/supabase';
 import { currentUserId } from '../lib/auth';
@@ -49,6 +50,7 @@ function ChildCard({ c, onProfile, onQuarter }: { c: Child; onProfile: () => voi
         <div><dt>{tr('Сыгранные матчи')}</dt><dd>{c.played}</dd></div>
         <div><dt>{tr('Голы')}</dt><dd>{c.goals}</dd></div>
       </dl>
+      <AttendanceSeriesCard playerId={c.id} embedded />
       {c.quarter && (
         <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} onClick={onQuarter} aria-label={tr('Итоги: {period}, {name}', { period: quarterLabel(c.quarter), name: c.name })}>
           {tr('Итоги: {period}', { period: quarterLabel(c.quarter) })}
