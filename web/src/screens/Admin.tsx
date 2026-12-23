@@ -9,6 +9,7 @@ import { Failure, Loading } from './Message';
 import ParentsRoster from './ParentsRoster';
 import { VerifiedPlayers } from './Players';
 import { errMsg } from '../lib/coach';
+import { genericKnown, userError } from '../lib/userError';
 import { tr } from '../i18n';
 
 interface Pending {
@@ -26,6 +27,13 @@ interface GuardianRow { player_id: string; user_id: string; users: { display_nam
 
 interface Del { id: string; created_at: string; users: { display_name: string | null; telegram_id: number } | null }
 
+/** Запрос уже закрыт: его решил другой администратор, отменил родитель или прошла попытка, на которую не пришел ответ. */
+const alreadyClosed = (e: { message: string }) => e.message.includes('already decided') || e.message.includes('already handled');
+const actionError = (e: unknown): string => userError(e, m =>
+  m.includes('guardian limit') ? tr('Связь не добавлена: у ребенка уже четыре привязанных родителя. Сначала один из них должен убрать свою связь у себя в приложении.')
+    : m.includes('admin or coach') ? tr('Нельзя: это администратор или тренер, за ними числятся действия в журналах. Разберите вручную.')
+    : genericKnown(m));
+
 // Подтверждение связей «родитель — ребенок». Видно только администратору (проверяет и база).
 export default function Admin({ canOpenGuardianCoverage = false }: { canOpenGuardianCoverage?: boolean } = {}) {
   const nav = useNav();
@@ -35,6 +43,9 @@ export default function Admin({ canOpenGuardianCoverage = false }: { canOpenGuar
   const [rows, setRows] = useState<Pending[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  // Ошибка действия живет в карточке своего запроса и не закрывает остальной экран; закрытые запросы остаются на месте без кнопок (#1269).
+  const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
+  const [closed, setClosed] = useState<Record<string, true>>({});
   const [deletions, setDeletions] = useState<{ status: 'loading' } | { status: 'ready'; rows: Del[] } | { status: 'error' }>({ status: 'loading' });
   const [reject, setReject] = useState<Del | null>(null);
   const [reason, setReason] = useState('');
@@ -56,18 +67,25 @@ export default function Admin({ canOpenGuardianCoverage = false }: { canOpenGuar
   const [tab, setTab] = useNavState<'requests' | 'parents'>('ad.tab', 'requests', { entry: sectionEntry, persist: { kind: 'enum', values: ['requests', 'parents'] } });
 
   const load = useCallback(async () => {
-    const r = await supabase
-      .from('link_requests')
-      .select('id, created_at, player_id, user_id, users!link_requests_user_id_fkey(display_name, telegram_id), players(full_name, groups(name))')
-      .eq('status', 'pending')
-      .order('created_at');
-    if (r.error) return setError(errMsg(r.error));
-    const list = (r.data ?? []) as unknown as Pending[];
+    let list: Pending[];
+    try {
+      const r = await supabase
+        .from('link_requests')
+        .select('id, created_at, player_id, user_id, users!link_requests_user_id_fkey(display_name, telegram_id), players(full_name, groups(name))')
+        .eq('status', 'pending')
+        .order('created_at');
+      if (r.error) return setError(errMsg(r.error));
+      list = (r.data ?? []) as unknown as Pending[];
+    } catch (e) {
+      return setError(errMsg(e));
+    }
+    setError(null);
     setRows(list);
     // подсказки не критичны: при ошибке просто не показываем
     const pids = [...new Set(list.map(x => x.player_id))];
     const uids = [...new Set(list.map(x => x.user_id))];
-    if (list.length) {
+    if (!list.length) return;
+    try {
       const sel = 'player_id, user_id, users(display_name), players(full_name)';
       const [byPlayer, byUser] = await Promise.all([
         supabase.from('player_guardians').select(sel).in('player_id', pids),
@@ -83,6 +101,8 @@ export default function Admin({ canOpenGuardianCoverage = false }: { canOpenGuar
         };
       }
       setHints(byPlayer.error || byUser.error ? {} : h);
+    } catch {
+      setHints({});
     }
   }, []);
 
@@ -101,6 +121,23 @@ export default function Admin({ canOpenGuardianCoverage = false }: { canOpenGuar
 
   const { ask, dialog } = useConfirm();
 
+  /** Действие с одним запросом. true: сервер подтвердил; ошибка остается в карточке этого запроса. */
+  const act = async (id: string, call: () => PromiseLike<{ error: { message: string } | null }>): Promise<boolean> => {
+    setBusy(id);
+    setRowErrors(({ [id]: _, ...rest }) => rest);
+    let error: { message: string } | null;
+    try {
+      error = (await call()).error;
+    } catch (e) {
+      error = e instanceof Error ? e : new Error('request failed');
+    }
+    setBusy(null);
+    if (!error) return true;
+    if (alreadyClosed(error)) setClosed(c => ({ ...c, [id]: true }));
+    else setRowErrors(x => ({ ...x, [id]: actionError(error) }));
+    return false;
+  };
+
   const decide = async (row: Pending, approve: boolean) => {
     const ok = await ask({
       title: approve ? tr('Подтвердить связь?') : tr('Отклонить связь?'),
@@ -110,21 +147,12 @@ export default function Admin({ canOpenGuardianCoverage = false }: { canOpenGuar
       danger: !approve,
     });
     if (!ok) return;
-    const id = row.id;
-    setBusy(id);
-    const r = await supabase.rpc('decide_link', { r: id, approve });
-    setBusy(null);
-    if (r.error) return setError(errMsg(r.error));
-    await load();
+    if (await act(row.id, () => supabase.rpc('decide_link', { r: row.id, approve }))) await load();
   };
 
   const erase = async (d: Del) => {
     if (!(await ask({ title: tr('Удалить данные родителя?'), lines: [[tr('Родитель'), d.users?.display_name ?? tr('без имени')]], note: tr('Будут удалены связи с детьми, запросы и отметки о согласии; имя в профиле очистится. Отменить нельзя.'), confirmLabel: tr('Удалить данные'), danger: true }))) return;
-    setBusy(d.id);
-    const r = await supabase.rpc('erase_parent', { r: d.id });
-    setBusy(null);
-    if (r.error) return setError(r.error.message.includes('admin or coach') ? tr('Нельзя: это администратор или тренер, за ними числятся действия в журналах. Разберите вручную.') : errMsg(r.error));
-    await Promise.all([load(), loadDeletions()]);
+    if (await act(d.id, () => supabase.rpc('erase_parent', { r: d.id }))) await Promise.all([load(), loadDeletions()]);
   };
 
   const openReject = (d: Del, trigger: HTMLButtonElement) => {
@@ -140,6 +168,11 @@ export default function Admin({ canOpenGuardianCoverage = false }: { canOpenGuar
     setRejectError(false);
     try {
       const r = await supabase.rpc('reject_data_request', { r: reject.id, why: reason });
+      if (r.error && alreadyClosed(r.error)) {
+        setClosed(c => ({ ...c, [reject.id]: true }));
+        setReject(null);
+        return;
+      }
       if (r.error) {
         setRejectError(true);
         return;
@@ -155,13 +188,14 @@ export default function Admin({ canOpenGuardianCoverage = false }: { canOpenGuar
   };
 
   if (coverageOpen) return <VerifiedPlayers coverageBack={nav.back} />;
-  if (error) return <Failure title={tr('Не удалось загрузить запросы')} text={error} onRetry={() => { setError(null); void load(); }} />;
-  if (!rows) return <Loading title={tr('Запросы родителей')} />;
+  if (!rows && !error) return <Loading title={tr('Запросы родителей')} />;
+  const queue = error ? [] : rows ?? [];
+  const waiting = queue.filter(r => !closed[r.id]).length;
   return (
     <main className="page">
       <h1>{tr('Запросы родителей')}</h1>
       {canOpenGuardianCoverage && <div className="ks-card"><ListRow icon="users" title={tr('Дети без привязки')} sub={[tr('Игроки · Привязки родителей')]} onClick={() => { if (store.top(nav.root).screen !== 'requests.guardian.coverage') nav.push('requests.guardian.coverage'); }} /></div>}
-      <SectionTabs label={tr('Раздел')} value={tab} onChange={setTab} items={[{ value: 'requests', label: `${tr('Запросы')}${rows.length ? ` (${rows.length})` : ''}` }, { value: 'parents', label: tr('Родители') }]}>
+      <SectionTabs label={tr('Раздел')} value={tab} onChange={setTab} items={[{ value: 'requests', label: `${tr('Запросы')}${waiting ? ` (${waiting})` : ''}` }, { value: 'parents', label: tr('Родители') }]}>
         {tab === 'parents' && <ParentsRoster />}
         {dialog}
         {reject && (
@@ -179,28 +213,30 @@ export default function Admin({ canOpenGuardianCoverage = false }: { canOpenGuar
             {rejectError && <p role="alert">{tr('Не удалось отклонить запрос. Попробуйте еще раз.')}</p>}
           </ConfirmSheet>
         )}
-        {tab === 'requests' && rows.length === 0 && <EmptyState icon="box" title={tr('Новых запросов нет')} text={tr('Когда родитель попросит связать его с ребенком, запрос появится здесь.')} />}
-        {tab === 'requests' && rows.map(r => (
+        {tab === 'requests' && error && <Failure embedded title={tr('Не удалось загрузить запросы')} text={error} onRetry={() => { setError(null); setRows(null); void load(); }} />}
+        {tab === 'requests' && !error && queue.length === 0 && <EmptyState icon="box" title={tr('Новых запросов нет')} text={tr('Когда родитель попросит связать его с ребенком, запрос появится здесь.')} />}
+        {tab === 'requests' && queue.map(r => (
           <section className="ks-card" key={r.id}>
             <h2>{r.players?.full_name}</h2>
             <p className="muted">{r.players?.groups?.name ?? tr('без группы')}</p>
             <p>
               {tr('Запрашивает:')} <strong>{r.users?.display_name ?? tr('без имени')}</strong> <span className="muted">(Telegram ID {r.users?.telegram_id})</span>
             </p>
-            {hints[r.id] && (
+            {!closed[r.id] && hints[r.id] && (
               <p className="muted">
                 {hints[r.id].guardians.length ? tr('У ребенка уже привязаны: {x}.', { x: hints[r.id].guardians.join(', ') }) : tr('У ребенка пока нет привязанных родителей.')}{' '}
                 {hints[r.id].childCount ? tr('У этого родителя уже привязано детей: {childCount}.', { childCount: hints[r.id].childCount }) : tr('Это первая привязка родителя.')}
               </p>
             )}
-            <div className="ks-btns">
+            {rowErrors[r.id] && <p role="alert">{rowErrors[r.id]}</p>}
+            {closed[r.id] ? <p role="status">{tr('Запрос уже решен или отменен родителем. Делать ничего не нужно.')}</p> : <div className="ks-btns">
               <button className="ks-btn" disabled={busy === r.id} onClick={() => void decide(r, true)}>
                 {tr('Подтвердить')}
               </button>
               <button className="ks-btn secondary" disabled={busy === r.id} onClick={() => void decide(r, false)}>
                 {tr('Отклонить')}
               </button>
-            </div>
+            </div>}
           </section>
         ))}
         {tab === 'requests' && (
@@ -221,10 +257,11 @@ export default function Admin({ canOpenGuardianCoverage = false }: { canOpenGuar
               <article className="ks-card" key={d.id}>
                 <h2>{d.users?.display_name ?? tr('без имени')}</h2>
                 <p className="muted">Telegram ID {d.users?.telegram_id} · {d.created_at.slice(0, 10).split('-').reverse().join('.')}</p>
-                <div className="ks-btns">
+                {rowErrors[d.id] && <p role="alert">{rowErrors[d.id]}</p>}
+                {closed[d.id] ? <p role="status">{tr('Запрос уже обработан. Делать ничего не нужно.')}</p> : <div className="ks-btns">
                   <button className="ks-btn" disabled={busy === d.id} onClick={() => void erase(d)}>{tr('Удалить данные')}</button>
                   <button className="ks-btn secondary" disabled={busy === d.id} onClick={e => openReject(d, e.currentTarget)}>{tr('Отклонить')}</button>
-                </div>
+                </div>}
               </article>
             ))}
           </>
