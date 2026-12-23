@@ -43,6 +43,8 @@ const subscribe = (fn: () => void) => {
 };
 /** Номер последней перекраски; меняется при смене темы и цвета клуба. */
 export const useThemeVersion = (): number => useSyncExternalStore(subscribe, () => version, () => version);
+/** Цвет клуба на экране сейчас; null — стандартный. */
+export const useClubColor = (): string | null => useSyncExternalStore(subscribe, () => clubColor, () => clubColor);
 /** Действующая тема экрана: светлая или темная. */
 export const themeScheme = (): 'light' | 'dark' => scheme;
 function painted(): void {

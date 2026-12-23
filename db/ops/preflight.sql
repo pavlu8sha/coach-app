@@ -1130,6 +1130,12 @@ with m(migration, applied) as (values
       and p.prosecdef and p.prosrc like '%public.tl_event_lock%' and p.prosrc like '%public.tl_legacy_admin_club%'
       and not has_function_privilege('anon', p.oid, 'execute'))
   ), false)),
+  -- 0406: гость, закрытый без оплаты, не долг у родителя (parent_dues и parent_dues_with_payment_status)
+  ('0406_guest_visit_waived_debt', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.parent_dues()'), to_regprocedure('public.parent_dues_with_payment_status()'))
+      and p.prosecdef and p.proconfig = array['search_path=public, pg_temp'] and p.prosrc like '%g.paid_amount = 0 and g.amount > 0%'
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 2
+  ), false)),
   ('0365_guardian_coverage', exists (
     select from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure('public.guardian_coverage()')
       and (select pg_catalog.count(*) from pg_catalog.pg_proc
@@ -1529,6 +1535,13 @@ with m(migration, applied) as (values
         'select not exists (select 1 from public.equipment_catalog c where not exists (select 1 from public.equipment_products p where p.club_id = c.club_id and p.catalog_key = c.kit)) as v',
         false, true, '')))[1]::text = 'true', false)
       else false end
+  ), false)),
+  ('0394_public_card_color', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.public_card_color(text)')
+      and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
+      and p.prosrc like '%public.public_player_card(tok) is not null%' and p.prosrc like '%brand.color%'
+      and has_function_privilege('anon', p.oid, 'execute') and has_function_privilege('authenticated', p.oid, 'execute')
+      and not has_function_privilege('service_role', p.oid, 'execute'))
   ), false))
 ),
 overrides(migration, status) as (
