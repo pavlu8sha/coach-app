@@ -433,6 +433,7 @@ a.ks-cover { text-decoration: none; display: block; }
 /* «Не придем» (0390): подсказка тренеру под именем и кнопка родителя под тренировкой */
 .ks-absence { display: block; margin-top: 2px; font-weight: 600; font-size: 13px; color: var(--ks-warning); }
 .ks-absence-sum { margin: 0 0 8px; padding: 8px 12px; border-radius: var(--ks-radius); background: var(--ks-warning-subtle); color: var(--ks-warning); font-size: 14px; font-weight: 600; }
+.ks-absence > span { display: block; font-weight: 400; color: var(--ks-text-muted); overflow-wrap: anywhere; }
 .ks-absence-btn { margin-top: 10px; }
 @media (max-width: 380px) { .ks-mark { flex-wrap: wrap; } .ks-mark b { flex-basis: 100%; } .ks-mark .mk { flex: 1; } }
 /* Attendance rows: group marks (Sessions), ind./extra/goalkeeper marks (IndMarks) and the admin extra card (Extra, #1309).
@@ -719,14 +720,14 @@ main.page.ks-calm > :not(h1):not(.ks-group):not([aria-hidden]) { animation: none
 /* Личная карточка игрока (К1): картинка 5:7 (рисует renderCardPng), поля и кнопки. Узкие экраны от 320 px. */
 .ks-pcard { display: block; width: 100%; max-width: 340px; aspect-ratio: 5 / 7; margin: 0 auto 16px; border-radius: 24px; box-shadow: 0 8px 24px rgba(10, 29, 70, 0.35); }
 .ks-pcard-wait { display: flex; align-items: center; justify-content: center; text-align: center; padding: 16px; color: var(--ks-text-muted); background: var(--ks-primary-subtle); box-shadow: none; }
-.ks-month-pic { display: block; width: 100%; max-width: 420px; min-height: 240px; margin: 0 auto 16px; border-radius: 16px; }
-.ks-month-facts { display: flex; gap: 8px; margin-top: 12px; }
-.ks-month-facts > div { flex: 1 1 0; min-width: 0; padding: 12px 8px; border-radius: var(--ks-radius); background: var(--ks-primary-subtle); text-align: center; }
-.ks-month-facts b { display: block; font-size: 32px; line-height: 1.1; }
-.ks-month-facts span { font-size: 14px; color: var(--ks-text-muted); }
-.ks-month-note { margin: 12px 0 0; padding: 2px 0 2px 12px; border-left: 3px solid var(--ks-primary); overflow-wrap: anywhere; }
-.ks-month-note p { margin: 0; }
-.ks-month-note footer { margin-top: 6px; font-size: 13px; color: var(--ks-text-muted); }
+.ks-quarter-pic { display: block; width: 100%; max-width: 420px; min-height: 240px; margin: 0 auto 16px; border-radius: 16px; }
+.ks-quarter-facts { display: flex; gap: 8px; margin-top: 12px; }
+.ks-quarter-facts > div { flex: 1 1 0; min-width: 0; padding: 12px 8px; border-radius: var(--ks-radius); background: var(--ks-primary-subtle); text-align: center; }
+.ks-quarter-facts b { display: block; font-size: 32px; line-height: 1.1; }
+.ks-quarter-facts span { font-size: 14px; color: var(--ks-text-muted); }
+.ks-quarter-note { margin: 12px 0 0; padding: 2px 0 2px 12px; border-left: 3px solid var(--ks-primary); overflow-wrap: anywhere; }
+.ks-quarter-note p { margin: 0; }
+.ks-quarter-note footer { margin-top: 6px; font-size: 13px; color: var(--ks-text-muted); }
 .ks-pcard-opt { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .ks-pcard-themes { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--ks-border); }
 .ks-pcard-actions { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
@@ -769,7 +770,7 @@ main.page.ks-calm > :not(h1):not(.ks-group):not([aria-hidden]) { animation: none
 .gv-layout > div { min-width: 0; }
 .gv-hero { margin: 16px 0 0; color: #fff; border-radius: 20px; min-height: 205px; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; padding: 18px; position: relative; overflow: hidden; }
 .gv-hero strong { font-size: 25px; line-height: 1.08; letter-spacing: -0.7px; overflow-wrap: anywhere; }
-.gv-hero .ks-btn { width: auto; max-width: 100%; background: #fff; color: #25335a; margin-top: 18px; padding: 0 16px; border: 0; font-size: 14px; }
+.gv-hero .ks-btn { width: auto; max-width: 100%; background: #fff; color: var(--gv-ink, #25335a); margin-top: 18px; padding: 0 16px; border: 0; font-size: 14px; }
 .gv-lineup { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; padding: 4px 0 0; }
 .gv-lineup a, .gv-lineup button, .gv-head > button { display: inline-flex; align-items: center; background: none; border: 0; color: var(--ks-primary); font: 600 13px var(--ks-font); padding: 0; min-height: 44px; text-decoration: none; cursor: pointer; }
 .gv-note { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--ks-text-muted); font-size: 13px; }

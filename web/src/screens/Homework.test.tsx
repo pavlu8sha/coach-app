@@ -162,7 +162,7 @@ describe('семья: отправка (Э2)', () => {
     await act(async () => end.bad(new Error('network')));
     expect(await screen.findByRole('alert')).toHaveTextContent('Нет связи');
     expect(screen.getByText(/Выбрано: a.mp4/)).toBeInTheDocument();
-    expect(dirtyGuard.isDirty()).toBe(false);
+    await waitFor(() => expect(dirtyGuard.isDirty()).toBe(false));
     fireEvent.click(screen.getByText('Отправить еще раз'));
     await screen.findByText(/Отправляю: 40%/);
     history = [sub({})];
@@ -269,7 +269,7 @@ describe('тренер и администратор', () => {
     fireEvent.click(screen.getByLabelText('1 из 3'));
     fireEvent.click(screen.getByText('Принять'));
     expect(await screen.findByText('Видео больше не ждет проверки')).toBeInTheDocument();
-    await waitFor(() => expect(dirtyGuard.isDirty()).toBe(false)); // отметка снимается эффектом после отрисовки
+    await waitFor(() => expect(dirtyGuard.isDirty()).toBe(false)); // снимается эффектом после отрисовки
   });
   it('новое задание: чужая ссылка отклонена, верные значения уходят числами', async () => {
     setup({ library: [] });

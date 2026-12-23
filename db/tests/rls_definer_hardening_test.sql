@@ -18,7 +18,13 @@ select is(
       -- 0160: публичные данные сбора без входа (без участников и персональных данных)
       'camp_public',
       -- 0273: публичная карточка игрока по случайному токену (только включённые родителем поля, без фото и фамилии)
-      'public_player_card')),
+      'public_player_card',
+      -- 0394: только код цвета клуба по действующей ссылке на карточку
+      'public_card_color',
+      -- 0389: фото ребенка по действующей ссылке, только если родитель включил его
+      'public_card_photo',
+      -- 0388: да/нет, показывать ли гостю фото этого клуба (нужна политике club_photos_guest_read)
+      'club_photos_guest_ok')),
   '', 'гостю (anon) доступны только проверочные функции без данных');
 
 select is(
@@ -39,9 +45,15 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         ('public.camp_diary_family(uuid)'), ('public.camp_diary_consent(uuid,boolean)'), ('public.camp_diary_pending(uuid)'),
         ('public.coach_workspace(boolean)'),
         ('public.coach_today(text)'),
+        ('public.coach_today_schedule(text)'),
+        ('public.coach_history(date)'),
         ('public.coach_squad(uuid,uuid)'),
         -- 0385: только цвет клуба вошедшего, без остальных настроек.
         ('public.club_brand_color()'),
+        -- 0394: код цвета клуба по действующему токену публичной карточки.
+        ('public.public_card_color(text)'),
+        -- 0389: фото по действующему токену публичной карточки, только с согласия родителя в настройке ссылки.
+        ('public.public_card_photo(text)'),
         ('public.trainer_list(boolean)'), ('public.trainer_save(uuid,integer,text,uuid[])'),
         ('public.trainer_set_status(uuid,integer,text)'), ('public.trainer_account(text)'),
         ('public.trainer_link_user(uuid,integer,uuid)'),
@@ -82,6 +94,10 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'points_consistency',
         -- 0120: занятие вне расписания (обычная и внеплановая); админ или тренер, проверка внутри
         'open_session_special',
+        -- 0422 (#1020): перенесённое и внеплановое занятие, кандидаты исходного дня; админ или тренер клуба группы, проверка внутри
+        'session_special_open', 'session_move_candidates',
+        -- 0422 доработка: перенос заранее, удаление и перепривязка; админ или тренер клуба группы, проверка внутри
+        'session_move_plan', 'session_special_delete', 'session_move_relink',
         -- 0041: название и тип турнира (без взносов); вызывается из match_tournaments() с правами пользователя
         'tournament_label',
         -- 0042: тренеры видят все группы; журнал тренировок без часов
@@ -244,8 +260,10 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'training_absence_set', 'training_absence_days', 'group_absences_on_date',
         -- 0391: «Давно не были»; только администратор своего клуба (is_admin() и club_event_current_club внутри), только чтение
         'missed_trainings_list',
-        -- 0392: «Месяц ребенка»; итоги только родителю (is_guardian_of внутри), слово пишут тренер этой группы и администратор клуба (month_note_access внутри)
-        'child_month_summary', 'month_notes_list', 'month_note_set',
+        -- 0397: итоги за 3 месяца; итоги только родителю (is_guardian_of внутри), слово пишут тренер этой группы и администратор клуба (month_note_access внутри)
+        'child_quarter_summary', 'quarter_notes_list', 'quarter_note_set',
+        -- 0421: группы ведёт администратор своего клуба (is_admin() и my_club внутри), права выдаёт только активный Owner (is_owner внутри)
+        'group_admin_list', 'group_save', 'group_delete', 'club_access_list', 'club_access_set',
         -- 0398 (#265): домашние видеозадания. Библиотека, назначение и проверка: администратор или тренер (homework_staff_club, homework_can_review внутри), включение раздела: только is_admin()
         'homework_set_enabled', 'homework_library', 'homework_task_save', 'homework_task_status', 'homework_assign', 'homework_unassign', 'homework_queue', 'homework_review', 'homework_review_cancel',
         -- 0398: семья видит и отправляет только за своего игрока (homework_is_family), согласие дает только родитель (is_guardian_of), путь к видео после homework_can_review или homework_is_family; чужим и без пользователя отказ 42501
