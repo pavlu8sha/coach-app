@@ -1,7 +1,7 @@
--- pgTAP: каникулы и ручные изменения дня (#1436, миграция 0433). Условия: docs/SCHEDULE_HOLIDAY_ACCEPTANCE.md, К-07а и К-03а.
+-- pgTAP: каникулы и ручные изменения дня (#1436, миграция 0435). Условия: docs/SCHEDULE_HOLIDAY_ACCEPTANCE.md, К-07а и К-03а.
 -- Даты 2099: 07.11 суббота (isodow 6), 09.11 понедельник (1).
-\set migration `cat db/migrations/0433_schedule_holiday_manual_resume.sql | sed -e '/^begin;$/d' -e '/^commit;$/d'`
-\set rollback `cat db/ops/rollback-0433-schedule-holiday-manual-resume.sql | sed -e '/^begin;$/d' -e '/^commit;$/d'`
+\set migration `cat db/migrations/0435_schedule_holiday_manual_resume.sql | sed -e '/^begin;$/d' -e '/^commit;$/d'`
+\set rollback `cat db/ops/rollback-0435-schedule-holiday-manual-resume.sql | sed -e '/^begin;$/d' -e '/^commit;$/d'`
 begin;
 create extension if not exists pgtap;
 select plan(27);

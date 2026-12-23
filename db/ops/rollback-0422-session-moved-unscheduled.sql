@@ -1,6 +1,6 @@
 -- Rollback 0422 (#1020): restore the released 0353 parent calendar and previous session/history RPCs.
 -- Revert web first. Once moves or their audit entries exist, retain the schema and fix forward.
--- If 0433 is applied, run rollback-0433-schedule-holiday-manual-resume.sql first: its resume date reads sessions.moved_from.
+-- If 0435 is applied, run rollback-0435-schedule-holiday-manual-resume.sql first: its resume date reads sessions.moved_from.
 begin;
 lock table public.sessions, public.session_move_log in access exclusive mode;
 do $calendar_rollback$
