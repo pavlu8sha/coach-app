@@ -6,6 +6,7 @@ import PlayerCardLink from './PlayerCardLink';
 import CardBackView from './CardBackView';
 import { errMsg } from '../lib/coach';
 import { inTelegram } from '../lib/telegram';
+import { useClubColor } from '../ui/telegram-theme';
 import { PhotoError, photoFailText, preparePhoto } from '../lib/photoPrepare';
 import { CARD_THEMES, cardAlt, cardFileName, cardModel, loadCardOpts, renderCardPng, saveCardOpts, type CardInput, type CardOpts, type CardTheme } from '../lib/playerCard';
 import { tr } from '../i18n';
@@ -48,7 +49,8 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
     setSaved(next);
   };
   if (loadedFor !== playerId) { setLoadedFor(playerId); setPhBusy(false); setPhError(null); setPh({ status: 'loading' }); setOpts(loadCardOpts(playerId)); setPreview(null); setPreviewFailed(false); if (savedRef.current) { URL.revokeObjectURL(savedRef.current); savedRef.current = null; } setSaved(null); setBackUrl(null); }
-  const m = cardModel(input, opts, tbilisiToday());
+  const color = useClubColor();
+  const m = { ...cardModel(input, opts, tbilisiToday()), color };
   const allOn = cardModel(input, { ...opts, number: true, position: true, group: true, year: true }, tbilisiToday()); // что есть у игрока независимо от переключателей карточки
   const fileName = cardFileName(m.first, m.last);
   const closeSaved = () => setSavedUrl(null);

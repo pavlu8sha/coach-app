@@ -10,7 +10,7 @@ import { tr } from '../../i18n';
 type DayRow = CashDay['rows'][number];
 export function CashDayList({ day, onDayChange, cashDay, retry, cancelPay, changeMethod }: {
   day: string; onDayChange: (day: string) => void; cashDay: CashDay | null; retry: () => void;
-  cancelPay: (row: DayRow) => Promise<void>; changeMethod: (row: DayRow) => Promise<void>;
+  cancelPay: (row: DayRow) => Promise<void>; changeMethod?: (row: DayRow) => Promise<void>; // нет у локального администратора: база ему отказывает
 }) {
   const todayRows = cashDay?.rows ?? null;
   const todayFailed = cashDay?.failed ?? []; // #691
@@ -47,7 +47,7 @@ export function CashDayList({ day, onDayChange, cashDay, retry, cancelPay, chang
         const end = can ? (
           <>
             {pill}
-            <MoreMenu label={tr('Действия: {name}', { name })} items={[...(isPaymentMethod(x.method) ? [{ label: tr('Изменить способ оплаты'), onSelect: () => void changeMethod(x) }] : []), { label: tr('Отменить оплату'), onSelect: () => void cancelPay(x) }]} />
+            <MoreMenu label={tr('Действия: {name}', { name })} items={[...(changeMethod && isPaymentMethod(x.method) ? [{ label: tr('Изменить способ оплаты'), onSelect: () => void changeMethod(x) }] : []), { label: tr('Отменить оплату'), onSelect: () => void cancelPay(x) }]} />
           </>
         ) : pill;
         return <div key={x.what + x.id}><ListRow title={name} sub={[x.sub ?? [x.what, x.method].filter(Boolean).join(' · ')]} end={end} /></div>;

@@ -85,4 +85,14 @@ race 'ordinary lease renewal same token' "set role service_role; select public.r
 race 'diary lease renewal same token' "set role service_role; select public.renew_notifications_v2('$diary','$token',9051014)" t
 [ "$(q -c "select count(*) from public.notifications where id in ('$ordinary','$diary') and claim_token='$token' and state='pending'")" = 2 ]
 [ "$(q -c "select count(*) from diary.outbox where camp='$camp'")" = 2 ]
+# 0420: владелец и администратор с одной прочитанной ревизией оценивают одного ребёнка в пересекающихся транзакциях.
+admin=$(id 12); child=$(id 50)
+q -c "insert into public.users(id,telegram_id,club_id,is_admin,display_name) values ('$admin',9051012,'$(id 1)',true,'Synthetic admin')"
+q -c "$(login "$owner") select public.camp_diary_write('$camp',8,'$(id 91)','publish','{\"acknowledge_warnings\":true}')" >/dev/null
+q -c "update diary.books set phase='draft' where camp='$camp'"
+nom=$(q -c "select id from diary.categories where camp='$camp' order by seq offset 1 limit 1")
+who="set role authenticated; select set_config('request.jwt.claim.sub',case current_setting('application_name') when 'diary_contract_a' then '$owner' else '$admin' end,false);"
+race 'two authors score one child from the same revision' "$who select public.camp_diary_write('$camp',9,gen_random_uuid(),'score',jsonb_build_object('subject','$child','nomination','$nom','day','2025-01-02','value',4))" ''
+[ "$(q -c "select count(*) from diary.marks where camp='$camp' and nomination='$nom' and value=4")" = 2 ]
+[ "$(q -c "select revision from diary.books where camp='$camp'")" = 11 ]
 echo "ok - diary writes, consent and both renewals preserve their distinct concurrency contracts"
