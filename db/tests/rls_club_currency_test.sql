@@ -64,9 +64,16 @@ insert into camp_participants(camp_id,guest_name,amount,status,owner_user_id) va
 select ok(msg like '%50000.00 ֏%' and msg not like '%₾%', '[public.camp_broadcast_audience(uuid,text,text)] direct: валюта клуба') from camp_broadcast_audience(pg_temp.uid(61),'debt',null);
 select is((select count(*)::int from camp_broadcast_audience(pg_temp.uid(61),'debt',null)), 1, 'получатель есть');
 select is(booking_options_by_telegram(423014)->>'currency', '֏', '[public.booking_options_by_telegram(bigint)] direct: бот получает знак клуба');
-select is((select count(*)::int from pg_proc p where p.oid in ('public.camp_broadcast_audience(uuid,text,text)'::regprocedure,'public.camp_notify_event()'::regprocedure,
+-- 0395: отложенный триггер передачи наличных
+insert into owner_private.cash_receivers(club_id,user_id) values (pg_temp.uid(1),pg_temp.uid(11)) on conflict do nothing;
+insert into club_settings(club_id,key,scope,value) values (pg_temp.uid(1),'cash.notify','','on');
+insert into owner_private.cash_handovers(id,club_id,sender_id,request_id) values (pg_temp.uid(71),pg_temp.uid(1),pg_temp.uid(14),pg_temp.uid(72));
+insert into owner_private.cash_handover_items(handover_id,source_type,source_id,declared) values (pg_temp.uid(71),'payments',pg_temp.uid(73),50000);
+set constraints all immediate;
+select ok(exists(select 1 from notifications where kind='cash_handover_new' and text like '%50000 ֏ (платежей: 1)%'), 'В3: сообщение о передаче наличных в валюте клуба');
+select is((select count(*)::int from pg_proc p where p.oid in ('public.camp_broadcast_audience(uuid,text,text)'::regprocedure,'public.camp_notify_event()'::regprocedure,'owner_private.cash_notify_event()'::regprocedure,
     'public.owner_pay_rate_event_set(text,text,numeric,text)'::regprocedure,'public.owner_salary_calc_apply(date)'::regprocedure,'public.camp_public(text)'::regprocedure,
-    'public.booking_options_by_telegram(bigint)'::regprocedure) and p.prosrc like '%club_currency_sign%'), 6, 'страж: шесть функций берут знак клуба');
+    'public.booking_options_by_telegram(bigint)'::regprocedure) and p.prosrc like '%club_currency_sign%'), 7, 'страж: семь функций берут знак клуба');
 select is((select string_agg(proname, ',' order by proname) from pg_proc where prosrc like '%₾%' and pronamespace in ('public'::regnamespace,'owner_private'::regnamespace)),
   'club_currency_sign,owner_salary_calc_apply,salary_calc_basis', 'страж: других функций со знаком ₾ нет');
 

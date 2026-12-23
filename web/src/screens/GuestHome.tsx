@@ -8,6 +8,8 @@ import { usePhoto, usePhotoOverride } from '../lib/photos';
 import { tbilisiToday } from '../lib/campAttention';
 import { inTelegram, tgApp } from '../lib/telegram';
 import { ListRow } from '../ui/components';
+import { clubPaint, clubTheme } from '../ui/clubTheme';
+import { useClubColor } from '../ui/telegram-theme';
 import { Art, COVER_COLORS, CoverTile, type CoverId } from '../ui/Cover';
 import type { ArticleSection } from '../lib/articles';
 import { tr } from '../i18n';
@@ -44,6 +46,16 @@ function coverStyle(id: CoverId, photo: string | undefined, ok: boolean, overlay
   if (photo && ok) return { background: `${overlay}, url(${photo}) ${pos}/cover no-repeat` };
   const [a, b] = COVER_COLORS[id];
   return { background: `linear-gradient(145deg, ${a}, ${b})` };
+}
+
+/** Обложка главного блока: у клуба со своим цветом затемнение, фон без фото и надпись на белой кнопке его тона; иначе прежние синие. */
+function heroStyle(color: string | null, photo: string | undefined, ok: boolean): CSSProperties {
+  const paint = clubPaint(color);
+  const overlay = `linear-gradient(90deg,${paint('#142546ed')},${paint('#13294d88')} 52%,transparent 92%), linear-gradient(0deg,${paint('#11203ac2')},transparent 80%)`;
+  const style = coverStyle('camp', photo, ok, overlay, 'center 38%');
+  if (!color) return style;
+  if (!(photo && ok)) style.background = `linear-gradient(145deg, ${paint('#34457a')}, ${paint('#141c33')})`;
+  return { ...style, '--gv-ink': clubTheme(color, 'light').primary } as CSSProperties;
 }
 
 /** Лента с прокруткой свайпом, стрелками и клавишами ←/→. Пустая лента не показывается, при одном элементе стрелок нет. */
@@ -83,8 +95,9 @@ export function Rail({ title, items }: { title: string; items: ReactNode[] }) {
 function Spot({ id, photoKey, title, sub, onClick }: { id: CoverId; photoKey: string; title: string; sub: string; onClick: () => void }) {
   const photo = usePhoto(photoKey);
   const ok = useImageOk(photo);
+  const paint = clubPaint(useClubColor());
   return (
-    <button type="button" className="gv-spot" onClick={onClick} style={coverStyle(id, photo, ok, 'linear-gradient(0deg,#0c1939eb,transparent 92%)', 'center 34%')}>
+    <button type="button" className="gv-spot" onClick={onClick} style={coverStyle(id, photo, ok, `linear-gradient(0deg,${paint('#0c1939eb')},transparent 92%)`, 'center 34%')}>
       {!(photo && ok) && <span className="gv-art" aria-hidden="true"><Art id={id} size={84} /></span>}
       <span className="gv-spot-txt"><b>{title}</b><small>{sub}</small></span>
     </button>
@@ -108,8 +121,9 @@ function Topic({ id, photoKey, title, sub, onClick }: { id: CoverId; photoKey: s
 function Hero({ onTrial }: { onTrial: () => void }) {
   const photo = usePhoto('camp-team');
   const ok = useImageOk(photo);
+  const color = useClubColor();
   return (
-    <section className="gv-hero" style={coverStyle('camp', photo, ok, 'linear-gradient(90deg,#142546ed,#13294d88 52%,transparent 92%), linear-gradient(0deg,#11203ac2,transparent 80%)', 'center 38%')}>
+    <section className="gv-hero" style={heroStyle(color, photo, ok)}>
       <strong>{tr('Первая тренировка')}</strong>
       <button type="button" className="ks-btn" onClick={onTrial}>{tr('Записаться на пробную')}</button>
     </section>
@@ -143,6 +157,7 @@ function ParentHero({ onCamp }: { onCamp: () => void }) {
   const camp = campOpen === true && canRegister === true;
   const photo = camp ? campPhoto : teamPhoto;
   const ok = useImageOk(photo);
+  const color = useClubColor();
   useEffect(() => {
     let live = true;
     void (async () => {
@@ -162,7 +177,7 @@ function ParentHero({ onCamp }: { onCamp: () => void }) {
   const invite = inviteUrl(club?.botUsername, club?.title);
   if (campOpen === null || (campOpen && canRegister === null)) return <div className="gv-hero gv-skel" aria-hidden="true" />;
   return (
-    <section className="gv-hero" style={coverStyle('camp', photo, ok, 'linear-gradient(90deg,#142546ed,#13294d88 52%,transparent 92%), linear-gradient(0deg,#11203ac2,transparent 80%)', 'center 38%')}>
+    <section className="gv-hero" style={heroStyle(color, photo, ok)}>
       <strong>{camp ? own ? tr('Зимние сборы') : tr('Сборы') : tr('Приведите друга')}</strong>
       <small className="gv-hero-sub">{camp ? own ? CAMP.short : tr('Запись открыта') : tr('Запись на пробную в приложении клуба')}</small>
       {camp

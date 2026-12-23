@@ -12,7 +12,7 @@ const LABEL: Record<string, string> = {
   subscription: 'Абонемент', camp: 'Сбор', match: 'Взнос за матч', tournament: 'Взнос за турнир',
   equipment: 'Экипировка', individual: 'Индивидуальная тренировка', goalkeeper: 'Вратарская тренировка',
   extra: 'Дополнительная тренировка', visit: 'Доп. посещение', own_visit: 'Оплата за визит', event: 'Мероприятие',
-  unverified_service: 'Запись требует сверки',
+  unverified_service: 'Запись требует сверки', opening_balance: 'Экипировка',
 };
 
 // Keep these names short for the native picker, including at large text sizes.
@@ -24,7 +24,8 @@ const GROUPS = [
   ['unverified_service', 'К сверке'], ['other', 'Прочее'],
 ] as const;
 type Category = typeof GROUPS[number][0] | 'all';
-const groupKind = (kind: string) => GROUPS.some(([key]) => key === kind) ? kind : 'other';
+// Входящий остаток (0412) бывает только у экипировки: это не платеж, даты и способа у него нет (#1364).
+const groupKind = (kind: string) => kind === 'opening_balance' ? 'equipment' : GROUPS.some(([key]) => key === kind) ? kind : 'other';
 
 export default function ParentPaymentHistory({ player, name }: { player: string; name: string }) {
   const [open, setOpen] = useState(false);
@@ -108,10 +109,15 @@ function History({ player, name }: { player: string; name: string }) {
         return <li className="ks-slot" key={i}>
           <div className="ks-slot-main">
             <b>{tr(LABEL[r.kind] ?? 'Платеж')}{purpose ? ` · ${purpose}` : ''}</b>
-            <small className="ks-muted">{tr('Дата платежа: {x}', { x: r.paid_on ? fmtDate(r.paid_on) : tr('Не указано') })}</small>
-            <small className="ks-muted">{tr('Способ оплаты: {x}', { x: r.method ? tr(r.method) : tr('Не указано') })}</small>
+            {r.kind === 'opening_balance' ? <>
+              <small className="ks-muted">{tr('Внесено до начала учета')}</small>
+              <small className="ks-muted">{tr('Точная дата и способ оплаты не сохранились.')}</small>
+            </> : <>
+              <small className="ks-muted">{tr('Дата платежа: {x}', { x: r.paid_on ? fmtDate(r.paid_on) : tr('Не указано') })}</small>
+              <small className="ks-muted">{tr('Способ оплаты: {x}', { x: r.method ? tr(r.method) : tr('Не указано') })}</small>
+            </>}
           </div>
-          <Pill tone={amount < 0 || r.kind === 'unverified_service' ? 'neutral' : 'success'}>{gel(amount)}</Pill>
+          <Pill tone={amount < 0 || r.kind === 'unverified_service' || r.kind === 'opening_balance' ? 'neutral' : 'success'}>{gel(amount)}</Pill>
         </li>;
       })}
     </ul>}

@@ -72,11 +72,11 @@ describe('публичная ссылка: пометки пустых поле�
 });
 
 describe('публичная ссылка: выпуск', () => {
-  it('П2.3: по умолчанию все поля выключены, создать нельзя; фамилия по выбору родителя, фото среди полей нет', async () => {
+  it('П2.3: по умолчанию все поля выключены, создать нельзя; фамилия и фото (0389) по выбору родителя', async () => {
     open();
     await ready();
-    expect(screen.getAllByRole('checkbox').map(c => (c as HTMLInputElement).checked)).toEqual([false, false, false, false, false, false]);
-    expect(screen.getAllByRole('checkbox').map(c => c.getAttribute('aria-label'))).toEqual(['В ссылке: Имя', 'В ссылке: Фамилия', 'В ссылке: Позиция', 'В ссылке: Номер', 'В ссылке: Группа', 'В ссылке: Год рождения']);
+    expect(screen.getAllByRole('checkbox').map(c => (c as HTMLInputElement).checked)).toEqual([false, false, false, false, false, false, false]);
+    expect(screen.getAllByRole('checkbox').map(c => c.getAttribute('aria-label'))).toEqual(['В ссылке: Имя', 'В ссылке: Фамилия', 'В ссылке: Позиция', 'В ссылке: Номер', 'В ссылке: Группа', 'В ссылке: Год рождения', 'В ссылке: Фото']);
     expect(screen.getByRole('button', { name: 'Создать ссылку' })).toBeDisabled();
     fireEvent.click(screen.getByRole('checkbox', { name: 'В ссылке: Имя' }));
     expect(screen.getByRole('button', { name: 'Создать ссылку' })).toBeEnabled();
@@ -171,6 +171,15 @@ describe('публичная ссылка: управление', () => {
     expect((screen.getByRole('checkbox', { name: 'В ссылке: Позиция' }) as HTMLInputElement).checked).toBe(true);
     expect(screen.queryByTestId('card-link-url')).toBeNull();
     expect(screen.getByText(/Адрес не хранится/)).toBeInTheDocument();
+  });
+
+  it('фото ребенка (0389): по умолчанию выключено, родитель включает его отдельно', async () => {
+    open();
+    const photo = await screen.findByRole('checkbox', { name: 'В ссылке: Фото' });
+    expect(photo).not.toBeChecked();
+    fireEvent.click(photo);
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить поля' }));
+    await waitFor(() => expect(fake.rpcCalls('player_card_link_set')).toEqual([{ p: 'p1', fields: { first_name: true, last_name: false, position: true, number: false, group: false, birth_year: false, photo: true } }]));
   });
 
   it('смена полей отправляет набор; пустой набор сохранить нельзя', async () => {

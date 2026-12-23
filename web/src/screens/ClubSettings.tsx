@@ -8,7 +8,7 @@ import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useDirtyGuard } from '../nav';
 import { useEffect, useRef, useState } from 'react';
 import { useApplyGroupOrder, useRefreshGroupOrder } from '../lib/groupOrder';
-import { CAMPS_SIGNUP_NOTIFY_KEY, CHAMP_FEE_KEY, MATCH_DURATION_KEY, SETTINGS, campSignupNotifyOn, settingError, settingText, useClubSettings, type SettingDef, type SettingValues } from '../lib/clubSettings';
+import { CAMPS_SIGNUP_NOTIFY_KEY, CHAMP_FEE_KEY, MATCH_DURATION_KEY, SETTINGS, campSignupNotifyOn, settingError, settingFlagOn, settingText, useClubSettings, type SettingDef, type SettingValues } from '../lib/clubSettings';
 import { writeSetting } from '../lib/settingWrite';
 import { Pill, SwitchRow } from '../ui/components';
 import { Loading } from './Message';
@@ -126,7 +126,7 @@ function FlagRow({ def, savedOn, inherited, clubId, onSaved }: { def: SettingDef
       </div>
       {def.hint && <p className="muted" style={{ margin: '4px 0 0' }}>{def.hint}</p>}
       <div style={{ marginTop: 10, opacity: busy ? 0.6 : 1 }}>
-        <SwitchRow id={inputId} label={tr('Включить уведомления')} checked={checked} disabled={busy} onChange={v => void toggle(v)} />
+        <SwitchRow id={inputId} label={def.flagLabel ?? tr('Включить уведомления')} checked={checked} disabled={busy} onChange={v => void toggle(v)} />
       </div>
       {inherited && <p className="muted" style={{ margin: '8px 0 0' }}>{tr('Пока действует общая настройка уведомлений по сборам.')}</p>}
       {msg && <p className={msg.ok ? 'muted' : 'error'} style={{ margin: '8px 0 0' }}>{msg.text}</p>}
@@ -195,9 +195,11 @@ export default function ClubSettings() {
     </main>
   );
   if (!s.clubId) return <main className="page"><p className="error">{tr('Клуб не найден.')}</p></main>;
-  const general = SETTINGS.filter(d => d.key !== CAMPS_SIGNUP_NOTIFY_KEY);
+  const general = SETTINGS.filter(d => d.kind !== 'flag');
   const groups = [...new Set(general.map(x => x.group))];
-  const campSignup = SETTINGS.find(d => d.key === CAMPS_SIGNUP_NOTIFY_KEY)!;
+  // Все переключатели уведомлений в одном разделе, по группам в порядке списка SETTINGS.
+  const flags = SETTINGS.filter(d => d.kind === 'flag');
+  const flagGroups = [...new Set(flags.map(x => x.group))];
   const values: SettingValues = s.values;
   return (
     <main className="page">
@@ -210,15 +212,19 @@ export default function ClubSettings() {
       <ClubColor clubId={s.clubId} saved={values[BRAND_COLOR_KEY]} onSaved={saved} />
       <section aria-labelledby="club-notifications-title">
         <h2 id="club-notifications-title" className="ks-section-title">{tr('Уведомления')}</h2>
-        <h3 className="muted">{tr('Кэмпы')}</h3>
-        <FlagRow def={campSignup} savedOn={campSignupNotifyOn(values)} inherited={values[campSignup.key] === undefined} clubId={s.clubId} onSaved={saved} />
+        {flagGroups.map(g => (
+          <div key={g}>
+            <h3 className="muted">{g}</h3>
+            {flags.filter(d => d.group === g).map(d => d.key === CAMPS_SIGNUP_NOTIFY_KEY
+              ? <FlagRow key={d.key} def={d} savedOn={campSignupNotifyOn(values)} inherited={values[d.key] === undefined} clubId={s.clubId!} onSaved={saved} />
+              : <FlagRow key={d.key} def={d} savedOn={settingFlagOn(values[d.key])} inherited={false} clubId={s.clubId!} onSaved={saved} />)}
+          </div>
+        ))}
       </section>
       {groups.map(g => (
         <section key={g}>
           <h3 className="ks-section-title">{g}</h3>
-          {general.filter(x => x.group === g).map(d => d.kind === 'flag'
-            ? <FlagRow key={d.key} def={d} savedOn={campSignupNotifyOn(values)} inherited={values[d.key] === undefined} clubId={s.clubId!} onSaved={saved} />
-            : <Row key={d.key} def={d} saved={values[d.key]} clubId={s.clubId!} onSaved={saved} />)}
+          {general.filter(x => x.group === g).map(d => <Row key={d.key} def={d} saved={values[d.key]} clubId={s.clubId!} onSaved={saved} />)}
           {g === 'Матчи' && <TeamValues settingKey={CHAMP_FEE_KEY} labels={FEE_LABELS} clubId={s.clubId!} teams={s.scoped[CHAMP_FEE_KEY] ?? {}} onSaved={saved} />}
           {g === 'Матчи' && <TeamValues settingKey={MATCH_DURATION_KEY} labels={DURATION_LABELS} clubId={s.clubId!} teams={s.scoped[MATCH_DURATION_KEY] ?? {}} onSaved={saved} />}
         </section>

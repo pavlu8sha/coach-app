@@ -228,13 +228,13 @@ function Roster({ gid, date }: { gid: string; date: string }) {
   }, [gid, date, reload, isCurrent, updateDraft]);
 
   // предупреждения родителей «Не придем» (0390): только подсказка, отметки они не ставят; сбой не мешает отмечать
-  const [away, setAway] = useState<Map<string, string>>(new Map());
+  const [away, setAway] = useState<Map<string, { until: string; by: string | null }>>(new Map());
   const [awayFailed, setAwayFailed] = useState(false);
   const [awayReload, setAwayReload] = useState(0);
   useEffect(() => {
     let live = true;
     void (async () => {
-      let rows: { player_id: string; until: string }[] = [];
+      let rows: { player_id: string; until: string; marked_by?: string | null }[] = [];
       let failed = false;
       try {
         const r = await supabase.rpc('group_absences_on_date', { g: gid, d: date });
@@ -242,7 +242,7 @@ function Roster({ gid, date }: { gid: string; date: string }) {
         else rows = (r.data ?? []) as typeof rows;
       } catch { failed = true; }
       if (!live || !isCurrent()) return;
-      setAway(new Map(rows.map(x => [x.player_id, x.until])));
+      setAway(new Map(rows.map(x => [x.player_id, { until: x.until, by: x.marked_by ?? null }])));
       setAwayFailed(failed);
     })();
     return () => { live = false; };
@@ -324,11 +324,11 @@ function Roster({ gid, date }: { gid: string; date: string }) {
               </span>
             </div>
           </div>
-          {awayCount > 0 && <p className="ks-absence-sum">{tr('Ожидаем {n} из {total}. Предупредили о пропуске: {away}.', { n: String(players.length - awayCount), total: String(players.length), away: String(awayCount) })}</p>}
+          {awayCount > 0 && <p className="ks-absence-sum">{tr('Ожидаем {n} из {total}. Предупредили о пропуске: {names}.', { n: String(players.length - awayCount), total: String(players.length), names: players.filter(p => away.has(p.id)).map(p => p.full_name).join(', ') })}</p>}
           {awayFailed && <p className="error" role="alert">{tr('Не удалось проверить предупреждения о пропуске.')} <button type="button" className="ks-link" onClick={() => setAwayReload(n => n + 1)}>{tr('Повторить')}</button></p>}
           {players.map(p => (
             <div className="ks-mark ks-coach-attendance-mark" key={p.id} role="group" aria-label={tr('Посещаемость: {full_name}', { full_name: p.full_name })}>
-              <b>{p.full_name}{away.has(p.id) && <small className="ks-absence">{away.get(p.id)! > date ? tr('Не придет до {x}', { x: absenceDate(away.get(p.id)!) }) : tr('Не придет')}</small>}</b>
+              <b>{p.full_name}{away.has(p.id) && <small className="ks-absence">{away.get(p.id)!.until > date ? tr('Не придет до {x}', { x: absenceDate(away.get(p.id)!.until) }) : tr('Не придет')}{away.get(p.id)!.by && <span>{tr('Отметил родитель: {x}', { x: away.get(p.id)!.by! })}</span>}</small>}</b>
               {marks[p.id] === 'excused' ? <span>{tr('Уважительная причина')}</span> : (
                 <div className="ks-coach-attendance-actions">
                   {([['present', tr('Был')], ['absent', tr('Не был')]] as const).map(([st, label]) => (

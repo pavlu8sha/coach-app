@@ -135,13 +135,15 @@ describe('«Не придем»: тренер', () => {
   };
   it('НП-07, НП-08: видит, кого ждать, а отметки остаются пустыми', async () => {
     seed();
-    fake.rpc.group_absences_on_date = () => [{ player_id: 'p1', until: D }, { player_id: 'p2', until: '2027-01-09' }];
+    fake.rpc.group_absences_on_date = () => [{ player_id: 'p1', until: D }, { player_id: 'p2', until: '2027-01-09', marked_by: 'Нина' }];
     render(<Sessions groups={[{ id: 'g1', name: 'U9' }]} />);
-    expect(await screen.findByText('Ожидаем 1 из 3. Предупредили о пропуске: 2.')).toBeInTheDocument();
+    expect(await screen.findByText('Ожидаем 1 из 3. Предупредили о пропуске: Аня, Боря.')).toBeInTheDocument();
     expect(fake.rpcCalls('group_absences_on_date')).toEqual([{ g: 'g1', d: D }]);
     const row = (n: RegExp) => within(screen.getByRole('group', { name: n }));
     expect(row(/Аня/).getByText('Не придет')).toBeInTheDocument();
     expect(row(/Боря/).getByText('Не придет до 9 января')).toBeInTheDocument();
+    expect(row(/Боря/).getByText('Отметил родитель: Нина')).toBeInTheDocument(); // НП-07а
+    expect(row(/Аня/).queryByText(/Отметил родитель/)).toBeNull(); // 0397 еще нет или аккаунт удален
     expect(row(/Вика/).queryByText(/Не придет/)).toBeNull();
     for (const b of screen.getAllByRole('button', { name: /^(Был|Не был)$/ })) expect(b).toHaveAttribute('aria-pressed', 'false');
   });

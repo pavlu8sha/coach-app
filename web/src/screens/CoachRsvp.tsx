@@ -4,6 +4,7 @@ import { useGroupOrder } from '../lib/groupOrder';
 import { matchTeam, playsMatches, type CoachGroup, errMsg } from '../lib/coach';
 import { FILTER_LABEL, LIFECYCLE_LABEL, activityLine, feeAllowed, feeText, fmtWhen, parseFee, matchesFilter, fromTbilisiLocal, responseText, rsvpError, toTbilisiLocal, type Lifecycle, type RsvpResponse, type SummaryFilter } from '../lib/matchRsvp';
 import { supabase } from '../lib/supabase';
+import { useServerTimeReached } from '../lib/serverClock';
 import { useTodayMutations } from '../lib/todayMutationScope';
 import { Avatar, Pill } from '../ui/components';
 import { PlayerSearch } from '../ui/PlayerSearch';
@@ -281,6 +282,8 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
     setReload(n => n + 1);
   };
 
+  // «Матч начался» по часам сервера, как в match_rsvp_update (#887, 0358): без ожидания, с пересчетом в момент начала
+  const started = useServerTimeReached(m?.starts_at);
   if (error) return <Failure title={tr('Не удалось загрузить матч')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={embedded ? undefined : <BackNav onBack={onBack} managed />} />;
   if (!m) return <Loading />;
   const Wrap = embedded ? 'div' : 'main';
@@ -288,7 +291,6 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
   const feeEditable = m.kind === 'friendly' || !m.tournament_id || tourKind === 'cup'; // у матча чемпионата и фестиваля взнос на событие; у кубка задается в матче
   const invited = roster.filter(p => p.status === 'invited'); // исключенные остаются в базе, в списке их нет
   const shown = invited.filter(p => matchesFilter(p.response, filter));
-  const started = m.starts_at ? new Date(m.starts_at).getTime() <= Date.now() : false;
   const live = st === 'published' && !started;
 
   const remind = async () => {

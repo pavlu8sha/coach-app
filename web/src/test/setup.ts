@@ -15,6 +15,7 @@ import { resetClubEventsCache } from '../screens/ClubEvents';
 import { resetOwnerAccess } from '../lib/ownerAccess';
 import { resetOwnerRequestKeys } from '../lib/ownerRequestKey';
 import { resetThemeSession } from '../lib/theme';
+import { resetServerClock } from '../lib/serverClock';
 import { seedClubProfile } from '../lib/clubProfile';
 import { resetPhotoCache } from '../lib/photos';
 import { KICKSTART_PROFILE } from './clubProfileFixture';
@@ -37,6 +38,7 @@ beforeEach(() => {
   resetOwnerAccess();
   resetOwnerRequestKeys();
   resetThemeSession();
+  resetServerClock();
   seedClubProfile(KICKSTART_PROFILE);
   resetPhotoCache();
   resetClubColor();
