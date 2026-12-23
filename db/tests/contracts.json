@@ -1,20 +1,10 @@
 {
   "contracts": {
-    "public.public_card_color(text)": {
-      "roles": [
-        "anon",
-        "authenticated"
-      ],
-      "test": "public_card_color_test.sql"
+    "public.server_now()": {
+      "roles": ["authenticated"],
+      "test": "rls_server_now_test.sql",
+      "concurrency": "concurrency_server_now.sh"
     }
   },
-  "exceptions": [
-    {
-      "id": "public.public_card_color(text)",
-      "rule": "public-execute",
-      "sha256": "55aae586122ec12a7d72843e88a576e820e5f9c6dff70c385b999a03395a8a31",
-      "issue": "#1236",
-      "reason": "Страницу карточки по ссылке открывают без входа, как и public_player_card (0273, 0283), поэтому anon нужен. PUBLIC и service_role права не имеют. Функция только читает и отдаёт один код цвета клуба по действующему секретному токену; неизвестная, отключённая ссылка и клуб без цвета дают одинаковый null (public_card_color_test.sql). Срок: пока существует публичная карточка; любое изменение функции сбрасывает отпечаток и требует нового ревью."
-    }
-  ]
+  "exceptions": []
 }

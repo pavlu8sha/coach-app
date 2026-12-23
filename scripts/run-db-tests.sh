@@ -483,6 +483,8 @@ preflight_partial "без 0355 и 0411" '0355_parents_roster_links|0411_coach_sq
 preflight_partial "без 0365" '0365_guardian_coverage' 0365_guardian_coverage
 # 0369 (#893, отмененные матчи вне сводки): на базе без нее строка 0369 дает NOT_APPLIED, preflight не падает.
 preflight_partial "без 0369" '0369_match_stats_not_cancelled' 0369_match_stats_not_cancelled
+# 0358 (#887, время сервера для «матч начался»): на базе без нее строка 0358 дает NOT_APPLIED, preflight не падает.
+preflight_partial "без 0358" '0358_server_now' 0358_server_now
 # 0385 (цвет клуба): на базе без нее строка 0385 дает NOT_APPLIED, preflight не падает.
 preflight_partial "без 0385" '0385_club_brand_color' 0385_club_brand_color
 # 0394 (цвет публичной карточки): на базе без нее строка 0394 дает NOT_APPLIED, preflight не падает.
@@ -1387,6 +1389,8 @@ echo "== db/tests/concurrency_training_attendance_batch.sh"
 DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_training_attendance_batch.sh || fail=1
 echo "== db/tests/concurrency_match_fee_save.sh"
 DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_match_fee_save.sh || fail=1
+echo "== db/tests/concurrency_server_now.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_server_now.sh || fail=1
 echo "== db/tests/concurrency_match_fee_set_started.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_match_fee_set_started.sh || fail=1
 echo "== db/tests/concurrency_match_fee_sync_pay_1352.sh"
@@ -1749,6 +1753,42 @@ if [ "$(st369)" = APPLIED ] \
   echo "ok - rollback 0369 вернул match_stats из 0082, preflight NOT_APPLIED; повторное применение дает APPLIED и тест 0369 проходит"
 else echo "${out369:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0369 не отработал (0369=$(st369))"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb369"
+# Откат 0358 (#887): функции server_now() нет, preflight NOT_APPLIED;
+# повторное применение возвращает APPLIED и тест 0358 проходит.
+echo "== rollback 0358 (db/ops/rollback-0358-server-now.sql)"
+rb358="${DB}_rb358"
+$PSQL -q -d postgres -c "drop database if exists $rb358" -c "create database $rb358"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb358" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$rb358" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0358: миграция $f не применилась"; fail=1; }
+done
+st358() { $PSQL -q -At -d "$rb358" -f db/ops/preflight.sql | awk -F'|' '$1 == "0358_server_now" {print $3}'; }
+st358_drift() {
+  { printf 'begin;\n%s;\n' "$1"; cat db/ops/preflight.sql; printf '\nrollback;\n'; } |
+    $PSQL -XqAt -v ON_ERROR_STOP=1 -d "$rb358" | awk -F'|' '$1 == "0358_server_now" { print $3 }'
+}
+
+if [ "$(st358)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb358" -f db/ops/rollback-0358-server-now.sql >/dev/null 2>&1 \
+   && [ "$(st358)" = NOT_APPLIED ] \
+   && [ "$($PSQL -q -At -d "$rb358" -c "select to_regprocedure('public.server_now()') is null")" = t ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb358" -f db/migrations/0358_server_now.sql >/dev/null 2>&1 \
+   && [ "$(st358)" = APPLIED ] \
+   && out358=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$rb358" -f db/tests/rls_server_now_test.sql 2>&1) \
+   && ! printf '%s\n' "$out358" | grep -q '^not ok' && printf '%s\n' "$out358" | grep -q '^ok'; then
+  echo "ok - rollback 0358 убрал server_now(), preflight NOT_APPLIED; повторное применение дает APPLIED и тест 0358 проходит"
+else echo "${out358:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0358 не отработал (0358=$(st358))"; fail=1; fi
+for drift in \
+  'grant execute on function public.server_now() to service_role' \
+  'grant execute on function public.server_now() to authenticated with grant option' \
+  'grant execute on function public.server_now() to public' \
+  'alter function public.server_now() stable' \
+  "create function public.server_now(integer) returns timestamptz language sql as 'select now()'"; do
+  if [ "$(st358_drift "$drift")" = UNKNOWN ] && [ "$(st358)" = APPLIED ]; then
+    echo "ok - 0358 preflight rejects drift and rollback preserves exact state"
+  else echo "not ok - 0358 preflight accepted drift"; fail=1; fi
+done
+$PSQL -q -d postgres -c "drop database if exists $rb358"
 # Откат 0385 (цвет клуба): сохраненный цвет удален, 0321 остается APPLIED; повторное применение возвращает APPLIED и тест проходит.
 # 0420 (Д9): бэкап, откат и возобновление 0324 узнают обе версии camp_diary_write; откат 0420 возвращает тело 0324, повторное применение работает.
 echo "== rollback 0420 (db/ops/rollback-0420-camp-diary-parallel.sql)"
