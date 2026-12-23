@@ -70,6 +70,26 @@ function fromLch(l: number, c: number, h: number): string {
   return `#${lchToLinear(l, chroma, h).map(v => Math.round(toSrgb(Math.min(1, Math.max(0, v))) * 255).toString(16).padStart(2, '0')).join('')}`;
 }
 
+/**
+ * Синие краски, заданные в коде (карточка игрока, обложка «О клубе»): тот же цвет с тоном клуба, светлота и прозрачность прежние,
+ * поэтому белый текст поверх читается одинаково у всех клубов. Без цвета клуба краска возвращается как есть.
+ */
+export function clubPaint(color: string | null | undefined): (paint: string) => string {
+  if (!color || clubColorError(color)) return paint => paint;
+  const seed = toLch(color.toLowerCase());
+  const tint = Math.min(1, seed.c / 0.08); // серый и черный клуб: краски серые
+  const turn = (hex: string) => {
+    const b = toLch(hex);
+    return fromLch(b.l, b.c * tint, seed.h);
+  };
+  return paint => {
+    const rgba = /^rgba\((\d+),(\d+),(\d+),([\d.]+)\)$/.exec(paint);
+    if (!rgba) return turn(paint.slice(0, 7)) + paint.slice(7); // #rrggbb или #rrggbbaa
+    const hex = turn(`#${rgba.slice(1, 4).map(v => Number(v).toString(16).padStart(2, '0')).join('')}`);
+    return `rgba(${[1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(',')},${rgba[4]})`;
+  };
+}
+
 /** Стандартная тема теми же переменными: для предпросмотра, когда приложение уже в цвете клуба. Значения сверяет с tokens.css тест. */
 export function standardTheme(mode: ThemeMode): ClubTokens {
   const [primary, onPrimary] = mode === 'dark' ? ['#7f9deb', '#0b1020'] : [STANDARD_COLOR, '#ffffff'];
