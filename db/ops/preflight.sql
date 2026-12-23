@@ -1502,6 +1502,13 @@ with m(migration, applied) as (values
     and not has_function_privilege('anon', to_regprocedure('public.schedule_holiday_set(uuid[],date,date,text,boolean)'), 'execute')
     and not has_function_privilege('authenticated', to_regprocedure('public.sdc_holiday_slots(uuid[],date,date)'), 'execute')
   ), false)),
+  ('0420_camp_diary_parallel', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.camp_diary_write(uuid,integer,uuid,text,jsonb)')
+      and p.prosecdef and p.proconfig = array['search_path=""']
+      and md5(replace(p.prosrc, chr(13)||chr(10), chr(10))) = '528ca784d491c3ec48107d0b9f9b627f'
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
+      and not has_function_privilege('service_role', p.oid, 'execute'))
+  ), false)),
   ('0411_coach_squad_read', coalesce((
     exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.coach_squad(uuid,uuid)')
       and (select pg_catalog.count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='coach_squad')=1
@@ -1561,6 +1568,14 @@ with m(migration, applied) as (values
         'select not exists (select 1 from public.equipment_catalog c where not exists (select 1 from public.equipment_products p where p.club_id = c.club_id and p.catalog_key = c.kit)) as v',
         false, true, '')))[1]::text = 'true', false)
       else false end
+  ), false)),
+  ('0393_coach_history', coalesce((
+    select (select count(*) from pg_proc z where z.pronamespace = 'public'::regnamespace and z.proname = 'coach_history') = 1
+      and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
+      and p.prosrc like '%public.club_event_current_club()%' and p.prosrc like '%public.coach_groups%' and p.prosrc like '%t.user_id = me%'
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
+      and not has_function_privilege('service_role', p.oid, 'execute')
+    from pg_proc p where p.oid = to_regprocedure('public.coach_history(date)')
   ), false)),
   ('0394_public_card_color', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.public_card_color(text)')

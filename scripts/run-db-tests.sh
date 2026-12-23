@@ -79,6 +79,8 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     [ "$f" = db/migrations/0351_service_waive.sql ] && continue
     # 0324 requires the exact complete diary prerequisites and canonical lease; unrelated partial fixtures omit it.
     [ "$f" = db/migrations/0324_camp_diary.sql ] && continue
+    # 0420 replaces only the 0324 writer and refuses without it.
+    [ "$f" = db/migrations/0420_camp_diary_parallel.sql ] && continue
     # 0410 intentionally refuses an incomplete cash/ACL predecessor.
     if [ "$f" = db/migrations/0410_payment_method_cash_guard.sql ] &&
        [[ "$skip" =~ (0202_club_events|0216_payment_set_method|0240_owner_foundation|0247_definer_batch1|0284_cash_handover|0313_payment_intake_snapshot|0325_cash_refund_issue|0326_cash_settlement) ]]; then continue; fi
@@ -138,7 +140,7 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
 }
 # 0210 (платежи мероприятий) зависит от 0204 и 0202, 0211 (скрытие черновика) от 0210: при пропуске зависимости пропускается и зависимая миграция.
 # 0317 использует клубную идентификацию из 0202 и проверяет ее наличие до создания RPC.
-preflight_partial "без 0202, 0204, 0210 и 0211" '0202_club_events|0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft|0317_coach_workspace|0356_coach_today_club_match|0318_coach_today' 0202_club_events 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft 0317_coach_workspace 0318_coach_today 0356_coach_today_club_match
+preflight_partial "без 0202, 0204, 0210 и 0211" '0202_club_events|0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft|0317_coach_workspace|0356_coach_today_club_match|0318_coach_today|0393_coach_history' 0202_club_events 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft 0317_coach_workspace 0318_coach_today 0356_coach_today_club_match
 preflight_partial "без 0204, 0210 и 0211" '0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft' 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft
 preflight_partial "без 0210 и 0211" '0210_club_event_payments|0211_club_event_delete_draft' 0210_club_event_payments 0211_club_event_delete_draft
 preflight_partial "без 0211" '0211_club_event_delete_draft' 0211_club_event_delete_draft
@@ -1003,13 +1005,14 @@ preflight_partial "без 0310" '0310_parent_calendar_cancelled_slot|0353_parent
 # 0364 (перевод игрока в другую группу): на базе без неё строка 0364 даёт NOT_APPLIED, preflight не падает.
 preflight_partial "без 0364" '0364_player_transfer_group' 0364_player_transfer_group
 # 0386 (#910, имена тренеров в учете): на базе без неё строка NOT_APPLIED, preflight не падает; откат возвращает tl_add/tl_confirm из 0300 и не трогает журнал.
-preflight_partial "без 0386" '0386_trainer_log_names' 0386_trainer_log_names
+preflight_partial "без 0386" '0386_trainer_log_names|0393_coach_history' 0386_trainer_log_names 0393_coach_history
 echo "== rollback 0386 (db/ops/rollback-0386-trainer-log-names.sql)"
 rb386="${DB}_rb386"
 $PSQL -q -d postgres -c "drop database if exists $rb386" -c "create database $rb386"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb386" -f db/tests/setup_local.sql
 for f in db/migrations/*.sql; do
   [ "$f" = db/migrations/0386_trainer_log_names.sql ] && continue
+  [ "$f" = db/migrations/0393_coach_history.sql ] && continue  # зависит от 0386
   $PSQL -q -v ON_ERROR_STOP=1 -d "$rb386" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0386: миграция $f не применилась"; fail=1; }
 done
 q385="select md5(string_agg(p.oid::regprocedure::text || pg_get_functiondef(p.oid) || coalesce(p.proacl::text, ''), '' order by p.oid::regprocedure::text)) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind = 'f'"
@@ -1033,6 +1036,17 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb386" -f db/migrations/0386_trainer_log_nam
   echo "ok - 0386 применяется при дублях в журнале; откат вернул все функции байт в байт, журнал и карточки целы; повторное применение проходит"
 else echo "not ok - rollback 0386 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb386"
+# 0393 (#911, «Моя история» тренера): без неё строка NOT_APPLIED, preflight не падает; откат убирает одну функцию.
+preflight_partial "без 0393" '0393_coach_history' 0393_coach_history
+fn393="select md5(string_agg(p.oid::regprocedure::text || pg_get_functiondef(p.oid) || coalesce(p.proacl::text, ''), '' order by p.oid::regprocedure::text)) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind = 'f'"
+all393=$($PSQL -q -At -d "$DB" -c "$fn393")
+rest393=$($PSQL -q -At -d "$DB" -c "$fn393 and p.proname <> 'coach_history'")
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0393-coach-history.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$DB" -c "$fn393")" = "$rest393" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0393_coach_history.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$DB" -c "$fn393")" = "$all393" ]; then
+  echo "ok - откат 0393 убирает только coach_history; повторное применение возвращает её с теми же правами"
+else echo "not ok - rollback 0393 не отработал"; fail=1; fi
 # 0353 (календарь родителя: только приглашённые матчи): без неё строка 0353 даёт NOT_APPLIED, preflight не падает.
 preflight_partial "без 0353" '0353_parent_calendar_invited_matches|0422_session_moved_unscheduled' 0353_parent_calendar_invited_matches 0422_session_moved_unscheduled
 # Откат 0353: возвращает parent_calendar из 0310 (матчи по команде); повторное применение проходит.
@@ -1673,6 +1687,23 @@ if [ "$(st359)" = APPLIED ] \
   echo "ok - rollback 0359 убрал паспорт клуба, preflight NOT_APPLIED; повторное применение дает APPLIED и тест паспорта проходит"
 else echo "${out359:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0359 не отработал (0359=$(st359))"; fail=1; fi
 # Откат 0385 (цвет клуба): сохраненный цвет удален, 0321 остается APPLIED; повторное применение возвращает APPLIED и тест проходит.
+# 0420 (Д9): бэкап, откат и возобновление 0324 узнают обе версии camp_diary_write; откат 0420 возвращает тело 0324, повторное применение работает.
+echo "== rollback 0420 (db/ops/rollback-0420-camp-diary-parallel.sql)"
+rb420="${DB}_rb420"
+$PSQL -q -d postgres -c "drop database if exists $rb420" -c "create database $rb420 template $DB"
+q420() { $PSQL -Xq -v ON_ERROR_STOP=1 -d "$rb420" "$@"; }
+s420() { q420 -At -f db/ops/backup-diary-state.sql 2>&1 | sed -n 1p; }
+p420() { q420 -At -f db/ops/preflight.sql | awk -F'|' '$1=="0324_camp_diary"||$1=="0420_camp_diary_parallel"{printf "%s ",$3}'; }
+if a420=$(s420) && [[ "$a420" == PRESENT* ]] && [ "$(p420)" = "APPLIED APPLIED " ] \
+   && q420 -f db/ops/rollback-0420-camp-diary-parallel.sql && [ "$(s420)" = "$a420" ] && [ "$(p420)" = "APPLIED NOT_APPLIED " ] \
+   && q420 -f db/migrations/0420_camp_diary_parallel.sql && q420 -f db/migrations/0420_camp_diary_parallel.sql && [ "$(s420)" = "$a420" ] \
+   && q420 -f db/ops/rollback-0324-camp-diary.sql && [[ "$(s420)" == DISABLED* ]] \
+   && q420 -f db/ops/resume-0324-camp-diary.sql && [ "$(s420)" = "$a420" ] && [ "$(p420)" = "APPLIED APPLIED " ]; then
+  echo "ok - 0420: откат, повторное применение, контракт бэкапа и пауза дневника"
+else
+  echo "not ok - 0420: откат или контракт дневника (state=$(s420), preflight=$(p420))"; fail=1
+fi
+$PSQL -q -d postgres -c "drop database if exists $rb420"
 echo "== rollback 0385 (db/ops/rollback-0385-club-brand-color.sql)"
 rb385="${DB}_rb385"
 $PSQL -q -d postgres -c "drop database if exists $rb385" -c "create database $rb385"
