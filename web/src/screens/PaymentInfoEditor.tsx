@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useDirtyGuard } from '../nav';
-import { FALLBACK_PAYMENT_INFO, updatedLabel, usePaymentInfo, type PaymentInfoData } from '../lib/paymentInfo';
+import { useClubContent, useClubProfile } from '../lib/clubProfile';
+import { BLANK_PAYMENT_INFO, FALLBACK_PAYMENT_INFO, updatedLabel, usePaymentInfo, type PaymentInfoData } from '../lib/paymentInfo';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { supabase } from '../lib/supabase';
 import { PaymentInfoNotice } from './PaymentInfo';
@@ -16,7 +17,8 @@ const errText = (m: string) =>
 const toLines = (items: string[]) => items.join('\n');
 const fromLines = (s: string) => s.split('\n').map(x => x.trim()).filter(Boolean);
 
-function Form({ initial }: { initial: PaymentInfoData }) {
+// own: у Kickstart есть утвержденные значения и постоянный состав правил; другой клуб заполняет свои и сам добавляет разделы (#1236 Т1)
+function Form({ initial, own }: { initial: PaymentInfoData; own: boolean }) {
   const [values, setValues] = useState(initial.details.map(d => d.value));
   const [titles, setTitles] = useState(initial.rules.map(r => r.title));
   const [texts, setTexts] = useState(initial.rules.map(r => toLines(r.items)));
@@ -59,10 +61,18 @@ function Form({ initial }: { initial: PaymentInfoData }) {
           <ExpandableTextarea label={tr('Пункты раздела {x} (каждый с новой строки)', { x: i + 1 })} rows={6} value={texts[i]} onChange={val => setTexts(v => v.map((x, j) => (j === i ? val : x)))} />
         </div>
       ))}
+      {!own && titles.length < 20 && (
+        <button type="button" className="ks-btn secondary" style={{ marginBottom: 12 }} disabled={busy} onClick={() => { setTitles(v => [...v, '']); setTexts(v => [...v, '']); }}>{tr('Добавить раздел')}</button>
+      )}
+      {!own && titles.length > 1 && (
+        <button type="button" className="ks-btn secondary" style={{ marginBottom: 12 }} disabled={busy} onClick={() => { setTitles(v => v.slice(0, -1)); setTexts(v => v.slice(0, -1)); }}>{tr('Убрать последний раздел')}</button>
+      )}
       {msg && <p className={msg.ok ? 'ks-ok' : 'error'}>{msg.text}</p>}
       <button type="button" className="ks-btn" disabled={busy || invalid} onClick={() => void save()}>{tr('Сохранить')}</button>
-      <div style={{ height: 8 }} />
-      <button type="button" className="ks-btn secondary" disabled={busy} onClick={reset}>{tr('Вернуть утвержденные значения')}</button>
+      {own && <>
+        <div style={{ height: 8 }} />
+        <button type="button" className="ks-btn secondary" disabled={busy} onClick={reset}>{tr('Вернуть утвержденные значения')}</button>
+      </>}
     </>
   );
 }
@@ -70,18 +80,25 @@ function Form({ initial }: { initial: PaymentInfoData }) {
 // Для администратора (миграция 0099): реквизиты и правила оплаты, которые видит родитель, без релиза приложения.
 export default function PaymentInfoEditor() {
   const state = usePaymentInfo();
+  const club = useClubProfile();
+  const content = useClubContent();
+  const own = content === 'own';
   return (
     <main className="page">
       <h1>{tr('Реквизиты и правила оплаты')}</h1>
-      {state.status === 'ready' ? (
+      {content === 'unknown' && (state.status === 'ready' || state.status === 'empty') ? (
+        club.status === 'error'
+          ? <p role="alert" className="error">{tr('Не удалось загрузить паспорт клуба.')} <button type="button" className="link-btn" onClick={club.retry}>{tr('Повторить')}</button></p>
+          : <section className="ks-card ks-skel" aria-busy="true" style={{ minHeight: 120 }} />
+      ) : state.status === 'ready' ? (
         <>
           <p className="muted">{tr('Последнее обновление: {x}.', { x: updatedLabel(state.info.updatedAt) })}</p>
-          <Form initial={state.info} />
+          <Form initial={state.info} own={own} />
         </>
       ) : state.status === 'empty' ? (
         <>
-          <p role="status">{tr('Реквизиты еще не опубликованы. Проверьте начальные значения перед сохранением.')}</p>
-          <Form initial={FALLBACK_PAYMENT_INFO} />
+          <p role="status">{own ? tr('Реквизиты еще не опубликованы. Проверьте начальные значения перед сохранением.') : tr('Реквизиты еще не опубликованы. Заполните их: родители увидят только то, что вы сохраните.')}</p>
+          <Form initial={own ? FALLBACK_PAYMENT_INFO : BLANK_PAYMENT_INFO} own={own} />
         </>
       ) : <PaymentInfoNotice {...state} />}
     </main>

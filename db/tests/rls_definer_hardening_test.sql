@@ -18,7 +18,9 @@ select is(
       -- 0160: публичные данные сбора без входа (без участников и персональных данных)
       'camp_public',
       -- 0273: публичная карточка игрока по случайному токену (только включённые родителем поля, без фото и фамилии)
-      'public_player_card')),
+      'public_player_card',
+      -- 0394: только код цвета клуба по действующей ссылке на карточку
+      'public_card_color')),
   '', 'гостю (anon) доступны только проверочные функции без данных');
 
 select is(
@@ -33,16 +35,25 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
     where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
       -- Для этих функций допускаются только точные сигнатуры, не любые перегрузки.
       and not exists (select 1 from (values
+        ('public.parents_roster_snapshot()'),
+        -- 0324 (#905): exact diary API signatures; guest admission wrapper stays dormant in stage A.
+        ('public.camp_diary_list()'), ('public.camp_diary_read(uuid)'), ('public.camp_diary_write(uuid,integer,uuid,text,jsonb)'),
+        ('public.camp_diary_family(uuid)'), ('public.camp_diary_consent(uuid,boolean)'), ('public.camp_diary_pending(uuid)'),
         ('public.coach_workspace(boolean)'),
         ('public.coach_today(text)'),
+        ('public.coach_history(date)'),
+        ('public.coach_squad(uuid,uuid)'),
         -- 0385: только цвет клуба вошедшего, без остальных настроек.
         ('public.club_brand_color()'),
+        -- 0394: код цвета клуба по действующему токену публичной карточки.
+        ('public.public_card_color(text)'),
         ('public.trainer_list(boolean)'), ('public.trainer_save(uuid,integer,text,uuid[])'),
         ('public.trainer_set_status(uuid,integer,text)'), ('public.trainer_account(text)'),
         ('public.trainer_link_user(uuid,integer,uuid)'),
         ('public.trainer_names()'), ('public.trainer_options()'), ('public.trainer_set_log_name(uuid,integer,text)'),
         -- 0351: только проверенная staff-проекция причин и платежей из одного снимка.
-        ('public.service_waive_state(text,uuid[],boolean,boolean)')) t(signature) where to_regprocedure(t.signature) = p.oid)
+        ('public.service_waive_state(text,uuid[],boolean,boolean)'),
+        ('public.guardian_coverage()')) t(signature) where to_regprocedure(t.signature) = p.oid)
       and p.proname not in (
         'award_bonus', 'booking_info_pending', 'booking_info_seen', 'first_wave_add', 'first_wave_friday', 'first_wave_list', 'first_wave_remove', 'booking_conflicts', 'waitlist_board', 'waitlist_claim', 'waitlist_join', 'waitlist_leave', 'waitlist_session', 'can_see_team', 'champ_guest_ids', 'cancel_link', 'child_linked', 'create_child_code', 'debtors', 'decide_link', 'delete_match',
         'erase_parent', 'export_my_data', 'group_parents', 'group_rating', 'is_admin', 'is_coach_of_group', 'is_coach_of_player',
@@ -219,8 +230,21 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'player_tournament_ratings',
         -- 0280: время и отмена тренировки группы на один день; администратор и тренер клуба группы (sdc_check_access, roster_access_ok внутри), родителю отказ 42501; прямая запись в таблицу закрыта
         'schedule_day_change_preview', 'schedule_day_change_set', 'schedule_day_change_clear', 'schedule_day_changes_list',
+        -- 0396: каникулы, отмена тренировок нескольких групп за период; только администратор клуба (is_admin(), roster_access_ok внутри), без пользователя отказ 42501
+        'schedule_holiday_preview', 'schedule_holiday_set', 'schedule_holiday_clear',
         -- 0340 (#707): будущие записи игрока для формы ухода; только администратор (is_admin() внутри), без пользователя отказ 42501
         'player_exit_preview',
+        -- 0359 (#1236): паспорт клуба; чтение только своего клуба (club_event_current_club), запись только администратор своего клуба (is_admin(), expected_club), anon закрыт
+        'club_profile', 'club_profile_save',
+        -- 0363 (#1236 этап 3а): клуб пользователя и клуб родительской строки для политик club_isolation (политика вызывает их от имени authenticated); только чтение одного uuid, anon закрыт
+        'my_club', 'is_admin_of', 'club_of_player', 'club_of_group', 'club_of_camp', 'club_of_event', 'club_of_extra_session',
+        'club_of_ind_session', 'club_of_ind_template', 'club_of_match', 'club_of_order', 'club_of_tournament', 'club_of_points_ledger', 'club_of_user', 'club_of_audit',
+        -- 0367 (#1236 этап 3б): проверка «матч своего клуба» внутри функций матчей; только отказ 42501, данных не возвращает
+        'match_assert_club',
+        -- 0368 (#1236 этап 3в): проверка «сбор своего клуба» внутри функций сборов; только отказ 42501, данных не возвращает
+        'camp_assert_club',
+        -- 0376 (#1236 этап 3г): общая проверка «строка своего клуба» (экипировка и следующие пакеты); только отказ 42501
+        'assert_my_club',
         -- 0390: «Не придем»; предупреждает родитель с parent_access_ok, список дня видят администратор и тренер клуба (roster_access_ok внутри), без пользователя отказ 42501
         'training_absence_set', 'training_absence_days', 'group_absences_on_date',
         -- 0391: «Давно не были»; только администратор своего клуба (is_admin() и club_event_current_club внутри), только чтение
@@ -249,7 +273,7 @@ select is(
         -- 0289: число мест на индивидуальном или вратарском занятии
         'ind_session_cap', 'ind_set_capacity',
         -- 0334 (#951): RLS-помощники на пустом search_path
-        'has_location_admin', 'my_locations', 'my_children', 'my_tournaments')
+        'has_location_admin', 'my_locations', 'my_children', 'my_tournaments', 'parents_roster_snapshot', 'coach_squad')
       and not (p.prosecdef and p.proconfig = array['search_path=""'])),
   '', 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272, 0275, 0277, 0284, 0287, 0289, 0312, 0334, 0336) объявлены SECURITY DEFINER с search_path = пусто');
 select is(
@@ -262,8 +286,8 @@ select is(
         -- 0289: число мест на индивидуальном или вратарском занятии
         'ind_session_cap', 'ind_set_capacity',
         -- 0334 (#951): RLS-помощники на пустом search_path
-        'has_location_admin', 'my_locations', 'my_children', 'my_tournaments')),
-  124, 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272, 0275, 0277, 0284, 0287, 0289, 0312, 0323, 0325, 0326, 0334, 0336) на месте');
+        'has_location_admin', 'my_locations', 'my_children', 'my_tournaments', 'parents_roster_snapshot', 'coach_squad')),
+  126, 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272, 0275, 0277, 0284, 0287, 0289, 0312, 0323, 0325, 0326, 0334, 0336) на месте');
 
 -- Синтетическая функция не читает данные и исчезает при откате теста.
 create function public.service_waive_state(text) returns jsonb

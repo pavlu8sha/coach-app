@@ -1,3 +1,4 @@
+import { CashTestScope } from '../test/cashScope';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
@@ -126,6 +127,8 @@ function TwoTabs({ children }: { children: React.ReactNode }) {
 describe('«Оплаты»: возврат на вкладку', () => {
   it('подраздел, месяц, поиск и фильтр «Только должники» сохраняются после ухода в другой раздел', async () => {
     seedPlayers();
+    fake.db.prices = [{ id: 'price1', group_id: null, amount: 165, valid_from: '2026-01-01', valid_to: null, kind: 'subscription' }];
+    fake.db.payments = [{ id: 'payment1', player_id: 'p1', amount: 165, paid_on: month, pay_month: month }];
     fake.db.club_settings = [];
     render(
       <NavProvider initial="money">
@@ -136,16 +139,19 @@ describe('«Оплаты»: возврат на вкладку', () => {
     );
     fireEvent.click(await screen.findByRole('tab', { name: 'По месяцам' }));
     fireEvent.change(await screen.findByLabelText('Поиск по ФИ'), { target: { value: 'andr' } });
-    fireEvent.click(screen.getByLabelText('Только должники'));
-    fireEvent.change(screen.getByLabelText('Месяц'), { target: { value: screen.getByLabelText('Месяц').querySelectorAll('option')[1].getAttribute('value') } });
-    const month = (screen.getByLabelText('Месяц') as HTMLSelectElement).value;
+    fireEvent.click(await screen.findByLabelText('Только должники'));
+    const monthSelect = screen.getByLabelText('Месяц') as HTMLSelectElement;
+    const otherMonth = Array.from(monthSelect.options).find(o => o.value !== monthSelect.value);
+    expect(otherMonth).toBeDefined();
+    fireEvent.change(monthSelect, { target: { value: otherMonth!.value } });
+    const selectedMonth = (screen.getByLabelText('Месяц') as HTMLSelectElement).value;
     fireEvent.click(screen.getByText('to-other'));
     expect(screen.getByText('other')).toBeInTheDocument();
     fireEvent.click(screen.getByText('to-money'));
     expect(await screen.findByRole('tab', { name: 'По месяцам' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByLabelText('Поиск по ФИ')).toHaveValue('andr');
-    expect(screen.getByLabelText('Только должники')).toBeChecked();
-    expect((screen.getByLabelText('Месяц') as HTMLSelectElement).value).toBe(month);
+    expect(await screen.findByLabelText('Только должники')).toBeChecked();
+    expect((screen.getByLabelText('Месяц') as HTMLSelectElement).value).toBe(selectedMonth);
   });
 });
 
@@ -157,7 +163,7 @@ describe('«Прием оплат»: выбранный игрок', () => {
     render(
       <NavProvider initial="money">
         <TwoTabs>
-          <CashDesk />
+          <CashTestScope><CashDesk /></CashTestScope>
         </TwoTabs>
       </NavProvider>,
     );

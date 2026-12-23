@@ -200,7 +200,7 @@ describe('Ошибка загрузки задолженности родите�
     const auth = mockShellAuth();
     try {
       render(<App />);
-      fireEvent.click(await screen.findByRole('button', { name: 'Оплата' }));
+      fireEvent.click(await waitFor(() => within(screen.getByRole('navigation', { name: 'Разделы' })).getByRole('button', { name: 'Оплата' })));
       fireEvent.click(await screen.findByRole('button', { name: 'История платежей: Аня' }));
       const oldJournal = within(screen.getByRole('region', { name: 'История платежей: Аня' }));
       const oldCategory = oldJournal.getByRole('combobox', { name: 'Категория' });
@@ -217,7 +217,7 @@ describe('Ошибка загрузки задолженности родите�
       expect(screen.queryByText(/Старая тестовая форма/)).not.toBeInTheDocument();
       expect(screen.queryByRole('region', { name: 'История платежей: Аня' })).not.toBeInTheDocument();
       fake.rpc.parent_dues_with_payment_status = () => [];
-      fireEvent.click(await screen.findByRole('button', { name: 'Оплата' }));
+      fireEvent.click(await waitFor(() => within(screen.getByRole('navigation', { name: 'Разделы' })).getByRole('button', { name: 'Оплата' })));
       fireEvent.click(await screen.findByRole('button', { name: 'История платежей: Борис' }));
       const newJournal = within(screen.getByRole('region', { name: 'История платежей: Борис' }));
       const newCategory = newJournal.getByRole('combobox', { name: 'Категория' });

@@ -1,3 +1,4 @@
+import ClubPassportEditor from './ClubPassportEditor';
 import ClubColor from './ClubColor';
 import { BRAND_COLOR_KEY } from '../lib/clubColor';
 import { SettingHistory } from './SettingHistory';
@@ -202,6 +203,7 @@ export default function ClubSettings() {
       <h1>{tr('Настройки клуба')}</h1>
       <p className="muted" style={{ marginBottom: 12 }}>{tr('Общие значения для всего приложения. Цены, расписание и реквизиты оплаты правятся в своих разделах.')}</p>
       <SettingHistory club={s.clubId} version={historyVersion} />
+      <ClubPassportEditor clubId={s.clubId} />
       <ClubColor clubId={s.clubId} saved={values[BRAND_COLOR_KEY]} onSaved={saved} />
       <section aria-labelledby="club-notifications-title">
         <h2 id="club-notifications-title" className="ks-section-title">{tr('Уведомления')}</h2>

@@ -65,3 +65,33 @@ export function classify(status, bodyText = '') {
   if (status === 403 || (status === 400 && /chat not found|user is deactivated/i.test(text))) return { ok: false, giveUp: true, stop: false, error: `${status} ${text}` };
   return { ok: false, giveUp: false, stop: false, error: `${status} ${text}` };
 }
+
+// #1236 этап 2 (одна база; бот Kickstart и общий бот остальных клубов, docs/SECOND_CLUB_BOTS_ACCEPTANCE.md, Н1).
+const botName = v => {
+  const s = String(v ?? '').trim().replace(/^@/, '').toLowerCase();
+  return /^[a-z][a-z0-9_]{3,31}$/.test(s) ? s : null;
+};
+
+/** Боты из секретов: Kickstart (TELEGRAM_BOT_TOKEN, TELEGRAM_BOT_USERNAME), общий (TELEGRAM_SHARED_BOT_TOKEN и _USERNAME вместе). */
+export function notifyBotsFromEnv(get) {
+  const out = [];
+  const main = String(get('TELEGRAM_BOT_TOKEN') ?? '');
+  if (main) out.push({ name: botName(get('TELEGRAM_BOT_USERNAME')), token: main });
+  const shared = String(get('TELEGRAM_SHARED_BOT_TOKEN') ?? '');
+  const sharedName = botName(get('TELEGRAM_SHARED_BOT_USERNAME'));
+  if (shared && sharedName) out.push({ name: sharedName, token: shared });
+  return out;
+}
+
+/** Выбирать ли бота по клубу получателя: только если у бота Kickstart задано имя (иначе всё как до этапа 2). */
+export const perClubBots = bots => bots.some(b => b.name);
+
+/**
+ * Токен для получателя, чей клуб работает через бота recipientBot. Без имён ботов — токен Kickstart (как раньше).
+ * Бот клуба не задан или его токена нет — null: сообщение не отправляется от чужого бота.
+ */
+export function tokenFor(recipientBot, bots) {
+  if (!perClubBots(bots)) return bots[0]?.token ?? null;
+  const want = botName(recipientBot);
+  return (want && bots.find(b => b.name === want)?.token) || null;
+}

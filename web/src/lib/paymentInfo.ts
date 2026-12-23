@@ -19,6 +19,13 @@ export const FALLBACK_PAYMENT_INFO: PaymentInfoData = {
   updatedAt: PAYMENT_INFO_UPDATED,
 };
 
+/** Пустая форма для клуба без реквизитов (#1236 Т1): названия полей те же, значений Kickstart нет. */
+export const BLANK_PAYMENT_INFO: PaymentInfoData = {
+  details: PAYMENT_DETAILS.map(({ label }) => ({ label, value: '' })),
+  rules: [{ title: '', items: [] }],
+  updatedAt: PAYMENT_INFO_UPDATED,
+};
+
 const isStr = (x: unknown): x is string => typeof x === 'string' && x.trim() !== '';
 
 /** Проверяет строку из базы; при любой неполадке возвращает null. */

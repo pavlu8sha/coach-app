@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
-import { ADMIN_CHAT } from '../lib/clubInfo';
 import { tr } from '../i18n';
 
-const BOT = (import.meta.env.VITE_TG_BOT_USERNAME as string | undefined)?.replace(/^@/, '');
-// Подключение происходит в боте клуба; без имени бота ведем в чат администратора
-export const CONNECT_URL = BOT ? `https://t.me/${BOT}` : ADMIN_CHAT;
+// Подключение происходит в боте клуба. Страница без входа и без данных из базы: без имени бота кнопки нет
+// (раньше вела в чат администратора Kickstart, #1236 Э4: чужие контакты не подставляются).
+export const connectUrl = () => {
+  const bot = (import.meta.env.VITE_TG_BOT_USERNAME as string | undefined)?.trim().replace(/^@/, '');
+  return bot ? `https://t.me/${bot}` : null;
+};
 
 const Icon = ({ children }: { children: ReactNode }) => (
   <span className="ks-ico" aria-hidden="true">
@@ -22,15 +24,18 @@ const BENEFITS = [
 
 // Страница для тех, кто открыл приложение без входа. Данных из базы здесь нет.
 export default function Welcome({ onLogin }: { onLogin?: () => void }) {
+  const CONNECT_URL = connectUrl();
   return (
     <main className="page">
       <section className="ks-hero">
         <img src="/icon-192.png" alt="" width="72" height="72" />
         <h1>KicksApp</h1>
         <p>{tr('Футбольная жизнь вашего ребенка в одном месте')}</p>
-        <a className="ks-btn" href={CONNECT_URL} target="_blank" rel="noreferrer">
-          {tr('Подключиться к школе')}
-        </a>
+        {CONNECT_URL && (
+          <a className="ks-btn" href={CONNECT_URL} target="_blank" rel="noreferrer">
+            {tr('Подключиться к школе')}
+          </a>
+        )}
         {onLogin && (
           <p className="ks-login">
             {tr('Уже есть аккаунт?')}{' '}

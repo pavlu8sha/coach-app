@@ -89,10 +89,11 @@ begin
   return oid_;
 end $$;
 create or replace function oid_of(nm text) returns uuid language sql stable as $$ select id from o where name = nm $$;
-create or replace function line_ids(names text[]) returns uuid[] language sql stable as $$
+-- 0363: помощники фикстуры читают строки без RLS (строка чужого клуба нужна тесту как идентификатор).
+create or replace function line_ids(names text[]) returns uuid[] language sql stable security definer as $$
   select coalesce(array_agg(l.id order by l.id), '{}') from equipment_order_lines l join o on o.id = l.order_id where o.name = any (names)
 $$;
-create or replace function line_of(nm text, kit_ text, size_ text) returns uuid language sql stable as $$
+create or replace function line_of(nm text, kit_ text, size_ text) returns uuid language sql stable security definer as $$
   select l.id from equipment_order_lines l where l.order_id = oid_of(nm) and l.kit = kit_ and l.size is not distinct from nullif(size_, '')
 $$;
 create or replace function marked(nm text) returns int language sql stable as $$
