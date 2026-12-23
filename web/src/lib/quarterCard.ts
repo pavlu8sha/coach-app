@@ -1,32 +1,32 @@
 import { locale, tr } from '../i18n';
-import { monthLabel } from './pointsLedger';
 import { KICKSTART_BRAND, type CardBrand, drawBrand, FONT, fitFont, loadImage, roundPath, spaced, stripes } from './playerCard';
 import { clubPaint } from '../ui/clubTheme';
+import { quarterLabel } from './quarter';
 
-// «Месяц ребенка» (0392): данные экрана и картинка для семьи. Условия: docs/CHILD_MONTH_ACCEPTANCE.md.
-// Голов, оценок, пропусков и сравнений здесь нет (МР-03).
+// Итоги за 3 месяца (0397): данные экрана и картинка для семьи. Условия: docs/CHILD_QUARTER_ACCEPTANCE.md.
+// Голов, оценок, пропусков и сравнений здесь нет (ИТ-03).
 
-export interface MonthSummary { first_name: string; group_name: string | null; trainings: number; matches: number; note: string | null; note_group: string | null }
+export interface QuarterSummary { first_name: string; group_name: string | null; trainings: number; matches: number; note: string | null; note_group: string | null }
 
-export const NOTE_MAX = 300; // тот же предел в month_note_set
+export const NOTE_MAX = 300; // тот же предел в quarter_note_set
 
-export const hasMonthData = (s: MonthSummary | null | undefined): s is MonthSummary => Boolean(s && (s.trainings > 0 || s.matches > 0 || s.note));
+export const hasQuarterData = (s: QuarterSummary | null | undefined): s is QuarterSummary => Boolean(s && (s.trainings > 0 || s.matches > 0 || s.note));
 
 const form = (n: number) => new Intl.PluralRules(locale()).select(n);
 const trainingsWord = (n: number) => { const f = form(n); return f === 'one' ? tr('тренировка') : f === 'few' ? tr('тренировки') : tr('тренировок'); };
 const matchesWord = (n: number) => { const f = form(n); return f === 'one' ? tr('матч') : f === 'few' ? tr('матча') : tr('матчей'); };
 
-/** Числа месяца; нулевые не показываем (МР-04). */
-export const monthFacts = (s: MonthSummary): { value: number; label: string }[] => [
+/** Числа периода; нулевые не показываем (ИТ-03). */
+export const quarterFacts = (s: QuarterSummary): { value: number; label: string }[] => [
   ...(s.trainings > 0 ? [{ value: s.trainings, label: trainingsWord(s.trainings) }] : []),
   ...(s.matches > 0 ? [{ value: s.matches, label: matchesWord(s.matches) }] : []),
 ];
 
-export const noteAuthor = (s: MonthSummary) => (s.note_group ? tr('Тренер {x}', { x: s.note_group }) : tr('Тренер'));
+export const noteAuthor = (s: QuarterSummary) => (s.note_group ? tr('Тренер {x}', { x: s.note_group }) : tr('Тренер'));
 
 /** Описание картинки для скринридера: все, что на ней написано. */
-export const monthAlt = (s: MonthSummary, month: string) =>
-  [`${s.first_name}, ${monthLabel(month)}`, ...monthFacts(s).map(f => `${f.value} ${f.label}`), ...(s.note ? [`${noteAuthor(s)}: ${s.note}`] : [])].join('. ');
+export const quarterAlt = (s: QuarterSummary, quarter: string) =>
+  [`${s.first_name}, ${quarterLabel(quarter)}`, ...quarterFacts(s).map(f => `${f.value} ${f.label}`), ...(s.note ? [`${noteAuthor(s)}: ${s.note}`] : [])].join('. ');
 
 /** Строки текста не шире max; слово длиннее строки делится по буквам. */
 export function wrapText(text: string, max: number, width: (t: string) => number): string[] {
@@ -48,8 +48,8 @@ export function wrapText(text: string, max: number, width: (t: string) => number
 const W = 1080;
 const PAD = 84;
 
-/** PNG с итогами месяца. Высота зависит от длины слова тренера. Бросает ошибку, если браузер не смог создать файл. */
-export async function renderMonthPng(s: MonthSummary, month: string, color: string | null = null, brand: CardBrand = KICKSTART_BRAND): Promise<Blob> {
+/** PNG с итогами периода. Высота зависит от длины слова тренера. Бросает ошибку, если браузер не смог создать файл. */
+export async function renderQuarterPng(s: QuarterSummary, quarter: string, color: string | null = null, brand: CardBrand = KICKSTART_BRAND): Promise<Blob> {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('canvas');
@@ -58,7 +58,7 @@ export async function renderMonthPng(s: MonthSummary, month: string, color: stri
   const noteFont = `500 46px ${FONT}`;
   ctx.font = noteFont;
   const lines = s.note ? wrapText(`«${s.note}»`, W - PAD * 2 - 80, t => ctx.measureText(t).width) : [];
-  const facts = monthFacts(s);
+  const facts = quarterFacts(s);
   const factsY = 470;
   const noteY = factsY + (facts.length ? 320 : 0);
   const noteH = lines.length ? 60 + lines.length * 64 + 90 : 0;
@@ -84,7 +84,7 @@ export async function renderMonthPng(s: MonthSummary, month: string, color: stri
   fitFont(ctx, s.first_name, 112, 48, W - PAD * 2);
   ctx.fillText(s.first_name, PAD, 330);
   ctx.fillStyle = paint('rgba(205,220,250,0.92)');
-  const sub = [monthLabel(month), s.group_name].filter(Boolean).join(' · ');
+  const sub = [quarterLabel(quarter), s.group_name].filter(Boolean).join(' · ');
   fitFont(ctx, sub, 48, 28, W - PAD * 2, 500);
   ctx.fillText(sub, PAD, 404);
 

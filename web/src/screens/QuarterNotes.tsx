@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { tr } from '../i18n';
 import { errMsg } from '../lib/coach';
-import { NOTE_MAX } from '../lib/monthCard';
-import { monthLabel, shiftMonth } from '../lib/pointsLedger';
+import { defaultNoteQuarter, noteQuarters, quarterLabel, quarterName, todayTbilisi } from '../lib/quarter';
+import { NOTE_MAX } from '../lib/quarterCard';
 import { supabase } from '../lib/supabase';
 import { dirtyGuard, useDirtyGuard } from '../nav';
 import { EmptyState, ListRow, Segmented } from '../ui/components';
@@ -10,15 +10,11 @@ import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { BackNav } from '../ui/nav';
 import { Failure, Loading } from './Message';
 
-// «Слово о месяце» (0392): тренер группы и администратор пишут родителю пару фраз о ребенке. Условия: docs/CHILD_MONTH_ACCEPTANCE.md.
+// «Слово за 3 месяца» (0397): тренер группы и администратор пишут родителю пару фраз о ребенке. Условия: docs/CHILD_QUARTER_ACCEPTANCE.md.
 
 interface Row { player_id: string; full_name: string; note: string | null }
 
-const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tbilisi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-/** До 20 числа по умолчанию подводим итоги прошлого месяца, потом текущего. */
-export const defaultNoteMonth = (day: string) => (Number(day.slice(8, 10)) >= 20 ? day.slice(0, 7) : shiftMonth(day.slice(0, 7), -1));
-
-function Editor({ row, month, onSaved, onClose }: { row: Row; month: string; onSaved: (note: string | null) => void; onClose: () => void }) {
+function Editor({ row, quarter, onSaved, onClose }: { row: Row; quarter: string; onSaved: (note: string | null) => void; onClose: () => void }) {
   const [text, setText] = useState(row.note ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -28,7 +24,7 @@ function Editor({ row, month, onSaved, onClose }: { row: Row; month: string; onS
     setBusy(true);
     setError(null);
     try {
-      const r = await supabase.rpc('month_note_set', { p: row.player_id, m: `${month}-01`, txt: text });
+      const r = await supabase.rpc('quarter_note_set', { p: row.player_id, q: `${quarter}-01`, txt: text });
       if (r.error) return setError(errMsg(r.error));
       onSaved(text.replace(/\s+/g, ' ').trim() || null);
     } catch {
@@ -49,9 +45,9 @@ function Editor({ row, month, onSaved, onClose }: { row: Row; month: string; onS
   );
 }
 
-export default function MonthNotes({ gid, groupName, onBack }: { gid: string; groupName: string; onBack: () => void }) {
-  const [now] = useState(today);
-  const [month, setMonth] = useState(() => defaultNoteMonth(now));
+export default function QuarterNotes({ gid, groupName, onBack }: { gid: string; groupName: string; onBack: () => void }) {
+  const [now] = useState(todayTbilisi);
+  const [quarter, setQuarter] = useState(() => defaultNoteQuarter(now));
   const [rows, setRows] = useState<Row[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
@@ -61,31 +57,31 @@ export default function MonthNotes({ gid, groupName, onBack }: { gid: string; gr
     setRows(null);
     void (async () => {
       try {
-        const r = await supabase.rpc('month_notes_list', { g: gid, m: `${month}-01` });
+        const r = await supabase.rpc('quarter_notes_list', { g: gid, q: `${quarter}-01` });
         if (!live) return;
-        if (r.error) return setError(r.error.code === 'PGRST202' ? tr('итоги месяца еще не установлены в базе (миграция 0392)') : errMsg(r.error));
+        if (r.error) return setError(r.error.code === 'PGRST202' ? tr('итоги за 3 месяца еще не установлены в базе (миграция 0397)') : errMsg(r.error));
         setRows((r.data ?? []) as Row[]);
       } catch {
         if (live) setError(tr('Не удалось загрузить'));
       }
     })();
     return () => { live = false; };
-  }, [gid, month, reload]);
+  }, [gid, quarter, reload]);
 
   const back = <div style={{ marginBottom: 8 }}><BackNav onBack={onBack} managed /></div>;
   if (error) return <Failure back={back} title={tr('Не удалось загрузить список')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
-  const cur = now.slice(0, 7);
+  const list = noteQuarters(now);
   return (
     <main className="page">
       {back}
-      <h1>{tr('Слово о месяце')}</h1>
-      <p className="ks-muted" style={{ marginBottom: 12 }}>{tr('{x}. Пара фраз о ребенке, по желанию. Текст увидит его родитель, когда месяц закончится.', { x: groupName })}</p>
-      <Segmented mode="filter" label={tr('Месяц')} value={month} onChange={m => dirtyGuard.leave(() => { setOpen(null); setMonth(m); })} items={[shiftMonth(cur, -1), cur].map(m => ({ value: m, label: monthLabel(m) }))} />
+      <h1>{tr('Слово за 3 месяца')}</h1>
+      <p className="ks-muted" style={{ marginBottom: 12 }}>{tr('{x}. Пара фраз о ребенке, по желанию. Текст увидит его родитель, когда эти 3 месяца закончатся.', { x: groupName })}</p>
+      {list.length > 1 ? <Segmented mode="filter" label={tr('Период')} value={quarter} onChange={q => dirtyGuard.leave(() => { setOpen(null); setQuarter(q); })} items={list.map(q => ({ value: q, label: quarterName(q) }))} /> : <p className="ks-label">{quarterLabel(quarter)}</p>}
       {!rows ? <Loading /> : rows.length === 0 ? <EmptyState icon="users" title={tr('В группе нет игроков')} /> : (
         <>
           <p className="ks-label">{tr('Написано {n} из {total}', { n: rows.filter(r => r.note).length, total: rows.length })}</p>
           {rows.map(r => (r.player_id === open ? (
-            <Editor key={r.player_id} row={r} month={month} onClose={() => setOpen(null)}
+            <Editor key={r.player_id} row={r} quarter={quarter} onClose={() => setOpen(null)}
               onSaved={note => { setRows(list => list && list.map(x => (x.player_id === r.player_id ? { ...x, note } : x))); setOpen(null); }} />
           ) : (
             <ListRow key={r.player_id} avatar={r.full_name} title={r.full_name} sub={[r.note ?? tr('Пока не написано')]} onClick={() => dirtyGuard.leave(() => setOpen(r.player_id))} />
