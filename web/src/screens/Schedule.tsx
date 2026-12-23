@@ -2,6 +2,7 @@ import { useGroupOrder } from '../lib/groupOrder';
 import { useEffect, useState } from 'react';
 import { errMsg } from '../lib/coach';
 import { canonicalLocation } from '../lib/branches';
+import { useTrainerOptions } from '../lib/trainerOptions';
 import { loadMyChildren } from '../lib/myChildren';
 import { supabase } from '../lib/supabase';
 import { currentUserId } from '../lib/auth';
@@ -41,6 +42,7 @@ export default function Schedule({ all = false, editable = all, results = true, 
   const [reload, setReload] = useState(0);
   const [editing, setEditing] = useState<{ group: string; slot: SlotForm; key: string } | null>(null);
   const [dayChange, setDayChange] = useState<{ group: GroupView; date: string } | null>(null);
+  const trainers = useTrainerOptions(editable); // один раз на экран: форма тренировки не ждет список
   const [holiday, setHoliday] = useState(false);
   const [link, setLink] = useState<NoChildLink>('unknown');
 
@@ -129,7 +131,7 @@ export default function Schedule({ all = false, editable = all, results = true, 
             {g.slots.map(s => (
               <div className="ks-slot" key={s.id} style={editable && editing?.key === s.id ? { display: 'block' } : undefined}>
                 {editable && editing?.key === s.id ? (
-                  <SlotEdit groupId={g.id} initial={editing.slot} onDone={done} onCancel={() => setEditing(null)} />
+                  <SlotEdit groupId={g.id} initial={editing.slot} trainers={trainers} onDone={done} onCancel={() => setEditing(null)} />
                 ) : (
                   <>
                     <span className="ks-slot-main">
@@ -159,7 +161,7 @@ export default function Schedule({ all = false, editable = all, results = true, 
             ))}
           </div>
           {editable && (editing?.key === `new-${g.id}` ? (
-            <SlotEdit groupId={g.id} initial={editing.slot} onDone={done} onCancel={() => setEditing(null)} />
+            <SlotEdit groupId={g.id} initial={editing.slot} trainers={trainers} onDone={done} onCancel={() => setEditing(null)} />
           ) : (
             <button className="ks-btn secondary" style={{ marginTop: 10 }} onClick={() => setEditing({ group: g.id, key: `new-${g.id}`, slot: { weekday: 1, starts_at: '', ends_at: null, location: null, kind: 'Групповая', coaches: null } })}>
               {tr('Добавить тренировку')}
