@@ -3,7 +3,7 @@
 \set rollback `cat db/ops/rollback-0437-subscription-thanks.sql | sed -e '/^begin;$/d' -e '/^commit;$/d'`
 begin;
 create extension if not exists pgtap;
-select plan(35);
+select plan(39);
 alter default privileges in schema owner_private grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema owner_private grant execute on functions to anon, authenticated, service_role;
 
@@ -123,6 +123,14 @@ alter table notifications add constraint no_thanks check (kind <> 'subscription_
 select lives_ok($$select pg_temp.pay(u(33), 165, '2027-01-01')$$, 'С7: оплата проходит при ошибке очереди');
 select is((select sum(amount) from payments where player_id = u(33) and pay_month = '2027-01-01'), 165::numeric, 'С7: платеж сохранен');
 alter table notifications drop constraint no_thanks;
+
+-- Контракты БД (docs/DB_CONTRACTS.md): таблицы, на которые добавлены триггеры
+select as_user(u(22));
+select is((select count(*)::int from payments where player_id in (u(31), u(33))), 0, '[public.payments] rls');
+select throws_ok($$insert into club_settings (club_id, key, value, scope) values (u(1), 'payments.thanks', 'on', '')$$, '42501', null, '[public.club_settings] rls');
+reset role;
+select throws_ok($$insert into payments (player_id, amount, paid_on) values (u(999), 1, '2026-12-20')$$, '23503', null, '[public.payments] constraint');
+select throws_ok($$insert into club_settings (club_id, key, value, scope) values (u(999), 'payments.thanks', 'on', '')$$, '23503', null, '[public.club_settings] constraint');
 
 -- Повтор и откат
 select lives_ok(:'migration', 'повторное применение проходит');

@@ -1,4 +1,11 @@
 {
-  "contracts": {},
+  "contracts": {
+    "public.payments": {
+      "test": "rls_subscription_thanks_test.sql"
+    },
+    "public.club_settings": {
+      "test": "rls_subscription_thanks_test.sql"
+    }
+  },
   "exceptions": []
 }
