@@ -6,6 +6,8 @@ import { FIRST_QUARTER, endedQuarters, quarterLabel, quarterShort, todayTbilisi 
 import { supabase } from '../lib/supabase';
 import { EmptyState, Segmented, SkeletonRows } from '../ui/components';
 import { BackNav } from '../ui/nav';
+import { useClubColor } from '../ui/telegram-theme';
+import { useCardBrand } from '../lib/cardBrand';
 
 // Итоги ребенка за 3 месяца для родителя (0397). Условия: docs/CHILD_QUARTER_ACCEPTANCE.md.
 // Данные хранятся только в состоянии экрана: общего кэша, который пережил бы выход, нет.
@@ -34,19 +36,22 @@ function QuarterPicture({ s, quarter, onBack }: { s: QuarterSummary; quarter: st
   const [pic, setPic] = useState<{ url: string; blob: Blob } | null>(null);
   const [failed, setFailed] = useState(false);
   const [tries, setTries] = useState(0);
+  const color = useClubColor();
+  const brand = useCardBrand();
   useEffect(() => {
+    if (!brand) return; // паспорт клуба еще грузится
     let live = true;
     let url: string | null = null;
-    renderQuarterPng(s, quarter).then(
+    renderQuarterPng(s, quarter, color, brand).then(
       blob => { if (!live) return; url = URL.createObjectURL(blob); setPic({ url, blob }); },
       () => { if (live) setFailed(true); },
     );
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
-  }, [s, quarter, tries]);
+  }, [s, quarter, tries, color, brand]);
   const share = async () => {
     if (!pic) return;
     try {
-      await navigator.share({ files: [new File([pic.blob], `kickstart-${quarter}.png`, { type: 'image/png' })] });
+      await navigator.share({ files: [new File([pic.blob], `${brand?.own ? 'kickstart' : 'itogi'}-${quarter}.png`, { type: 'image/png' })] });
     } catch (e) {
       if (!(e instanceof DOMException && e.name === 'AbortError')) setFailed(true);
     }

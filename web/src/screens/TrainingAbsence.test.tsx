@@ -39,7 +39,10 @@ describe('«Не придем»: родитель', () => {
     render(<ParentCalendar />);
     fireEvent.click(await screen.findByRole('button', { name: 'Не придем' }));
     const sheet = within(screen.getByRole('dialog'));
+    // #1399: выбор дней — параметр формы, а не вкладки: группа кнопок с нажатым состоянием
+    expect(within(sheet.getByRole('group', { name: 'Какие дни' })).getAllByRole('button').map(b => b.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
     fireEvent.click(sheet.getByText('До даты'));
+    expect(sheet.getByRole('button', { name: 'До даты' })).toHaveAttribute('aria-pressed', 'true');
     const ok = sheet.getByRole('button', { name: 'Не придем' });
     expect(ok).toBeDisabled();
     expect(sheet.getByRole('button', { name: 'Назад' })).toBeEnabled(); // без даты окно можно закрыть
