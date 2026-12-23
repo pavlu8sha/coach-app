@@ -285,7 +285,7 @@ export function Row({ player, title, month, tariff, got, sub, paidUp, uncalc = f
       {/* имя и фамилия в одну строку; длинный бейдж («Оплачено вне приложения · …») переносится внутри себя справа, а не сдвигает имя (#706, #1044) */}
       <div className="ks-line pin-end ks-pay-head">
         <b title={title ?? player.full_name}>{title ?? player.full_name}</b>
-        <Pill tone={uncalc || (advance && !paidUp) ? 'neutral' : paidUp ? 'success' : 'danger'} dot>{closure ? `${closure}${got > 0 ? ` · ${gel(got).replace(' ₾', '\u00a0₾')}` : ''}` : `${gel(got)}${tariff !== null && !uncalc ? tr(' из {x}', { x: gel(tariff) }) : ''}`}</Pill>
+        <Pill tone={uncalc || (advance && !paidUp) ? 'neutral' : paidUp ? 'success' : 'danger'} dot>{closure ? `${closure}${got > 0 ? ` · ${gel(got).replace(/ (\S+)$/, '\u00a0$1')}` : ''}` : `${gel(got)}${tariff !== null && !uncalc ? tr(' из {x}', { x: gel(tariff) }) : ''}`}</Pill>
       </div>
       {closure && sub?.closed_reason && sub.closed_reason !== LEGACY_REASON && <p className="ks-muted" style={{ fontSize: 13, margin: '4px 0 0' }}>{tr('Причина: {closed_reason}', { closed_reason: sub.closed_reason })}</p>}
       {uncalc && <p className="ks-muted" style={{ fontSize: 13, margin: '8px 0 0' }}>{tr('Режим оплаты не загружен: платеж и закрытие месяца недоступны, пока не выполнена повторная загрузка.')}</p>}
