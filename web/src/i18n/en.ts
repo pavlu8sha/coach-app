@@ -1236,6 +1236,7 @@ export const EN: Record<string, string> = {
   'Начислений пока нет.': 'No points yet.',
   'Статистика': 'Statistics',
   'Посещаемость': 'Attendance',
+  'Посещения': 'Attendance',
   'Период': 'Period',
   'Эта неделя': 'This week',
   'Прошлая неделя': 'Last week',
