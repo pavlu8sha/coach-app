@@ -234,6 +234,10 @@ select is((select coalesce(string_agg(x, ', ' order by x), '') from (
     select 'function ' || p.proname as x from pg_proc p
      where p.pronamespace = 'public'::regnamespace and p.prosrc like '%consent_revoked_at%'
        and p.proname not in ('parent_access_ok', 'decide_link', 'revoke_consent', 'export_my_data')
+       -- 0316 observes legacy consent changes; only its exact invalidation body is permitted.
+       and not coalesce((p.oid = to_regprocedure('public.player_manual_telegram_source_changed()')
+         and encode(sha256(convert_to(replace(p.prosrc,chr(13)||chr(10),chr(10)),'UTF8')),'hex')
+           = 'ddbf6c2d9727ab83725f392b8ee2d0defc08df5784037cb0d1ef4f8766400f91'),false)
     union all select 'policy ' || tablename || '.' || policyname from pg_policies where coalesce(qual, '') || coalesce(with_check, '') like '%consent_revoked_at%'
     union all select 'view ' || viewname from pg_views where schemaname = 'public' and definition like '%consent_revoked_at%' and viewname <> 'parental_consent_status'
     union all select 'matview ' || matviewname from pg_matviews where definition like '%consent_revoked_at%'

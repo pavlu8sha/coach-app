@@ -135,7 +135,10 @@ select ok((select points_consistency_run(false) -> 'drift') @> '[{"source_type":
   'сверка показывает ручной балл до даты старта как расхождение');
 select is((select status from points_ledger where source_id = '00000000-0000-0000-0000-0000000009a1'), 'active', 'сверка без исправления ничего не меняет');
 delete from club_settings where key = 'points_start';
+-- Deliver 0316 deferred events before restoring the synthetic fixture's trigger.
+set constraints public.player_manual_telegram_mode_changed immediate;
 alter table club_settings enable trigger points_start_sync;
+set constraints public.player_manual_telegram_mode_changed deferred;
 
 -- установка даты старта (как set_points_start): пересчёт в конце транзакции
 insert into club_settings (club_id, key, value, scope, updated_at)
