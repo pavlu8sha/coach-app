@@ -4,7 +4,7 @@ import { sortGroups } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { BackNav } from '../ui/nav';
 import { useNavState } from '../nav';
-import { ListRow, Pill, SearchInput, Segmented } from '../ui/components';
+import { ListRow, Pill, SearchInput, Segmented, SkeletonRows } from '../ui/components';
 
 interface Group { id: string; name: string }
 interface Player extends Group { group_id: string | null; linked: boolean }
@@ -59,6 +59,16 @@ function TeamBlock({ team, visible, expanded }: { team: Team; visible: Player[];
   );
 }
 
+/** Заглушка на месте сводки, фильтров и групп; та же, пока «Дети без привязки» проверяет права (Players.tsx). */
+export function CoverageLoading() {
+  return (
+    <div role="status" aria-label={tr('Загрузка')}>
+      <SkeletonRows count={1} card />
+      <SkeletonRows count={5} avatar={false} bar />
+    </div>
+  );
+}
+
 const standaloneScope = () => true;
 
 export default function GuardianCoverage({ back, isScopeActive = standaloneScope, fromRequests = false }: { back: () => void; isScopeActive?: () => boolean; fromRequests?: boolean }) {
@@ -104,13 +114,13 @@ export default function GuardianCoverage({ back, isScopeActive = standaloneScope
   })).filter(x => !filtering || x.visible.length);
 
   return (
-    <main className="page guardian-coverage">
+    <main className={fromRequests ? 'page guardian-coverage ks-calm' : 'page guardian-coverage'}>
       <BackNav managed onBack={back} />
       <h1>{fromRequests ? tr('Игроки · Привязки родителей') : tr('Привязки родителей')}</h1>
       {error ? <section className="ks-card">
         <p role="alert">{tr('Не удалось загрузить привязки родителей.')}</p>
         <button className="ks-btn" type="button" onClick={reload}>{tr('Повторить')}</button>
-      </section> : !teams ? <p role="status">{tr('Загрузка…')}</p> : <>
+      </section> : !teams ? <CoverageLoading /> : <>
         <section className="ks-card">
           <div className="ks-line">
             <strong>{tr('Привязано')} · {linked} / {total}</strong>

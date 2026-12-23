@@ -17,6 +17,8 @@ interface Saved { queued: number; notify_enabled: boolean; changed: boolean }
 
 const DAYS = ['', tr('пн'), tr('вт'), tr('ср'), tr('чт'), tr('пт'), tr('сб'), tr('вс')];
 const fam = (n: number) => trn(n, ['семья', 'семьи', 'семей'], ['family', 'families']);
+// «оповестить 101 семью»: винительный падеж для кнопки
+const famAcc = (n: number) => trn(n, ['семью', 'семьи', 'семей'], ['family', 'families']);
 const rpcError = (e: { message: string }) => coachError(e.message);
 
 export default function DayChange({ groupId, groupName, date: initialDate, slots, onBack, onSaved }: {
@@ -216,7 +218,7 @@ export default function DayChange({ groupId, groupName, date: initialDate, slots
           <div className="ks-btns" style={{ display: 'grid', gap: 8 }}>
             {notify && canNotify ? (
               <>
-                <button type="button" className="ks-btn" disabled={busy} onClick={() => save(true)}>{tr('Сохранить и оповестить {families} {x}', { families: preview.families, x: fam(preview.families) })}</button>
+                <button type="button" className="ks-btn" disabled={busy} onClick={() => save(true)}>{tr('Сохранить и оповестить {families} {x}', { families: preview.families, x: famAcc(preview.families) })}</button>
                 <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => save(false)}>{tr('Сохранить без оповещения')}</button>
               </>
             ) : (

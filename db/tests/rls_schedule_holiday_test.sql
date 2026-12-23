@@ -2,7 +2,7 @@
 -- Права проверяются на базе с привилегиями по умолчанию Supabase. Даты 2099: 2099-11-07 суббота (isodow 6), 2099-11-09 понедельник (1).
 begin;
 create extension if not exists pgtap;
-select plan(53);
+select plan(60);
 
 alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
@@ -186,6 +186,39 @@ insert into r1 (j) select schedule_holiday_set(array['00000000-0000-0000-0000-00
 reset role;
 select is((select (j->>'skipped_marked')::int from r1 where n = 6), 1, 'К-04: день с отмеченной посещаемостью пропущен');
 select is((select count(*)::int from schedule_day_changes where group_id = '00000000-0000-0000-0000-0000000fe003'), 0, 'К-04: отмена на день с отметками не поставлена');
+
+-- К-11: число расчетов получателей не зависит от числа семей (0427; иначе большой филиал не укладывается в лимит 8 секунд)
+delete from schedule_day_changes where group_id in ('00000000-0000-0000-0000-0000000fe001', '00000000-0000-0000-0000-0000000fe002');
+delete from notifications where kind = 'schedule_change';
+insert into users (id, telegram_id, display_name, is_admin) select ('00000000-0000-0000-0000-0000001b' || lpad(i::text, 4, '0'))::uuid, 880100 + i, 'Родитель К-11 ' || i, false from generate_series(1, 30) i;
+insert into players (id, club_id, group_id, full_name, status)
+  select ('00000000-0000-0000-0000-0000001d' || lpad(i::text, 4, '0'))::uuid, '00000000-0000-0000-0000-0000000fc001', case when i % 2 = 0 then '00000000-0000-0000-0000-0000000fe001'::uuid else '00000000-0000-0000-0000-0000000fe002'::uuid end, 'Ребенок К-11 ' || i, 'active' from generate_series(1, 30) i;
+insert into player_guardians (player_id, user_id, consent_version, consent_given_at)
+  select ('00000000-0000-0000-0000-0000001d' || lpad(i::text, 4, '0'))::uuid, ('00000000-0000-0000-0000-0000001b' || lpad(i::text, 4, '0'))::uuid, 'test', now() from generate_series(1, 30) i;
+-- прежний клиент: группа, которой нет в запросе, не меняется, состав ответа прежний
+insert into schedule_day_changes (group_id, day, slot_id, cancelled, note, holiday, created_by)
+  select group_id, '2099-11-09', id, true, 'Не из запроса', true, '00000000-0000-0000-0000-0000000fa001' from weekly_schedule where group_id = '00000000-0000-0000-0000-0000000fe003' and weekday = 1 and kind = 'Групповая' limit 1;
+create temp table other_group as select to_jsonb(c) j from schedule_day_changes c where group_id = '00000000-0000-0000-0000-0000000fe003';
+create temp view other_same as select (select count(*) from other_group) = 1 and (select array_agg(j) from other_group) = (select array_agg(to_jsonb(c)) from schedule_day_changes c where group_id = '00000000-0000-0000-0000-0000000fe003') as ok;
+set local track_functions = 'all';
+create temp table calls as select coalesce(pg_stat_get_xact_function_calls('public.sdc_recipients(uuid,date)'::regprocedure), 0) n;
+select as_user('00000000-0000-0000-0000-0000000fa001');
+insert into r1 (j) select schedule_holiday_set(array['00000000-0000-0000-0000-0000000fe001'::uuid, '00000000-0000-0000-0000-0000000fe002'::uuid], '2099-11-07', '2099-11-15', null, true);
+reset role;
+select is((select (j->>'queued')::int from r1 order by n desc limit 1), 31, 'К-11: 31 семья получила сообщение');
+select is((select pg_stat_get_xact_function_calls('public.sdc_recipients(uuid,date)'::regprocedure) - n from calls), 2::bigint, 'К-11: отмена: получатели посчитаны по одному разу на группу (2 группы, 31 семья)');
+select is((select array_agg(distinct cardinality(player_ids)) from notifications where kind = 'schedule_change' and user_id::text like '00000000-0000-0000-0000-0000001b%'), array[1], 'К-11: в сообщении каждой семьи только ее ребенок');
+select ok((select ok from other_same) and (select array_agg(k order by k) from r1, jsonb_object_keys(j) k where n = (select max(n) from r1)) = array['cancelled', 'notify_enabled', 'queued', 'skipped_already', 'skipped_marked'],
+  '[public.schedule_holiday_set(uuid[],date,date,text,boolean)] legacy');
+truncate calls;
+insert into calls select pg_stat_get_xact_function_calls('public.sdc_recipients(uuid,date)'::regprocedure);
+select as_user('00000000-0000-0000-0000-0000000fa001');
+insert into r1 (j) select schedule_holiday_clear(array['00000000-0000-0000-0000-0000000fe001'::uuid, '00000000-0000-0000-0000-0000000fe002'::uuid], '2099-11-07', '2099-11-15', true);
+reset role;
+select is((select (j->>'queued')::int from r1 order by n desc limit 1), 31, 'К-11: снятие оповестило ту же 31 семью');
+select is((select pg_stat_get_xact_function_calls('public.sdc_recipients(uuid,date)'::regprocedure) - n from calls), 2::bigint, 'К-11: снятие: получатели посчитаны по одному разу на группу');
+select ok((select ok from other_same) and (select array_agg(k order by k) from r1, jsonb_object_keys(j) k where n = (select max(n) from r1)) = array['cleared', 'notify_enabled', 'queued'],
+  '[public.schedule_holiday_clear(uuid[],date,date,boolean)] legacy');
 
 select * from finish();
 rollback;

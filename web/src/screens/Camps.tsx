@@ -1,3 +1,4 @@
+import { currencySign } from '../lib/currency';
 import { CampDiary, DiaryLinks } from './CampDiary';
 import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { SectionTabs } from '../ui/SectionTabs';
@@ -32,7 +33,7 @@ interface Part {
   players: { full_name: string; groups: { name: string } | null; player_profiles?: JerseyRow | JerseyRow[] | null } | null; camp_tariffs: { name: string } | null; camp_payments: Pay[];
 }
 
-const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
+const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ${currencySign()}`;
 const num = (s: string) => Number(s.replace(',', '.'));
 const KIND: Record<Pay['kind'], string> = { booking: tr('Бронь'), payment: tr('Оплата'), refund: tr('Возврат') };
 const errText = (m: string) =>
@@ -90,7 +91,7 @@ export default function Camps() {
   return (
     <main className="page">
       <h1>{tr('Сборы')}</h1>
-      <DiaryLinks />
+      <DiaryLinks reserve />
       <button type="button" className="ks-btn" onClick={() => nav.push('camp.form')}>{tr('Новый сбор')}</button>
       {!camps ? <Loading /> : camps.length === 0 ? <EmptyState icon="users" title={tr('Сборов нет')} text={tr('Создайте сбор кнопкой выше.')} /> : camps.map(c => (
         <ListRow key={c.id} avatar={tr('Сбор')} title={c.name} sub={[`${fmtDate(c.starts_on)} — ${fmtDate(c.ends_on)}`, c.location ?? tr('место не указано')]} end={c.active ? undefined : <Pill>{tr('Архив')}</Pill>} onClick={() => nav.push('camp', { id: c.id })} />
