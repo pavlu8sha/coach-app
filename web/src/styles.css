@@ -97,7 +97,7 @@ h3 { font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color
 
 /* «Оплаты», строка игрока: имя и фамилия в одну строку, бейдж суммы справа и при скидке переносится внутри себя (#706, #1044) */
 .ks-pay-head > b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ks-pay-head > .ks-pill { white-space: normal; max-width: 55%; text-align: right; justify-content: flex-end; }
+.ks-pay-head > .ks-pill { white-space: normal; max-width: 60%; text-align: left; }
 
 .trial-steps {
   display: flex;
@@ -185,7 +185,7 @@ h3 { font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color
 .extra-booking-head {
   display: grid;
   grid-template-columns: minmax(0, 1fr) fit-content(min(75%, 11.5rem));
-  align-items: start;
+  align-items: baseline;
   gap: .4rem .5rem;
 }
 .extra-booking-name, .extra-booking-head .ks-pill { overflow-wrap: anywhere; }
@@ -195,12 +195,6 @@ h3 { font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color
 .extra-booking-payment .ks-pill > span { min-width: 0; }
 .extra-booking-amount { display: inline-block; max-width: 100%; }
 .extra-booking-note { grid-column: 1 / -1; }
-
-/* На телефоне имя и статус оплаты не конкурируют за ширину. */
-@media (max-width: 430px) {
-  .extra-booking-head { grid-template-columns: minmax(0, 1fr); }
-  .extra-booking-payment { justify-self: start; }
-}
 
 .ks-reminder-note { font-size: .875rem; margin: 6px 0 12px; }
 .ks-reminder-example { border-block: 1px solid var(--ks-border); margin: 10px 0; }
