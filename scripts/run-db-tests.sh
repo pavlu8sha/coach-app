@@ -74,6 +74,8 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
   $PSQL -q -v ON_ERROR_STOP=1 -d "$pdb" -f db/tests/setup_local.sql
   for f in db/migrations/*.sql; do
     # 0351 validates its exact full predecessor; deliberately incomplete fixtures stop before it.
+    # 0406 требует тела parent_dues из 0351, поэтому пропускается вместе с ней.
+    [ "$f" = db/migrations/0406_guest_visit_waived_debt.sql ] && continue
     [ "$f" = db/migrations/0351_service_waive.sql ] && continue
     # 0324 requires the exact complete diary prerequisites and canonical lease; unrelated partial fixtures omit it.
     [ "$f" = db/migrations/0324_camp_diary.sql ] && continue
@@ -150,7 +152,7 @@ preflight_partial "без 0205, 0207 и 0208" '0205_eq_bundle_model|0207_eq_free
 preflight_partial "без 0208" '0208_eq_auto_recalc' 0208_eq_auto_recalc
 # 0209 (профиль игрока, #654) самостоятельна: на базе без неё preflight не должен падать (to_regclass), строка 0209 даёт NOT_APPLIED.
 # 0364 требует player_profiles и FK из 0209; отказ в установке дополнительно проверяется в preflight_partial.
-preflight_partial "без 0209" '0209_player_profile_attributes|0273_player_card_link|0279_player_jersey_duplicates|0283_player_card_link_theme|0364_player_transfer_group' 0209_player_profile_attributes 0273_player_card_link 0279_player_jersey_duplicates 0283_player_card_link_theme 0364_player_transfer_group
+preflight_partial "без 0209" '0209_player_profile_attributes|0273_player_card_link|0279_player_jersey_duplicates|0283_player_card_link_theme|0394_public_card_color|0364_player_transfer_group' 0209_player_profile_attributes 0273_player_card_link 0279_player_jersey_duplicates 0283_player_card_link_theme 0364_player_transfer_group 0394_public_card_color
 # 0237 (каталог размеров, #652) самостоятельна: на базе без неё preflight не падает (to_regclass/to_regprocedure), строка 0237 даёт NOT_APPLIED.
 preflight_partial "без 0237" '0237_eq_sizes_location' 0237_eq_sizes_location
 # 0238 (заказ родителем, #652) зависит от 0237 (размеры и локация): при пропуске 0237 пропускается и 0238; на базе без обеих preflight не падает.
@@ -441,6 +443,8 @@ preflight_partial "без 0355 и 0411" '0355_parents_roster_links|0411_coach_sq
 preflight_partial "без 0365" '0365_guardian_coverage' 0365_guardian_coverage
 # 0385 (цвет клуба): на базе без нее строка 0385 дает NOT_APPLIED, preflight не падает.
 preflight_partial "без 0385" '0385_club_brand_color' 0385_club_brand_color
+# 0394 (цвет публичной карточки): на базе без нее строка 0394 дает NOT_APPLIED, preflight не падает.
+preflight_partial "без 0394" '0394_public_card_color' 0394_public_card_color
 # Откат 0289 (ревью #1101, P2): тела пяти функций и триггер очереди совпадают с базой без 0289, колонки и функций нет;
 # повторное применение возвращает APPLIED и тесты 0289 проходят.
 echo "== rollback 0289 (db/ops/rollback-0289-ind-session-capacity.sql)"
@@ -452,6 +456,7 @@ for d in "$rb89" "$ref89"; do
 done
 # 0351 (#723) пересоздаёт booking_board поверх 0289: откат 0289 проверяется на базе без 0351 (откат идёт от новых к старым, сначала rollback-0351).
 for f in db/migrations/*.sql; do
+  [ "$f" = db/migrations/0406_guest_visit_waived_debt.sql ] && continue
   [ "$f" = db/migrations/0351_service_waive.sql ] && continue
   club_stack "$f" && continue
   $PSQL -q -v ON_ERROR_STOP=1 -d "$rb89" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0289: миграция $f не применилась"; fail=1; }
@@ -483,6 +488,7 @@ for d in "$rb91" "$ref91"; do
 done
 for f in db/migrations/*.sql; do
   # 0349 пересоздаёт debt_reminder_plan, а 0351 требует 0349; откат 0291 проверяем до обеих.
+  [ "$f" = db/migrations/0406_guest_visit_waived_debt.sql ] && continue
   case "$f" in db/migrations/0349_group_has_subscription.sql|db/migrations/0351_service_waive.sql) continue;; esac
   club_stack "$f" && continue
   $PSQL -q -v ON_ERROR_STOP=1 -d "$rb91" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0291: миграция $f не применилась"; fail=1; }
@@ -662,7 +668,7 @@ if [ "$(st71)" = "APPLIED" ] \
 else echo "not ok - rollback 0271 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb71"
 # 0273 (публичная ссылка на карточку): на базе без неё строка 0273 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0273" '0273_player_card_link|0283_player_card_link_theme' 0273_player_card_link 0283_player_card_link_theme
+preflight_partial "без 0273" '0273_player_card_link|0283_player_card_link_theme|0394_public_card_color' 0273_player_card_link 0283_player_card_link_theme 0394_public_card_color
 # Откат 0273: убирает таблицу и функции; повторное применение проходит.
 echo "== rollback 0273 (db/ops/rollback-0273-player-card-link.sql)"
 rb73="${DB}_rb73"
@@ -797,6 +803,7 @@ elif [ "$($PSQL -q -At -d "$rbdb" -c "select to_regclass('owner_private.service_
 else
   echo "not ok - rollback 0240 потерял объекты до отката 0351"; fail=1
 fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0406-guest-visit-waived-debt.sql >/dev/null 2>&1 || { echo "not ok - rollback 0406 перед rollback 0351 не отработал"; fail=1; }
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0351-service-waive.sql >/dev/null 2>&1 || { echo "not ok - rollback 0351 перед rollback 0240 не отработал"; fail=1; }
 # Порядок отката (ревью #949): пока есть объекты 0242, rollback 0240 отказывает и ничего не удаляет; сначала rollback 0242.
 if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0240-owner-foundation.sql >/dev/null 2>&1; then echo "not ok - rollback 0240 не отказал при наличии объектов 0242"; fail=1
@@ -1686,6 +1693,19 @@ if [ "$(st385 0385_club_brand_color)" = APPLIED ] \
    && ! printf '%s\n' "$out385" | grep '^not ok' >/dev/null && printf '%s\n' "$out385" | grep '^ok' >/dev/null; then
   echo "ok - rollback 0385 убрал цвет и функцию, повторное применение дает APPLIED и тест проходит"
 else echo "${out385:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0385 не отработал"; fail=1; fi
+# Откат 0394 (цвет публичной карточки) на той же базе: функции нет, выдача карточки и цвет клуба (0385) на месте; применение повторяется.
+echo "== rollback 0394 (db/ops/rollback-0394-public-card-color.sql)"
+if [ "$(st385 0394_public_card_color)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb385" -f db/ops/rollback-0394-public-card-color.sql >/dev/null 2>&1 \
+   && [ "$(st385 0394_public_card_color)" = NOT_APPLIED ] && [ "$(st385 0385_club_brand_color)" = APPLIED ] \
+   && [ "$(st385 0283_player_card_link_theme)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb385" -f db/migrations/0394_public_card_color.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb385" -f db/migrations/0394_public_card_color.sql >/dev/null 2>&1 \
+   && [ "$(st385 0394_public_card_color)" = APPLIED ] \
+   && out394=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$rb385" -f db/tests/public_card_color_test.sql 2>&1) \
+   && ! printf '%s\n' "$out394" | grep '^not ok' >/dev/null && printf '%s\n' "$out394" | grep '^ok' >/dev/null; then
+  echo "ok - rollback 0394 убрал функцию, повторное применение дает APPLIED и тест проходит"
+else echo "${out394:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0394 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb385"
 # 0390 («Не придем»): на базе без неё строка NOT_APPLIED; откат убирает функции, но оставляет предупреждения; повторное применение дает APPLIED.
 preflight_partial "без 0390, 0391 и 0392" '0390_training_absences|0391_missed_trainings|0392_child_month' 0390_training_absences 0391_missed_trainings 0392_child_month
