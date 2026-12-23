@@ -27,12 +27,12 @@ select ok(not has_function_privilege(r, f, 'execute'), r||' закрыта '||f)
 select is((select count(*)::int from club_profile where club_id in (pg_temp.uid(1),pg_temp.uid(2)) and currency = 'GEL'), 2, 'В1: по умолчанию GEL');
 select throws_ok($$update club_profile set currency = 'XXX' where club_id = pg_temp.uid(1)$$, '23514', null, '[public.club_profile] constraint');
 select pg_temp.login(14);
-select is(club_currency(), '{"currency":"GEL"}'::jsonb, '[public.club_currency()] direct');
+select is(club_currency() - array['time_zone','can_change_zone'], '{"currency":"GEL"}'::jsonb, '[public.club_currency()] direct');
 select throws_ok($$select club_currency_set(pg_temp.uid(1),'AMD')$$, '42501', 'forbidden', '[public.club_currency_set(uuid,text)] direct');
 reset role; select pg_temp.login(31);
-select is(club_currency(), '{"currency":"GEL","can_change":false}'::jsonb, 'клуб без паспорта: GEL, менять нечего');
+select is(club_currency() - array['time_zone','can_change_zone'], '{"currency":"GEL","can_change":false}'::jsonb, 'клуб без паспорта: GEL, менять нечего');
 reset role; select pg_temp.login(11);
-select is(club_currency(), '{"currency":"GEL","can_change":true}'::jsonb, 'В2: администратору видно, что менять можно');
+select is(club_currency() - array['time_zone','can_change_zone'], '{"currency":"GEL","can_change":true}'::jsonb, 'В2: администратору видно, что менять можно');
 
 -- В3
 select throws_ok($$select club_currency_set(pg_temp.uid(2),'AMD')$$, '42501', 'forbidden', '[public.club_currency_set(uuid,text)] cross-club');

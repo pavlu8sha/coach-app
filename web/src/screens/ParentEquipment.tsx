@@ -1,3 +1,4 @@
+import { clubDay, fromClubLocal } from '../lib/clubTime';
 import { currencySign } from '../lib/currency';
 import { useCallback, useEffect, useState } from 'react';
 import { BackNav } from '../ui/nav';
@@ -28,8 +29,8 @@ interface Loaded { enabled: boolean; orders: ParentOrder[] }
 
 const money = (n: number | string | null | undefined) => `${Math.round((Number(n) || 0) * 100) / 100}\u00a0${currencySign()}`;
 const TONE: Record<string, Tone> = { new: 'neutral', accepted: 'primary', sewing: 'primary', ready: 'warning', issued: 'success', cancelled: 'danger' };
-const tbilisiDay = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' });
-const when = (iso: string) => fmtDate(tbilisiDay(iso));
+const orderDay = (iso: string) => clubDay(iso);
+const when = (iso: string) => fmtDate(orderDay(iso));
 // ordered_on в базе может быть пустым (импортные заказы, миграция 0006): дата не обязательна, иначе экран падает.
 const orderTitle = (o: ParentOrder) => (o.ordered_on ? tr('Заказ от\u00a0{x}', { x: fmtDate(o.ordered_on) }) : tr('Заказ'));
 const NBSP = ' ';
@@ -64,7 +65,7 @@ export function orderTimeline(o: ParentOrder): Item[] {
   });
   o.payments.forEach((p, i) => {
     const amt = money(Math.abs(Number(p.amount)));
-    items.push({ key: `p${i}`, ts: Date.parse(`${p.paid_on}T23:59:59+04:00`), text: p.op === 'payment' ? tr('Оплата {amt}', { amt }) : p.op === 'refund' ? tr('Возврат {amt}', { amt }) : tr('Оплата отменена {amt}', { amt }) });
+    items.push({ key: `p${i}`, ts: Date.parse(fromClubLocal(`${p.paid_on}T23:59:59`)), text: p.op === 'payment' ? tr('Оплата {amt}', { amt }) : p.op === 'refund' ? tr('Возврат {amt}', { amt }) : tr('Оплата отменена {amt}', { amt }) });
   });
   const hasCreated = items.some(i => i.text === tr('Заказ создан'));
   if (!hasCreated && o.created_at) items.push({ key: 'c', ts: Date.parse(o.created_at), text: tr('Заказ создан') });

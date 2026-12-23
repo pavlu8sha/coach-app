@@ -38,11 +38,11 @@ const gel = (n: number | string | null) => (n === null ? '' : `${Number(n)} ${cu
 const rowKey = (r: Row) => r.kind + ':' + r.session_id;
 const actionKey = (r: Row, k: Kid) => rowKey(r) + ':' + k.id;
 
-// booking_board возвращает местное время Тбилиси без часового пояса.
+// booking_board возвращает местное время клуба без часового пояса.
 function sessionDate(r: Row) {
-  const day = new Date(r.starts_at.slice(0, 10) + 'T12:00:00+04:00');
+  const day = new Date(r.starts_at.slice(0, 10) + 'T12:00:00Z');
   const label = (options: Intl.DateTimeFormatOptions) =>
-    day.toLocaleDateString(locale(), { ...options, timeZone: 'Asia/Tbilisi' });
+    day.toLocaleDateString(locale(), { ...options, timeZone: 'UTC' });
   const start = clockOf(r.starts_at);
   const timed = start && (r.kind !== 'extra' || start !== '00:00');
   const time = timed ? start + (r.ends_at ? '–' + clockOf(r.ends_at) : '') : '';
