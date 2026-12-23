@@ -12,6 +12,9 @@
       ],
       "test": "rls_club_currency_test.sql",
       "concurrency": "concurrency_club_currency.sh"
+    },
+    "public.club_profile": {
+      "test": "rls_club_currency_test.sql"
     }
   },
   "exceptions": []
