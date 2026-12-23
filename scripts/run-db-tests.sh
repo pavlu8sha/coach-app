@@ -81,6 +81,8 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     [ "$f" = db/migrations/0324_camp_diary.sql ] && continue
     # 0420 replaces only the 0324 writer and refuses without it.
     [ "$f" = db/migrations/0420_camp_diary_parallel.sql ] && continue
+    # 0436 вызывает функции 0422 и без нее отказывается.
+    if [ "$f" = db/migrations/0436_session_move_expected.sql ] && [[ "$skip" =~ 0422_session_moved_unscheduled ]]; then continue; fi
     # 0410 intentionally refuses an incomplete cash/ACL predecessor.
     if [ "$f" = db/migrations/0410_payment_method_cash_guard.sql ] &&
        [[ "$skip" =~ (0202_club_events|0216_payment_set_method|0240_owner_foundation|0247_definer_batch1|0284_cash_handover|0313_payment_intake_snapshot|0325_cash_refund_issue|0326_cash_settlement) ]]; then continue; fi
@@ -146,6 +148,8 @@ preflight_partial "без 0210 и 0211" '0210_club_event_payments|0211_club_even
 preflight_partial "без 0211" '0211_club_event_delete_draft' 0211_club_event_delete_draft
 # 0212 (set_my_role подтверждает сохранение) заменяет функцию из 0022: на базе без неё preflight не падает, строка NOT_APPLIED.
 preflight_partial "без 0422" '0422_session_moved_unscheduled' 0422_session_moved_unscheduled
+# 0436 (#1444: действия из устаревшего окна переноса): на базе без нее строка NOT_APPLIED.
+preflight_partial "без 0436" '0436_session_move_expected' 0436_session_move_expected
 preflight_partial "без 0212" '0212_set_my_role_confirm' 0212_set_my_role_confirm
 # 0207 (шаг 2c) проверяет отметку freeze_2c в таблице equipment_bundle_steps: на базе без 0205 таблицы нет, preflight не должен падать.
 # 0208 требует 0205 и 0207 (отметка freeze_2c), поэтому в «без 0207» и «без 0205 и 0207» её тоже пропускаем.
@@ -1099,7 +1103,7 @@ echo "== rollback 0353 (db/ops/rollback-0353-parent-calendar-invited-matches.sql
 rb353="${DB}_rb353"
 $PSQL -q -d postgres -c "drop database if exists $rb353" -c "create database $rb353"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f db/tests/setup_local.sql
-for f in db/migrations/*.sql; do [[ "$f" != *0422_session_moved_unscheduled.sql ]] || continue; $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0353: миграция $f не применилась"; fail=1; }; done
+for f in db/migrations/*.sql; do [[ "$f" != *0422_session_moved_unscheduled.sql && "$f" != *0436_session_move_expected.sql ]] || continue; $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0353: миграция $f не применилась"; fail=1; }; done
 st353() { $PSQL -q -At -d "$rb353" -f db/ops/preflight.sql | awk -F'|' '$1 == "0353_parent_calendar_invited_matches" {print $3}'; }
 if [ "$(st353)" = "APPLIED" ] \
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f db/ops/rollback-0353-parent-calendar-invited-matches.sql >/dev/null 2>&1 \
@@ -1116,7 +1120,7 @@ echo "== rollback 0280 (db/ops/rollback-0280-schedule-day-change.sql)"
 rb80="${DB}_rb80"
 $PSQL -q -d postgres -c "drop database if exists $rb80" -c "create database $rb80"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb80" -f db/tests/setup_local.sql
-for f in db/migrations/*.sql; do [[ "$f" != *0422_session_moved_unscheduled.sql ]] || continue; $PSQL -q -v ON_ERROR_STOP=1 -d "$rb80" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0280: миграция $f не применилась"; fail=1; }; done
+for f in db/migrations/*.sql; do [[ "$f" != *0422_session_moved_unscheduled.sql && "$f" != *0436_session_move_expected.sql ]] || continue; $PSQL -q -v ON_ERROR_STOP=1 -d "$rb80" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0280: миграция $f не применилась"; fail=1; }; done
 if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb80" -f db/ops/rollback-0280-schedule-day-change.sql >/dev/null 2>&1 \
    && [ "$($PSQL -At -d "$rb80" -c "select to_regclass('public.schedule_day_changes') is null and to_regprocedure('public.schedule_day_change_set(uuid,date,uuid,time,time,text,boolean,text,boolean)') is null and pg_get_functiondef(to_regprocedure('public.open_session(uuid,date)')) not like '%schedule_day_changes%' and pg_get_functiondef(to_regprocedure('public.parent_calendar(uuid,date,date)')) not like '%schedule_day_changes%' and pg_get_functiondef(to_regprocedure('public.parent_calendar(uuid,date,date)')) like '%parent_access_ok%'")" = "t" ] \
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb80" -f db/migrations/0280_schedule_day_change.sql >/dev/null 2>&1 \
@@ -1317,6 +1321,8 @@ echo "== db/tests/concurrency_subscription_month_transfer_1368.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_subscription_month_transfer_1368.sh || fail=1
 echo "== db/tests/concurrency_session_move_1020.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_session_move_1020.sh || fail=1
+echo "== db/tests/concurrency_session_move_expected.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_session_move_expected.sh || fail=1
 echo "== db/tests/concurrency_own_visit_backfill.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_own_visit_backfill.sh || fail=1
 echo "== db/tests/concurrency_pay_mode_return.sh"

@@ -4370,6 +4370,7 @@ export const EN: Record<string, string> = {
   'Запланировать перенос': 'Schedule the move',
   'Внеплановую тренировку отмечают в день занятия.': 'An unscheduled training is marked on the day it takes place.',
   'На занятии уже есть отметки, гости или визиты: удалить его нельзя. Если перенос привязан не к той тренировке, нажмите «Другой день».': 'This session already has attendance, guests or visits and cannot be deleted. If it replaces the wrong training, tap “Another day”.',
+  'Занятие уже изменили или удалили в другом окне. Список обновлен: проверьте и повторите.': 'This session was changed or deleted in another window. The list is up to date: check it and try again.',
   'Привязать к другому дню можно только перенос.': 'Only a rescheduled session can be linked to another day.',
   'Этим действием удаляются только перенесенные и внеплановые занятия.': 'Only rescheduled and unscheduled sessions can be deleted here.',
   // Остатки: статусы мероприятий и матчей, публичная страница сбора, матчи ребенка

@@ -1,45 +1,18 @@
 {
   "contracts": {
-    "public.group_save(uuid,text,text,boolean)": {
+    "public.session_special_delete(uuid,boolean,uuid,text)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_club_owner_setup_test.sql",
-      "concurrency": "concurrency_club_owner_setup.sh"
+      "test": "rls_session_move_expected_test.sql",
+      "concurrency": "concurrency_session_move_expected.sh"
     },
-    "public.group_delete(uuid)": {
+    "public.session_move_relink(uuid,date,boolean,uuid,text)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_club_owner_setup_test.sql",
-      "concurrency": "concurrency_club_owner_setup.sh"
-    },
-    "public.club_access_set(uuid,boolean,text[])": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_club_owner_setup_test.sql",
-      "concurrency": "concurrency_club_owner_setup.sh"
-    },
-    "public.group_admin_list()": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_club_owner_setup_test.sql"
-    },
-    "public.club_access_list(text)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_club_owner_setup_test.sql"
-    },
-    "public.club_admin_grant(text,bigint)": {
-      "roles": [
-        "service_role"
-      ],
-      "test": "rls_club_owner_setup_test.sql",
-      "concurrency": "concurrency_club_owner_setup.sh",
-      "legacy": true
+      "test": "rls_session_move_expected_test.sql",
+      "concurrency": "concurrency_session_move_expected.sh"
     }
   },
   "exceptions": []
