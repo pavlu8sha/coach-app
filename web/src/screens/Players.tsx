@@ -13,7 +13,7 @@ import { EmptyState, ListRow, Pill, SearchInput, type Tone } from '../ui/compone
 import { FilterSheet } from '../ui/FilterSheet';
 import { BackNav } from '../ui/nav';
 import { Failure, Loading } from './Message';
-import { tariffFor } from './MonthPayments';
+import { paidInFull, tariffFor } from './MonthPayments';
 import PlayerCard, { type CardPlayer } from './PlayerCard';
 import PlayerEdit, { type PlayerForm } from './PlayerEdit';
 import GuardianCoverage, { CoverageLoading } from './GuardianCoverage';
@@ -41,7 +41,7 @@ const monthLabel = (month: string) => new Date(month + 'T12:00:00').toLocaleDate
 /** Статус оплаты абонемента за месяц: как в «Оплатах за месяц» (списано и скидка считаются оплаченным). */
 function payState(got: number, tariff: number | null, sub?: Sub): { tone: Tone; label: string } {
   if (sub?.written_off) return { tone: 'neutral', label: tr('Списано') };
-  if (sub?.discount && got > 0) return { tone: 'success', label: tr('Скидка') };
+  if (sub?.discount && got > 0 && !paidInFull(got, tariff)) return { tone: 'success', label: tr('Скидка') };
   if (tariff !== null && got >= tariff) return { tone: 'success', label: tr('Оплачено') };
   if (got > 0) return { tone: 'warning', label: tr('Частично') };
   return { tone: 'danger', label: tr('Не платил') };
