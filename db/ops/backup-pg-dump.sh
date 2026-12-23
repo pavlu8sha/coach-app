@@ -33,6 +33,8 @@ PG_DUMP="$(pgtool pg_dump)"; PSQL="$(pgtool psql)"; PG_RESTORE="$(pgtool pg_rest
 . "$SCRIPT_DIR/backup-owner-grants-common.sh"
 # shellcheck source=backup-diary-common.sh
 . "$SCRIPT_DIR/backup-diary-common.sh"
+# shellcheck source=backup-equipment-identity-common.sh
+. "$SCRIPT_DIR/backup-equipment-identity-common.sh"
 
 hash_file() {  # hash_file <путь>: печатает «<sha256>  <имя файла>»
   local d b; d="$(dirname "$1")"; b="$(basename "$1")"
@@ -144,6 +146,10 @@ snapshot_sql() {
     -f "$work/import-snapshot.sql" -f "$1" -c commit
 }
 
+equipment_state="$(snapshot_sql "$SCRIPT_DIR/backup-equipment-identity-state.sql" 2>"$work/equipment-state.log")" \
+  || die "не удалось проверить соответствие UUID экипировки 0405; копия не записана"
+equipment_identity_state_valid "$equipment_state" || die "контур 0405 неполон, права/состав изменены или найдено неподтвержденное фото; копия не записана"
+
 owner_state="$(snapshot_sql "$SCRIPT_DIR/backup-owner-grants-state.sql" 2>"$work/owner-state.log")" \
   || die "не удалось проверить реестр прав 0240; копия не записана"
 owner_status=absent
@@ -199,6 +205,12 @@ echo "pg_dump: схемы public, auth, storage, cron, snap_* и разреше�
   || die "pg_dump завершился с ошибкой; копия не записана"
 "$PG_RESTORE" -l "$plain" >"$work/main.toc" || die "pg_restore -l не читает дамп; копия не записана"
 [ -s "$plain" ] || die "дамп пустой"
+if equipment_photo_toc_marker "$work/main.toc"; then die "архив содержит фото без подтвержденного контракта резервного копирования"; fi
+if [ "$equipment_state" = ABSENT ]; then
+  if equipment_identity_toc_marker "$work/main.toc"; then die "архив содержит 0405 без подтвержденного соответствия UUID"; fi
+else
+  equipment_identity_toc_ok "$work/main.toc" || die "архив не содержит полного контура 0405"
+fi
 if [ "$diary_state" = ABSENT ]; then
   if diary_toc_marker "$work/main.toc"; then die "архив содержит 0324 без подтвержденного контура"; fi
 else
@@ -227,6 +239,7 @@ sha="${sha_line%% *}"
   echo "# dump: $name.dump"
   echo "# sha256: $sha"
   diary_manifest_write "$diary_state"
+  echo "# equipment0405: $equipment_state"
   echo "# ownergrants0240: $owner_status"
   if [ "$owner_status" = present ]; then
     echo "# ownergrants0240_sha256: $owner_sha"
