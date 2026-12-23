@@ -9,6 +9,7 @@ import { EmptyState } from '../ui/components';
 import { Failure, Loading } from './Message';
 import SlotEdit, { type SlotForm } from './SlotEdit';
 import DayChange from './DayChange';
+import ScheduleHoliday from './ScheduleHoliday';
 import NoChildEmpty, { loadNoChildLink, type NoChildLink } from './NoChildEmpty';
 import { tr } from '../i18n';
 
@@ -40,6 +41,7 @@ export default function Schedule({ all = false, editable = all, results = true, 
   const [reload, setReload] = useState(0);
   const [editing, setEditing] = useState<{ group: string; slot: SlotForm; key: string } | null>(null);
   const [dayChange, setDayChange] = useState<{ group: GroupView; date: string } | null>(null);
+  const [holiday, setHoliday] = useState(false);
   const [link, setLink] = useState<NoChildLink>('unknown');
 
   useEffect(() => {
@@ -108,12 +110,14 @@ export default function Schedule({ all = false, editable = all, results = true, 
     setEditing(null);
     setReload(n => n + 1);
   };
+  if (holiday) return <ScheduleHoliday onBack={() => setHoliday(false)} onSaved={() => setReload(n => n + 1)} />;
   if (dayChange) {
     return <DayChange groupId={dayChange.group.id} groupName={dayChange.group.name} date={dayChange.date} slots={dayChange.group.slots} onBack={() => setDayChange(null)} onSaved={() => setReload(n => n + 1)} />;
   }
   return (
     <main className="page">
       {heading && <h1>{tr('Расписание')}</h1>}
+      {all && editable && <button type="button" className="ks-btn secondary" style={{ marginBottom: 12 }} onClick={() => setHoliday(true)}>{tr('Каникулы')}</button>}
       {(all ? sortGroups(groups) : groups).map(g => (
         <section className="ks-card" key={g.id}>
           <h2>{g.name}</h2>

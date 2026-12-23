@@ -18,7 +18,11 @@ select is(
       -- 0160: публичные данные сбора без входа (без участников и персональных данных)
       'camp_public',
       -- 0273: публичная карточка игрока по случайному токену (только включённые родителем поля, без фото и фамилии)
-      'public_player_card')),
+      'public_player_card',
+      -- 0394: только код цвета клуба по действующей ссылке на карточку
+      'public_card_color',
+      -- 0389: фото ребенка по действующей ссылке, только если родитель включил его
+      'public_card_photo')),
   '', 'гостю (anon) доступны только проверочные функции без данных');
 
 select is(
@@ -39,9 +43,15 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         ('public.camp_diary_family(uuid)'), ('public.camp_diary_consent(uuid,boolean)'), ('public.camp_diary_pending(uuid)'),
         ('public.coach_workspace(boolean)'),
         ('public.coach_today(text)'),
+        ('public.coach_today_schedule(text)'),
+        ('public.coach_history(date)'),
         ('public.coach_squad(uuid,uuid)'),
         -- 0385: только цвет клуба вошедшего, без остальных настроек.
         ('public.club_brand_color()'),
+        -- 0394: код цвета клуба по действующему токену публичной карточки.
+        ('public.public_card_color(text)'),
+        -- 0389: фото по действующему токену публичной карточки, только с согласия родителя в настройке ссылки.
+        ('public.public_card_photo(text)'),
         ('public.trainer_list(boolean)'), ('public.trainer_save(uuid,integer,text,uuid[])'),
         ('public.trainer_set_status(uuid,integer,text)'), ('public.trainer_account(text)'),
         ('public.trainer_link_user(uuid,integer,uuid)'),
@@ -82,6 +92,10 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'points_consistency',
         -- 0120: занятие вне расписания (обычная и внеплановая); админ или тренер, проверка внутри
         'open_session_special',
+        -- 0422 (#1020): перенесённое и внеплановое занятие, кандидаты исходного дня; админ или тренер клуба группы, проверка внутри
+        'session_special_open', 'session_move_candidates',
+        -- 0422 доработка: перенос заранее, удаление и перепривязка; админ или тренер клуба группы, проверка внутри
+        'session_move_plan', 'session_special_delete', 'session_move_relink',
         -- 0041: название и тип турнира (без взносов); вызывается из match_tournaments() с правами пользователя
         'tournament_label',
         -- 0042: тренеры видят все группы; журнал тренировок без часов
@@ -225,6 +239,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'player_tournament_ratings',
         -- 0280: время и отмена тренировки группы на один день; администратор и тренер клуба группы (sdc_check_access, roster_access_ok внутри), родителю отказ 42501; прямая запись в таблицу закрыта
         'schedule_day_change_preview', 'schedule_day_change_set', 'schedule_day_change_clear', 'schedule_day_changes_list',
+        -- 0396: каникулы, отмена тренировок нескольких групп за период; только администратор клуба (is_admin(), roster_access_ok внутри), без пользователя отказ 42501
+        'schedule_holiday_preview', 'schedule_holiday_set', 'schedule_holiday_clear',
         -- 0340 (#707): будущие записи игрока для формы ухода; только администратор (is_admin() внутри), без пользователя отказ 42501
         'player_exit_preview',
         -- 0359 (#1236): паспорт клуба; чтение только своего клуба (club_event_current_club), запись только администратор своего клуба (is_admin(), expected_club), anon закрыт
