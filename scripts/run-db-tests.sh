@@ -81,6 +81,8 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     [ "$f" = db/migrations/0324_camp_diary.sql ] && continue
     # 0420 replaces only the 0324 writer and refuses without it.
     [ "$f" = db/migrations/0420_camp_diary_parallel.sql ] && continue
+    # 0437 дополняет список ключей из 0402 и хранит отметки в owner_private (0240).
+    if [ "$f" = db/migrations/0437_subscription_thanks.sql ] && [[ "$skip" =~ (0240_owner_foundation|0402_notify_switches_in_app) ]]; then continue; fi
     # 0410 intentionally refuses an incomplete cash/ACL predecessor.
     if [ "$f" = db/migrations/0410_payment_method_cash_guard.sql ] &&
        [[ "$skip" =~ (0202_club_events|0216_payment_set_method|0240_owner_foundation|0247_definer_batch1|0284_cash_handover|0313_payment_intake_snapshot|0325_cash_refund_issue|0326_cash_settlement) ]]; then continue; fi
@@ -456,6 +458,8 @@ if [ "$(st97 0402_notify_switches_in_app)" = "APPLIED" ] \
   echo "ok - rollback 0402 вернул список ключей 0395, повторное применение даёт APPLIED"
 else echo "not ok - rollback 0402 не отработал (0402=$(st97 0402_notify_switches_in_app))"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb97"
+# 0437 (#1120, «Спасибо» за оплату абонемента): на базе без нее строка NOT_APPLIED.
+preflight_partial "без 0437" '0437_subscription_thanks' 0437_subscription_thanks
 # 0286 (#269, «Все долги»): на базе без нее preflight не падает (to_regprocedure), строка 0286 дает NOT_APPLIED.
 preflight_partial "без 0286 и 0327" '0286_club_dues|0327_club_dues_home_branch' 0286_club_dues 0327_club_dues_home_branch
 preflight_partial "без 0327" '0327_club_dues_home_branch' 0327_club_dues_home_branch
@@ -1315,6 +1319,8 @@ echo "== db/tests/concurrency_player_transfer_group_1367.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_player_transfer_group_1367.sh || fail=1
 echo "== db/tests/concurrency_subscription_month_transfer_1368.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_subscription_month_transfer_1368.sh || fail=1
+echo "== db/tests/concurrency_subscription_thanks.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_subscription_thanks.sh || fail=1
 echo "== db/tests/concurrency_session_move_1020.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_session_move_1020.sh || fail=1
 echo "== db/tests/concurrency_own_visit_backfill.sh"

@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0422 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0437 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1612,6 +1612,14 @@ with m(migration, applied) as (values
     and not has_function_privilege('authenticated', to_regprocedure('public.club_setting_history_key(text)'), 'execute')
   ), false))
 ,
+  ('0437_subscription_thanks', coalesce((
+    to_regclass('owner_private.subscription_thanks') is not null
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('owner_private.subscription_thanks_event()') and p.prosecdef and p.proconfig = array['search_path=""']
+      and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.payments') and tgname = 'subscription_thanks_ins' and tgdeferrable and tginitdeferred)
+    and (select count(*) from pg_trigger where tgrelid = to_regclass('public.club_settings') and tgname in ('subscription_thanks_off_set', 'subscription_thanks_off_del')) = 2
+    and exists (select 1 from pg_proc where oid = to_regprocedure('public.club_setting_history_key(text)') and position('payments.thanks' in prosrc) > 0)
+  ), false)),
   ('0400_subscription_month_player_lock', coalesce((
     (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.create_subscription_month(date)'), to_regprocedure('public.subscription_month_auto(date)'))
         and p.prosecdef and p.prosrc ~ 'into v_locked from \(select p\.id from public\.players p where p\.status = ''active'' order by p\.id for share\)'
