@@ -23,8 +23,8 @@ describe('нижняя панель администратора', () => {
     payinfo: 'Реквизиты', club: 'Настройки', pstart: 'Старт баллов', pcheck: 'Сверка',
     homework: 'Задания', // #265
   };
-  it('короткие подписи: утвержденные 10, «Не были» (0391) и «Задания» (#265), у остальных 14 разделов подписи нет', () => {
-    expect(SECTIONS).toHaveLength(26);
+  it('короткие подписи: утвержденные 10, «Не были» (0391) и «Задания» (#265), у остальных 15 разделов подписи нет', () => {
+    expect(SECTIONS).toHaveLength(27);
     for (const s of SECTIONS) expect(s.shortLabel, s.id).toBe(SHORT[s.id]);
     expect(SECTIONS.filter(s => s.shortLabel)).toHaveLength(12);
   });
