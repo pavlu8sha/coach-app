@@ -28,6 +28,7 @@ const DIARY = `kickstart_it_diary_${rnd}`;
 const DIARY_CONCUR = `kickstart_it_diary_concur_${rnd}`;
 const DIARY_MIGRATION = 'db/migrations/0324_camp_diary.sql';
 const DIARY_PARALLEL = 'db/migrations/0420_camp_diary_parallel.sql'; // меняет функцию из 0324, поэтому ставится только вслед за ней
+const DIARY_SCORE_ALL = 'db/migrations/0428_camp_diary_score_all.sql'; // а эта вслед за 0420
 const diarySkip = skip || (!fs.existsSync(path.join(ROOT, DIARY_MIGRATION)) && '0324 candidate not present');
 const MIGRATION = 'db/migrations/0351_service_waive.sql';
 // Пакет второго клуба (#1236) пересоздаёт функции, тела которых 0351 сверяет дословно: в проде он применяется после 0351. 0422 (#1020) идет после пакета.
@@ -84,7 +85,7 @@ before(() => {
   };
   // Deployed database still has no 0351. Exercise the historical migration separately
   // and prove it is refused, never treat a publicly stored waiver as canonical.
-  for (const f of files.filter(f => f !== MIGRATION && f !== DIARY_MIGRATION && f !== DIARY_PARALLEL && f !== AFTER_WAIVER && !CLUB_STACK.test(f))) apply(PRE, f);
+  for (const f of files.filter(f => f !== MIGRATION && f !== DIARY_MIGRATION && f !== DIARY_PARALLEL && f !== DIARY_SCORE_ALL && f !== AFTER_WAIVER && !CLUB_STACK.test(f))) apply(PRE, f);
   psql(PRE, 'create table public.t(id int); insert into public.t select generate_series(1, 3);');
   apply(PRE, 'db/tests/backup_owner_grants_fixture.sql');
   psql('postgres', `create database ${OWNER} template ${PRE}`);
@@ -108,6 +109,7 @@ before(() => {
     diaryCreated = true;
     apply(DIARY, DIARY_MIGRATION);
     apply(DIARY, DIARY_PARALLEL);
+    apply(DIARY, DIARY_SCORE_ALL);
     apply(DIARY, 'db/tests/backup_diary_fixture.sql');
   }
   for (const d of BYSTANDERS) {
