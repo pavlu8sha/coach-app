@@ -1,7 +1,8 @@
 // Итоги за 3 месяца (0397), экран родителя и вход с главной. Условия: docs/CHILD_QUARTER_ACCEPTANCE.md.
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { hasQuarterData, quarterAlt, quarterFacts, wrapText, type QuarterSummary } from '../lib/quarterCard';
+import { hasQuarterData, quarterAlt, quarterFacts, renderQuarterPng, wrapText, type QuarterSummary } from '../lib/quarterCard';
+import { clubBrand } from '../lib/playerCard';
 import { backStack } from '../nav';
 import { fake } from '../test/fakeSupabase';
 import ChildQuarter from './ChildQuarter';
@@ -57,6 +58,29 @@ describe('данные периода', () => {
   });
   it('ИТ-09: описание картинки повторяет ее текст', () => {
     expect(quarterAlt(sum({ note_group: null }), '2027-01')).toBe('Марк, январь–март 2027. 11 тренировок. 3 матча. Тренер: Стал смелее играть.');
+  });
+  it('Ц23: картинка берет тон цвета клуба, без него прежние краски', async () => {
+    const stops: string[] = [];
+    const rec = new Proxy({}, { get: (_t, k) => (k === 'measureText' ? () => ({ width: 20 }) : k === 'createLinearGradient' ? () => ({ addColorStop: (_n: number, c: string) => stops.push(c) }) : () => {}), set: () => true });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => rec) as never);
+    await renderQuarterPng(sum(), '2027-01');
+    expect(stops).toEqual(['#12306a', '#0a1d46', '#050f2a']);
+    stops.length = 0;
+    await renderQuarterPng(sum(), '2027-01', '#c8102e');
+    expect(stops).toHaveLength(3);
+    for (const c of stops) expect(parseInt(c.slice(1, 3), 16)).toBeGreaterThan(parseInt(c.slice(5, 7), 16)); // красный, не синий
+  });
+  it.each([[undefined, ['KICKSTART', 'FC KICKSTART'], true], [clubBrand('Академия Б'), ['АКАДЕМИЯ Б'], false]] as const)('Ц23: название и знак своего клуба %#', async (brand, names, mark) => {
+    const texts: string[] = [];
+    const images: string[] = [];
+    vi.stubGlobal('Image', class { onerror: (() => void) | null = null; set src(v: string) { images.push(v); queueMicrotask(() => this.onerror?.()); } });
+    const rec = new Proxy({}, { get: (_t, k) => (k === 'measureText' ? () => ({ width: 20 }) : k === 'fillText' ? (t: string) => texts.push(t) : k === 'createLinearGradient' ? () => ({ addColorStop: () => {} }) : () => {}), set: () => true });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => rec) as never);
+    await renderQuarterPng(sum(), '2027-01', null, brand);
+    const all = `${texts.join('|')}|${texts.join('')}`; // нижняя подпись рисуется по буквам
+    for (const n of names) expect(all).toContain(n);
+    expect(all.includes('KICKSTART')).toBe(mark);
+    expect(images.includes('/card-mark-white.png')).toBe(mark);
   });
   it('ИТ-11: перенос строк, длинное слово делится', () => {
     const w = (t: string) => t.length;
