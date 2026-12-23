@@ -1329,27 +1329,27 @@ $PSQL -q -d postgres -c "drop database if exists $rb398"
 # 0430 (дистанционный тренер, #265): без неё строка NOT_APPLIED; откат возвращает схему и отказывает при оплатах.
 preflight_partial "без 0430" '0430_remote_coach' 0430_remote_coach
 echo "== rollback 0430 (db/ops/rollback-0430-remote-coach.sql)"
-rb423="${DB}_rb423"
-$PSQL -q -d postgres -c "drop database if exists $rb423" -c "create database $rb423 template $DB"
-st423() { $PSQL -q -At -d "$rb423" -f db/ops/preflight.sql | awk -F'|' '$1 == "0430_remote_coach" {print $3}'; }
-if [ "$(st423)" = "APPLIED" ] \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb423" -f db/ops/rollback-0430-remote-coach.sql >/dev/null 2>&1 \
-   && [ "$(st423)" = "NOT_APPLIED" ] \
-   && [ "$($PSQL -q -At -d "$rb423" -c "select not exists (select 1 from pg_proc where prosrc ~ 'remote_|''remote''' and pronamespace = 'public'::regnamespace) and not exists (select 1 from pg_class where relname like 'remote\_%') and not exists (select 1 from pg_constraint where conname in ('players_status_check', 'service_payments_kind_check') and pg_get_constraintdef(oid) like '%remote%')")" = "t" ] \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb423" -f db/migrations/0430_remote_coach.sql >/dev/null 2>&1 \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb423" -f db/migrations/0430_remote_coach.sql >/dev/null 2>&1 \
-   && [ "$(st423)" = "APPLIED" ]; then
+rb430="${DB}_rb430"
+$PSQL -q -d postgres -c "drop database if exists $rb430" -c "create database $rb430 template $DB"
+st430() { $PSQL -q -At -d "$rb430" -f db/ops/preflight.sql | awk -F'|' '$1 == "0430_remote_coach" {print $3}'; }
+if [ "$(st430)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb430" -f db/ops/rollback-0430-remote-coach.sql >/dev/null 2>&1 \
+   && [ "$(st430)" = "NOT_APPLIED" ] \
+   && [ "$($PSQL -q -At -d "$rb430" -c "select not exists (select 1 from pg_proc where prosrc ~ 'remote_|''remote''' and pronamespace = 'public'::regnamespace) and not exists (select 1 from pg_class where relname like 'remote\_%') and not exists (select 1 from pg_constraint where conname in ('players_status_check', 'service_payments_kind_check') and pg_get_constraintdef(oid) like '%remote%')")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb430" -f db/migrations/0430_remote_coach.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb430" -f db/migrations/0430_remote_coach.sql >/dev/null 2>&1 \
+   && [ "$(st430)" = "APPLIED" ]; then
   echo "ok - rollback 0430 убрал таблицы, функции и правки, повторное применение проходит, preflight APPLIED/NOT_APPLIED/APPLIED"
 else echo "not ok - rollback 0430 не отработал"; fail=1; fi
-$PSQL -q -v ON_ERROR_STOP=1 -d "$rb423" >/dev/null <<'SQL' || fail=1
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb430" >/dev/null <<'SQL' || fail=1
 insert into clubs (id, name) values ('00000000-0000-0000-0430-000000000ff1', 'Откат');
 insert into players (id, club_id, full_name, status) values ('00000000-0000-0000-0430-000000000ff2', '00000000-0000-0000-0430-000000000ff1', 'Ученик', 'remote');
 insert into service_payments (kind, ref_id, player_id, amount, paid_on, method, op) values ('remote', gen_random_uuid(), '00000000-0000-0000-0430-000000000ff2', 1, current_date, 'Перевод', 'payment');
 SQL
-if ! $PSQL -q -v ON_ERROR_STOP=1 -d "$rb423" -f db/ops/rollback-0430-remote-coach.sql >/dev/null 2>&1 && [ "$(st423)" = "APPLIED" ]; then
+if ! $PSQL -q -v ON_ERROR_STOP=1 -d "$rb430" -f db/ops/rollback-0430-remote-coach.sql >/dev/null 2>&1 && [ "$(st430)" = "APPLIED" ]; then
   echo "ok - rollback 0430 отказывает, если были оплаты"
 else echo "not ok - rollback 0430 прошёл при наличии оплат"; fail=1; fi
-$PSQL -q -d postgres -c "drop database if exists $rb423"
+$PSQL -q -d postgres -c "drop database if exists $rb430"
 for t in db/tests/*_test.sql; do
   echo "== $t"
   out=$($PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f "$t" 2>&1) || { echo "$out"; fail=1; continue; }
