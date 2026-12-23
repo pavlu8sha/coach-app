@@ -1,0 +1,51 @@
+name: Exact R12 club-attested manual contact HTTP and web proof
+on:
+  push:
+    branches: [ci/1160-contact-r12-current-20261223]
+permissions:
+  contents: read
+jobs:
+  exact-http:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Preserve exact isolated proof script
+        run: |
+          set -euo pipefail
+          test "$(git hash-object .github/proofs/0316-postgrest-exact-proof.sh)" = 44dfa5d9ce6ba0b5a2f76e4eaa528e966e72f888
+          cp .github/proofs/0316-postgrest-exact-proof.sh /tmp/0316-postgrest-exact-proof.sh
+      - uses: actions/checkout@v4
+        with:
+          ref: 150638bb7b66dd8c70beebf8a450e97d3f3f280c
+          persist-credentials: false
+      - name: Local disposable PostgreSQL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib postgresql-*-pgtap
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
+      - name: Exact synthetic contact API
+        run: bash /tmp/0316-postgrest-exact-proof.sh
+  focused-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 150638bb7b66dd8c70beebf8a450e97d3f3f280c
+          persist-credentials: false
+      - name: Exact candidate
+        run: |
+          test "$(git rev-parse HEAD)" = 150638bb7b66dd8c70beebf8a450e97d3f3f280c
+          test "$(git rev-parse HEAD^{tree})" = 8033d062dac1760cf171a187da525acfe709b12a
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+        working-directory: web
+      - run: npm --prefix web test -- --run PlayerCard.test.tsx PlayerProfile.test.tsx Group.test.tsx App.auth.test.tsx noRawErrors.test.ts noYo.test.ts
+      - run: npm --prefix web run build
+      - run: node --test tests/consent-legacy-guard.test.mjs
