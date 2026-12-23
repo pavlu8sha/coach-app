@@ -434,7 +434,7 @@ preflight_partial "без 0349" '0349_group_has_subscription' 0349_group_has_sub
 # 0368 добавляет проверку клуба в camp_broadcast_recipients из 0354, поэтому без 0354 пропускается вместе с ней.
 preflight_partial "без 0354" '0354_camp_broadcast_recipient_children|0368_club_isolation_camps' 0354_camp_broadcast_recipient_children
 preflight_partial "без 0355 и 0411" '0355_parents_roster_links|0411_coach_squad_read' 0355_parents_roster_links 0411_coach_squad_read
-preflight_partial "без 0423" '0423_club_currency' 0423_club_currency 0424_club_time_zone
+preflight_partial "без 0423" '0423_club_currency|0424_club_time_zone' 0423_club_currency 0424_club_time_zone
 preflight_partial "без 0424" '0424_club_time_zone' 0424_club_time_zone
 preflight_partial "без 0421" '0421_club_owner_setup' 0421_club_owner_setup
 preflight_partial "без 0365" '0365_guardian_coverage' 0365_guardian_coverage
