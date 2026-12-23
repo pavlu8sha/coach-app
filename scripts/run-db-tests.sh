@@ -487,7 +487,7 @@ preflight_partial "без 0289" '0289_ind_session_capacity' 0289_ind_session_cap
 preflight_partial "без 0294" '0294_camp_signup_notify_toggle' 0294_camp_signup_notify_toggle
 preflight_partial "без 0319" '0319_trial_journey' 0319_trial_journey
 preflight_partial "без 0445" '0445_booking_settings' 0445_booking_settings
-preflight_partial "без 0321" '0321_club_settings_audit' 0321_club_settings_audit
+preflight_partial "без 0321" '0321_club_settings_audit|0445_booking_settings' 0321_club_settings_audit 0445_booking_settings
 preflight_partial "без 0337" '0337_match_fee_save' 0337_match_fee_save
 preflight_partial "без 0349" '0349_group_has_subscription' 0349_group_has_subscription
 # 0400 (#1368) дополняет действующие тела create_subscription_month и subscription_month_auto: на базе без нее функции есть без блокировки, строка 0400 даёт NOT_APPLIED.

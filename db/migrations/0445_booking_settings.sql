@@ -12,13 +12,13 @@ do $m$
 declare
   f regprocedure := to_regprocedure('public.club_setting_history_key(text)');
   def text;
-  anchor constant text := '''own_visit.fee''';
+  anchor constant text := '''extra.cap''';
 begin
   if f is null then raise exception '0445: сначала примените 0321'; end if;
   def := pg_get_functiondef(f);
   if position('''booking.cancelHours''' in def) = 0 then
     if (length(def) - length(replace(def, anchor, ''))) / length(anchor) <> 1 then
-      raise exception '0445: неизвестное тело club_setting_history_key, ничего не изменено (нужна 0423)';
+      raise exception '0445: неизвестное тело club_setting_history_key, ничего не изменено';
     end if;
     execute replace(def, anchor, anchor || ',''booking.cancelHours''');
   end if;

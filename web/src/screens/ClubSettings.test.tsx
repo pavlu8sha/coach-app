@@ -26,6 +26,33 @@ describe('Настройки клуба (#339)', () => {
     expect(within(card(/Мест на вратарском занятии/)).getByRole('textbox')).toHaveValue('7');
   });
 
+  it('срок отмены записи стоит в «Занятиях», цены разовых посещений — в «Ценах» (#1106)', async () => {
+    render(<ClubSettings />);
+    const cancel = await screen.findByText(/За сколько часов до занятия/);
+    const section = (title: string) => screen.getByRole('heading', { name: title }).closest('section') as HTMLElement;
+    expect(section('Занятия')).toContainElement(cancel);
+    expect(within(card(/За сколько часов до занятия/)).getByRole('textbox')).toHaveValue('0');
+    expect(within(section('Цены')).getByText(/Разовый визит гостя/)).toBeInTheDocument();
+    expect(within(section('Цены')).getByText(/Визит игрока без абонемента/)).toBeInTheDocument();
+    expect(within(card(/Разовый визит гостя/)).getByRole('textbox')).toHaveValue('15');
+    expect(within(card(/Визит игрока без абонемента/)).getByRole('textbox')).toHaveValue('20');
+  });
+
+  it('срок отмены: сохраняет целые часы, дробное, отрицательное и слишком большое число не принимает (#1106)', async () => {
+    render(<ClubSettings />);
+    await screen.findByText(/За сколько часов до занятия/);
+    const c = () => within(card(/За сколько часов до занятия/));
+    for (const [bad, text] of [['1.5', 'Нужно целое число.'], ['-1', 'Не меньше 0.'], ['169', 'Не больше 168.']]) {
+      fireEvent.change(c().getByRole('textbox'), { target: { value: bad } });
+      fireEvent.click(c().getByRole('button', { name: 'Сохранить' }));
+      expect(await c().findByText(text)).toBeInTheDocument();
+      expect(fake.rpcCalls('club_setting_write')).toHaveLength(0);
+    }
+    fireEvent.change(c().getByRole('textbox'), { target: { value: '24' } });
+    fireEvent.click(c().getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(fake.rpcCalls('club_setting_write')).toEqual([{ expected_club: 'c1', setting_key: 'booking.cancelHours', setting_scope: '', setting_value: '24' }]));
+  });
+
   it('показывает предупреждение о сохраненном значении вне границ', async () => {
     fake.db.club_settings = [{ club_id: 'c1', key: 'payments.nextMonthDay', scope: '', value: '40' }];
     render(<ClubSettings />);
