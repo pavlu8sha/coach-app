@@ -93,7 +93,7 @@ describe('отправка (В2, Э2)', () => {
   it.each([
     [503, 'Видео временно недоступны'],
     [507, 'Сейчас недостаточно места для видео'],
-  ])('ответ хранилища %s даёт понятную ошибку, не вызывая проверку незагруженного файла', async (status, message) => {
+  ])('ответ хранилища %s дает понятную ошибку, не вызывая проверку незагруженного файла', async (status, message) => {
     putStatus = status;
     const error = await run().catch(e => e);
     expect(homeworkError(error)).toContain(message);
