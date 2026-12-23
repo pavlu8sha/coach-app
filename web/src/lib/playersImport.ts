@@ -159,7 +159,7 @@ const HEADERS: [Field, RegExp][] = [
   ['last', /^(фамилия|фамилия игрока|фамилия ребенка|last name|surname|family name)$/],
   ['first', /^(имя|first name|given name)$/],
   ['birth', /^(дата рождения|дата рожд|д р|др|день рождения|год рождения|рождение|birth|birth date|birthdate|birthday|date of birth|dob|year of birth|birth year)$/],
-  ['joined', /^(дата вступления|дата зачисления|дата начала|вступил|в клубе с|joined|join date|joined on|start date|date joined)$/],
+  ['joined', /^(дата вступления|дата зачисления|дата начала|вступил|в клубе с|joined|join date|joining date|joined on|start date|date joined)$/],
   ['group', /^(группа|команда|название группы|group|team|squad)$/],
   ['number', /^(номер|номер игрока|игровой номер|номер на футболке|number|no|jersey|jersey number|shirt number)$/],
   ['position', /^(позиция|амплуа|position)$/],

@@ -1,7 +1,10 @@
 // Разбор таблицы игроков (0426). Условия: docs/CLUB_IMPORT_EXPORT_ACCEPTANCE.md, З2–З5, З14.
 import { strToU8, zipSync } from 'fflate';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setLangForTests } from '../i18n';
 import { buildRows, detect, parseDate, parseFile, parseText, SAMPLE, unknownGroups, type ImportTable } from './playersImport';
+
+afterEach(() => setLangForTests(null));
 
 const NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
 /** Книга .xlsx как ее пишет Excel: общие строки, стили дат, пропуски пустых ячеек. */
@@ -96,7 +99,8 @@ describe('колонки (З3, З14)', () => {
   it('повтор одного заголовка не затирает первую колонку', () => {
     expect(detect(parseText('ФИО\tГруппа\tГруппа\na\tb\tc')).fields).toEqual(['name', 'group', null]);
   });
-  it('образец разбирается целиком', () => {
+  it.each(['ru', 'en'] as const)('образец разбирается целиком (%s)', l => {
+    setLangForTests(l);
     const d = detect(parseText(SAMPLE()));
     expect(d.fields).toEqual(['last', 'first', 'birth', 'group', 'joined', 'number', 'position', 'sex']);
     expect(buildRows(d.rows, d.fields, groups, {})[0].warn).toEqual([]);
