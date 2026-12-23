@@ -123,7 +123,12 @@ select throws_ok($$insert into match_payments (match_id, player_id, amount, paid
 select throws_ok($$insert into tournament_payments (tournament_id, player_id, amount, paid_on, method, cancels) values (pg_temp.id('t'), pg_temp.id('p'), -80, '2026-12-09', 'Наличные', pg_temp.id('tour'))$$, '40001', 'payment changed', '[public.tournament_payments] constraint');
 select throws_ok($$insert into camp_payments (camp_id, participant_id, player_id, amount, paid_on, kind, method, legacy_ref) values (pg_temp.id('camp'), pg_temp.id('cp'), pg_temp.id('p'), -500, '2026-12-09', 'refund', 'Перевод', 'cancel:' || pg_temp.id('camp2'))$$, '40001', 'payment changed', '[public.camp_payments] constraint');
 select pg_temp.actor('admin');
-select lives_ok($$select public.match_cancel_payment(pg_temp.id('match'))$$, 'С7. отмена взноса матча (способ в ней не указан) работает как раньше');
+select lives_ok($$select public.match_cancel_payment(pg_temp.id('match'))$$, '[public.match_cancel_payment(uuid)] direct');
+select lives_ok($$select public.event_cancel_payment(pg_temp.id('tour'))$$, '[public.event_cancel_payment(uuid)] direct');
+select throws_ok($$select public.match_cancel_payment(pg_temp.id('match'))$$, '22023', 'not cancellable', '[public.match_cancel_payment(uuid)] legacy');
+select throws_ok($$select public.event_cancel_payment(pg_temp.id('tour'))$$, '22023', 'not cancellable', '[public.event_cancel_payment(uuid)] legacy');
+select is((select method from public.match_payments where cancels = pg_temp.id('match')), 'Перевод', 'С10. отмена взноса матча записана со способом оплаты');
+select is((select method from public.tournament_payments where cancels = pg_temp.id('tour')), 'Перевод', 'С10. отмена взноса события записана со способом оплаты');
 select lives_ok($$select public.eq_reverse_payment(pg_temp.id('eq'), 'ошибка')$$, 'С7. отмена оплаты экипировки работает');
 select lives_ok($$select public.camp_cancel_payment(pg_temp.id('camp2'))$$, 'С7. отмена оплаты сбора работает');
 select throws_ok($$select pg_temp.chg('camp_payments', 'camp2')$$, '22023', 'payment cancelled', 'С5. после отмены способ не меняется');
@@ -137,6 +142,8 @@ select throws_ok($$update camp_payments set method = 'Перевод', comment =
 select throws_ok($$update camp_payments set method = null where id = pg_temp.id('campg')$$, 'P0001', 'immutable', 'С9. способ нельзя стереть');
 select throws_ok($$delete from camp_payments where id = pg_temp.id('campg')$$, 'P0001', 'immutable', 'С9. удаление запрещено');
 select pg_temp.actor('admin2');
+select throws_ok($$select public.match_cancel_payment(pg_temp.id('match'))$$, '42501', 'forbidden', '[public.match_cancel_payment(uuid)] cross-club');
+select throws_ok($$select public.event_cancel_payment(pg_temp.id('tour2'))$$, '42501', 'forbidden', '[public.event_cancel_payment(uuid)] cross-club');
 select is((select count(*)::int from public.match_payments where id = pg_temp.id('match')), 0, '[public.match_payments] rls');
 select is((select count(*)::int from public.tournament_payments where id = pg_temp.id('tour')), 0, '[public.tournament_payments] rls');
 reset role;

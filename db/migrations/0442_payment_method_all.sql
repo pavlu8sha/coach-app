@@ -5,6 +5,8 @@
 --  * Отказ без изменений: проводка отменена или возвращена, входит в передачу кассы, в выдачу возврата, или за ней закреплен держатель наличных; оплата гостя сбора (#1325).
 --  * camp_payments: разрешена правка только способа (раньше запрещалась любая), остальное по-прежнему неизменяемо; правка пишется в журнал.
 --  * Отмена платежа с уже устаревшим способом отклоняется, чтобы касса не разошлась.
+--  * Отмена взноса матча и события записывает способ отменяемой оплаты. Раньше он оставался пустым: «Наличные» и «Перевод» за день не уменьшались,
+--    а возврат наличных нельзя было закрыть в кассе. Старые строки не правятся.
 -- Строки данных миграция не меняет. Применять целиком, сначала db/ops/preflight.sql.
 begin;
 
@@ -151,4 +153,25 @@ create or replace trigger camp_payments_reversal_method before insert on public.
 create or replace trigger match_payments_reversal_method before insert on public.match_payments for each row execute function public.payment_reversal_method_guard();
 create or replace trigger tournament_payments_reversal_method before insert on public.tournament_payments for each row execute function public.payment_reversal_method_guard();
 create or replace trigger service_payments_reversal_method before insert on public.service_payments for each row execute function public.payment_reversal_method_guard();
+
+-- Точечная правка действующего текста: добавлен только способ. Таблицы и функции в них уже названы полностью, поэтому search_path можно сделать пустым.
+do $m$
+declare r record; f oid; def text; old_s text; new_s text; n int;
+begin
+  for r in select * from (values ('public.match_cancel_payment(uuid)', 'match_payments', 'match_id'), ('public.event_cancel_payment(uuid)', 'tournament_payments', 'tournament_id')) v(sig, tbl, ref) loop
+    f := to_regprocedure(r.sig);
+    if f is null then raise exception '0442: нет функции %', r.sig using errcode = '55000'; end if;
+    def := pg_get_functiondef(f);
+    old_s := format($q$insert into public.%s (%s, player_id, amount, paid_on, comment, cancels)
+    values (p.%s, p.player_id, -p.amount, current_date, 'Отмена оплаты', payid)$q$, r.tbl, r.ref, r.ref);
+    new_s := format($q$insert into public.%s (%s, player_id, amount, paid_on, comment, cancels, method)
+    values (p.%s, p.player_id, -p.amount, current_date, 'Отмена оплаты', payid, p.method)$q$, r.tbl, r.ref, r.ref);
+    if position(new_s in def) = 0 then
+      n := (length(def) - length(replace(def, old_s, ''))) / length(old_s);
+      if n <> 1 then raise exception '0442: % изменена, запись отмены найдена % раз', r.sig, n using errcode = '55000'; end if;
+      execute replace(def, old_s, new_s);
+    end if;
+    execute format('alter function %s set search_path = %L', r.sig, '');
+  end loop;
+end $m$;
 commit;

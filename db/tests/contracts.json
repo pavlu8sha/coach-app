@@ -27,6 +27,22 @@
     },
     "public.service_payments": {
       "test": "rls_payment_method_all_test.sql"
+    },
+    "public.match_cancel_payment(uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_payment_method_all_test.sql",
+      "concurrency": "concurrency_payment_method_all.sh",
+      "legacy": true
+    },
+    "public.event_cancel_payment(uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_payment_method_all_test.sql",
+      "concurrency": "concurrency_payment_method_all.sh",
+      "legacy": true
     }
   },
   "exceptions": []
