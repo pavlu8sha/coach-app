@@ -23,6 +23,7 @@ import { nextMonthDueFor } from '../lib/nextMonth';
 import { monthIso, monthName, nextMonth, Row, tariffFor, type Sub } from './MonthPayments';
 import type { PlayerForm } from './PlayerEdit';
 import { tr } from '../i18n';
+import './PlayerCard.css';
 
 interface Price { group_id: string | null; amount: number; valid_from: string; valid_to: string | null }
 interface Pay { amount: number; paid_on: string; pay_month?: string | null }
@@ -192,8 +193,9 @@ function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope,
       <PlayerPayMode playerId={player.id} memoScope={memoScope} playerClubId={playerClubId} />
       <button type="button" className="ks-btn secondary" onClick={onEdit}>{tr('Изменить данные')}</button>
 
-      <SectionTabs label={tr('Раздел карточки')} value={tab} onChange={setTab} items={[
-        { value: 'sub', label: tr('Абонемент') }, { value: 'dues', label: tr('К оплате') }, { value: 'sessions', label: tr('Занятия') }, { value: 'attend', label: tr('Посещаемость') },
+      <SectionTabs label={tr('Раздел карточки')} value={tab} onChange={setTab}
+        header={tabs => <div className="ks-player-card-tabs">{tabs}</div>} items={[
+        { value: 'sub', label: tr('Абонемент') }, { value: 'dues', label: tr('К оплате') }, { value: 'sessions', label: tr('Занятия') }, { value: 'attend', label: tr('Посещения') },
         { value: 'equip', label: tr('Экипировка') }, { value: 'matches', label: tr('Матчи') }, { value: 'points', label: tr('Баллы') }, { value: 'progress', label: tr('Прогресс') },
       ]}>
       <div style={{ height: 12 }} />
