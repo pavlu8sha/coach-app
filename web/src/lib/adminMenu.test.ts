@@ -41,14 +41,14 @@ describe('нижняя панель администратора', () => {
     expect(DEFAULT_BAR.map(id => SECTIONS.find(s => s.id === id)?.shortLabel)).toEqual([undefined, undefined, undefined, undefined]);
   });
 
-  it('подпись на панели не длиннее 12 символов у каждого из 25 выбираемых разделов', () => {
+  it('подпись на панели не длиннее 12 символов у каждого из 26 выбираемых разделов', () => {
     for (const s of SECTIONS.filter(x => x.id !== 'menu')) expect((s.shortLabel ?? s.title).length, s.id).toBeLessThanOrEqual(12);
   });
 
   // Допустимые конфигурации панели: 25 выбираемых раздела («Меню» parseBar отбрасывает), от 1 до 4 пунктов, порядок не важен для набора
-  it('все 15 275 допустимых наборов (1–4 из 25): панель = выбранные пункты + «Еще», подписи непустые и различаются, «Еще» последним', () => {
+  it('все 17 901 допустимых наборов (1–4 из 26): панель = выбранные пункты + «Еще», подписи непустые и различаются, «Еще» последним', () => {
     const ids = SECTIONS.map(s => s.id).filter(id => id !== 'menu') as SectionId[];
-    expect(ids).toHaveLength(25);
+    expect(ids).toHaveLength(26);
     let total = 0;
     const check = (set: SectionId[]) => {
       total++;
@@ -68,6 +68,6 @@ describe('нижняя панель администратора', () => {
       for (let i = start; i < ids.length; i++) rec(i + 1, [...set, ids[i]]);
     };
     rec(0, []);
-    expect(total).toBe(15275);
+    expect(total).toBe(17901);
   });
 });
