@@ -164,13 +164,13 @@ insert into consent_doc_versions (id, consent_type, version, effective_from) val
 select pg_temp.act('d1'); select accept_consent(pg_temp.id('f1'), 'data_processing', pg_temp.id('71'));
 select pg_temp.act('d2'); select accept_consent(pg_temp.id('f2'), 'data_processing', pg_temp.id('71'));
 select pg_temp.act('d1');
-select is((select array_agg(player_id) from player_guardians), array[pg_temp.id('f1')], '[public.player_guardians] rls: родитель видит только свою связь');
-select is((select array_agg(player_id) from parental_consents), array[pg_temp.id('f1')], '[public.parental_consents] rls: родитель видит только своё согласие');
+select is((select array_agg(player_id) from player_guardians), array[pg_temp.id('f1')], '[public.player_guardians] rls'); -- родитель видит только свою связь
+select is((select array_agg(player_id) from parental_consents), array[pg_temp.id('f1')], '[public.parental_consents] rls'); -- родитель видит только своё согласие
 reset role;
-select throws_ok($$insert into parental_consents (parent_user_id, player_id, consent_type, status) values (pg_temp.id('d1'), pg_temp.id('f1'), 'media_publication', 'granted')$$, '23514', null, '[public.parental_consents] constraint: согласие без версии и события невозможно');
+select throws_ok($$insert into parental_consents (parent_user_id, player_id, consent_type, status) values (pg_temp.id('d1'), pg_temp.id('f1'), 'media_publication', 'granted')$$, '23514', null, '[public.parental_consents] constraint'); -- согласие без версии и события невозможно
 create temp table before3 as select pg_temp.snap(2) as h;
 delete from player_guardians where player_id = pg_temp.id('f1');
-select is((select count(*)::int from homework_video_consents where player_id = pg_temp.id('f1')), 0, '[public.player_guardians] constraint: удаление связи снимает разрешение на видео');
+select is((select count(*)::int from homework_video_consents where player_id = pg_temp.id('f1')), 0, '[public.player_guardians] constraint'); -- удаление связи снимает разрешение на видео
 select is(pg_temp.snap(2), (select h from before3), 'отзыв в клубе 1 данные клуба 2 не меняет');
 
 select * from finish();
