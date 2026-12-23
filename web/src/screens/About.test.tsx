@@ -101,13 +101,18 @@ describe('«О клубе» для гостя', () => {
   });
 
   it('родитель: кнопка «Записаться» в карточке Winter Camp сразу открывает единственный сбор без списка', async () => {
-    fake.db.player_guardians = [{ player_id: 'p1', user_id: 'u', consent_revoked_at: null, players: { id: 'p1', full_name: 'Алексей Петров', club_id: 'club1', status: 'active', groups: { name: 'U10-A' } } }];
+    // my_children is authoritative; a legacy link alone must not expose a child.
+    fake.rpc.my_children = () => [{ player_id: 'p1', full_name: 'Алексей Петров', group_id: null, group_name: 'U10-A', status: 'active' }];
+    fake.db.player_guardians = [{ player_id: 'p9', user_id: 'u', consent_revoked_at: null, players: { id: 'p9', full_name: 'Чужой ребенок', club_id: 'club1', status: 'active' } }];
+    fake.db.players = [{ id: 'p1', club_id: 'club1', status: 'active' }, { id: 'p9', club_id: 'club1', status: 'active' }];
     fake.db.camps = [{ id: 'c1', club_id: 'club1', name: 'Зимний лагерь', location: null, starts_on: '2027-01-02', ends_on: '2027-01-09', booking_fee: 0, booking_deadline: null, full_payment_deadline: null, active: true }];
     render(<About role="parent" cabinet onChangeRole={() => undefined} />);
     open(/Winter Camp 2027/);
     fireEvent.click(screen.getByRole('button', { name: 'Записаться' }));
     // Заголовок есть и во временной загрузке, поэтому ждем устойчивый признак загруженной карточки — имя ребенка.
     await waitFor(() => expect(screen.getByRole('heading', { name: /Алексей Петров/ })).toBeInTheDocument());
+    expect(fake.rpcCalls('my_children').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Чужой ребенок')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Зимний лагерь' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Сборы' })).toBeNull();
   });

@@ -80,6 +80,33 @@ it('запоздалое завершение составной оплаты н
   expect(await paymentKey(payment)).toBe(next);
 });
 
+it('завершение после смены актера не снимает незавершенный ключ исходного актера', async () => {
+  const { fake } = await import('../test/fakeSupabase');
+  fake.reset();
+  const { retryTicket } = await import('./paymentRetry');
+  const fields = [payment.player_id, payment.amount, payment.paid_on, 'Наличные', null];
+  const controller = new AbortController();
+  let current = true;
+  const auth = { actor: 'u', token: 'synthetic-a', current: () => current, signal: controller.signal };
+  const ticket = (await retryTicket('payment_add', fields, 'plain', false, auth))!;
+  const saved = JSON.stringify(localStorage);
+  fake.user = { id: 'synthetic-b' };
+  current = false;
+  expect(ticket.settle()).toBe(false);
+  expect(JSON.stringify(localStorage)).toEqual(saved);
+  current = true;
+  controller.abort();
+  expect(ticket.settle()).toBe(false);
+  expect(JSON.stringify(localStorage)).toEqual(saved);
+
+  const other = (await retryTicket('payment_add', fields))!;
+  expect(other.key).not.toBe(ticket.key);
+  fake.user = { id: 'u' };
+  const resumed = (await retryTicket('payment_add', fields))!;
+  expect(resumed.key).toBe(ticket.key);
+  expect(resumed.settle()).toBe(true);
+});
+
 it('не принимает подтвержденный платеж за повтор, если удаление ключа не удалось', async () => {
   const { fake } = await import('../test/fakeSupabase');
   fake.reset();

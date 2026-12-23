@@ -20,7 +20,7 @@ const block = async () => {
 
 const due = (player_id: string, full_name: string, debt: number, kind = 'sub') => ({
   player_id, full_name, player_status: 'active', group_name: 'U9-A', kind, ref_id: kind + player_id + debt, detail: null, extra: null,
-  on_date: '2026-11-01', location: null, due: debt, paid: 0, debt,
+  on_date: '2026-11-01', location: null, home_location: null, due: debt, paid: 0, debt,
 });
 const summary = (count: number, total: number) => [{ debtor_count: count, debt_total: total }];
 const missed = (player_id: string, away_until: string | null) => ({ player_id, full_name: 'Пропал ' + player_id, group_name: 'U9-A', missed: 4, last_present: null, away_until, parents: [] });
@@ -30,7 +30,7 @@ beforeEach(() => {
   resetAttentionCache();
   fake.db.trials = [{ id: 't1', status: 'new' }, { id: 't2', status: 'new' }, { id: 't3', status: 'contacted' }];
   fake.db.booking_cancellations = [{ id: 'c1', status: 'awaiting' }, { id: 'c2', status: 'refunded' }];
-  fake.rpc.club_dues = () => DUES; // список по клику, не источник для итогового числа
+  fake.rpc.club_dues_home_branch = () => ({ count: 3, rows: DUES.filter(d => d.debt > 0) }); // список по клику, не источник для итогового числа
   fake.rpc.attention_debt_summary = () => summary(2, 180.5);
   fake.rpc.notifications_failed_recent = () => 3;
   fake.rpc.missed_trainings_list = () => [missed('m1', null), missed('m2', '2027-01-10')];
@@ -48,6 +48,7 @@ describe('loadSignals: счет из уже хранимых данных', () =
     fake.rpc.attention_debt_summary = () => [{ debtor_count: '1001', debt_total: '1253.60' }];
     expect((await loadSignals())[2]).toMatchObject({ id: 'debts', count: 1001, sum: 1253.6, error: null });
     expect(fake.rpcCalls('club_dues')).toHaveLength(0);
+    expect(fake.rpcCalls('club_dues_home_branch')).toHaveLength(0);
   });
 
   it('до миграции 0350 явно показывает недоступную сводку без неполного HTTP-списка и нуля', async () => {
@@ -57,6 +58,7 @@ describe('loadSignals: счет из уже хранимых данных', () =
     expect(await within(b).findByText(/сводка долгов еще не установлена в базе \(миграция 0350\)/)).toBeInTheDocument();
     expect(within(b).getByText('Новые заявки')).toBeInTheDocument();
     expect(fake.rpcCalls('club_dues')).toHaveLength(0);
+    expect(fake.rpcCalls('club_dues_home_branch')).toHaveLength(0);
   });
 
   it.each([null, [], [{ debtor_count: 2, debt_total: null }], summary(0, 2)].map(response => [response] as const))('неверный ответ сводки %j не превращается в нулевой итог', async (response) => {
