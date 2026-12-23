@@ -41,6 +41,7 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
       and not exists (select 1 from (values
         -- 0343: only the exact UUID-scoped read-only preview.
         ('public.booking_weekend_preview(uuid)'),
+        ('public.equipment_catalog_identity(uuid,uuid)'),
         ('public.parents_roster_snapshot()'),
         -- 0324 (#905): exact diary API signatures; guest admission wrapper stays dormant in stage A.
         ('public.camp_diary_list()'), ('public.camp_diary_read(uuid)'), ('public.camp_diary_write(uuid,integer,uuid,text,jsonb)'),

@@ -472,6 +472,7 @@ preflight_partial "без 0336" '0336_attention_notify_failed' 0336_attention_no
 # 0289 (свое число мест на индивидуальном занятии): на базе без нее preflight не падает, строка 0289 дает NOT_APPLIED.
 preflight_partial "без 0289" '0289_ind_session_capacity|0343_booking_weekend_preview' 0289_ind_session_capacity 0343_booking_weekend_preview
 preflight_partial "без 0343" '0343_booking_weekend_preview' 0343_booking_weekend_preview
+preflight_partial "без 0427" '0427_equipment_catalog_identity' 0427_equipment_catalog_identity
 # 0294 (#644, отдельный выключатель записи на сбор): на базе без нее preflight не падает, строка 0294 дает NOT_APPLIED.
 preflight_partial "без 0294" '0294_camp_signup_notify_toggle' 0294_camp_signup_notify_toggle
 preflight_partial "без 0319" '0319_trial_journey' 0319_trial_journey
@@ -1319,6 +1320,8 @@ for t in db/tests/*_test.sql; do
   echo "$out" | grep -E '^ *(ok|not ok) ' || true
   if echo "$out" | grep -qE 'not ok|Looks like you (failed|planned)'; then echo "$out"; fail=1; fi
 done
+echo "== db/tests/migration_0427_equipment_catalog_identity.sh"
+DB_NAME="$DB" PSQL="$PSQL" bash db/tests/migration_0427_equipment_catalog_identity.sh || fail=1
 echo "== db/tests/concurrency_match_rsvp.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_match_rsvp.sh || fail=1
 echo "== db/tests/concurrency_match_lifecycle_delete_846.sh"
