@@ -269,7 +269,7 @@ describe('тренер и администратор', () => {
     fireEvent.click(screen.getByLabelText('1 из 3'));
     fireEvent.click(screen.getByText('Принять'));
     expect(await screen.findByText('Видео больше не ждет проверки')).toBeInTheDocument();
-    expect(dirtyGuard.isDirty()).toBe(false);
+    await waitFor(() => expect(dirtyGuard.isDirty()).toBe(false)); // снимается эффектом после отрисовки
   });
   it('новое задание: чужая ссылка отклонена, верные значения уходят числами', async () => {
     setup({ library: [] });
