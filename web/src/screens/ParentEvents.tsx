@@ -48,7 +48,8 @@ export default function ParentEvents({ onBack }: { onBack: () => void }) {
     const n = ++run.current;
     const r = await Promise.resolve(supabase.rpc('parent_events')).catch(() => ({ data: null, error: { message: '' } }));
     if (!alive.current || n !== run.current) return;
-    if (r.error || !Array.isArray(r.data)) return setError(parentEventErr(r.error?.message ?? ''));
+    if (r.error) return setError(parentEventErr(r.error.message));
+    if (!Array.isArray(r.data)) return setError(parentEventErr(''));
     setError(null);
     setRows(r.data as Row[]);
   }, []);
