@@ -79,8 +79,9 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     [ "$f" = db/migrations/0351_service_waive.sql ] && continue
     # 0324 requires the exact complete diary prerequisites and canonical lease; unrelated partial fixtures omit it.
     [ "$f" = db/migrations/0324_camp_diary.sql ] && continue
-    # 0420 replaces only the 0324 writer and refuses without it.
+    # 0420 and 0428 replace only the 0324 writer and refuse without it.
     [ "$f" = db/migrations/0420_camp_diary_parallel.sql ] && continue
+    [ "$f" = db/migrations/0428_camp_diary_score_all.sql ] && continue
     # 0438 дополняет таблицы и функции мероприятий (0202, 0204).
     if [ "$f" = db/migrations/0438_parent_event_signup.sql ] && [[ "$skip" =~ (0202_club_events|0204_club_event_participants) ]]; then continue; fi
     # 0410 intentionally refuses an incomplete cash/ACL predecessor.
@@ -1047,7 +1048,9 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0277-owner-income-s
   echo "ok - rollback 0277 убрал функцию, абонементы на месте, повторное применение проходит"
 else echo "not ok - rollback 0277 не отработал"; fail=1; fi
 # 0280 (изменение времени тренировки на день): на базе без неё (и без зависящей от неё 0396) строки дают NOT_APPLIED и preflight не падает.
-preflight_partial "без 0280" '0280_schedule_day_change|0310_parent_calendar_cancelled_slot|0356_coach_today_club_match|0318_coach_today|0353_parent_calendar_invited_matches|0390_training_absences|0396_schedule_holiday|0422_session_moved_unscheduled|0397_quarter_summary' 0280_schedule_day_change 0318_coach_today 0356_coach_today_club_match 0396_schedule_holiday
+preflight_partial "без 0280" '0280_schedule_day_change|0310_parent_calendar_cancelled_slot|0356_coach_today_club_match|0318_coach_today|0353_parent_calendar_invited_matches|0390_training_absences|0396_schedule_holiday|0427_schedule_holiday_speed|0422_session_moved_unscheduled|0397_quarter_summary' 0280_schedule_day_change 0318_coach_today 0356_coach_today_club_match 0396_schedule_holiday 0427_schedule_holiday_speed
+# 0427 (каникулы для большого филиала): на базе с 0396, но без нее строка NOT_APPLIED.
+preflight_partial "без 0427" '0427_schedule_holiday_speed' 0427_schedule_holiday_speed
 preflight_partial "без 0310" '0310_parent_calendar_cancelled_slot|0353_parent_calendar_invited_matches|0422_session_moved_unscheduled' 0310_parent_calendar_cancelled_slot
 # 0364 (перевод игрока в другую группу): на базе без неё строка 0364 даёт NOT_APPLIED, preflight не падает.
 # 0401 дополняет тело player_transfer_group из 0364: без 0364 ее тоже нет; без одной 0401 строка 0364 остается APPLIED.
@@ -1779,7 +1782,9 @@ echo "== rollback 0369 (db/ops/rollback-0369-match-stats-not-cancelled.sql)"
 rb369="${DB}_rb369"
 $PSQL -q -d postgres -c "drop database if exists $rb369" -c "create database $rb369"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb369" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do
   $PSQL -q -v ON_ERROR_STOP=1 -d "$rb369" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0369: миграция $f не применилась"; fail=1; }
+done
 st369() { $PSQL -q -At -d "$rb369" -f db/ops/preflight.sql | awk -F'|' '$1 == "0369_match_stats_not_cancelled" {print $3}'; }
 if [ "$(st369)" = APPLIED ] \
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb369" -f db/ops/rollback-0369-match-stats-not-cancelled.sql >/dev/null 2>&1 \
@@ -1829,21 +1834,24 @@ for drift in \
 done
 $PSQL -q -d postgres -c "drop database if exists $rb358"
 # Откат 0385 (цвет клуба): сохраненный цвет удален, 0321 остается APPLIED; повторное применение возвращает APPLIED и тест проходит.
-# 0420 (Д9): бэкап, откат и возобновление 0324 узнают обе версии camp_diary_write; откат 0420 возвращает тело 0324, повторное применение работает.
-echo "== rollback 0420 (db/ops/rollback-0420-camp-diary-parallel.sql)"
+# 0428 и 0420 (Б8, Д9): бэкап, откат и возобновление 0324 узнают все версии camp_diary_write; откаты по очереди возвращают тела 0420 и 0324.
+echo "== rollback 0428, 0420 (db/ops/rollback-0428-camp-diary-score-all.sql, db/ops/rollback-0420-camp-diary-parallel.sql)"
 rb420="${DB}_rb420"
 $PSQL -q -d postgres -c "drop database if exists $rb420" -c "create database $rb420 template $DB"
 q420() { $PSQL -Xq -v ON_ERROR_STOP=1 -d "$rb420" "$@"; }
 s420() { q420 -At -f db/ops/backup-diary-state.sql 2>&1 | sed -n 1p; }
-p420() { q420 -At -f db/ops/preflight.sql | awk -F'|' '$1=="0324_camp_diary"||$1=="0420_camp_diary_parallel"{printf "%s ",$3}'; }
-if a420=$(s420) && [[ "$a420" == PRESENT* ]] && [ "$(p420)" = "APPLIED APPLIED " ] \
-   && q420 -f db/ops/rollback-0420-camp-diary-parallel.sql && [ "$(s420)" = "$a420" ] && [ "$(p420)" = "APPLIED NOT_APPLIED " ] \
+p420() { q420 -At -f db/ops/preflight.sql | awk -F'|' '$1=="0324_camp_diary"||$1=="0420_camp_diary_parallel"||$1=="0428_camp_diary_score_all"{printf "%s ",$3}'; }
+if a420=$(s420) && [[ "$a420" == PRESENT* ]] && [ "$(p420)" = "APPLIED APPLIED APPLIED " ] \
+   && ! q420 -f db/ops/rollback-0420-camp-diary-parallel.sql 2>/dev/null \
+   && q420 -f db/ops/rollback-0428-camp-diary-score-all.sql && [ "$(s420)" = "$a420" ] && [ "$(p420)" = "APPLIED APPLIED NOT_APPLIED " ] \
+   && q420 -f db/ops/rollback-0420-camp-diary-parallel.sql && [ "$(s420)" = "$a420" ] && [ "$(p420)" = "APPLIED NOT_APPLIED NOT_APPLIED " ] \
    && q420 -f db/migrations/0420_camp_diary_parallel.sql && q420 -f db/migrations/0420_camp_diary_parallel.sql && [ "$(s420)" = "$a420" ] \
+   && q420 -f db/migrations/0428_camp_diary_score_all.sql && q420 -f db/migrations/0428_camp_diary_score_all.sql && [ "$(s420)" = "$a420" ] \
    && q420 -f db/ops/rollback-0324-camp-diary.sql && [[ "$(s420)" == DISABLED* ]] \
-   && q420 -f db/ops/resume-0324-camp-diary.sql && [ "$(s420)" = "$a420" ] && [ "$(p420)" = "APPLIED APPLIED " ]; then
-  echo "ok - 0420: откат, повторное применение, контракт бэкапа и пауза дневника"
+   && q420 -f db/ops/resume-0324-camp-diary.sql && [ "$(s420)" = "$a420" ] && [ "$(p420)" = "APPLIED APPLIED APPLIED " ]; then
+  echo "ok - 0428, 0420: откат, повторное применение, контракт бэкапа и пауза дневника"
 else
-  echo "not ok - 0420: откат или контракт дневника (state=$(s420), preflight=$(p420))"; fail=1
+  echo "not ok - 0428, 0420: откат или контракт дневника (state=$(s420), preflight=$(p420))"; fail=1
 fi
 $PSQL -q -d postgres -c "drop database if exists $rb420"
 echo "== rollback 0385 (db/ops/rollback-0385-club-brand-color.sql)"
