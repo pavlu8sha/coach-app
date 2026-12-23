@@ -1,6 +1,7 @@
 import { settingsClub } from './settingWrite';
 import { useCallback, useEffect, useState } from 'react';
 import { BRAND_COLOR_KEY } from './clubColor';
+import { maxAmount } from './currency';
 import { supabase } from './supabase';
 import { tr } from '../i18n';
 
@@ -19,6 +20,7 @@ export const SCHEDULE_NOTIFY_KEY = 'schedule.notify';
 export const EQUIPMENT_DIGEST_KEY = 'equipment.digest';
 export const EQUIPMENT_NOTIFY_EACH_KEY = 'equipment.notify_each';
 export const EQUIPMENT_NOTIFY_PARENT_KEY = 'equipment.notify_parent';
+export const EQUIPMENT_PARENT_ORDER_KEY = 'equipment.parent_order';
 /** Длительность матча, если настройка не задана, не читается или недопустима. */
 export const MATCH_DURATION_DEFAULT = 90;
 
@@ -36,6 +38,8 @@ export interface SettingDef {
   max?: number;
   /** Только целое число (места, день месяца). */
   integer?: boolean;
+  /** Видит и меняет только владелец клуба. */
+  ownerOnly?: boolean;
   /** Подпись переключателя у флажка; по умолчанию «Включить уведомления». */
   flagLabel?: string;
 }
@@ -54,9 +58,11 @@ export const SETTINGS: SettingDef[] = [
   { key: 'equip.discNeedOwn', title: tr('Скидка: у игрока в итоге есть каждая из позиций, в этом заказе или в прошлых (через запятую; «или» — любая из)'), group: tr('Экипировка'), kind: 'list', def: 'Игровая форма или Вратарская форма, Тренировочная форма, Спортивный костюм, Дождевик' },
   { key: 'equip.discNeedAll', title: tr('Скидка: в этом заказе есть каждая из позиций (через запятую; «или» — любая из)'), group: tr('Экипировка'), kind: 'list', def: 'Игровая форма или Вратарская форма или Тренировочная форма или Спортивный костюм или Дождевик' },
   { key: 'equip.discPct', title: tr('Скидка на комплект, % (0 — без скидки)'), group: tr('Экипировка'), kind: 'number', def: '15', min: 0, max: 90 },
-  { key: 'equip.discRound', title: tr('Сумма со скидкой округляется до, ₾'), group: tr('Экипировка'), kind: 'number', def: '5', min: 1, max: 100, integer: true, hint: tr('До ближайшего значения, минимум 1 — как в старом приложении.') },
-  { key: CHAMP_FEE_KEY, title: tr('Взнос за чемпионат, ₾ — общий'), group: tr('Матчи'), kind: 'number', def: '', emptyLabel: tr('не задан'), min: 0, max: 100000, hint: tr('Подставляется в новый чемпионат, если у команды нет своего значения (ниже). Пусто — взнос вводится вручную.') },
-  { key: GUEST_FEE_KEY, title: tr('Разовый взнос гостя за матч чемпионата, ₾'), group: tr('Матчи'), kind: 'number', def: '25', min: 0, max: 100000, hint: tr('Игроку, отмеченному в матче чемпионата или фестиваля, но не входящему в заявку события, при сохранении матча назначается этот взнос. По умолчанию 25.') },
+  { key: 'equip.discRound', get title() { return tr('Сумма со скидкой округляется до, ₾'); }, group: tr('Экипировка'), kind: 'number', def: '5', min: 1, max: 100000, integer: true, hint: tr('До ближайшего значения, минимум 1 — как в старом приложении.') },
+  { key: CHAMP_FEE_KEY, get title() { return tr('Взнос за чемпионат, ₾ — общий'); }, group: tr('Матчи'), kind: 'number', def: '', emptyLabel: tr('не задан'), min: 0, get max() { return maxAmount(); }, hint: tr('Подставляется в новый чемпионат, если у команды нет своего значения (ниже). Пусто — взнос вводится вручную.') },
+  { key: GUEST_FEE_KEY, get title() { return tr('Разовый взнос гостя за матч чемпионата, ₾'); }, group: tr('Матчи'), kind: 'number', def: '25', min: 0, get max() { return maxAmount(); }, hint: tr('Игроку, отмеченному в матче чемпионата или фестиваля, но не входящему в заявку события, при сохранении матча назначается этот взнос. По умолчанию 25.') },
+  { key: 'visit.fee', get title() { return tr('Разовый визит гостя на тренировку, ₾'); }, group: tr('Занятия'), kind: 'number', def: '15', min: 0, get max() { return maxAmount(); }, hint: tr('Действует для новых визитов.') },
+  { key: 'own_visit.fee', get title() { return tr('Визит игрока без абонемента, ₾'); }, group: tr('Занятия'), kind: 'number', def: '20', min: 0, get max() { return maxAmount(); }, hint: tr('Действует для новых визитов.') },
   { key: MATCH_DURATION_KEY, title: tr('Длительность матча, минут — общая'), group: tr('Матчи'), kind: 'number', def: String(MATCH_DURATION_DEFAULT), min: 10, max: 600, integer: true, hint: tr('Столько минут после начала матч без счета показывается родителям как «Идет», потом как «Прошел, результат не внесен». Свои значения команд ниже.') },
   { key: PAYMENTS_THANKS_KEY, title: tr('Спасибо за оплату абонемента'), group: tr('Оплаты'), kind: 'flag', def: 'off', flagLabel: tr('Включить «Спасибо» за оплату'), hint: tr('При включении родители получают одно сообщение, когда абонемент за месяц оплачен полностью. Частичная оплата сообщения не отправляет. При выключении неотправленные сообщения снимаются.') },
   { key: CASH_NOTIFY_KEY, title: tr('Уведомления о передаче наличных'), group: tr('Передача наличных'), kind: 'flag', def: 'off', flagLabel: tr('Включить уведомления о передаче наличных'), hint: tr('При включении получатель наличных получает сообщение в Telegram о новой передаче и просьбу подтвердить, а отправитель сообщение о подтверждении или отклонении.') },
@@ -64,6 +70,7 @@ export const SETTINGS: SettingDef[] = [
   { key: CAMPS_NOTIFY_KEY, title: tr('Прочие уведомления по кэмпам'), group: tr('Кэмпы'), kind: 'flag', def: 'off', flagLabel: tr('Включить прочие уведомления по кэмпам'), hint: tr('При включении администраторы получают сообщения об отмене записи родителем, гостевых заявках и документах, а рассылки по кэмпу можно отправлять. Если уведомления о новых записях не заданы отдельно, они тоже следуют этой настройке.') },
   { key: BOOKING_NOTIFY_KEY, title: tr('Уведомления о записи на занятия'), group: tr('Запись на занятия'), kind: 'flag', def: 'off', flagLabel: tr('Включить уведомления о записи на занятия'), hint: tr('При включении родители получают сообщения о записи на индивидуальные, вратарские и дополнительные тренировки (подтверждение, лист ожидания, отмена), а администраторы об отмене записи. Родитель может отключить сообщения у себя.') },
   { key: SCHEDULE_NOTIFY_KEY, title: tr('Уведомления об изменении тренировки'), group: tr('Расписание'), kind: 'flag', def: 'off', flagLabel: tr('Включить уведомления об изменении тренировки'), hint: tr('При включении кнопка «Изменить и оповестить» отправляет родителям группы сообщение о новом времени или отмене тренировки на один день.') },
+  { key: EQUIPMENT_PARENT_ORDER_KEY, title: tr('Заказ экипировки родителями'), group: tr('Экипировка'), kind: 'flag', ownerOnly: true, def: 'off', flagLabel: tr('Разрешить родителям заказывать экипировку'), hint: tr('При включении родитель сам оформляет заказ в приложении. При выключении заказы создает только администратор, прежние заказы остаются.') },
   { key: EQUIPMENT_DIGEST_KEY, title: tr('Ежедневная сводка по заказам экипировки'), group: tr('Экипировка'), kind: 'flag', def: 'off', flagLabel: tr('Включить ежедневную сводку по заказам'), hint: tr('При включении администраторы каждый день в 09:00 по Тбилиси получают в Telegram сводку новых заказов родителей: позиция и размер.') },
   { key: EQUIPMENT_NOTIFY_EACH_KEY, title: tr('Сообщение о каждом заказе экипировки'), group: tr('Экипировка'), kind: 'flag', def: 'off', flagLabel: tr('Включить сообщение о каждом заказе'), hint: tr('При включении администраторы получают сообщение сразу после каждого заказа экипировки от родителя.') },
   { key: EQUIPMENT_NOTIFY_PARENT_KEY, title: tr('Сообщения родителям о заказе экипировки'), group: tr('Экипировка'), kind: 'flag', def: 'off', flagLabel: tr('Включить сообщения родителям о заказе'), hint: tr('При включении родитель получает сообщение, когда заказ принят, передан в пошив, готов, выдан, отменен, восстановлен или изменен.') },

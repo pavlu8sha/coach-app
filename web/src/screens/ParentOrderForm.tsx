@@ -1,3 +1,4 @@
+import { currencySign } from '../lib/currency';
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { today } from '../lib/coach';
@@ -16,7 +17,7 @@ export interface FormLine { kit: string; size: string; quantity: number }
 export interface FormOrder { id: string; player_id: string; inscription: string | null; number: string | null; lines: { kit: string; size: string | null; quantity: number; unit_price: number }[] }
 interface Kit { kit: string; price: number }
 const NBSP = ' ';
-const money = (n: number) => `${Math.round(n * 100) / 100}${NBSP}₾`;
+const money = (n: number) => `${Math.round(n * 100) / 100}${NBSP}${currencySign()}`;
 const newReq = () => globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.floor(Math.random() * 16); return (c === 'x' ? r : (r & 3) | 8).toString(16); });
 
 /** Понятный текст по ошибке сервера; сырой текст базы родителю не показывается. */
