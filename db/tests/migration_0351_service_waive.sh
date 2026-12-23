@@ -30,8 +30,8 @@ q -c "alter default privileges in schema public grant execute on functions to an
   -c "alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated, service_role"
 for f in db/migrations/*.sql; do
   [[ "$f" == "$migration" ]] && continue
-  # Пакет второго клуба (#1236) пересоздаёт функции, тела которых 0351 сверяет дословно: в проде он применяется после 0351.
-  [[ "$f" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387)_ ]] && continue
+  # Пакет второго клуба (#1236) пересоздаёт функции, тела которых 0351 сверяет дословно: в проде он применяется после 0351. 0422 (#1020) идет после пакета.
+  [[ "$f" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422)_ ]] && continue
   q -f "$f" >/dev/null 2>&1 || { echo "not ok - failed to prepare $f"; exit 1; }
 done
 
