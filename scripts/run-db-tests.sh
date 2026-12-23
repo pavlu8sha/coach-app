@@ -150,7 +150,7 @@ preflight_partial "без 0205, 0207 и 0208" '0205_eq_bundle_model|0207_eq_free
 preflight_partial "без 0208" '0208_eq_auto_recalc' 0208_eq_auto_recalc
 # 0209 (профиль игрока, #654) самостоятельна: на базе без неё preflight не должен падать (to_regclass), строка 0209 даёт NOT_APPLIED.
 # 0364 требует player_profiles и FK из 0209; отказ в установке дополнительно проверяется в preflight_partial.
-preflight_partial "без 0209" '0209_player_profile_attributes|0273_player_card_link|0279_player_jersey_duplicates|0283_player_card_link_theme|0394_public_card_color|0364_player_transfer_group' 0209_player_profile_attributes 0273_player_card_link 0279_player_jersey_duplicates 0283_player_card_link_theme 0364_player_transfer_group 0394_public_card_color
+preflight_partial "без 0209" '0209_player_profile_attributes|0273_player_card_link|0279_player_jersey_duplicates|0283_player_card_link_theme|0394_public_card_color|0364_player_transfer_group|0401_transfer_next_month_subscription' 0209_player_profile_attributes 0273_player_card_link 0279_player_jersey_duplicates 0283_player_card_link_theme 0364_player_transfer_group 0394_public_card_color
 # 0237 (каталог размеров, #652) самостоятельна: на базе без неё preflight не падает (to_regclass/to_regprocedure), строка 0237 даёт NOT_APPLIED.
 preflight_partial "без 0237" '0237_eq_sizes_location' 0237_eq_sizes_location
 # 0238 (заказ родителем, #652) зависит от 0237 (размеры и локация): при пропуске 0237 пропускается и 0238; на базе без обеих preflight не падает.
@@ -1037,7 +1037,9 @@ else echo "not ok - rollback 0277 не отработал"; fail=1; fi
 preflight_partial "без 0280" '0280_schedule_day_change|0310_parent_calendar_cancelled_slot|0356_coach_today_club_match|0318_coach_today|0353_parent_calendar_invited_matches|0390_training_absences|0396_schedule_holiday' 0280_schedule_day_change 0318_coach_today 0356_coach_today_club_match 0396_schedule_holiday
 preflight_partial "без 0310" '0310_parent_calendar_cancelled_slot|0353_parent_calendar_invited_matches' 0310_parent_calendar_cancelled_slot
 # 0364 (перевод игрока в другую группу): на базе без неё строка 0364 даёт NOT_APPLIED, preflight не падает.
-preflight_partial "без 0364" '0364_player_transfer_group' 0364_player_transfer_group
+# 0401 дополняет тело player_transfer_group из 0364: без 0364 ее тоже нет; без одной 0401 строка 0364 остается APPLIED.
+preflight_partial "без 0364 и 0401" '0364_player_transfer_group|0401_transfer_next_month_subscription' 0364_player_transfer_group 0401_transfer_next_month_subscription
+preflight_partial "без 0401" '0401_transfer_next_month_subscription' 0401_transfer_next_month_subscription
 # 0386 (#910, имена тренеров в учете): на базе без неё строка NOT_APPLIED, preflight не падает; откат возвращает tl_add/tl_confirm из 0300 и не трогает журнал.
 preflight_partial "без 0386" '0386_trainer_log_names|0393_coach_history' 0386_trainer_log_names 0393_coach_history
 echo "== rollback 0386 (db/ops/rollback-0386-trainer-log-names.sql)"
