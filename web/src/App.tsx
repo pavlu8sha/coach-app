@@ -82,7 +82,8 @@ const PROFILE_ERR_AUTH = tr('Не удалось подтвердить вход
 const PROFILE_ERR_MISSING = tr('Профиль не найден. Попробуйте войти еще раз.');
 
 // Администратор может посмотреть экраны гостя, родителя и ребенка: это только предпросмотр, права остаются администраторскими (проверяет база).
-export function Shell({ onReenter = closeApp }: { onReenter?: () => void } = {}) {
+// onOpenLost — сессия оказалась недействительной еще при открытии: App один раз входит автоматически (#1286).
+export function Shell({ onReenter = closeApp, onOpenLost }: { onReenter?: () => void; onOpenLost?: () => void } = {}) {
   const [actor] = useState(createShellActor);
   const epoch = useSyncExternalStore(actor.subscribe, actor.version, actor.version);
   useEffect(() => {
@@ -101,6 +102,9 @@ export function Shell({ onReenter = closeApp }: { onReenter?: () => void } = {})
     });
     return () => sub?.data?.subscription?.unsubscribe();
   }, [actor]);
+  const reopen = actor.expected() === null && !actor.opened() ? onOpenLost : undefined;
+  useEffect(() => { reopen?.(); }, [reopen]);
+  if (reopen) return <Splash />;
   // Explicit re-entry only: this is not a profile-read retry and does not exchange a token here.
   if (actor.expected() === null) {
     return <Message title={tr('Профиль недоступен')}
@@ -608,6 +612,7 @@ const loginError = (e: unknown): { kind: 'error'; text: string; title?: string }
 
 export default function App() {
   const [state, setState] = useState<State>({ kind: 'loading' });
+  const [autoEntry, setAutoEntry] = useState(true); // один автоматический вход на открытие, если сохраненная сессия недействительна
 
   const start = useCallback(async () => {
     setState({ kind: 'loading' });
@@ -654,7 +659,7 @@ export default function App() {
     case 'error':
       return <Message title={state.title ?? tr('Не получилось войти')} text={state.text} action={{ label: tr('Повторить'), run: () => void start() }} />;
     case 'ready':
-      return <Shell onReenter={() => {
+      return <Shell onOpenLost={autoEntry && inTelegram() ? () => { setAutoEntry(false); void start(); } : undefined} onReenter={() => {
         // A fresh Telegram opening uses the normal signed-entry path, not the old shell.
         if (inTelegram()) closeApp();
         else setState({ kind: 'outside' });
