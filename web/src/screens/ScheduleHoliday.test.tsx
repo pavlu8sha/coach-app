@@ -98,6 +98,20 @@ describe('Каникулы', () => {
     expect(fake.rpcCalls('schedule_holiday_set')).toHaveLength(0);
   });
 
+  it('К-11: 101 семья в кнопке в винительном падеже; лимит времени базы не показывается как «Нет связи», повтор возможен', async () => {
+    fake.rpc.schedule_holiday_preview = () => ({ ...preview, families: 101 });
+    fake.rpc.schedule_holiday_set = () => ({ error: { message: 'canceling statement due to statement timeout' } });
+    open();
+    await fill();
+    fireEvent.click(screen.getByRole('button', { name: 'Проверить' }));
+    const go = await screen.findByRole('button', { name: 'Отменить и оповестить 101 семью' });
+    fireEvent.click(go);
+    expect(await screen.findByRole('alert')).toHaveTextContent('База не успела выполнить действие, оно не сохранено.');
+    expect(screen.queryByText(/Нет связи/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Отменить и оповестить 101 семью' })).toBeEnabled();
+    expect(onSaved).toBe(0);
+  });
+
   it('К-07: «Снять каникулы» просит подтверждение и вызывает функцию снятия', async () => {
     open();
     await fill();

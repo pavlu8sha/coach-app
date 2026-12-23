@@ -52,6 +52,7 @@ import { coachBar } from './lib/coachMenu';
 import Stats from './screens/Stats';
 import TrainerLog from './screens/TrainerLog';
 import { DirtyGuardHost, NavProvider, clearNavStorage, useActiveRoot, useNavScope, useNavStore } from './nav';
+import { equipmentWanted, forgetEquipment, rememberEquipment } from './lib/equipmentLink';
 import { peekCampSlug, peekOpenTarget, takeCampSlug, takeOpenTarget } from './lib/startParam';
 import { tr } from './i18n';
 
@@ -139,6 +140,8 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
   const [bar, setBar] = useState<SectionId[]>(DEFAULT_BAR); // разделы администратора на нижней панели (настройка «Меню»)
   const [menuKey, setMenuKey] = useState(0);
   const [hasKidsReal, setHasKids] = useState(true); // пока не знаем — не прячем вкладку
+  const [kidsLinked, setKidsLinked] = useState(false); // главная увидела детей, привязанных уже после загрузки профиля
+  const onKids = useCallback(() => setKidsLinked(true), []);
   const [loaded, setLoaded] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -404,6 +407,38 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
     navStore.setUi('schedule', 0, 'ps.tab', 'booking');
     navStore.selectRoot('schedule');
   }, [canBookingLink, canSwitch, parentMode, coach, scheduleAllowed, navStore]);
+  // Ссылка t.me/<бот клуба>?startapp=equipment (docs/EQUIPMENT_LINK_ACCEPTANCE.md): родителя с ребенком ведем в «Профиль → Экипировка».
+  // Без ребенка намерение помним на устройстве, пока администратор не подтвердит привязку: это может случиться и в следующем запуске.
+  const canEquipmentLink = Boolean(uid && loaded) && !profileError && navReady && !preview;
+  const profileAllowed = allowedRoots.includes('profile');
+  const kidsReady = hasKids || kidsLinked;
+  useEffect(() => {
+    if (!canEquipmentLink || !uid) return;
+    if (peekOpenTarget() === 'equipment') {
+      takeOpenTarget();
+      rememberEquipment(uid);
+      if (guestOnly && role === 'guest') {
+        setChangingRole(true); // гость сможет стать родителем
+        return;
+      }
+    }
+    if (!equipmentWanted(uid)) return;
+    if (kidsReady) {
+      if (canSwitch && !parentMode) {
+        setParentModeState(true);
+        writeParentMode(true);
+        return; // эффект повторится в режиме «Родитель»
+      }
+      forgetEquipment();
+      if (admin || coach || !profileAllowed) return;
+      navStore.backToRoot('profile');
+      navStore.push('profile', { screen: 'p.view', params: { v: 'equipment' } });
+      navStore.selectRoot('profile');
+      return;
+    }
+    // ждем привязку только от родителя и от того, кто сейчас выбирает роль
+    if (!guestOnly || (role !== null && role !== 'parent' && !changingRole)) forgetEquipment();
+  }, [canEquipmentLink, uid, kidsReady, canSwitch, parentMode, admin, coach, guestOnly, role, changingRole, profileAllowed, navStore]);
   const cashItem = { value: 'cash' as Tab, label: tr('Касса'), icon: 'wallet' as const };
   if (!loaded) return <Splash />;
   if (profileError) return epoch > 0
@@ -505,7 +540,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
     : !admin && !coach && tab === 'matches' ? <Matches />
     : !admin && !coach && tab === 'profile' ? <Profile />
     : !admin && !coach && tab === 'payments' ? <Payments />
-    : <Home isAdmin={admin} onGuest={admin || coach || preview ? undefined : becomeGuest} onChangeRole={admin || coach || locAdmin || hasKids || preview ? undefined : () => setChangingRole(true)} />;
+    : <Home isAdmin={admin} onKids={onKids} onGuest={admin || coach || preview ? undefined : becomeGuest} onChangeRole={admin || coach || locAdmin || hasKids || preview ? undefined : () => setChangingRole(true)} />;
   return (
     <>
       {canSwitch && (
