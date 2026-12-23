@@ -1,6 +1,7 @@
 import { locale, tr } from '../i18n';
 import { monthLabel } from './pointsLedger';
-import { FONT, fitFont, loadImage, roundPath, spaced, stripes } from './playerCard';
+import { KICKSTART_BRAND, type CardBrand, drawBrand, FONT, fitFont, loadImage, roundPath, spaced, stripes } from './playerCard';
+import { clubPaint } from '../ui/clubTheme';
 
 // «Месяц ребенка» (0392): данные экрана и картинка для семьи. Условия: docs/CHILD_MONTH_ACCEPTANCE.md.
 // Голов, оценок, пропусков и сравнений здесь нет (МР-03).
@@ -48,11 +49,12 @@ const W = 1080;
 const PAD = 84;
 
 /** PNG с итогами месяца. Высота зависит от длины слова тренера. Бросает ошибку, если браузер не смог создать файл. */
-export async function renderMonthPng(s: MonthSummary, month: string): Promise<Blob> {
+export async function renderMonthPng(s: MonthSummary, month: string, color: string | null = null, brand: CardBrand = KICKSTART_BRAND): Promise<Blob> {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('canvas');
-  const mark = await loadImage('/card-mark-white.png');
+  const paint = clubPaint(color); // цвет клуба (docs/CLUB_THEME_ACCEPTANCE.md, Ц23)
+  const mark = brand.own ? await loadImage('/card-mark-white.png') : null; // знак Kickstart другим клубам не ставим, как на карточке игрока
   const noteFont = `500 46px ${FONT}`;
   ctx.font = noteFont;
   const lines = s.note ? wrapText(`«${s.note}»`, W - PAD * 2 - 80, t => ctx.measureText(t).width) : [];
@@ -65,23 +67,23 @@ export async function renderMonthPng(s: MonthSummary, month: string): Promise<Bl
   canvas.height = H; // размер сбрасывает настройки контекста, поэтому шрифты ниже ставятся заново
 
   const bg = ctx.createLinearGradient(0, 0, W * 0.4, H);
-  bg.addColorStop(0, '#12306a');
-  bg.addColorStop(0.55, '#0a1d46');
-  bg.addColorStop(1, '#050f2a');
+  bg.addColorStop(0, paint('#12306a'));
+  bg.addColorStop(0.55, paint('#0a1d46'));
+  bg.addColorStop(1, paint('#050f2a'));
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
-  stripes(ctx, 1, H);
+  stripes(ctx, 1, paint, H);
 
   ctx.fillStyle = '#ffffff';
   const mw = 110;
   if (mark) ctx.drawImage(mark, PAD, 76, mw, (mark.height / mark.width) * mw);
   ctx.textAlign = 'left';
   ctx.font = `italic 800 60px ${FONT}`;
-  ctx.fillText('KICKSTART', mark ? PAD + mw + 24 : PAD, 148);
+  drawBrand(ctx, brand, mark ? PAD + mw + 24 : PAD);
 
   fitFont(ctx, s.first_name, 112, 48, W - PAD * 2);
   ctx.fillText(s.first_name, PAD, 330);
-  ctx.fillStyle = 'rgba(205,220,250,0.92)';
+  ctx.fillStyle = paint('rgba(205,220,250,0.92)');
   const sub = [monthLabel(month), s.group_name].filter(Boolean).join(' · ');
   fitFont(ctx, sub, 48, 28, W - PAD * 2, 500);
   ctx.fillText(sub, PAD, 404);
@@ -90,33 +92,34 @@ export async function renderMonthPng(s: MonthSummary, month: string): Promise<Bl
   const box = (W - PAD * 2 - gap * (facts.length - 1)) / Math.max(1, facts.length);
   facts.forEach((f, i) => {
     const x = PAD + i * (box + gap);
-    ctx.fillStyle = 'rgba(120,170,255,0.14)';
+    ctx.fillStyle = paint('rgba(120,170,255,0.14)');
     roundPath(ctx, x, factsY, box, 270, 40);
     ctx.fill();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffffff';
     ctx.font = `800 140px ${FONT}`;
     ctx.fillText(String(f.value), x + box / 2, factsY + 155);
-    ctx.fillStyle = 'rgba(205,220,250,0.92)';
+    ctx.fillStyle = paint('rgba(205,220,250,0.92)');
     ctx.font = `500 44px ${FONT}`;
     ctx.fillText(f.label, x + box / 2, factsY + 225);
   });
 
   if (lines.length) {
-    ctx.fillStyle = 'rgba(120,170,255,0.14)';
+    ctx.fillStyle = paint('rgba(120,170,255,0.14)');
     roundPath(ctx, PAD, noteY, W - PAD * 2, noteH, 40);
     ctx.fill();
     ctx.textAlign = 'left';
     ctx.fillStyle = '#ffffff';
     ctx.font = noteFont;
     lines.forEach((l, i) => ctx.fillText(l, PAD + 40, noteY + 86 + i * 64));
-    ctx.fillStyle = 'rgba(205,220,250,0.85)';
+    ctx.fillStyle = paint('rgba(205,220,250,0.85)');
     fitFont(ctx, noteAuthor(s), 38, 24, W - PAD * 2 - 80, 500);
     ctx.fillText(noteAuthor(s), PAD + 40, noteY + noteH - 40);
   }
 
-  ctx.fillStyle = 'rgba(190,210,255,0.85)';
+  ctx.fillStyle = paint('rgba(190,210,255,0.85)');
   ctx.font = `600 32px ${FONT}`;
-  spaced(ctx, 'FC KICKSTART', W / 2, H - 72, 14, 'center');
+  if (!brand.own) fitFont(ctx, brand.footer, 32, 14, W - 168 - 6 * brand.footer.length, 600);
+  spaced(ctx, brand.footer, W / 2, H - 72, brand.own ? 14 : 6, 'center');
   return new Promise((resolve, reject) => canvas.toBlob(b => (b ? resolve(b) : reject(new Error('blob'))), 'image/png'));
 }

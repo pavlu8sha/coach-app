@@ -1,3 +1,4 @@
+import { CashTestScope } from '../test/cashScope';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
@@ -162,7 +163,7 @@ describe('«Прием оплат»: выбранный игрок', () => {
     render(
       <NavProvider initial="money">
         <TwoTabs>
-          <CashDesk />
+          <CashTestScope><CashDesk /></CashTestScope>
         </TwoTabs>
       </NavProvider>,
     );

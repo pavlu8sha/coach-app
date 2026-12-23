@@ -11,6 +11,8 @@ import { missingPlayerRpc, transferErrorText } from '../lib/playerTransferRpc';
 interface Preview {
   from_group_id: string | null; to_group_id: string; date: string; month_row: 'moves' | 'stays' | 'none';
   month_group_id: string | null; paid: number; jersey_reset: boolean; expectation: Record<string, unknown>; applied: boolean;
+  // 0401: уже созданный абонемент следующего месяца; до миграции этих полей в ответе нет
+  next_month_row?: 'moves' | 'stays' | 'none'; next_month_group_id?: string | null; next_paid?: number;
 }
 
 const addDay = (iso: string, n: number) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -21,6 +23,7 @@ function readResult(data: unknown, apply: boolean, target: string, date: string)
       !isId(v.from_group_id) || !isId(v.month_group_id) ||
       !['moves', 'stays', 'none'].includes(v.month_row ?? '') ||
       !Number.isFinite(v.paid) || typeof v.jersey_reset !== 'boolean' ||
+      (v.next_month_row !== undefined && (!['moves', 'stays', 'none'].includes(v.next_month_row) || !isId(v.next_month_group_id) || !Number.isFinite(v.next_paid))) ||
       !v.expectation || typeof v.expectation !== 'object' || Array.isArray(v.expectation)) return null;
   return v as Preview;
 }
@@ -180,6 +183,8 @@ export default function PlayerTransferGroup({ playerId, playerName, groups, curr
           {p.month_row === 'moves' && <p style={{ margin: '4px 0' }}>{tr('Абонемент за текущий месяц перейдет в {x}, платежей по нему нет.', { x: groupName(p.to_group_id) })}</p>}
           {p.month_row === 'stays' && <p style={{ margin: '4px 0' }}>{tr('За месяц уже есть операции. Абонемент остается в {x}. Итог по платежам: {n} ₾.', { x: groupName(p.month_group_id), n: p.paid })}</p>}
           {p.month_row === 'none' && <p style={{ margin: '4px 0' }}>{tr('Абонемента за текущий месяц нет.')}</p>}
+          {p.next_month_row === 'moves' && <p style={{ margin: '4px 0' }}>{tr('Абонемент за следующий месяц перейдет в {x}, платежей по нему нет.', { x: groupName(p.to_group_id) })}</p>}
+          {p.next_month_row === 'stays' && <p style={{ margin: '4px 0' }}>{tr('За следующий месяц уже есть операции. Абонемент остается в {x}. Итог по платежам: {n} ₾.', { x: groupName(p.next_month_group_id ?? null), n: p.next_paid })}</p>}
           {p.jersey_reset && <p className="error" style={{ margin: '4px 0' }}>{tr('Игровой номер будет снят: у новой группы другая команда.')}</p>}
         </div>
       )}
