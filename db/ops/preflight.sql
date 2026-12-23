@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0428 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0429 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1518,14 +1518,14 @@ with m(migration, applied) as (values
     and not has_table_privilege('authenticated', to_regclass('public.groups'), 'insert') and not has_table_privilege('authenticated', to_regclass('public.groups'), 'delete')
     and not has_table_privilege('authenticated', to_regclass('public.location_admins'), 'insert') and not has_table_privilege('authenticated', to_regclass('public.location_admins'), 'delete')
   ), false)),
-  ('0428_club_time_zone', coalesce((
+  ('0429_club_time_zone', coalesce((
     (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.club_currency()'), to_regprocedure('public.club_time_zone_set(uuid,text)'))
         and p.prosecdef and p.proconfig = array['search_path=""'] and position('time_zone' in p.prosrc) > 0
         and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 2
     and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.club_tz_of(uuid)'), to_regprocedure('public.club_schedule_started(uuid)'))
         and p.prosecdef and not has_function_privilege('authenticated', p.oid, 'execute')) = 2
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_tz()') and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute'))
-    -- Более поздняя миграция вернула в функцию постоянный пояс: применить 0428 еще раз (она повторяемая)
+    -- Более поздняя миграция вернула в функцию постоянный пояс: применить 0429 еще раз (она повторяемая)
     and not exists (select 1 from pg_proc p join pg_namespace s on s.oid = p.pronamespace where p.prokind = 'f' and s.nspname not like 'pg\_%'
         and p.proname <> 'match_rsvp_deadline' and p.prosrc like '%time zone ''Asia/Tbilisi''%')
   ), false)),
