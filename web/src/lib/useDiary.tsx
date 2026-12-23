@@ -8,7 +8,7 @@ import { lang, tr } from '../i18n';
 export type Body = Record<string, unknown>;
 export function shortDate(day: string) {
   return day
-    ? new Date(day + 'T12:00:00Z').toLocaleDateString(lang(), { day: 'numeric', month: 'short', timeZone: 'Asia/Tbilisi' })
+    ? new Date(day + 'T12:00:00Z').toLocaleDateString(lang(), { day: 'numeric', month: 'short', timeZone: 'UTC' })
     : '';
 }
 /** Дни сбора подряд, оба края включены. */
@@ -26,7 +26,7 @@ export function DiaryDays({ days, value, today, onPick }: { days: string[]; valu
       {days.map(day => (
         <button key={day} type="button" aria-pressed={day === value} aria-label={shortDate(day)}
           className={today && day > today ? 'later' : undefined} onClick={() => onPick(day)}>
-          <small>{new Date(day + 'T12:00:00Z').toLocaleDateString(lang(), { weekday: 'short', timeZone: 'Asia/Tbilisi' })}</small>
+          <small>{new Date(day + 'T12:00:00Z').toLocaleDateString(lang(), { weekday: 'short', timeZone: 'UTC' })}</small>
           {Number(day.slice(8))}
         </button>
       ))}
