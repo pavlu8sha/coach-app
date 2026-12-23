@@ -275,6 +275,86 @@ describe('«Экипировка»', () => {
     expect(fake.rpcCalls('eq_create_order')).toHaveLength(0);
   });
 
+  it('после повтора каталога новый заказ блокируется до явного удаления исчезнувших вещей; ручной размер оставшейся сохранён', async () => {
+    seed();
+    fake.rpc.eq_kit_sizes = () => ({ error: { message: 'offline' } });
+    render(<Equipment />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Новый заказ' }));
+    fireEvent.change(screen.getByLabelText('Найти игрока'), { target: { value: 'Иванов' } });
+    fireEvent.click(await screen.findByText('Иванов Петр'));
+    const group = () => within(screen.getByRole('group', { name: 'Каталог: Что заказываем' }));
+    fireEvent.click(group().getByRole('button', { name: /Форма.*100/ }));
+    fireEvent.click(group().getByRole('button', { name: /Куртка.*60/ }));
+    fireEvent.change(screen.getByLabelText('Размер: Куртка'), { target: { value: 'ручной-128' } });
+    fake.db.equipment_catalog = [{ kit: 'Куртка', price: 70, valid_from: '2026-08-01' }, { kit: 'Шапка', price: 20, valid_from: '2026-08-01' }];
+    fake.rpc.eq_kit_sizes = () => [{ kit: 'Куртка', size: '140', sort: 1 }];
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText(/В каталоге больше нет выбранных вещей: Форма/)).toBeInTheDocument();
+    expect(group().queryByRole('button', { name: /Форма/ })).toBeNull();
+    expect(screen.getByLabelText('Размер: Куртка')).toHaveValue('ручной-128');
+    expect(screen.getByText('По каталогу: 70 ₾')).toBeInTheDocument();
+    const save = screen.getByRole('button', { name: 'Создать заказ' });
+    expect(save).toBeDisabled();
+    fireEvent.click(save);
+    expect(fake.rpcCalls('eq_create_order')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Убрать недоступные вещи' }));
+    expect(save).toBeEnabled();
+    expect(screen.getByLabelText('Размер: Куртка')).toHaveValue('ручной-128');
+    fake.rpc.eq_create_order = () => 'new-order';
+    fireEvent.click(save);
+    await waitFor(() => expect(fake.rpcCalls('eq_create_order')).toHaveLength(1));
+    expect(fake.rpcCalls('eq_create_order')[0].lines).toEqual([{ kit: 'Куртка', size: 'ручной-128', quantity: 1 }]);
+  });
+
+  it('после повтора каталога исчезнувшая единственная вещь не оставляет доступной кнопку создания', async () => {
+    seed();
+    fake.rpc.eq_kit_sizes = () => ({ error: { message: 'offline' } });
+    render(<Equipment />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Новый заказ' }));
+    fireEvent.change(screen.getByLabelText('Найти игрока'), { target: { value: 'Иванов' } });
+    fireEvent.click(await screen.findByText('Иванов Петр'));
+    fireEvent.click(within(await screen.findByRole('group', { name: 'Каталог: Что заказываем' })).getByRole('button', { name: /Форма.*100/ }));
+    fake.db.equipment_catalog = [{ kit: 'Шапка', price: 20, valid_from: '2026-08-01' }];
+    fake.rpc.eq_kit_sizes = () => [];
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Убрать недоступные вещи' }));
+    expect(screen.getByRole('button', { name: 'Создать заказ' })).toBeDisabled();
+    expect(screen.getByText('По каталогу: 0 ₾')).toBeInTheDocument();
+    expect(fake.rpcCalls('eq_create_order')).toHaveLength(0);
+  });
+
+  it('повтор каталога при добавлении вещи сохраняет ручной размер пока вещь доступна и сбрасывает исчезнувшую', async () => {
+    seed();
+    fake.rpc.eq_kit_sizes = () => ({ error: { message: 'offline' } });
+    render(<Equipment />);
+    fireEvent.click(await screen.findByText('Сидоров Ян'));
+    const choose = await screen.findByLabelText('Вещь');
+    await waitFor(() => expect(within(choose).getByRole('option', { name: /Форма/ })).toBeInTheDocument());
+    fireEvent.change(choose, { target: { value: 'Форма' } });
+    fireEvent.change(screen.getByLabelText('Размер новой вещи'), { target: { value: 'ручной' } });
+    const add = screen.getByRole('button', { name: 'Добавить в заказ' });
+    // Successful catalogue refresh, size lookup still unavailable: existing choice and manual size stay.
+    fake.db.equipment_catalog = [{ kit: 'Форма', price: 111, valid_from: '2026-08-01' }];
+    fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }));
+    await waitFor(() => expect(within(choose).getByRole('option', { name: /Форма.*111/ })).toBeInTheDocument());
+    expect(choose).toHaveValue('Форма');
+    expect(screen.getByLabelText('Размер новой вещи')).toHaveValue('ручной');
+    fake.db.equipment_catalog = [{ kit: 'Шапка', price: 20, valid_from: '2026-08-01' }];
+    fake.rpc.eq_kit_sizes = () => [{ kit: 'Шапка', size: 'Единый', sort: 1 }];
+    fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText('Выбранная вещь больше недоступна. Выберите другую вещь.')).toBeInTheDocument();
+    expect(choose).toHaveValue('');
+    expect(screen.getByLabelText('Размер новой вещи')).toHaveValue('');
+    expect(add).toBeDisabled();
+    fireEvent.click(add);
+    expect(fake.rpcCalls('eq_add_line')).toHaveLength(0);
+    expect(screen.getByLabelText('Размер: Форма')).toHaveValue('128');
+    fireEvent.change(choose, { target: { value: 'Шапка' } });
+    expect(add).toBeEnabled();
+    expect(screen.getByLabelText('Размер новой вещи')).toHaveValue('');
+    expect(fake.rpcCalls('eq_edit_line')).toHaveLength(0);
+  });
+
   it('после создания заказа остаемся на списке экипировки, а не уходим на «Еще» (правка 24.11)', async () => {
     seed();
     fake.rpc.eq_create_order = () => 'new-order';

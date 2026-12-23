@@ -1,3 +1,4 @@
+import { clubClock } from '../lib/clubTime';
 import './ParentCalendar.css';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavState } from '../nav';
@@ -62,7 +63,6 @@ const SEASON_MONTH = new Date(2026, 8, 1);
 const upFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1); // textTransform: capitalize давал «Ноября 2026 Г.»: заглавной должна быть только первая буква
 const formatMonth = (date: Date) => date.toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
 const formatTime = (time: string | null) => time ? time.slice(0, 5) : null;
-const clockTbilisi = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tbilisi', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
 
 function statusLabel(event: CalendarEvent) {
   if (event.event_status === 'cancelled') return event.event_type === 'club_event' ? tr('Отменено') : tr('Отменена');
@@ -223,7 +223,7 @@ export default function ParentCalendar({ heading = true, onOpenCamp }: { heading
       if (error) { setMatchTimes(new Map()); return; }
       const times = new Map<string, string>();
       for (const row of (data ?? []) as { id: string; starts_at: string | null }[]) {
-        if (row.starts_at) times.set(row.id, clockTbilisi(row.starts_at));
+        if (row.starts_at) times.set(row.id, clubClock(row.starts_at));
       }
       setMatchTimes(times);
     })().catch(() => { if (!cancelled) { setMatchTimes(new Map()); } });

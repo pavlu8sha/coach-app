@@ -4,6 +4,7 @@ import { useNav, useNavState, useSubEntry } from '../nav';
 import ParentCamps from './ParentCamps';
 import { CAMP, CHAMPIONSHIPS, GOALKEEPERS, INDIVIDUAL, PRODUCTS, SUIT_SIZES, type Product } from '../lib/clubInfo';
 import { useClub, useClubContent } from '../lib/clubProfile';
+import { currency } from '../lib/currency';
 import { ClubLink, useClubUrl } from '../ui/ClubLinks';
 import { Photo } from '../lib/photos';
 import { equipmentPhotoKey } from './ParentEquipmentCatalog';
@@ -151,7 +152,7 @@ function ProductCard({ p, onOpen }: { p: CatalogueProduct; onOpen: () => void })
         <span className="ks-row-title">{p.name}</span>
         {p.tagline && <span className="ks-row-sub">{p.tagline}</span>}
       </span>
-      <span className="pr">{p.price} GEL</span>
+      <span className="pr">{p.price} {currency()}</span>
     </button>
   );
 }
@@ -162,7 +163,7 @@ function ProductDetail({ p, onOrder, sizesUnknown }: { p: CatalogueProduct; onOr
   return (
     <>
       <h1 className="ks-ptitle">{p.name}</h1>
-      <p className="ks-pprice">{p.price} GEL</p>
+      <p className="ks-pprice">{p.price} {currency()}</p>
       {p.tagline && <p className="ks-hint" style={{ marginTop: 0 }}>{p.tagline}</p>}
       {p.photos.length > 0 && (
         <Gallery className="ks-gallery flush" keys={p.photos} alt={p.name} />

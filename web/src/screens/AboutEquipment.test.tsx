@@ -6,6 +6,7 @@ import About from './About';
 import { fake } from '../test/fakeSupabase';
 import { PRODUCTS } from '../lib/clubInfo';
 import { PHOTO_SLOTS } from '../lib/photos';
+import { setCurrency } from '../lib/currency';
 
 const imgs = import.meta.glob('../../public/img/*.jpg', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const kitCss: string = readFileSync('src/ui/kit.css', 'utf8');
@@ -39,6 +40,18 @@ describe('экипировка по каталогу KAIRA', () => {
     for (const t of ['Для каждой тренировки', 'Для матчей и турниров', 'Для тех, кто защищает ворота', 'Для тренировок, поездок и прогулок', 'Для дождливой и ветреной погоды']) {
       expect(screen.getByText(t)).toBeInTheDocument();
     }
+  });
+
+  it('живые цены отображаются в валюте клуба в списке и карточке', async () => {
+    setCurrency('AMD');
+    try {
+      await openEquipment();
+      const product = PRODUCTS.find(p => p.id === 'train')!;
+      const row = screen.getByRole('button', { name: /Тренировочный комплект/ });
+      expect(row).toHaveTextContent(product.price + 1 + ' AMD');
+      fireEvent.click(row);
+      expect(screen.getByText(product.price + 1 + ' AMD')).toBeInTheDocument();
+    } finally { setCurrency('GEL'); }
   });
 
   it('п.3–4: тренировочный комплект: состав, правило клуба, размеры', async () => {

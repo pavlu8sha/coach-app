@@ -62,8 +62,19 @@ export function OrderView({ order, knownNumber, onBack, onChanged }: { order: Or
   const { kits: catalog, sizes, catalogError, sizesError, sizesLoading, refresh: refreshCatalog } = useOrderCatalog();
   const [addKit, setAddKit] = useState('');
   const [addSize, setAddSize] = useState('');
+  const [addSelectionChanged, setAddSelectionChanged] = useState(false);
+  const issued = new Map(o.equipment_issues.map(i => [i.kit, i]));
+  const available = (catalog ?? []).filter(k => !issued.has(k.kit));
+  const validAddKit = !!addKit && available.some(k => k.kit === addKit);
+  const invalidAddKit = !!catalog && !!addKit && !validAddKit;
+  useEffect(() => {
+    if (!invalidAddKit) return;
+    setAddSelectionChanged(true);
+    setAddKit('');
+    setAddSize('');
+  }, [invalidAddKit]);
   const pickAddKit = (kit: string) => {
-    if (kit !== addKit) { setAddKit(kit); setAddSize(''); }
+    if (kit !== addKit) { setAddKit(kit); setAddSize(''); setAddSelectionChanged(false); }
   };
   const [orderedOn, setOrderedOn] = useState(order.ordered_on ?? '');
   const [cancelReason, setCancelReason] = useState('');
@@ -193,7 +204,6 @@ export function OrderView({ order, knownNumber, onBack, onChanged }: { order: Or
   const { payments, loadPays } = useEquipmentPayments({ orderId: order.id, o, busy, repriceUnresolved, ask, run });
   if (gone) return null;
   const hist = o.equipment_order_status_history ?? [];
-  const issued = new Map(o.equipment_issues.map(i => [i.kit, i]));
   const kitsInOrder = [...new Set(o.equipment_order_lines.map(l => l.kit))];
 
   // Шаг назад только для администратора (проверяет база). Спрашиваем подтверждение: запись попадет в историю.
@@ -310,10 +320,11 @@ export function OrderView({ order, knownNumber, onBack, onChanged }: { order: Or
         {catalogError && <><p role="alert">{tr('Не удалось загрузить каталог экипировки.')}</p><button type="button" className="ks-btn secondary" onClick={refreshCatalog}>{tr('Повторить')}</button></>}
         {!catalogError && sizesError && <><p role="alert">{tr('Не удалось загрузить размеры. Введите размер вручную или повторите.')}</p><button type="button" className="ks-btn secondary" onClick={refreshCatalog}>{tr('Повторить')}</button></>}
         {sizesLoading && <p role="status">{tr('Загрузка…')}</p>}
-        <ParentEquipmentCatalog kits={(catalog ?? []).filter(k => !issued.has(k.kit)).map(k => ({ kit: k.kit, priceText: gel(k.price) }))} sizes={sizes} value={addKit} onPick={pickAddKit} label={tr('Вещь')} initiallyOpen={false} allowMissingSizes sizesUnknown={sizesLoading || sizesError} />
-        <label className="field">{tr('Вещь')}<select value={addKit} onChange={e => pickAddKit(e.target.value)}><option value="">{tr('Выберите вещь')}</option>{(catalog ?? []).filter(k => !issued.has(k.kit)).map(k => <option key={k.kit} value={k.kit}>{k.kit} — {gel(k.price)}</option>)}</select></label>
+        {(addSelectionChanged || invalidAddKit) && <p role="alert">{tr('Выбранная вещь больше недоступна. Выберите другую вещь.')}</p>}
+        <ParentEquipmentCatalog kits={available.map(k => ({ kit: k.kit, priceText: gel(k.price) }))} sizes={sizes} value={invalidAddKit ? '' : addKit} onPick={pickAddKit} label={tr('Вещь')} initiallyOpen={false} allowMissingSizes sizesUnknown={sizesLoading || sizesError} />
+        <label className="field">{tr('Вещь')}<select value={invalidAddKit ? '' : addKit} onChange={e => pickAddKit(e.target.value)}><option value="">{tr('Выберите вещь')}</option>{available.map(k => <option key={k.kit} value={k.kit}>{k.kit} — {gel(k.price)}</option>)}</select></label>
         <div className="field"><span>{tr('Размер новой вещи')}</span><EquipmentSizeSuggestions label={tr('Размер новой вещи')} sizes={sizes[addKit] ?? []} value={addSize} onChange={setAddSize} /></div>
-        <button type="button" className="ks-btn secondary" disabled={repriceUnresolved || busy === 'add' || !addKit || !catalog || catalogError} onClick={() => void run('add', () => supabase.rpc('eq_add_line', { o: o.id, k: addKit, sz: addSize, qty: 1 }), tr('Вещь добавлена.')).then(ok => { if (ok) { setAddKit(''); setAddSize(''); } })}>{tr('Добавить в заказ')}</button>
+        <button type="button" className="ks-btn secondary" disabled={repriceUnresolved || busy === 'add' || !validAddKit || !catalog || catalogError} onClick={() => { if (!validAddKit || !catalog || catalogError) return; void run('add', () => supabase.rpc('eq_add_line', { o: o.id, k: addKit, sz: addSize, qty: 1 }), tr('Вещь добавлена.')).then(ok => { if (ok) { setAddKit(''); setAddSize(''); } }); }}>{tr('Добавить в заказ')}</button>
       </div>
 
       {payments}
