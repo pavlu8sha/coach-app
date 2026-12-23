@@ -63,10 +63,10 @@ DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0422_session_moved_unscheduled.sh 
 # preflight.sql на базе БЕЗ новых миграций не должен падать: строка неприменённой миграции даёт NOT_APPLIED (урок 2026-11-16: ::regclass падал на отсутствующей таблице).
 # Случай 1: нет миграций мероприятий (0202, 0204); случай 2: нет только 0204 (0202 применена).
 # 0422 (#1020) проверяет тела функций 0379 и 0380, поэтому пропускается вместе с пакетом.
-# Пакет второго клуба (#1236: 0359-0363, 0367, 0368, 0376-0384, 0387) и зависящая от него 0388 пересоздают функции многих старых миграций.
+# Пакет второго клуба (#1236: 0359-0363, 0367, 0368, 0376-0384, 0387) пересоздаёт функции многих старых миграций.
 # Откат идёт от новых миграций к старым, поэтому откат старой миграции проверяется на базе без этого пакета;
 # откаты самого пакета проверяются ниже своими блоками.
-club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0388|0421|0422)_ ]]; }
+club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421)_ ]]; }
 preflight_partial() {  # $1 метка, $2 шаблон пропускаемых файлов (egrep), остальные аргументы: ожидаемые NOT_APPLIED строки
   local label=$1 skip=$2; shift 2
   local pdb="${DB}_pre"
@@ -1043,7 +1043,7 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0277-owner-income-s
   echo "ok - rollback 0277 убрал функцию, абонементы на месте, повторное применение проходит"
 else echo "not ok - rollback 0277 не отработал"; fail=1; fi
 # 0280 (изменение времени тренировки на день): на базе без неё (и без зависящей от неё 0396) строки дают NOT_APPLIED и preflight не падает.
-preflight_partial "без 0280" '0280_schedule_day_change|0310_parent_calendar_cancelled_slot|0356_coach_today_club_match|0318_coach_today|0353_parent_calendar_invited_matches|0390_training_absences|0396_schedule_holiday|0397_quarter_summary|0422_session_moved_unscheduled' 0280_schedule_day_change 0318_coach_today 0356_coach_today_club_match 0396_schedule_holiday
+preflight_partial "без 0280" '0280_schedule_day_change|0310_parent_calendar_cancelled_slot|0356_coach_today_club_match|0318_coach_today|0353_parent_calendar_invited_matches|0390_training_absences|0396_schedule_holiday|0422_session_moved_unscheduled|0397_quarter_summary' 0280_schedule_day_change 0318_coach_today 0356_coach_today_club_match 0396_schedule_holiday
 preflight_partial "без 0310" '0310_parent_calendar_cancelled_slot|0353_parent_calendar_invited_matches|0422_session_moved_unscheduled' 0310_parent_calendar_cancelled_slot
 # 0364 (перевод игрока в другую группу): на базе без неё строка 0364 даёт NOT_APPLIED, preflight не падает.
 # 0401 дополняет тело player_transfer_group из 0364: без 0364 ее тоже нет; без одной 0401 строка 0364 остается APPLIED.
@@ -1163,7 +1163,7 @@ preflight_partial "без 0377" '0377_club_isolation_events' 0377_club_isolation
 preflight_partial "без 0377, 0378 и 0379" '0377_club_isolation_events|0378_club_isolation_sessions|0379_club_isolation_payments|0422_session_moved_unscheduled' 0377_club_isolation_events 0378_club_isolation_sessions 0379_club_isolation_payments
 preflight_partial "без 0378 и 0379" '0378_club_isolation_sessions|0379_club_isolation_payments|0422_session_moved_unscheduled' 0378_club_isolation_sessions 0379_club_isolation_payments
 preflight_partial "без 0379 и 0380" '0379_club_isolation_payments|0380_club_isolation_players|0422_session_moved_unscheduled' 0379_club_isolation_payments 0380_club_isolation_players
-preflight_partial "без 0380 и 0381" '0380_club_isolation_players|0381_club_isolation_single|0388_club_photos_guest_read|0422_session_moved_unscheduled' 0380_club_isolation_players 0381_club_isolation_single 0388_club_photos_guest_read
+preflight_partial "без 0380 и 0381" '0380_club_isolation_players|0381_club_isolation_single|0422_session_moved_unscheduled|0388_club_photos_guest_read' 0380_club_isolation_players 0381_club_isolation_single 0388_club_photos_guest_read
 preflight_partial "без 0381 и 0382" '0381_club_isolation_single|0382_club_isolation_points|0388_club_photos_guest_read' 0381_club_isolation_single 0382_club_isolation_points 0388_club_photos_guest_read
 preflight_partial "без 0382 и 0383" '0382_club_isolation_points|0383_club_isolation_points_check' 0382_club_isolation_points 0383_club_isolation_points_check
 preflight_partial "без 0382" '0382_club_isolation_points' 0382_club_isolation_points
@@ -1467,61 +1467,34 @@ if [ "$(st354)" = APPLIED ] \
   echo "ok - rollback 0354 вернул результат рассылки из 0172, preflight NOT_APPLIED; повторное применение дает APPLIED и тест рассылок проходит"
 else echo "${out354:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0354 не отработал (0354=$(st354))"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb354"
-# Откат 0369 (#893): match_stats снова как в 0082 (без условия lifecycle_status), preflight NOT_APPLIED;
-# повторное применение возвращает APPLIED и тест 0369 проходит.
-echo "== rollback 0369 (db/ops/rollback-0369-match-stats-not-cancelled.sql)"
-rb369="${DB}_rb369"
-$PSQL -q -d postgres -c "drop database if exists $rb369" -c "create database $rb369"
-$PSQL -q -v ON_ERROR_STOP=1 -d "$rb369" -f db/tests/setup_local.sql
-for f in db/migrations/*.sql; do
-  $PSQL -q -v ON_ERROR_STOP=1 -d "$rb369" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0369: миграция $f не применилась"; fail=1; }
-done
-st369() { $PSQL -q -At -d "$rb369" -f db/ops/preflight.sql | awk -F'|' '$1 == "0369_match_stats_not_cancelled" {print $3}'; }
-if [ "$(st369)" = APPLIED ] \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb369" -f db/ops/rollback-0369-match-stats-not-cancelled.sql >/dev/null 2>&1 \
-   && [ "$(st369)" = NOT_APPLIED ] \
-   && [ "$($PSQL -q -At -d "$rb369" -c "select prosrc not like '%lifecycle_status%' from pg_proc where oid = to_regprocedure('public.match_stats(date,date,text)')")" = t ] \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb369" -f db/migrations/0369_match_stats_not_cancelled.sql >/dev/null 2>&1 \
-   && [ "$(st369)" = APPLIED ] \
-   && out369=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$rb369" -f db/tests/rls_match_stats_not_cancelled_test.sql 2>&1) \
-   && ! printf '%s\n' "$out369" | grep -q '^not ok' && printf '%s\n' "$out369" | grep -q '^ok'; then
-  echo "ok - rollback 0369 вернул match_stats из 0082, preflight NOT_APPLIED; повторное применение дает APPLIED и тест 0369 проходит"
-else echo "${out369:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0369 не отработал (0369=$(st369))"; fail=1; fi
-$PSQL -q -d postgres -c "drop database if exists $rb369"
 # Откат 0359 (#1236, паспорт клуба) на полной базе: preflight NOT_APPLIED, повторное применение APPLIED, тест паспорта проходит.
 echo "== rollback 0359 (db/ops/rollback-0359-club-profile.sql)"
 st359() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0359_club_profile" {print $3}'; }
 st360() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0360_club_profile_short_logo" {print $3}'; }
 st362() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0362_club_invite_login" {print $3}'; }
 # Откат 0422 (#1020): функции снова из 0353, 0379 и 0380 (их строки APPLIED); повторное применение APPLIED, тест проходит.
-# Затем 0422 снимается перед откатами пакета: она пересоздаёт функции 0379 и 0380.
-st422() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="${1:-0422_session_moved_unscheduled}" '$1 == m {print $3}'; }
+# Своя чистая база: к этому месту тесты конкурентности уже оставили в "$DB" клубы с теми же id, что в фикстурах теста 0422.
+# Затем 0422 снимается в "$DB" перед откатами пакета: она пересоздаёт функции 0379 и 0380.
+st422() { $PSQL -q -At -d "$rb422" -f db/ops/preflight.sql | awk -F'|' -v m="${1:-0422_session_moved_unscheduled}" '$1 == m {print $3}'; }
 echo "== rollback 0422 (db/ops/rollback-0422-session-moved-unscheduled.sql)"
+rb422="${DB}_rb422"
+$PSQL -q -d postgres -c "drop database if exists $rb422" -c "create database $rb422"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb422" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$rb422" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0422: миграция $f не применилась"; fail=1; }
+done
 if [ "$(st422)" = APPLIED ] \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0422-session-moved-unscheduled.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb422" -f db/ops/rollback-0422-session-moved-unscheduled.sql >/dev/null 2>&1 \
    && [ "$(st422)" = NOT_APPLIED ] \
    && [ "$(st422 0353_parent_calendar_invited_matches)$(st422 0379_club_isolation_payments)$(st422 0380_club_isolation_players)" = APPLIEDAPPLIEDAPPLIED ] \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0422_session_moved_unscheduled.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb422" -f db/migrations/0422_session_moved_unscheduled.sql >/dev/null 2>&1 \
    && [ "$(st422)" = APPLIED ] \
-   && out422=$($PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_session_special_1020_test.sql 2>&1) \
+   && out422=$($PSQL -q -v ON_ERROR_STOP=1 -d "$rb422" -f db/tests/rls_session_special_1020_test.sql 2>&1) \
    && ! echo "$out422" | grep -qE 'not ok|Looks like you (failed|planned)'; then
   echo "ok - rollback 0422 вернул функции 0353, 0379 и 0380; повторное применение дает APPLIED и тест проходит"
 else echo "${out422:-}" | grep -E '^ *not ok|ERROR' || true; echo "not ok - rollback 0422 не отработал (0422=$(st422))"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb422"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0422-session-moved-unscheduled.sql >/dev/null 2>&1 || { echo "not ok - rollback 0422 перед откатом 0387"; fail=1; }
-# Откат 0421 (группы и доступ из приложения): 0387 остается APPLIED; повторное применение и тест проходят. Затем 0421 снимается перед откатом 0387.
-st421() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0421_club_owner_setup" {print $3}'; }
-echo "== rollback 0421 (db/ops/rollback-0421-club-owner-setup.sql)"
-if [ "$(st421)" = APPLIED ] \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0421-club-owner-setup.sql >/dev/null 2>&1 \
-   && [ "$(st421)" = NOT_APPLIED ] \
-   && [ "$($PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0387_second_club_launch" {print $3}')" = APPLIED ] \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0421_club_owner_setup.sql >/dev/null 2>&1 \
-   && [ "$(st421)" = APPLIED ] \
-   && out421=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_club_owner_setup_test.sql 2>&1) \
-   && ! printf '%s\n' "$out421" | grep -q '^not ok' && printf '%s\n' "$out421" | grep -q '^ok'; then
-  echo "ok - rollback 0421 вернул прежние функции, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
-else echo "${out421:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0421 не отработал (0421=$(st421))"; fail=1; fi
-$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0421-club-owner-setup.sql >/dev/null 2>&1 || { echo "not ok - rollback 0421 перед откатом 0387"; fail=1; }
 # Откат 0388 (#828): гость не читает фото клуба, 0381 остается APPLIED; повторное применение снова APPLIED, тест проходит.
 # Затем 0388 снимается: ее политика держит колонку club_photos.club_id, которую убирает откат 0381.
 st388() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
@@ -1536,6 +1509,20 @@ if [ "$(st388 0388_club_photos_guest_read)" = APPLIED ] \
   echo "ok - rollback 0388 закрыл фото клуба гостю, повторное применение дает APPLIED и тест проходит"
 else echo "${out388:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0388 не отработал (0388=$(st388 0388_club_photos_guest_read))"; fail=1; fi
 $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0388-club-photos-guest-read.sql >/dev/null 2>&1 || { echo "not ok - rollback 0388 перед откатом пакета"; fail=1; }
+# Откат 0421 (группы и доступ из приложения): 0387 остается APPLIED; повторное применение и тест проходят. Затем 0421 снимается перед откатом 0387.
+st421() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0421_club_owner_setup" {print $3}'; }
+echo "== rollback 0421 (db/ops/rollback-0421-club-owner-setup.sql)"
+if [ "$(st421)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0421-club-owner-setup.sql >/dev/null 2>&1 \
+   && [ "$(st421)" = NOT_APPLIED ] \
+   && [ "$($PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0387_second_club_launch" {print $3}')" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0421_club_owner_setup.sql >/dev/null 2>&1 \
+   && [ "$(st421)" = APPLIED ] \
+   && out421=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_club_owner_setup_test.sql 2>&1) \
+   && ! printf '%s\n' "$out421" | grep -q '^not ok' && printf '%s\n' "$out421" | grep -q '^ok'; then
+  echo "ok - rollback 0421 вернул прежние функции, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
+else echo "${out421:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0421 не отработал (0421=$(st421))"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0421-club-owner-setup.sql >/dev/null 2>&1 || { echo "not ok - rollback 0421 перед откатом 0387"; fail=1; }
 # Откат 0387 (#1236 этап 4): без создания клуба и правил общего бота; 0384 остается APPLIED, 0387 NOT_APPLIED;
 # повторное применение снова APPLIED, тест проходит. Затем 0387 снимается перед откатом 0384.
 st387() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0387_second_club_launch" {print $3}'; }
@@ -1780,6 +1767,25 @@ if [ "$(st359)" = APPLIED ] \
    && ! printf '%s\n' "$out359" | grep -q '^not ok' && printf '%s\n' "$out359" | grep -q '^ok'; then
   echo "ok - rollback 0359 убрал паспорт клуба, preflight NOT_APPLIED; повторное применение дает APPLIED и тест паспорта проходит"
 else echo "${out359:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0359 не отработал (0359=$(st359))"; fail=1; fi
+# Откат 0369 (#893): match_stats снова как в 0082 (без условия lifecycle_status), preflight NOT_APPLIED;
+# повторное применение возвращает APPLIED и тест 0369 проходит.
+echo "== rollback 0369 (db/ops/rollback-0369-match-stats-not-cancelled.sql)"
+rb369="${DB}_rb369"
+$PSQL -q -d postgres -c "drop database if exists $rb369" -c "create database $rb369"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb369" -f db/tests/setup_local.sql
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$rb369" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0369: миграция $f не применилась"; fail=1; }
+st369() { $PSQL -q -At -d "$rb369" -f db/ops/preflight.sql | awk -F'|' '$1 == "0369_match_stats_not_cancelled" {print $3}'; }
+if [ "$(st369)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb369" -f db/ops/rollback-0369-match-stats-not-cancelled.sql >/dev/null 2>&1 \
+   && [ "$(st369)" = NOT_APPLIED ] \
+   && [ "$($PSQL -q -At -d "$rb369" -c "select prosrc not like '%lifecycle_status%' from pg_proc where oid = to_regprocedure('public.match_stats(date,date,text)')")" = t ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb369" -f db/migrations/0369_match_stats_not_cancelled.sql >/dev/null 2>&1 \
+   && [ "$(st369)" = APPLIED ] \
+   && out369=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$rb369" -f db/tests/rls_match_stats_not_cancelled_test.sql 2>&1) \
+   && ! printf '%s\n' "$out369" | grep -q '^not ok' && printf '%s\n' "$out369" | grep -q '^ok'; then
+  echo "ok - rollback 0369 вернул match_stats из 0082, preflight NOT_APPLIED; повторное применение дает APPLIED и тест 0369 проходит"
+else echo "${out369:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0369 не отработал (0369=$(st369))"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb369"
 # Откат 0358 (#887): функции server_now() нет, preflight NOT_APPLIED;
 # повторное применение возвращает APPLIED и тест 0358 проходит.
 echo "== rollback 0358 (db/ops/rollback-0358-server-now.sql)"
@@ -1883,6 +1889,7 @@ else echo "${out389:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollba
 $PSQL -q -d postgres -c "drop database if exists $rb385"
 # 0390 («Не придем»): на базе без неё строка NOT_APPLIED; откат убирает функции, но оставляет предупреждения; повторное применение дает APPLIED.
 preflight_partial "без 0412" '0412_parent_history_opening_balance' 0412_parent_history_opening_balance
+preflight_partial "без 0390, 0391 и 0392" '0390_training_absences|0391_missed_trainings|0392_child_month' 0390_training_absences 0391_missed_trainings 0392_child_month
 preflight_partial "без 0390, 0391, 0392 и 0397" '0390_training_absences|0391_missed_trainings|0392_child_month|0397_quarter_summary' 0390_training_absences 0391_missed_trainings 0392_child_month 0397_quarter_summary
 echo "== rollback 0390 (db/ops/rollback-0390-training-absences.sql)"
 rb390="${DB}_rb390"
