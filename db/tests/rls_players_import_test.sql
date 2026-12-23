@@ -39,22 +39,22 @@ select is(has_function_privilege(r, f, 'execute'), r = 'authenticated', r||' '||
   unnest(array['public.players_import(uuid,jsonb,boolean)','public.players_import_undo(uuid)','public.players_import_list()']) f;
 select ok(not has_function_privilege(r, f, 'execute'), r||' закрыта '||f) from unnest(array['anon','authenticated','service_role']) r,
   unnest(array['public.player_name_key(text)','public.players_import_date(text)','public.players_import_used(uuid[])']) f;
-select ok((select relrowsecurity from pg_class where oid = 'public.player_imports'::regclass), 'З1: [public.player_imports] rls включена');
+select ok((select relrowsecurity from pg_class where oid = 'public.player_imports'::regclass), 'З1: RLS на player_imports включена');
 select ok(not has_table_privilege(r, 'public.player_imports', p), r||' не имеет '||p||' на player_imports')
   from unnest(array['anon','authenticated','service_role']) r, unnest(array['select','insert','update','delete']) p;
 
 select pg_temp.login(12);
-select throws_ok($$select players_import(gen_random_uuid(),'[{"n":1,"name":"Новый Игрок"}]',true)$$,'42501','forbidden','З1: [public.players_import(uuid,jsonb,boolean)] direct тренер');
-select throws_ok($$select players_import_undo(gen_random_uuid())$$,'42501','forbidden','З1: [public.players_import_undo(uuid)] direct тренер');
-select throws_ok($$select * from players_import_list()$$,'42501','forbidden','З1: [public.players_import_list()] direct тренер');
+select throws_ok($$select players_import(gen_random_uuid(),'[{"n":1,"name":"Новый Игрок"}]',true)$$,'42501','forbidden','[public.players_import(uuid,jsonb,boolean)] direct');
+select throws_ok($$select players_import_undo(gen_random_uuid())$$,'42501','forbidden','[public.players_import_undo(uuid)] direct');
+select throws_ok($$select * from players_import_list()$$,'42501','forbidden','[public.players_import_list()] direct');
 select pg_temp.login(13);
-select throws_ok($$select players_import(gen_random_uuid(),'[{"n":1,"name":"Новый Игрок"}]',true)$$,'42501','forbidden','З1: [public.players_import(uuid,jsonb,boolean)] direct родитель');
-select throws_ok($$select players_import_undo(gen_random_uuid())$$,'42501','forbidden','З1: [public.players_import_undo(uuid)] direct родитель');
-select throws_ok($$select * from players_import_list()$$,'42501','forbidden','З1: [public.players_import_list()] direct родитель');
+select throws_ok($$select players_import(gen_random_uuid(),'[{"n":1,"name":"Новый Игрок"}]',true)$$,'42501','forbidden','З1: players_import, родитель');
+select throws_ok($$select players_import_undo(gen_random_uuid())$$,'42501','forbidden','З1: players_import_undo, родитель');
+select throws_ok($$select * from players_import_list()$$,'42501','forbidden','З1: players_import_list, родитель');
 select pg_temp.login(14);
-select throws_ok($$select players_import(gen_random_uuid(),'[{"n":1,"name":"Новый Игрок"}]',true)$$,'42501','forbidden','З1: [public.players_import(uuid,jsonb,boolean)] direct ребенок');
-select throws_ok($$select players_import_undo(gen_random_uuid())$$,'42501','forbidden','З1: [public.players_import_undo(uuid)] direct ребенок');
-select throws_ok($$select * from players_import_list()$$,'42501','forbidden','З1: [public.players_import_list()] direct ребенок');
+select throws_ok($$select players_import(gen_random_uuid(),'[{"n":1,"name":"Новый Игрок"}]',true)$$,'42501','forbidden','З1: players_import, ребенок');
+select throws_ok($$select players_import_undo(gen_random_uuid())$$,'42501','forbidden','З1: players_import_undo, ребенок');
+select throws_ok($$select * from players_import_list()$$,'42501','forbidden','З1: players_import_list, ребенок');
 reset role;
 
 select pg_temp.login(11);
@@ -70,7 +70,7 @@ select is(pg_temp.codes(jsonb_build_array(jsonb_build_object('n',1,'name','Аа 
   jsonb_build_object('n',3,'name','Дд Ее','number','7','group',pg_temp.uid(32)),jsonb_build_object('n',4,'name','Жж Зз','number','7'),jsonb_build_object('n',5,'name','Ии Кк','number',99,'group',pg_temp.uid(31)))),
   '1:number,2:number,3:number_group,4:number_group','З10: номер 1–99 и только у команды');
 select is(pg_temp.codes(jsonb_build_array(jsonb_build_object('n',1,'name','Аа Бб','sex','x'),jsonb_build_object('n',2,'name','Вв Гг','position',repeat('я',41)),jsonb_build_object('n',3,'name','Дд Ее','group',pg_temp.uid(39)),
-  jsonb_build_object('n',4,'name','Жж Зз','group','U10-A'),jsonb_build_object('n',5,'name','Ии Кк','sex','f','position','Вратарь'))),'1:sex,2:position,3:group,4:group','З5, З10: пол, позиция, [public.players_import(uuid,jsonb,boolean)] cross-club группа');
+  jsonb_build_object('n',4,'name','Жж Зз','group','U10-A'),jsonb_build_object('n',5,'name','Ии Кк','sex','f','position','Вратарь'))),'1:sex,2:position,3:group,4:group','З5, З10: пол, позиция, группа чужого клуба');
 select throws_ok($$select players_import(null,'[{"n":1,"name":"Аа Бб"}]',true)$$,'22023','invalid request','З9: ключ запроса обязателен');
 select throws_ok($$select players_import(gen_random_uuid(),'{}',true)$$,'22023','invalid rows','З10: не массив');
 select throws_ok($$select players_import(gen_random_uuid(),'[]',true)$$,'22023','invalid rows','З10: пустой список');
@@ -133,12 +133,12 @@ select is((select count(*)::int from players where club_id = pg_temp.uid(1)),5,'
 
 -- [public.players_import_list()] cross-club, [public.players_import_undo(uuid)] cross-club
 select pg_temp.login(21);
-select is((select count(*)::int from players_import_list()),0,'З1: [public.players_import_list()] cross-club список пуст');
-select throws_ok(format('select players_import_undo(%L)',(select v->>'id' from res where k='one')),'P0002','import not found','З1: [public.players_import_undo(uuid)] cross-club отказ');
+select is((select count(*)::int from players_import_list()),0,'[public.players_import_list()] cross-club');
+select throws_ok(format('select players_import_undo(%L)',(select v->>'id' from res where k='one')),'P0002','import not found','[public.players_import_undo(uuid)] cross-club');
 select is((select (r->>'ok') from players_import(pg_temp.uid(101),'[{"n":1,"name":"Королев Семен","birth":"2017-05-01"}]',true) r),'true','З9: ключ запроса свой у каждого клуба');
 select throws_ok($$insert into players(club_id,full_name) values (pg_temp.uid(1),'Прямая Вставка')$$,'42501',null,'З1: прямой INSERT в чужой клуб запрещен');
 reset role;
-select is((select count(*)::int from players where club_id = pg_temp.uid(2) and full_name='Королев Семен'),1,'З7: игрок клуба А повтором в клубе Б не считается');
+select is((select count(*)::int from players where club_id = pg_temp.uid(2) and full_name='Королев Семен'),1,'[public.players_import(uuid,jsonb,boolean)] cross-club');
 
 -- З12: отмена
 select pg_temp.login(15);
@@ -174,9 +174,9 @@ reset role;
 select is((select array_agg(id order by id) from players where club_id = pg_temp.uid(1)),array[pg_temp.uid(41),pg_temp.uid(42)],'З12: остались только прежние игроки');
 select is((select count(*)::int from audit_log a, before_cnt b where a.id > coalesce(b.a,0) and a.action='players_import_undo' and a.after->>'deleted'='3'),1,'З13: отмена в журнале один раз');
 
-select throws_ok($$insert into player_imports(club_id,request_id,rows_hash,player_ids,skipped) select club_id,request_id,'x','{}',0 from player_imports where request_id=pg_temp.uid(101) limit 1$$,'23505',null,'З9: [public.player_imports] constraint один ключ запроса на клуб');
+select throws_ok($$insert into player_imports(club_id,request_id,rows_hash,player_ids,skipped) select club_id,request_id,'x','{}',0 from player_imports where request_id=pg_temp.uid(101) limit 1$$,'23505',null,'[public.player_imports] constraint');
 select pg_temp.login(11);
-select throws_ok($$select * from player_imports$$,'42501',null,'З1: [public.player_imports] rls прямое чтение закрыто');
+select throws_ok($$select * from player_imports$$,'42501',null,'[public.player_imports] rls');
 reset role;
 
 -- З12 страж: каждая таблица с игроком либо создается сама при добавлении, либо мешает отмене
