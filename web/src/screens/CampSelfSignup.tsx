@@ -1,3 +1,4 @@
+import { CampChatSettings } from './CampChat';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { coachError, fmtDate } from '../lib/coach';
@@ -247,6 +248,8 @@ export function CampSettings({ camp, onPatched }: { camp: CampLite; onPatched: (
         : <p className="muted" style={{ margin: '4px 0' }}>{tr('Ссылка появится, когда в «Настройки клуба» → «Паспорт клуба» указан бот Telegram.')}</p>)}
       {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
       <button type="button" className="ks-btn" disabled={busy || !capOk} onClick={() => void save()}>{tr('Сохранить настройки')}</button>
+
+      <CampChatSettings key={camp.id} campId={camp.id} />
 
       <h3>{tr('Условия отмены')}</h3>
       <p className="muted" style={{ margin: '4px 0' }}>{version === null ? (loaded ? tr('Условия еще не заданы.') : '') : tr('Версия условий: {version}', { version })}</p>

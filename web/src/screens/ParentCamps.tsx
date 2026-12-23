@@ -1,3 +1,4 @@
+import { CampChatButton } from './CampChat';
 import { DiaryFamily } from './CampDiary';
 import { BackNav } from '../ui/nav';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
@@ -369,6 +370,7 @@ function CampCard({ camp: sourceCamp, onBack, calendarTarget }: { camp: Camp; on
         </section>
       )}
       {!docsFailed && docs && docs.length > 0 && <Docs docs={docs} />}
+      {registered.length > 0 && <CampChatButton key={camp.id} campId={camp.id} />}
     </main></>
   );
 }
