@@ -19,6 +19,26 @@
       ],
       "test": "rls_price_period_test.sql",
       "concurrency": "concurrency_price_period.sh"
+    },
+    "public.ind_holiday_preview(date,date)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_individual_holiday_test.sql"
+    },
+    "public.ind_holiday_set(date,date,text,boolean)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_individual_holiday_test.sql",
+      "concurrency": "concurrency_individual_holiday.sh"
+    },
+    "public.ind_holiday_clear(date,date)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_individual_holiday_test.sql",
+      "concurrency": "concurrency_individual_holiday.sh"
     }
   },
   "exceptions": []

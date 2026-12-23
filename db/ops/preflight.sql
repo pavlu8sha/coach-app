@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0439 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0440 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1535,6 +1535,14 @@ with m(migration, applied) as (values
         and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 3
     and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.price_period_check(uuid[],date,date,numeric)'), to_regprocedure('public.price_period_rows(uuid,uuid[],date,date)'))
         and p.prosecdef and p.proconfig = array['search_path=""'] and not has_function_privilege('authenticated', p.oid, 'execute')) = 2
+  ), false)),
+  ('0440_individual_holiday', coalesce((
+    exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'individual_skips' and column_name = 'holiday')
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.ind_holiday_preview(date,date)'), to_regprocedure('public.ind_holiday_set(date,date,text,boolean)'), to_regprocedure('public.ind_holiday_clear(date,date)'))
+        and p.prosecdef and p.proconfig = array['search_path=""']
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 3
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.ind_holiday_check(date,date)'), to_regprocedure('public.ind_holiday_rows(uuid,date,date)'))
+        and p.prosecdef and not has_function_privilege('authenticated', p.oid, 'execute')) = 2
   ), false)),
   ('0411_coach_squad_read', coalesce((
     exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.coach_squad(uuid,uuid)')

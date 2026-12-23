@@ -1048,6 +1048,8 @@ preflight_partial "без 0280" '0280_schedule_day_change|0310_parent_calendar_c
 preflight_partial "без 0427" '0427_schedule_holiday_speed' 0427_schedule_holiday_speed
 # 0439 (цена на период): без нее строка NOT_APPLIED.
 preflight_partial "без 0439" '0439_price_period' 0439_price_period
+# 0440 (каникулы индивидуальных и вратарских): без нее строка NOT_APPLIED.
+preflight_partial "без 0440" '0440_individual_holiday' 0440_individual_holiday
 preflight_partial "без 0310" '0310_parent_calendar_cancelled_slot|0353_parent_calendar_invited_matches|0422_session_moved_unscheduled' 0310_parent_calendar_cancelled_slot
 # 0364 (перевод игрока в другую группу): на базе без неё строка 0364 даёт NOT_APPLIED, preflight не падает.
 # 0401 дополняет тело player_transfer_group из 0364: без 0364 ее тоже нет; без одной 0401 строка 0364 остается APPLIED.
@@ -1315,6 +1317,8 @@ echo "== db/tests/concurrency_schedule_holiday.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_schedule_holiday.sh || fail=1
 echo "== db/tests/concurrency_price_period.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_price_period.sh || fail=1
+echo "== db/tests/concurrency_individual_holiday.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_individual_holiday.sh || fail=1
 echo "== db/tests/concurrency_quarter_note.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_quarter_note.sh || fail=1
 echo "== db/tests/concurrency_player_transfer_group_1367.sh"
