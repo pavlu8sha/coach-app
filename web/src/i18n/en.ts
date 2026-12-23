@@ -946,6 +946,7 @@ export const EN: Record<string, string> = {
   'Нет доступа': 'No access',
   'Открыть на карте': 'Open in maps',
   'Нет связи. Проверьте интернет и попробуйте еще раз.': 'No connection. Check the internet and try again.',
+  'База не успела выполнить действие, оно не сохранено. Попробуйте еще раз. Если не поможет, сообщите администратору.': 'The database ran out of time, so this action was not saved. Try again. If it keeps happening, tell the administrator.',
   'Не удалось выполнить действие. Попробуйте еще раз.': 'Could not complete the action. Please try again.',
   'Нет прав на это действие.': 'You do not have rights for this action.',
   'Эта функция еще не установлена в базе. Сообщите администратору.': 'This function is not installed in the database yet. Tell the administrator.',
