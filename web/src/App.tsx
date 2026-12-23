@@ -291,7 +291,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
       // дети по серверному списку (my_children, 0215): тот же предикат доступа, что в RLS; ошибка не открывает вкладку «Ребенок»
       const [mine, currencyError] = await Promise.all([loadMyChildren(), loadClubCurrency(userId)]);
       if (!current()) return;
-      if (currencyError) return failSections('валюта клуба', currencyError); // суммы без верной валюты не показываем (0422)
+      if (currencyError) return failSections('валюта клуба', currencyError); // суммы без верной валюты не показываем (0423)
       // #1360: ошибка чтения детей, групп тренера или локаций не равна «ничего нет»: иначе родитель или тренер молча попадает в чужой набор разделов
       if (mine.error) return failSections('список детей', mine.error);
       const kidsCount = mine.kids?.length ?? 0;

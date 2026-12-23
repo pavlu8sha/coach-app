@@ -10,7 +10,7 @@ import { setLangForTests, tr } from '../i18n';
 import ClubCurrency from '../screens/ClubCurrency';
 
 const src = import.meta.glob('../**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-const migration = import.meta.glob('../../../db/migrations/0422_club_currency.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const migration = import.meta.glob('../../../db/migrations/0423_club_currency.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
 it('Э1: знак клуба в суммах, подписях и настройках; подстановки не меняются', () => {
   expect(gel(30)).toBe('30 ₾');
@@ -37,7 +37,7 @@ it('Э1: вне tr() и списка валют знака ₾ в коде не�
   expect(bad).toEqual([]);
 });
 
-it('В1: список и знаки совпадают с миграцией 0422', () => {
+it('В1: список и знаки совпадают с миграцией 0423', () => {
   const sql = Object.values(migration)[0];
   const body = sql.slice(sql.indexOf('club_currency_sign'), sql.indexOf('club_money_started'));
   const server = Object.fromEntries([...body.matchAll(/when '([A-Z]{3})' then '([^']+)'/g)].map(m => [m[1], m[2]]));
@@ -54,7 +54,7 @@ it('В7: граница суммы зависит от валюты', () => {
   expect(settingError(settingDef('visit.fee')!, '150000')).toBeNull();
 });
 
-it('Э2: 0422 не применена: ₾; сбой: последняя известная валюта этого человека, иначе ошибка', async () => {
+it('Э2: 0423 не применена: ₾; сбой: последняя известная валюта этого человека, иначе ошибка', async () => {
   fake.rpc.club_currency = () => ({ error: { code: 'PGRST202', message: 'no' } });
   expect(await loadClubCurrency('a')).toBeNull();
   expect(currencySign()).toBe('₾');

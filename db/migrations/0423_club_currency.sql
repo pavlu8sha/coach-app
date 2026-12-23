@@ -1,9 +1,9 @@
--- 0422 (#1236): валюта клуба. Условия: docs/CLUB_CURRENCY_ACCEPTANCE.md. Требует 0359. Откат: db/ops/rollback-0422-club-currency.sql.
+-- 0423 (#1236): валюта клуба. Условия: docs/CLUB_CURRENCY_ACCEPTANCE.md. Требует 0359. Откат: db/ops/rollback-0423-club-currency.sql.
 -- Тела существующих функций не переписываются: в текущем определении заменяется только знак ₾ (точное место проверяется),
 -- поэтому правки других миграций в этих функциях сохраняются.
 set check_function_bodies = off;
 
-alter table public.club_profile add column if not exists currency text not null default 'GEL'
+alter table if exists public.club_profile add column if not exists currency text not null default 'GEL'
   constraint club_profile_currency_known check (currency in ('GEL', 'AMD', 'AZN', 'KZT', 'UZS', 'KGS', 'BYN', 'UAH', 'MDL', 'RUB', 'USD', 'EUR', 'GBP', 'TRY', 'PLN', 'RSD', 'ILS', 'AED'));
 
 create or replace function public.club_currency_sign(c uuid) returns text
@@ -80,7 +80,7 @@ begin
     ('public.owner_pay_rate_event_set(text,text,numeric,text)', $q$|| ' ₾: ' ||$q$, $q$|| ' ' || public.club_currency_sign(club) || ': ' ||$q$),
     ('public.owner_salary_calc_apply(date)', $q$owner_private.salary_calc_basis(c.source, c.work_date, c.title, c.rate_amount, c.rate_valid_from)$q$,
       $q$replace(owner_private.salary_calc_basis(c.source, c.work_date, c.title, c.rate_amount, c.rate_valid_from), ' ₾ с ', ' ' || public.club_currency_sign(club) || ' с ')$q$),
-    ('public.camp_public(text)', $q$'bot', (select p.bot_username$q$, $q$'currency', public.club_currency_sign(c.club_id), 'bot', (select p.bot_username$q$),
+    ('public.camp_public(text)', $q$'booking_fee', c.booking_fee,$q$, $q$'currency', public.club_currency_sign(c.club_id), 'booking_fee', c.booking_fee,$q$),
     ('public.booking_options_by_telegram(bigint)', $q$return jsonb_build_object('ok', true, 'sessions', out);$q$,
       $q$return jsonb_build_object('ok', true, 'sessions', out, 'currency', (select club_currency_sign(x.club_id) from users x where x.id = u));$q$),
     -- В7: в сумах, тенге и драмах обычные суммы в сотни и тысячи раз больше: верхняя граница как у расходов владельца, 10 000 000.
@@ -91,13 +91,13 @@ begin
     ('public.owner_pay_rate_event_set(text,text,numeric,text)', 'amt > 100000 ', 'amt > 10000000 '),
     ('public.owner_pay_rate_add(text,text,numeric,date)', 'amt > 100000 ', 'amt > 10000000 '),
     -- В8: взносы за визит меняются в «Настройках клуба», изменения видны в истории настроек.
-    ('public.club_setting_history_key(text)', $q$'brand.color'$q$, $q$'brand.color','visit.fee','own_visit.fee'$q$)
+    ('public.club_setting_history_key(text)', $q$'points_start'$q$, $q$'points_start','visit.fee','own_visit.fee'$q$)
   ) v(sig, old_s, new_s) loop
     if to_regprocedure(r.sig) is null then continue; end if;
     def := pg_get_functiondef(to_regprocedure(r.sig));
     if position(r.new_s in def) > 0 then continue; end if;
     n := (length(def) - length(replace(def, r.old_s, ''))) / length(r.old_s);
-    if n <> 1 then raise exception '0422: % изменена, место знака валюты найдено % раз', r.sig, n; end if;
+    if n <> 1 then raise exception '0423: % изменена, место знака валюты найдено % раз', r.sig, n; end if;
     execute replace(def, r.old_s, r.new_s);
   end loop;
 end $m$;

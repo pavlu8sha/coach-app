@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 import { isCurrency, setCurrency, type CurrencyCode } from './currency';
 
-// Загрузка валюты клуба (club_currency, миграция 0422; docs/CLUB_CURRENCY_ACCEPTANCE.md Э2, Э3).
+// Загрузка валюты клуба (club_currency, миграция 0423; docs/CLUB_CURRENCY_ACCEPTANCE.md Э2, Э3).
 // Последнее значение хранится на устройстве вместе с владельцем: при сбое сети суммы не получают чужой знак.
 const STORE = 'ks-club-currency';
 let owner: string | null = null;
@@ -25,7 +25,7 @@ function save(v: { uid: string; code: CurrencyCode } | null): void {
 }
 
 export interface ClubCurrencyState { currency: CurrencyCode; canChange: boolean }
-/** Ответ сервера; missing — 0422 еще не применена. */
+/** Ответ сервера; missing — 0423 еще не применена. */
 export async function readClubCurrency(): Promise<{ state: ClubCurrencyState | null; missing: boolean; error: unknown }> {
   try {
     const { data, error } = await supabase.rpc('club_currency');

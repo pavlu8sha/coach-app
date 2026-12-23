@@ -5,7 +5,7 @@ import { clubCurrencySaved, readClubCurrency, type ClubCurrencyState } from '../
 import { supabase } from '../lib/supabase';
 import { tr } from '../i18n';
 
-// «Валюта клуба» в «Настройках клуба» (миграция 0422, docs/CLUB_CURRENCY_ACCEPTANCE.md Э4). Можно ли менять, решает сервер.
+// «Валюта клуба» в «Настройках клуба» (миграция 0423, docs/CLUB_CURRENCY_ACCEPTANCE.md Э4). Можно ли менять, решает сервер.
 const title = (c: CurrencyCode) => `${tr(CURRENCIES[c].name)}, ${CURRENCIES[c].sign}`;
 
 export default function ClubCurrency({ clubId, onSaved }: { clubId: string; onSaved: () => void }) {
@@ -24,7 +24,7 @@ export default function ClubCurrency({ clubId, onSaved }: { clubId: string; onSa
   }, []);
   useEffect(() => { void load(); }, [load]);
   useDirtyGuard(!!state && code !== state.currency);
-  if (failed === 'missing') return null; // 0422 еще не применена
+  if (failed === 'missing') return null; // 0423 еще не применена
 
   const save = async () => {
     if (busy || !state) return;

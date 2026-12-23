@@ -1,11 +1,11 @@
-// Валюта клуба (миграция 0422, docs/CLUB_CURRENCY_ACCEPTANCE.md). Здесь только список и текущее значение: без сервера и хранения,
+// Валюта клуба (миграция 0423, docs/CLUB_CURRENCY_ACCEPTANCE.md). Здесь только список и текущее значение: без сервера и хранения,
 // чтобы модуль могли использовать i18n и публичная страница сбора. Загружает валюту lib/clubCurrency.ts.
 export type CurrencyCode = 'GEL' | 'AMD' | 'AZN' | 'KZT' | 'UZS' | 'KGS' | 'BYN' | 'UAH' | 'MDL' | 'RUB' | 'USD' | 'EUR' | 'GBP' | 'TRY' | 'PLN' | 'RSD' | 'ILS' | 'AED';
 interface Currency { sign: string; name: string; max: number }
 const TYPO = 100_000; // защита от опечатки в форме
 const SMALL = 10_000_000; // валюты, где обычные суммы в десятки и тысячи раз больше; граница базы такая же
 
-/** Знаки совпадают с club_currency_sign (0422). Названия переводятся при показе. */
+/** Знаки совпадают с club_currency_sign (0423). Названия переводятся при показе. */
 export const CURRENCIES: Record<CurrencyCode, Currency> = {
   GEL: { sign: '₾', name: 'Грузинский лари', max: TYPO },
   AMD: { sign: '֏', name: 'Армянский драм', max: SMALL },

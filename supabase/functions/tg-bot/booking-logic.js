@@ -10,7 +10,7 @@ const SESSION = new RegExp(`^bs:(${UUID})$`);
 const BOOK = new RegExp(`^bc:(${UUID}):([0-9a-f]{8})$`);
 const WAIT = new RegExp(`^bw:(${UUID}):([0-9a-f]{8})$`);
 const MAX_SESSIONS = 10;
-// Знак валюты клуба приходит с занятиями (0422); до миграции ₾, как раньше.
+// Знак валюты клуба приходит с занятиями (0423); до миграции ₾, как раньше.
 const signOf = opts => (typeof opts.currency === 'string' && opts.currency ? opts.currency : '₾');
 const money = (p, sign) => (p == null || Number.isNaN(Number(p)) ? '' : ` · ${Number(p)} ${sign}`);
 

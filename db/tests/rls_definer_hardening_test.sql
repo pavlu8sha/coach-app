@@ -246,7 +246,7 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'child_month_summary', 'month_notes_list', 'month_note_set',
         -- 0421: группы ведёт администратор своего клуба (is_admin() и my_club внутри), права выдаёт только активный Owner (is_owner внутри)
         'group_admin_list', 'group_save', 'group_delete', 'club_access_list', 'club_access_set',
-        -- 0422: валюту клуба читает любой вошедший (только код своего клуба), меняет администратор своего клуба (is_admin() и my_club внутри)
+        -- 0423: валюту клуба читает любой вошедший (только код своего клуба), меняет администратор своего клуба (is_admin() и my_club внутри)
         'club_currency', 'club_currency_set');
 
 select is(

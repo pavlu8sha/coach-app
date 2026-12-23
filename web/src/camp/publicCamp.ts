@@ -28,7 +28,7 @@ export function campSlugFromPath(pathname: string): string | null {
 export const telegramLink = (slug: string, bot: string | null | undefined) => botLink(bot, `camp_${slug}`);
 
 const fmtDate = (iso: string) => iso.split('-').reverse().join('.');
-let sign = '₾'; // знак валюты клуба сбора приходит в ответе (0422)
+let sign = '₾'; // знак валюты клуба сбора приходит в ответе (0423)
 const money = (n: number) => `${Math.round(Number(n) * 100) / 100} ${sign}`;
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: string): HTMLElementTagNameMap[K] {

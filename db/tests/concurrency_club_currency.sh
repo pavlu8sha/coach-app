@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# 0422: одновременная смена валюты клуба. Запуск из scripts/run-db-tests.sh после миграций.
+# 0423: одновременная смена валюты клуба. Запуск из scripts/run-db-tests.sh после миграций.
 set -euo pipefail
 DB="${DB_NAME:-kickstart_test}"
 PSQL="${PSQL:-psql}"
 q() { $PSQL -q -v ON_ERROR_STOP=1 -t -A -d "$DB" "$@"; }
-C=04220000-0000-0000-0000-00000000c001; A=04220000-0000-0000-0000-00000000c011
+C=04230000-0000-0000-0000-00000000c001; A=04230000-0000-0000-0000-00000000c011
 as() { echo "select set_config('role','authenticated',false), set_config('request.jwt.claims', json_build_object('sub','$A','role','authenticated')::text, false);"; }
 q <<SQL
-insert into clubs (id, name) values ('$C', 'Конкурентность 0422');
-insert into club_profile (club_id, title, bot_username, invite_code) values ('$C', 'Конкурентность 0422', 'conc_422_bot', 'conc-422');
-insert into users (id, telegram_id, club_id, display_name, is_admin) values ('$A', 4229911, '$C', 'Админ', true);
+insert into clubs (id, name) values ('$C', 'Конкурентность 0423');
+insert into club_profile (club_id, title, bot_username, invite_code) values ('$C', 'Конкурентность 0423', 'conc_423_bot', 'conc-423');
+insert into users (id, telegram_id, club_id, display_name, is_admin) values ('$A', 4239911, '$C', 'Админ', true);
 SQL
 { as; echo "begin; select club_currency_set('$C','AMD'); select pg_sleep(1); commit;"; } | $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" >/dev/null & a=$!
 sleep 0.4
