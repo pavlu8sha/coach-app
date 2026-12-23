@@ -14,6 +14,8 @@ import { Catalog, RequirementEditor, useCatalog } from './EquipmentCatalog';
 import { NewOrder } from './EquipmentNewOrder';
 import { useEquipmentExport } from './useEquipmentExport';
 import { OrderView } from './EquipmentOrderView';
+import { useClub } from '../lib/clubProfile';
+import { equipmentLink } from '../lib/equipmentLink';
 
 const issueState = (o: Order) => issueStateLabel(o.equipment_order_lines, o.equipment_issues);
 
@@ -25,6 +27,34 @@ const missingOf = (o: Pick<Order, 'number' | 'equipment_order_lines'>): string[]
   if (lines.length > 0 && !(o.number ?? '').trim() && lines.some(l => !/гетр|носк/i.test(l.kit))) m.push(tr('номер'));
   return m;
 };
+
+// Ссылка родителю на «Профиль → Экипировка» (docs/EQUIPMENT_LINK_ACCEPTANCE.md, Э6). Без бота в паспорте клуба ссылки нет.
+function ParentLink() {
+  const url = equipmentLink(useClub()?.botUsername);
+  const [state, setState] = useState<'idle' | 'done' | 'error'>('idle');
+  if (!url) return null;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setState('done');
+      setTimeout(() => setState('idle'), 1800);
+    } catch {
+      setState('error');
+    }
+  };
+  return (
+    <>
+      <button type="button" className="ks-btn secondary" onClick={() => void copy()}>{state === 'done' ? tr('Ссылка скопирована') : tr('Скопировать ссылку для родителя')}</button>
+      {state === 'error' && (
+        <div role="alert" className="ks-muted" style={{ marginTop: 8, fontSize: 13 }}>
+          {tr('Не удалось скопировать. Выделите ссылку вручную:')}
+          <span style={{ display: 'block', overflowWrap: 'anywhere', userSelect: 'text', WebkitUserSelect: 'text' }}>{url}</span>
+        </div>
+      )}
+      <div style={{ height: 10 }} />
+    </>
+  );
+}
 
 type Tab = 'all' | 'unpaid' | 'noissue' | 'incomplete' | 'catalog' | 'text';
 
@@ -167,6 +197,7 @@ export default function Equipment() {
       <div style={{ height: 10 }} />
       <button type="button" className="ks-btn" onClick={() => nav.push('new')}>{tr('Новый заказ')}</button>
       <div style={{ height: 10 }} />
+      <ParentLink />
       <SewingEntry onOpen={() => nav.push('sewing')} />
       <div style={{ height: 10 }} />
       <SearchInput label={tr('Найти игрока')} placeholder={tr('Фамилия или имя')} value={q} onChange={setQ} suggestions={q.trim().length >= 2 ? shown.slice(0, 8).map(o => o.players?.full_name ?? "") .filter(Boolean) : []} />
