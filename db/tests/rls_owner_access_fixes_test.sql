@@ -34,10 +34,10 @@ select ok(has_table_privilege('authenticated','public.groups','select') and has_
 
 -- Г9: обычный администратор
 select pg_temp.login(12);
-select throws_ok($$insert into groups(club_id,name) values (pg_temp.uid(1),'Мимо')$$,'42501',null,'[public.groups] rls: прямое создание');
+select throws_ok($$insert into groups(club_id,name) values (pg_temp.uid(1),'Мимо')$$,'42501',null,'[public.groups] rls');
 select throws_ok($$update groups set name='U99' where id=pg_temp.uid(31)$$,'42501','forbidden','Г9: прямое переименование');
 select throws_ok($$delete from groups where id=pg_temp.uid(32)$$,'42501',null,'Г9: прямое удаление');
-select throws_ok($$insert into location_admins values (pg_temp.uid(14),'Зал')$$,'42501',null,'[public.location_admins] rls: прямая выдача кассы');
+select throws_ok($$insert into location_admins values (pg_temp.uid(14),'Зал')$$,'42501',null,'[public.location_admins] rls');
 select throws_ok($$delete from location_admins$$,'42501',null,'Г9: прямое снятие кассы');
 
 -- Г4а: опечатка
