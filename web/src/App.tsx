@@ -441,6 +441,16 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
     // ждем привязку только от родителя и от того, кто сейчас выбирает роль
     if (!guestOnly || (role !== null && role !== 'parent' && !changingRole)) forgetEquipment();
   }, [canEquipmentLink, uid, kidsReady, canSwitch, parentMode, admin, coach, guestOnly, role, changingRole, profileAllowed, navStore]);
+  // «Привязать ребенка» под напоминанием (?open=link, docs/LINK_REMINDER_ACCEPTANCE.md, Н8): родителя без ребенка ведем на главную, где поиск ребенка.
+  // Сама привязка не создается. У кого ребенок уже есть, тот остается на обычном экране.
+  const homeAllowed = allowedRoots.includes('home');
+  useEffect(() => {
+    if (!canEquipmentLink || peekOpenTarget() !== 'link') return;
+    takeOpenTarget();
+    if (role !== 'parent' || kidsReady || admin || coach || !homeAllowed) return;
+    navStore.backToRoot('home');
+    navStore.selectRoot('home');
+  }, [canEquipmentLink, role, kidsReady, admin, coach, homeAllowed, navStore]);
   const cashItem = { value: 'cash' as Tab, label: tr('Касса'), icon: 'wallet' as const };
   if (!loaded) return <Splash />;
   if (profileError) return epoch > 0

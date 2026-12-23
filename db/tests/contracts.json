@@ -1,20 +1,26 @@
 {
   "contracts": {
-    "public.schedule_holiday_set(uuid[],date,date,text,boolean)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_schedule_holiday_test.sql",
-      "concurrency": "concurrency_schedule_holiday.sh",
-      "legacy": true
+    "public.link_reminders": {
+      "test": "rls_link_reminder_test.sql"
     },
-    "public.schedule_holiday_clear(uuid[],date,date,boolean)": {
+    "public.link_reminder_text()": {
+      "roles": []
+    },
+    "public.link_reminder_block(uuid,uuid)": {
+      "roles": []
+    },
+    "public.link_reminder_list()": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_schedule_holiday_test.sql",
-      "concurrency": "concurrency_schedule_holiday.sh",
-      "legacy": true
+      "test": "rls_link_reminder_test.sql"
+    },
+    "public.link_reminder_send(uuid,uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_link_reminder_test.sql",
+      "concurrency": "concurrency_link_reminder.sh"
     }
   },
   "exceptions": []
