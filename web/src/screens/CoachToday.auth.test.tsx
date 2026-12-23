@@ -253,3 +253,95 @@ it('never renders a delayed club summary into the incoming parent account', asyn
   expect(screen.queryByText(/Поздний матч клуба/)).toBeNull();
   await parentScreen();
 });
+
+const movedFrom = '2026-03-08';
+const moved = { ...lesson, time: '10:30', original: '10:30', slot_kind: 'moved', from_day: movedFrom, source_key: 'ATT|' + day + '|moved|1030|' + movedFrom };
+const extra = { ...lesson, time: '11:30', original: '11:30', slot_kind: 'unscheduled', source_key: 'ATT|' + day + '|unscheduled|1130' };
+const moveSource = { ...lesson, time: '09:00', original: '09:00', gid: null, missing: null, total: null, slot_kind: 'moved-source', to_day: '2026-03-13', to_time: '09:30' };
+function seedSpecialToday() {
+  seedTraining();
+  fake.db.sessions = [
+    { id: 'regular-for-same-date', group_id: lesson.gid, source_key: 'ATT|' + day },
+    { id: 'moved-for-same-date', group_id: lesson.gid, source_key: moved.source_key },
+    { id: 'extra-for-same-date', group_id: lesson.gid, source_key: extra.source_key },
+  ];
+  fake.db.attendance = [{ session_id: 'extra-for-same-date', player_id: playerA.id, status: 'absent' }];
+  fake.rpc.coach_today_schedule = ({p_block}) => report(p_block === 'day' ? [
+    moveSource, moved, extra, { ...extra, name: 'Соседняя группа', mine: false, gid: null, source_key: undefined, missing: null, total: null },
+  ] : [moved]);
+  fake.rpc.coach_today_club_match = () => report([{team:'U12',opponent:'Соперник клуба',day,time:'16:00',venue:'Парк'}]);
+  fake.rpc.mark_attendance = () => null;
+}
+
+it.each([
+  ['10:30','moved-for-same-date',false],
+  ['11:30','extra-for-same-date',true],
+])('opens existing %s journal, not the same-day regular slot, and saves only to %s', async (time, sid, preexisting) => {
+  seedSpecialToday();
+  render(<App />);
+  const title = new RegExp('^' + time + ' · Учебная А');
+  fireEvent.click((await screen.findAllByRole('button', { name: title }))[0]);
+  expect(await screen.findByRole('heading', { name: time === '10:30' ? /Перенос вместо/ : 'Внеплановая тренировка'})).toBeVisible();
+  const roster = await screen.findByRole('group', {name:'Посещаемость: Игрок тренировки'});
+  expect(within(roster).getByRole('button', { name: 'Не был' })).toHaveAttribute('aria-pressed', String(preexisting));
+  fireEvent.click(within(roster).getByRole('button', { name: 'Был' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Сохранить отметки' }));
+  expect(await screen.findByText(/Отметки сохранены/)).toBeVisible();
+  expect(fake.rpcCalls('open_session')).toEqual([]);
+  expect(fake.rpcCalls('session_special_open')).toEqual([]);
+  expect(fake.rpcCalls('mark_attendance')).toEqual([{ s: sid, marks: [{ player_id: playerA.id, status: 'present' }] }]);
+  fireEvent.click(await screen.findByRole('button', { name: 'Назад' }));
+  expect((await screen.findAllByRole('button', { name: title }))[0]).toBeVisible();
+});
+
+it('shows a moved source without controls and keeps the club special and match as summaries', async () => {
+  seedSpecialToday();
+  render(<App />);
+  expect((await screen.findAllByText(/Перенесено на.*09:30/))[0]).toBeVisible();
+  expect(screen.queryByRole('button', { name: /09:00 · Учебная А/ })).toBeNull();
+  expect(screen.queryByText('Соседняя группа')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Весь клуб' }));
+  expect(await screen.findByText('11:30 · Соседняя группа')).toBeVisible();
+  expect(await screen.findByText(/Соперник клуба/)).toBeVisible();
+  expect(screen.queryByRole('button', { name: /Соперник клуба|Соседняя группа/ })).toBeNull();
+  expect(fake.rpcCalls('coach_today')).toEqual([{p_block:'match'}]);
+});
+
+it('does not recreate a moved session that was selected and then removed', async () => {
+  seedSpecialToday();
+  render(<App />);
+  fireEvent.click((await screen.findAllByRole('button', {name:/^10:30 · Учебная А/}))[0]);
+  const roster = await screen.findByRole('group', {name:'Посещаемость: Игрок тренировки'});
+  fireEvent.click(within(roster).getByRole('button', {name:'Был'}));
+  fake.db.sessions = fake.db.sessions.filter(s => s.source_key !== moved.source_key);
+  fireEvent.click(screen.getByRole('button', {name:'Сохранить отметки'}));
+  expect(await screen.findByText('Занятие изменилось или больше недоступно')).toBeVisible();
+  expect(fake.rpcCalls('session_special_open')).toEqual([]);
+  expect(fake.rpcCalls('open_session')).toEqual([]);
+  expect(fake.rpcCalls('mark_attendance')).toEqual([]);
+});
+
+it('does not use an old report to mask a real schedule error', async () => {
+  seedSpecialToday();
+  fake.rpc.coach_today_schedule = ({p_block}) => p_block === 'day'
+    ? {error:{code:'42501',message:'forbidden'}} : report([]);
+  render(<App />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить этот раздел');
+  expect(fake.rpcCalls('coach_today')).toEqual([{p_block:'match'}]);
+});
+
+it('drops a selected special journal when the coach signs out while the existing target is checked', async () => {
+  seedSpecialToday();
+  render(<App />);
+  fireEvent.click((await screen.findAllByRole('button', {name:/^10:30 · Учебная А/}))[0]);
+  const roster = await screen.findByRole('group', {name:'Посещаемость: Игрок тренировки'});
+  fireEvent.click(within(roster).getByRole('button', {name:'Был'}));
+  const check = fake.hold('sessions');
+  fireEvent.click(screen.getByRole('button', {name:'Сохранить отметки'}));
+  await waitFor(() => expect(fake.holds.sessions).toHaveLength(0));
+  await auth.change('SIGNED_OUT', null);
+  expect(roster.isConnected).toBe(false);
+  await act(async () => check.release());
+  expect(fake.rpcCalls('mark_attendance')).toEqual([]);
+  expect(fake.rpcCalls('session_special_open')).toEqual([]);
+});
