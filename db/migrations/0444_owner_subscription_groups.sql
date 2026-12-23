@@ -1,4 +1,5 @@
 -- 0444 (#1356, первый этап): кабинет владельца, абонементы одного месяца по группам: начислено, получено, осталось, с детализацией до платежей.
+-- День и время считаются по часам клуба: сначала примените 0429 (public.club_tz()).
 -- Условия: docs/acceptance/owner-subscription-groups-1356.md (Г1-Г8). Тесты: db/tests/rls_owner_subscription_groups_test.sql.
 -- Группа берется из самого абонемента (subscriptions.group_id), а не текущая группа игрока. Не записана — отдельная строка без названия.
 -- Счет тот же, что у карточки «За месяц абонемента» (0264): платеж относится к месяцу, за который внесен; закрытые вручную отдельно.
@@ -9,7 +10,7 @@ language plpgsql stable security definer set search_path = '' as $$
 declare c uuid[]; res jsonb;
 begin
   if p_month is null or p_month <> date_trunc('month', p_month)::date or p_month < date '2020-01-01'
-     or p_month > (date_trunc('month', now() at time zone 'Asia/Tbilisi') + interval '1 month')::date then
+     or p_month > (date_trunc('month', now() at time zone (select public.club_tz())) + interval '1 month')::date then
     perform owner_private.income_guard(date '2020-01-01', date '2020-01-02');
     raise exception 'bad period' using errcode = '22023';
   end if;
