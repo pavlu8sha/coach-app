@@ -147,6 +147,7 @@ preflight_partial "без 0210 и 0211" '0210_club_event_payments|0211_club_even
 preflight_partial "без 0211" '0211_club_event_delete_draft' 0211_club_event_delete_draft
 # 0212 (set_my_role подтверждает сохранение) заменяет функцию из 0022: на базе без неё preflight не падает, строка NOT_APPLIED.
 preflight_partial "без 0422" '0422_session_moved_unscheduled' 0422_session_moved_unscheduled
+preflight_partial "без 0443" '0443_camp_chat_link' 0443_camp_chat_link
 preflight_partial "без 0212" '0212_set_my_role_confirm' 0212_set_my_role_confirm
 # 0207 (шаг 2c) проверяет отметку freeze_2c в таблице equipment_bundle_steps: на базе без 0205 таблицы нет, preflight не должен падать.
 # 0208 требует 0205 и 0207 (отметка freeze_2c), поэтому в «без 0207» и «без 0205 и 0207» её тоже пропускаем.
@@ -1381,6 +1382,8 @@ echo "== db/tests/concurrency_owner_idempotency.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_owner_idempotency.sh || fail=1
 echo "== db/tests/concurrency_club_event_seats.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_club_event_seats.sh || fail=1
+echo "== db/tests/concurrency_camp_chat_link.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_camp_chat_link.sh || fail=1
 echo "== db/tests/concurrency_club_event_pay.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_club_event_pay.sh || fail=1
 echo "== db/tests/concurrency_event_cancel.sh"
