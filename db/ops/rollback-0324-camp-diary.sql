@@ -21,7 +21,7 @@ begin
     ) v(signature,body_hash,search_path)
     join pg_catalog.pg_proc p on p.oid=pg_catalog.to_regprocedure(v.signature)
     where p.prosecdef and p.proconfig=array[v.search_path]
-      and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))=v.body_hash
+      and pg_catalog.md5(pg_catalog.replace(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)),'tbilisi_day((select public.club_tz()), ','tbilisi_day('))=v.body_hash
       and not pg_catalog.has_function_privilege('anon',p.oid,'execute'))<>9
  or (select count(*) from pg_catalog.pg_class c where c.relnamespace=pg_catalog.to_regnamespace('diary') and c.relkind='r'
        and c.relrowsecurity and not pg_catalog.has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')

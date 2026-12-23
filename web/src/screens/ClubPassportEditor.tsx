@@ -139,7 +139,6 @@ export default function ClubPassportEditor({ clubId }: { clubId: string }) {
             onClick={() => void navigator.clipboard?.writeText(link).then(() => setCopied(true))}>{copied ? tr('Скопировано') : tr('Скопировать')}</button>
         </div>
       )}
-      <p className="muted">{tr('Часовой пояс: Тбилиси (UTC+4)')}</p>
       <h3 className="ks-section-title">{tr('Филиалы')}</h3>
       {form.branches.map((b, i) => (
         <div key={i} className="ks-card" style={{ marginBottom: 8 }}>
