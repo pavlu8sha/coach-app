@@ -61,6 +61,8 @@ const known = (m: string): string | null => {
     ['too many videos', tr('Слишком много видео на проверке или попыток за сутки. Подождите ответа тренера.')],
     ['subscription ended', tr('Подписка закончилась. Чтобы отправлять видео, оплатите следующий месяц.')],
     ['video limit reached', tr('Лимит видео за этот месяц исчерпан.')],
+    ['stopped', tr('Отправка остановлена: разрешение на видео отозвано или раздел недоступен.')],
+    ['account changed', tr('Вы вошли под другим аккаунтом. Выберите видео и отправьте его еще раз.')],
     ['not uploading', tr('Загрузка устарела. Отправьте видео еще раз.')],
     ['already reviewed', tr('Это видео уже проверено.')],
     ['not pending', tr('Видео больше не ждет проверки.')],
@@ -136,8 +138,12 @@ export function checkVideoFile(f: { name: string; type: string; size: number }):
   return f.size > MAX_VIDEO_BYTES ? known('video too large') : null;
 }
 
-async function callVideo<T>(body: Record<string, unknown>): Promise<T> {
+const currentUser = async (): Promise<string | null> => (await supabase.auth.getSession()).data.session?.user?.id ?? null;
+
+/** user: кто начал действие. Если на телефоне вошел другой человек, запрос от его имени не уходит. */
+async function callVideo<T>(body: Record<string, unknown>, user?: string | null): Promise<T> {
   const { data } = await supabase.auth.getSession();
+  if (user !== undefined && (data.session?.user?.id ?? null) !== user) throw new Error('account changed');
   const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
   let res: Response;
   try {
@@ -157,12 +163,15 @@ async function callVideo<T>(body: Record<string, unknown>): Promise<T> {
 /** Ссылка на просмотр, живет 10 минут. */
 export const videoLink = async (id: string) => (await callVideo<{ url: string }>({ action: 'view', id })).url;
 
+/** Семья отозвала видео или согласие: просим удалить файлы сразу. Сбой не страшен, то же делает уборка по расписанию. */
+export const cleanupVideos = async (player: string): Promise<void> => { await callVideo({ action: 'cleanup', player }).catch(() => undefined); };
+
 // XMLHttpRequest, а не fetch: только он сообщает процент отправки
 function putFile(url: string, file: File, mime: string, onProgress: (percent: number) => void, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) return reject(new Error('aborted'));
     const form = new FormData();
-    form.append('cacheControl', '3600');
+    form.append('cacheControl', '0'); // удаленное видео не должно остаться в кэше
     form.append('', file.type === mime ? file : new File([file], file.name, { type: mime }));
     const x = new XMLHttpRequest();
     const abort = () => x.abort();
@@ -178,20 +187,26 @@ function putFile(url: string, file: File, mime: string, onProgress: (percent: nu
 }
 
 /** Уже загруженный, но еще не подтвержденный файл: повтор после сбоя связи не отправляет видео второй раз. */
-export interface UploadProgress { uploadedId?: string }
+export interface UploadProgress { uploadedId?: string; user?: string | null }
 
 /** Отправка видео: место в базе, файл в хранилище, проверка сервером. */
 export async function sendVideo(o: { player: string; task: string; file: File; state: UploadProgress; onProgress: (percent: number) => void; signal: AbortSignal }): Promise<void> {
   const mime = videoMime(o.file);
   if (!mime) throw new Error('bad video');
+  const stopped = () => { if (o.signal.aborted) throw new Error('aborted'); };
+  const user = await currentUser();
+  if (o.state.user !== user) { o.state.uploadedId = undefined; o.state.user = user; } // файл прежнего аккаунта не продолжаем
+  stopped();
   if (!o.state.uploadedId) {
-    const b = await callVideo<{ id: string; url: string }>({ action: 'begin', player: o.player, task: o.task, size: o.file.size, mime });
+    const b = await callVideo<{ id: string; url: string }>({ action: 'begin', player: o.player, task: o.task, size: o.file.size, mime }, user);
+    stopped();
     await putFile(b.url, o.file, mime, o.onProgress, o.signal);
     o.state.uploadedId = b.id;
   }
+  stopped();
   o.onProgress(100);
   try {
-    await callVideo({ action: 'finish', id: o.state.uploadedId });
+    await callVideo({ action: 'finish', id: o.state.uploadedId }, user);
   } catch (e) {
     // повторить можно только проверку; при отказе сервера файл отправляется заново
     const err = e as Error;

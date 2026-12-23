@@ -151,8 +151,10 @@ $$;
 -- Есть согласие хотя бы одного родителя с действующим доступом, и ни один такой родитель его не отозвал
 create or replace function public.homework_consent_ok(p uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select coalesce((select bool_and(c.granted) from public.homework_video_consents c
-                    where c.player_id = p and public.parent_access_ok(c.parent_id, c.player_id)), false)
+  select exists (select 1 from public.homework_video_consents c where c.player_id = p and c.granted and public.parent_access_ok(c.parent_id, p))
+     -- отказ действует, пока родитель связан с ребёнком, даже если его собственный доступ приостановлен
+     and not exists (select 1 from public.homework_video_consents c join public.player_guardians g on g.player_id = c.player_id and g.user_id = c.parent_id
+                      where c.player_id = p and not c.granted)
 $$;
 
 create or replace function public.homework_assignment_due(t uuid, p uuid) returns table (assigned boolean, due_on date)
@@ -501,13 +503,15 @@ begin
   return jsonb_build_object('id', nid, 'path', path);
 end $$;
 
--- Путь незавершённой загрузки: только семье игрока
+-- Путь незавершённой загрузки: только тому члену семьи, который её начал
 create or replace function public.homework_upload_path(p_id uuid) returns text
 language plpgsql stable security definer set search_path = '' as $$
 declare s public.homework_submissions;
 begin
   select * into s from public.homework_submissions where id = p_id;
   if not found or not public.homework_is_family(s.player_id) then raise exception 'forbidden' using errcode = '42501'; end if;
+  -- завершает только тот, кто начал: после смены аккаунта на том же телефоне отправка не продолжается
+  if s.submitted_by is distinct from public.current_user_id() then raise exception 'forbidden' using errcode = '42501'; end if;
   if s.status <> 'uploading' then raise exception 'not uploading' using errcode = '22023'; end if;
   return s.storage_path;
 end $$;
@@ -523,7 +527,16 @@ begin
   select * into s from public.homework_submissions where id = p_id for update;
   if s.status = 'pending' then return 'pending'; end if; -- повтор после потерянного ответа
   if s.status <> 'uploading' then raise exception 'not uploading' using errcode = '22023'; end if;
-  if p_ok is not true or p_size is null or p_size not between 1 and 52428800 then
+  -- за время загрузки могли отозвать согласие или доступ отправителя, выключить раздел, снять игрока с учёта: права проверяются заново под блокировкой
+  if not public.homework_consent_ok(pid) or not public.homework_enabled(s.club_id)
+     or not exists (select 1 from public.players pl where pl.id = pid and pl.status = 'active')
+     or not (exists (select 1 from public.player_guardians g where g.player_id = pid and g.user_id = s.submitted_by and public.parent_access_ok(g.user_id, g.player_id))
+             or exists (select 1 from public.child_links l where l.player_id = pid and l.user_id = s.submitted_by)) then
+    update public.homework_submissions set status = 'withdrawn', purge_after = greatest(now(), created_at + interval '3 hours') where id = p_id;
+    return 'withdrawn';
+  end if;
+  -- размер обязан совпасть с заявленным: оборванный файл тренеру не показываем
+  if p_ok is not true or p_size is distinct from s.size_bytes then
     update public.homework_submissions set status = 'failed', purge_after = greatest(now(), created_at + interval '3 hours') where id = p_id;
     return 'failed';
   end if;
@@ -581,17 +594,39 @@ create or replace function public.homework_file_due(p_created timestamptz, p_del
 language sql stable security definer set search_path = '' as $$
   select p_deleted is null or (p_deleted < p_created + interval '3 hours' and now() >= p_created + interval '3 hours')
 $$;
-create or replace function public.homework_purge_list(p_limit int default 100) returns table (id uuid, path text)
+-- Общее согласие родителя отозвано или связь удалена: разрешение на видео больше не действует и не вернётся вместе с доступом.
+-- Отказ сохраняем. Если разрешений не осталось, видео игрока удаляем так же, как при отзыве. Без аргумента: по всем игрокам.
+create or replace function public.homework_drop_lost_consents(p uuid default null) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  -- Общее согласие родителя отозвано или связь удалена: разрешение на видео больше не действует и не вернётся вместе с доступом.
-  -- Отказ сохраняем. Если разрешений не осталось, видео игрока удаляем так же, как при отзыве.
-  delete from public.homework_video_consents c where c.granted and public.homework_access_withdrawn(c.parent_id, c.player_id);
+  delete from public.homework_video_consents c where c.granted and (p is null or c.player_id = p) and public.homework_access_withdrawn(c.parent_id, c.player_id);
   update public.homework_submissions s
      set purge_after = case when s.status in ('uploading', 'failed') then least(s.purge_after, greatest(now(), s.created_at + interval '3 hours')) else now() end,
          status = case when s.status in ('uploading', 'pending') then 'withdrawn' else s.status end
-   where s.file_deleted_at is null and (s.purge_after > now() or s.status = 'pending')
+   where (p is null or s.player_id = p) and s.file_deleted_at is null and (s.purge_after > now() or s.status in ('pending', 'uploading'))
      and not exists (select 1 from public.homework_video_consents c where c.player_id = s.player_id and c.granted);
+end $$;
+-- Отзыв действует сразу, а не со следующей уборки: иначе быстрое повторное принятие общего согласия оживило бы прежнее разрешение на видео
+create or replace function public.homework_access_changed() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare pid uuid := case when tg_op = 'DELETE' then old.player_id else new.player_id end;
+begin
+  if exists (select 1 from public.homework_video_consents c where c.player_id = pid) then
+    perform pg_advisory_xact_lock(hashtext('homework_player:' || pid::text)); -- завершение отправки ждёт отзыва или видит его итог
+    perform public.homework_drop_lost_consents(pid);
+  end if;
+  return null;
+end $$;
+drop trigger if exists homework_access_changed on public.player_guardians;
+create trigger homework_access_changed after update or delete on public.player_guardians
+  for each row execute function public.homework_access_changed();
+drop trigger if exists homework_access_changed on public.parental_consents;
+create trigger homework_access_changed after insert or update on public.parental_consents
+  for each row when (new.status = 'revoked' and new.consent_type = 'data_processing') execute function public.homework_access_changed();
+create or replace function public.homework_purge_list(p_limit int default 100) returns table (id uuid, path text)
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.homework_drop_lost_consents(); -- страховка к триггерам: меняется и режим согласий клуба
   update public.homework_submissions s set status = case s.status when 'pending' then 'expired' else 'failed' end
    where s.status in ('pending', 'uploading') and s.purge_after <= now();
   return query select s.id, s.storage_path from public.homework_submissions s

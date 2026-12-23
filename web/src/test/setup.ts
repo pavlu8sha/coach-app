@@ -19,6 +19,7 @@ import { resetServerClock } from '../lib/serverClock';
 import { seedClubProfile } from '../lib/clubProfile';
 import { resetPhotoCache } from '../lib/photos';
 import { KICKSTART_PROFILE } from './clubProfileFixture';
+import { forgetEquipment } from '../lib/equipmentLink';
 import { resetClubColor } from '../lib/clubColor';
 
 beforeEach(() => {
@@ -27,6 +28,7 @@ beforeEach(() => {
   resetDetachedNav();
   dirtyGuard.reset();
   localStorage.clear();
+  forgetEquipment();
   resetTgUsernameSync();
   resetPointsCache();
   resetParentEquipmentCache();

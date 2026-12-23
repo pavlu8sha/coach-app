@@ -1461,8 +1461,9 @@ with m(migration, applied) as (values
     (select count(*) from pg_class c where c.relnamespace = 'public'::regnamespace and c.relrowsecurity
        and c.relname in ('homework_tasks', 'homework_assignments', 'homework_video_consents', 'homework_submissions')
        and not has_table_privilege('anon', c.oid, 'select,insert,update,delete') and not has_table_privilege('authenticated', c.oid, 'select,insert,update,delete')) = 4
-    and (select count(*) = 29 and bool_and(p.prosecdef and p.proconfig = array['search_path=""'] and not has_function_privilege('anon', p.oid, 'execute'))
+    and (select count(*) = 31 and bool_and(p.prosecdef and p.proconfig = array['search_path=""'] and not has_function_privilege('anon', p.oid, 'execute'))
            from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'homework\_%')
+    and (select count(*) from pg_trigger t where t.tgrelid in (to_regclass('public.player_guardians'), to_regclass('public.parental_consents')) and t.tgname = 'homework_access_changed' and t.tgenabled = 'O') = 2
     and exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.homework_assignments') and t.tgname = 'homework_assignment_guard' and t.tgenabled = 'O')
     and (select count(*) from pg_constraint k where k.conrelid = to_regclass('public.homework_submissions') and k.contype = 'f' and cardinality(k.conkey) = 2) = 2
     and has_function_privilege('authenticated', to_regprocedure('public.homework_video_path(uuid)'), 'execute')
@@ -1537,6 +1538,11 @@ with m(migration, applied) as (values
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
       and not has_function_privilege('service_role', p.oid, 'execute'))
   ), false)),
+  ('0427_schedule_holiday_speed', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.schedule_holiday_set(uuid[],date,date,text,boolean)'), to_regprocedure('public.schedule_holiday_clear(uuid[],date,date,boolean)'))
+        and position('with rc as materialized' in p.prosrc) > 0 and p.prosecdef and p.proconfig = array['search_path=""']
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 2
+  ), false)),
   ('0411_coach_squad_read', coalesce((
     exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.coach_squad(uuid,uuid)')
       and (select pg_catalog.count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='coach_squad')=1
@@ -1609,7 +1615,7 @@ with m(migration, applied) as (values
     -- правки функций 0398 и кассы на месте: более поздняя миграция со старым телом стёрла бы их
     and (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosrc ~ 'remote_|''remote'''
            and p.proname in ('homework_is_family', 'homework_can_review', 'homework_consent_ok', 'homework_consent_set', 'homework_player', 'homework_submit_begin',
-                             'homework_submit_finish', 'homework_queue', 'homework_review', 'homework_assign', 'homework_purge_list', 'cash_find_players', 'cash_report', 'cash_day_service', 'erase_parent')) = 15
+                             'homework_submit_finish', 'homework_queue', 'homework_review', 'homework_assign', 'homework_drop_lost_consents', 'cash_find_players', 'cash_report', 'cash_day_service', 'erase_parent')) = 15
   ), false)),
   ('0393_coach_history', coalesce((
     select (select count(*) from pg_proc z where z.pronamespace = 'public'::regnamespace and z.proname = 'coach_history') = 1

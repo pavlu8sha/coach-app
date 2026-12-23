@@ -193,6 +193,8 @@ export const supabase: any = {
         ? () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.player_save_group_checked(p_id, p_club, p_row, p_profile, p_expected_group) in the schema cache' } })
         : name === 'service_waive_state'
         ? () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.service_waive_state(p_include_details, p_kind, p_session_ids) in the schema cache' } })
+        : name === 'coach_today_schedule'
+        ? () => ({ error: { code: 'PGRST202', message: 'coach_today_schedule is not in the schema cache' } })
         : name === 'trainer_options' || name === 'trainer_names'
         ? () => ({ error: { code: 'PGRST202', message: `Could not find the function public.${name} in the schema cache` } }) // по умолчанию «0386 не применена»
         : name === 'coach_history'

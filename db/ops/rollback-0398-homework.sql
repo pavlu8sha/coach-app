@@ -2,6 +2,8 @@
 -- Сначала удалить файлы хранилища homework (Supabase → Storage → homework → Empty bucket): после отката пути к ним неизвестны.
 -- Начисленные баллы остаются в журнале. Поэтому источник 'homework' в ограничении остаётся, если такие строки есть.
 begin;
+drop trigger if exists homework_access_changed on public.player_guardians;
+drop trigger if exists homework_access_changed on public.parental_consents;
 drop table if exists public.homework_submissions, public.homework_video_consents, public.homework_assignments, public.homework_tasks;
 do $$
 declare f regprocedure;

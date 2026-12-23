@@ -177,6 +177,30 @@ select ok((select x ->> 'description' is null from jsonb_array_elements(homework
 select pg_temp.act('a1');
 select throws_ok($$select remote_set_coach(pg_temp.v('m'), pg_temp.id('b3'))$$, '22023', 'bad coach', 'тренер другого клуба не назначается');
 select throws_ok($$select remote_set_coach(pg_temp.v('m'), pg_temp.id('d2'))$$, '22023', 'bad coach', 'не тренер не назначается');
+-- Права проверяются ещё раз при завершении загрузки; всё, что сделала проба, откатывается
+create function pg_temp.finish_after(what text) returns text language plpgsql as $$
+declare j jsonb; res text;
+begin
+  begin
+    perform pg_temp.act('d1');
+    j := homework_submit_begin(pg_temp.v('p'), pg_temp.id('71'), 1000, 'video/mp4');
+    if what = 'consent' then perform homework_consent_set(pg_temp.v('p'), false, 'remote-v1'); end if;
+    perform set_config('role', 'none', true);
+    if what = 'closed' then update remote_members set closed_at = now() where player_id = pg_temp.v('p'); end if;
+    if what = 'sender' then update homework_submissions set submitted_by = pg_temp.id('a1') where id = (j ->> 'id')::uuid; end if;
+    perform set_config('role', 'service_role', true);
+    begin
+      res := homework_submit_finish((j ->> 'id')::uuid, true, case when what = 'size' then 999 else 1000 end);
+    exception when sqlstate '22023' then res := sqlerrm;
+    end;
+    raise exception 'undo' using errcode = 'ZZ001';
+  exception when sqlstate 'ZZ001' then return res;
+  end;
+end $$;
+reset role;
+select is(pg_temp.finish_after(w), r, 'завершение загрузки внешнего ученика: ' || n) from (values
+  ('nothing', 'pending', 'раздел для семей клуба выключен, подписка действует'), ('consent', 'not uploading', 'разрешение отозвано во время загрузки'),
+  ('closed', 'withdrawn', 'ученик закрыт во время загрузки'), ('sender', 'withdrawn', 'отправитель не родитель ученика'), ('size', 'failed', 'размер не совпал с заявленным')) x(w, r, n);
 select pg_temp.send('71', 's1');
 reset role;
 select is((select count(*)::int from notifications where user_id = pg_temp.id('a1') and kind = 'homework_submitted'), 1, 'В4: без тренера видео приходит администратору');
