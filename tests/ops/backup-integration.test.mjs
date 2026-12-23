@@ -711,3 +711,136 @@ test('0324: soft disabled archive retains immutable history but cannot resume ol
   assert.equal(psql(DIARY,"select count(*) from public.notifications where kind='camp_diary' and state='pending'"),'0');
   assert.equal(psql(DIARY,"select count(*) from diary.publications"),'2');
 });
+
+
+const equipmentState = database => {
+  const r=spawnSync('psql', [`${BASE}/${database}`, '-X','-Atq','-v','ON_ERROR_STOP=1','-f',path.join(ROOT,'db/ops/backup-equipment-identity-state.sql')],{encoding:'utf8'});
+  assert.equal(r.status,0,r.stderr);
+  return r.stdout.trim();
+};
+const equipmentMapping = database => psql(database,"select coalesce(jsonb_agg(jsonb_build_array(club_id::text,id::text,catalog_key) order by club_id,id,catalog_key),'[]')::text from public.equipment_products");
+
+test('0405: exact UUID mapping in encrypted manifest, concurrent snapshot, closed ACL and remap detection', { skip }, () => {
+  const db='kickstart_it_eq_'+rnd;
+  // Use the canonical SRC (incl. 0351 and the second-club package) when available;
+  // the historical before-0405 test below still clones PRE deliberately.
+  psql('postgres','create database '+db+' template '+(canonical ? SRC : PRE));
+  try {
+    psql(db,"insert into public.clubs(id,name) values ('40500000-0000-0000-0000-000000000001','Synthetic equipment A'),('40500000-0000-0000-0000-000000000002','Synthetic equipment B'); insert into public.equipment_catalog(club_id,kit,price,valid_from) values ('40500000-0000-0000-0000-000000000001','Synthetic same',20,'2026-01-01'),('40500000-0000-0000-0000-000000000001','Synthetic same',25,'2027-01-01'),('40500000-0000-0000-0000-000000000002','Synthetic same',30,'2026-01-01')");
+    const before=equipmentState(db);
+    const mapping=equipmentMapping(db);
+    assert.match(before,/^PRESENT\|\d+\|[0-9a-f]{64}\|\d+\|[0-9a-f]{64}$/);
+    const same=JSON.parse(mapping).filter(row=>row[2]==='Synthetic same');
+    assert.equal(same.length,2);
+    assert.notEqual(same[0][1],same[1][1]);
+    const shim=path.join(tmp,'eq-snapshot-shim');
+    fs.mkdirSync(shim);
+    const real=spawnSync('bash',['-c','command -v pg_dump'],{encoding:'utf8'}).stdout.trim();
+    fs.writeFileSync(path.join(shim,'pg_dump'), '#!/bin/bash\nset -euo pipefail\nfor arg in "$@"; do\n  if [[ "$arg" == public ]]; then\n    psql "'+BASE+'/'+db+'" -Xq -v ON_ERROR_STOP=1 >&2 -c "insert into public.equipment_catalog(club_id,kit,price,valid_from) values (\'40500000-0000-0000-0000-000000000001\',\'Synthetic new\',30,\'2026-01-01\')"\n  fi\ndone\nexec "'+real+'" "$@"\n',{mode:0o755});
+    const f=freshDump('equipment-snapshot',db,shim);
+    assert.notEqual(equipmentState(db),before);
+    const manifest=clearCopy(part(f,'manifest'));
+    try {
+      const content=fs.readFileSync(manifest,'utf8');
+      assert.ok(content.includes('# equipment0405: '+before+'\n'));
+      assert.doesNotMatch(content,/Synthetic same|40500000-0000-0000-0000-00000000000/);
+    } finally { fs.rmSync(manifest); }
+    const r=restore(f,{KEEP_RESTORE_DB:'1'});
+    assert.equal(r.status,0,r.stdout+r.stderr);
+    const [restored]=ownLeftovers(); assert.ok(restored);
+    try {
+      assert.equal(equipmentState(restored),before);
+      assert.equal(equipmentMapping(restored),mapping);
+      for(const role of ['anon','authenticated','service_role']) {
+        assert.throws(()=>psql(restored,'set role '+role+'; select * from public.equipment_products'),/permission denied/);
+      }
+      assert.doesNotMatch(r.stdout+r.stderr,/Synthetic same|40500000-0000-0000-0000-00000000000/);
+    } finally { psql('postgres','drop database "'+restored+'"'); }
+    const sameCount=equipmentState(db);
+    psql(db,"update public.equipment_products set id=gen_random_uuid() where club_id='40500000-0000-0000-0000-000000000001' and catalog_key='Synthetic same'");
+    const after=equipmentState(db);
+    assert.equal(after.split('|')[1],sameCount.split('|')[1]);
+    assert.notEqual(after,sameCount);
+    const wrong=freshDump('equipment-remapped',db);
+    replaceManifest(wrong,content=>content.replace('# equipment0405: '+after,'# equipment0405: '+sameCount));
+    const bad=restore(wrong,{KEEP_RESTORE_DB:'1'});
+    assert.equal(bad.status,1,bad.stdout+bad.stderr);
+    assert.match(bad.stderr,/соответствие UUID и ключей экипировки 0405 не восстановлено/);
+    assert.deepEqual(ownLeftovers(),[]);
+    // Both clubs have this key mapped. A price-row relink between them can keep
+    // the UUID mapping unchanged and catalog count equal; its anchor digest must differ.
+    const anchorBefore=equipmentState(db);
+    psql(db,"update public.equipment_catalog set club_id='40500000-0000-0000-0000-000000000002' where club_id='40500000-0000-0000-0000-000000000001' and kit='Synthetic same' and valid_from='2027-01-01'");
+    const anchorAfter=equipmentState(db);
+    const oldParts=anchorBefore.split('|'), newParts=anchorAfter.split('|');
+    assert.deepEqual(newParts.slice(0,4),oldParts.slice(0,4));
+    assert.notEqual(newParts[4],oldParts[4]);
+    const staleAnchor=freshDump('equipment-anchor-remapped',db);
+    replaceManifest(staleAnchor,content=>content.replace('# equipment0405: '+anchorAfter,'# equipment0405: '+anchorBefore));
+    const a=restore(staleAnchor,{KEEP_RESTORE_DB:'1'});
+    assert.equal(a.status,1,a.stdout+a.stderr);
+    assert.match(a.stderr,/соответствие UUID и ключей экипировки 0405 не восстановлено/);
+    assert.deepEqual(ownLeftovers(),[]);
+    // The stable identity is retained even when its last dated price is deleted.
+    const beforeDelete=equipmentMapping(db);
+    psql(db,"delete from public.equipment_catalog where club_id='40500000-0000-0000-0000-000000000001' and kit='Synthetic new'");
+    assert.equal(equipmentMapping(db),beforeDelete);
+    const orphan=freshDump('equipment-orphan-identity',db);
+    const retained=restore(orphan,{KEEP_RESTORE_DB:'1'});
+    assert.equal(retained.status,0,retained.stdout+retained.stderr);
+    const [orphanRestore]=ownLeftovers(); assert.ok(orphanRestore);
+    try { assert.equal(equipmentMapping(orphanRestore),beforeDelete); }
+    finally { psql('postgres','drop database "'+orphanRestore+'"'); }
+    const missing=freshDump('equipment-no-attestation',db);
+    replaceManifest(missing,content=>content.replace(/^# equipment0405: .*\n/m,''));
+    const m=restore(missing);
+    assert.equal(m.status,1,m.stdout+m.stderr);
+    assert.match(m.stderr,/0405 без подтвержденного соответствия UUID/);
+    const duplicate=freshDump('equipment-duplicate-attestation',db);
+    replaceManifest(duplicate,content=>content+'# equipment0405: ABSENT\n');
+    const d=restore(duplicate);
+    assert.equal(d.status,1,d.stdout+d.stderr);
+    assert.match(d.stderr,/неверные метаданные соответствия UUID 0405/);
+    for(const [name,change,undo] of [
+      ['column-acl','grant select (id) on public.equipment_products to authenticated','revoke select (id) on public.equipment_products from authenticated'],
+      ['trigger','alter table public.equipment_catalog disable trigger equipment_product_identity_sync','alter table public.equipment_catalog enable trigger equipment_product_identity_sync'],
+      ['fk-trigger','alter table public.equipment_products disable trigger all','alter table public.equipment_products enable trigger all'],
+      ['inheritance','create table public.equipment_product_test_inheritance() inherits (public.equipment_products)','drop table public.equipment_product_test_inheritance'],
+      ['unlogged','alter table public.equipment_products set unlogged','alter table public.equipment_products set logged'],
+      ['unapproved-photo','create table public.equipment_product_photos(product_id uuid references public.equipment_products(id))','drop table public.equipment_product_photos'],
+    ]) {
+      psql(db,change);
+      try {
+        assert.equal(equipmentState(db),'INVALID');
+        const dir=path.join(tmp,'eq-invalid-'+name);
+        const denied=dump(dir,{},undefined,db);
+        assert.equal(denied.status,2,denied.stdout+denied.stderr);
+        assert.match(denied.stderr,/контур 0405 неполон/);
+        assert.deepEqual(listFiles(dir),[]);
+        assert.deepEqual(denied.tmpLeft,[]);
+      } finally { psql(db,undo); }
+    }
+    bystandersIntact();
+    assert.deepEqual(ownLeftovers(),[]);
+  } finally { psql('postgres','drop database "'+db+'"'); }
+});
+
+test('0405: legacy archive without identity table/manifest can restore but does not claim UUID preservation', { skip }, () => {
+  const db='kickstart_it_eq_old_'+rnd;
+  psql('postgres','create database '+db+' template '+PRE);
+  try {
+    const run=spawnSync('psql',[`${BASE}/${db}`,'-X','-q','-v','ON_ERROR_STOP=1','-f',path.join(ROOT,'db/ops/rollback-0405-equipment-product-identity.sql')],{encoding:'utf8'});
+    assert.equal(run.status,0,run.stderr);
+    assert.equal(equipmentState(db),'ABSENT');
+    const f=freshDump('equipment-before0405',db);
+    replaceManifest(f,content=>content.replace(/^# equipment0405: ABSENT\n/m,''));
+    const result=restore(f,{KEEP_RESTORE_DB:'1'});
+    assert.equal(result.status,0,result.stdout+result.stderr);
+    const [restored]=ownLeftovers(); assert.ok(restored);
+    try {
+      assert.equal(equipmentState(restored),'ABSENT');
+      assert.doesNotMatch(result.stdout,/точное соответствие UUID и ключей экипировки/);
+    } finally { psql('postgres','drop database "'+restored+'"'); }
+    bystandersIntact();
+  } finally { psql('postgres','drop database "'+db+'"'); }
+});

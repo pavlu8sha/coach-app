@@ -32,6 +32,8 @@ PSQL="$(pgtool psql)"; PG_RESTORE="$(pgtool pg_restore)"
 . "$SCRIPT_DIR/backup-owner-grants-common.sh"
 # shellcheck source=backup-diary-common.sh
 . "$SCRIPT_DIR/backup-diary-common.sh"
+# shellcheck source=backup-equipment-identity-common.sh
+. "$SCRIPT_DIR/backup-equipment-identity-common.sh"
 
 hash_file() {
   local d b; d="$(dirname "$1")"; b="$(basename "$1")"
@@ -101,6 +103,14 @@ actual_sha="$(hash_file "$dump" | awk '{print $1}')"
 echo "ok - sha256 совпадает с manifest"
 "$PG_RESTORE" -l "$dump" >"$work/main.toc" || fail "pg_restore -l не читает дамп"
 echo "ok - оглавление дампа читается"
+equipment_expected="$(equipment_identity_manifest_read "$mf")" || fail "неверные метаданные соответствия UUID 0405"
+equipment_identity_state_valid "$equipment_expected" || fail "неполные метаданные соответствия UUID 0405"
+if equipment_photo_toc_marker "$work/main.toc"; then fail "архив содержит фото без подтвержденного контракта резервного копирования"; fi
+if [ "$equipment_expected" = ABSENT ]; then
+  if equipment_identity_toc_marker "$work/main.toc"; then fail "архив содержит 0405 без подтвержденного соответствия UUID"; fi
+else
+  equipment_identity_toc_ok "$work/main.toc" || fail "архив не содержит полного контура 0405"
+fi
 
 # Присутствие 0351 определяется самим публичным архивом, не добросовестностью manifest.
 waiver_status="$(manifest_field waiver0351 "$mf")" || fail "повтор поля waiver0351 в manifest"
@@ -274,6 +284,12 @@ diary_restored="$("$PSQL" "$localdb" -X -Atq -v ON_ERROR_STOP=1 -f "$SCRIPT_DIR/
 diary_state_valid "$diary_restored" || fail "восстановленный контур 0324 неполон или его права изменены"
 [ "$diary_restored" = "$diary_expected" ] || fail "контрольные суммы, состав или права дневника 0324 не совпадают"
 if [ "$diary_expected" != ABSENT ]; then echo "ok - история и закрытые права дневника 0324 восстановлены"; fi
+
+equipment_restored="$("$PSQL" "$localdb" -X -Atq -v ON_ERROR_STOP=1 -f "$SCRIPT_DIR/backup-equipment-identity-state.sql" 2>"$work/restore-equipment-state.log")" \
+  || fail "не удалось проверить восстановленный контур 0405"
+equipment_identity_state_valid "$equipment_restored" || fail "восстановленный контур 0405 неполон или его права изменены"
+[ "$equipment_restored" = "$equipment_expected" ] || fail "соответствие UUID и ключей экипировки 0405 не восстановлено"
+if [ "$equipment_expected" != ABSENT ]; then echo "ok - точное соответствие UUID и ключей экипировки, закрытые права 0405 восстановлены"; fi
 
 # ---- 4. Сверка счётчиков строк с manifest ----
 "$PSQL" "$TEST_PG_URL/$DB" -X -Atq -f "$SCRIPT_DIR/backup-manifest-counts.sql" | sort > "$work/restored.counts"

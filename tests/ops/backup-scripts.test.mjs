@@ -17,7 +17,7 @@ const docs = read('db/ops/BACKUP.md');
 const scripts = [dump, restore];
 
 test('скрипты проходят bash -n', () => {
-  for (const f of ['db/ops/backup-pg-dump.sh', 'db/ops/backup-restore-check.sh', 'db/ops/backup-waiver-common.sh', 'db/ops/backup-owner-grants-common.sh']) {
+  for (const f of ['db/ops/backup-pg-dump.sh', 'db/ops/backup-restore-check.sh', 'db/ops/backup-waiver-common.sh', 'db/ops/backup-owner-grants-common.sh', 'db/ops/backup-equipment-identity-common.sh']) {
     const r = spawnSync('bash', ['-n', path.join(ROOT, f)], { encoding: 'utf8' });
     assert.equal(r.status, 0, `${f}: ${r.stderr}`);
   }
@@ -233,4 +233,13 @@ test('0324 diary archive is conditional and shares the existing encrypted snapsh
   assert.match(restore, /"\$diary_restored" = "\$diary_expected"/);
   assert.ok(restore.indexOf('owner_restored=') < restore.indexOf('diary_restored='));
   assert.doesNotMatch(dump, /-n owner_private|--schema=owner_private/);
+});
+
+test('0405 identity uses the same exported snapshot and existing encrypted archive', () => {
+  assert.match(dump,/equipment_state="\$\(snapshot_sql .*backup-equipment-identity-state\.sql/);
+  assert.match(dump,/echo "# equipment0405: \$equipment_state"/);
+  assert.match(restore,/equipment_identity_manifest_read/);
+  assert.match(restore,/equipment_identity_toc_ok/);
+  assert.match(restore,/\[ "\$equipment_restored" = "\$equipment_expected" \]/);
+  assert.doesNotMatch(dump,/\.equipment0405\.age/);
 });

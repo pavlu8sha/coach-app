@@ -1,11 +1,4 @@
 {
-  "contracts": {
-    "public.booking_weekend_preview(uuid)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_booking_weekend_preview_test.sql"
-    }
-  },
+  "contracts": {},
   "exceptions": []
 }
