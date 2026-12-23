@@ -1,25 +1,12 @@
 {
   "contracts": {
-    "public.club_access_cash(uuid)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_owner_access_fixes_test.sql"
-    },
-    "public.groups": {
-      "test": "rls_owner_access_fixes_test.sql"
-    },
-    "public.location_admins": {
-      "test": "rls_owner_access_fixes_test.sql"
-    },
-    "public.club_setting_write(uuid,text,text,text)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_owner_access_fixes_test.sql",
-      "concurrency": "concurrency_club_setting_write.sh",
-      "idempotent": true,
+    "public.club_setting_history_key(text)": {
+      "roles": [],
+      "test": "rls_booking_settings_test.sql",
       "legacy": true
+    },
+    "public.club_settings": {
+      "test": "rls_booking_settings_test.sql"
     }
   },
   "exceptions": []

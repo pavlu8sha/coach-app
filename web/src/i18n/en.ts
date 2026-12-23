@@ -4823,4 +4823,6 @@ export const EN: Record<string, string> = {
   'без абонемента': 'no subscription',
   'игроков: {n}': 'players: {n}',
   'После сохранения отчеты и касса филиала считают эту группу по новой площадке.': 'After saving, reports and the branch cash desk count this group under the new venue.',
+  'За сколько часов до занятия родитель может отменить запись': 'How many hours before a session a parent can cancel a booking',
+  'Целое число часов. 0 — в любое время до начала. Действует для индивидуальных, вратарских и дополнительных занятий. Администратор может отменить запись всегда.': 'A whole number of hours. 0 means any time before the start. Applies to individual, goalkeeper and extra sessions. An admin can always cancel a booking.',
 };
