@@ -60,7 +60,7 @@ select is((select count(*)::int from pg_proc where pronamespace = 'public'::regn
 select is((select string_agg(proname, ',' order by proname) from pg_proc where pronamespace = 'public'::regnamespace and proname like 'homework\_%' and has_function_privilege('service_role', oid, 'execute')),
   'homework_purge_done,homework_purge_list,homework_submit_finish', 'Д1: серверу доступны только три функции');
 select is((select string_agg(proname, ',' order by proname) from pg_proc where pronamespace = 'public'::regnamespace and proname like 'homework\_%' and not has_function_privilege('authenticated', oid, 'execute')),
-  'homework_assignment_due,homework_assignment_guard,homework_can_review,homework_consent_ok,homework_enabled,homework_file_due,homework_is_family,homework_is_open,homework_purge_done,homework_purge_list,homework_staff_club,homework_submit_finish', 'Д1: внутренние и серверные функции приложению закрыты');
+  'homework_access_withdrawn,homework_assignment_due,homework_assignment_guard,homework_can_review,homework_consent_ok,homework_enabled,homework_file_due,homework_is_family,homework_is_open,homework_purge_done,homework_purge_list,homework_staff_club,homework_submit_finish', 'Д1: внутренние и серверные функции приложению закрыты');
 select is((select count(*)::int from pg_proc where pronamespace = 'public'::regnamespace and proname like 'homework\_%' and not (prosecdef and proconfig = array['search_path=""'])), 0, 'Д1: безопасный search_path у всех');
 
 -- Д2: библиотека
@@ -278,6 +278,7 @@ select is(homework_state() ->> 'keep', 'true', 'Д6: выключено, но в
 select is(homework_player(pg_temp.id('f1')) #>> '{history,0,id}', pg_temp.v('off')::text, 'Д6: семья видит своё видео в выключенном разделе');
 select is(jsonb_array_length(homework_player(pg_temp.id('f1')) -> 'tasks'), 0, 'Д6: а заданий нет');
 select lives_ok($$select homework_withdraw(pg_temp.v('off'))$$, 'Д6: и отзывает его');
+select pg_temp.act('d2'); select is(homework_state() ->> 'keep', 'true', 'Д6: второй родитель тоже может отозвать');
 select pg_temp.act('d3'); select is(homework_state() ->> 'keep', 'false', 'чужому родителю отзывать нечего');
 select pg_temp.act('a1'); select homework_set_enabled(true);
 
@@ -295,6 +296,40 @@ update homework_submissions set created_at = created_at - interval '4 hours', fi
 select is((select array_agg(id) from homework_purge_list(100)), array[pg_temp.v('off')], 'файл по старой ссылке удаляется второй раз');
 select is(homework_purge_done(array[pg_temp.v('off')]), 1, 'вторая уборка записана');
 select is((select count(*)::int from homework_purge_list(100)), 0, 'третьей не будет');
+
+-- Новый режим согласий и новая версия документа: доступ приостановлен, но видео и разрешение не удаляются
+select pg_temp.send('d1', 'near', 'paused');
+reset role;
+insert into consent_doc_versions (id, consent_type, version, effective_from) values (pg_temp.id('71'), 'data_processing', 'hw-1', now() - interval '2 days');
+select set_config('request.jwt.claims', '', true); -- режим меняет только владелец базы
+insert into club_settings (club_id, key, scope, value) values (pg_temp.id('c1'), 'consent.mode', '', 'all');
+select is(homework_consent_ok(pg_temp.id('f1')), false, 'новый режим: пока согласие не принято, видео закрыто');
+select is((select count(*)::int from homework_purge_list(100) where id = pg_temp.v('paused')), 0, 'новый режим: видео не удаляется');
+select is((select status from homework_submissions where id = pg_temp.v('paused')), 'pending', 'и остаётся на проверке');
+select is((select count(*)::int from homework_video_consents where player_id = pg_temp.id('f1') and granted), 2, 'разрешения на месте');
+select pg_temp.act('d1'); select accept_consent(pg_temp.id('f1'), 'data_processing', pg_temp.id('71'));
+select pg_temp.act('d2'); select accept_consent(pg_temp.id('f1'), 'data_processing', pg_temp.id('71'));
+reset role;
+select is(homework_consent_ok(pg_temp.id('f1')), true, 'после принятия видео снова доступно');
+insert into consent_doc_versions (id, consent_type, version, effective_from) values (pg_temp.id('72'), 'data_processing', 'hw-2', now() - interval '1 day');
+select is(homework_consent_ok(pg_temp.id('f1')), false, 'новая версия документа: доступ приостановлен');
+select is((select count(*)::int from homework_purge_list(100) where id = pg_temp.v('paused')), 0, 'новая версия: видео не удаляется');
+-- старая отметка об отзыве, после которой родитель принял согласие, отзывом не считается
+update player_guardians set consent_revoked_at = now() - interval '9 days' where player_id = pg_temp.id('f1');
+select is((select count(*)::int from homework_purge_list(100) where id = pg_temp.v('paused')), 0, 'старая отметка об отзыве видео не удаляет');
+update player_guardians set consent_revoked_at = null where player_id = pg_temp.id('f1');
+-- настоящий отзыв по новой модели: один родитель, затем второй
+select pg_temp.act('d2'); select revoke_consent(pg_temp.id('f1'));
+reset role;
+select is((select count(*)::int from homework_purge_list(100) where id = pg_temp.v('paused')), 0, 'отзыв одного: разрешение другого действует, видео остаётся');
+select pg_temp.act('d1'); select revoke_consent(pg_temp.id('f1'));
+reset role;
+select is((select count(*)::int from homework_purge_list(100) where id = pg_temp.v('paused')), 1, 'отозвали оба: видео на удаление');
+select set_config('request.jwt.claims', '', true); -- режим меняет только владелец базы
+update club_settings set value = 'off' where club_id = pg_temp.id('c1') and key = 'consent.mode';
+select pg_temp.act('d1'); select accept_consent(pg_temp.id('f1'), 'data_processing', pg_temp.id('72')); select homework_consent_set(pg_temp.id('f1'), true, 'v1');
+select pg_temp.act('d2'); select accept_consent(pg_temp.id('f1'), 'data_processing', pg_temp.id('72')); select homework_consent_set(pg_temp.id('f1'), true, 'v1');
+reset role;
 
 -- Отозвано общее согласие: видео уходят на удаление, прежнее разрешение не возвращается вместе с доступом
 select pg_temp.send('d1', 'near', 'lost');

@@ -62,7 +62,7 @@ export default function HomeworkFamily({ playerId, onBack }: { playerId: string;
   if (!view) return <>{back}<Loading title={tr('Домашние задания')} /></>;
   if (!view.enabled) return <main className="page hw-page">{back}<h1>{tr('Домашние задания')}</h1><EmptyState icon="calendar" title={tr('Раздел сейчас выключен')} text={tr('Клуб временно не выдает домашние задания.')} />
     {error && <p className="error" role="alert">{error}</p>}
-    {view.my_consent && <Consent view={view} playerId={playerId} reload={load} />}
+    {view.can_consent && (view.consent || view.my_consent) && <Consent view={view} playerId={playerId} reload={load} />}
     {view.history.length > 0 && <><h2>{tr('Мои видео')}</h2><div className="hw-list">{view.history.map(h => <Sent key={h.id} item={h} mayWithdraw={view.can_submit} reload={load} />)}</div></>}
   </main>;
 

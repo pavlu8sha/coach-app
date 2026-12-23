@@ -186,7 +186,9 @@ begin
   staff := c is not null and (public.is_admin() or public.is_coach_of_club(c));
   return jsonb_build_object('enabled', public.homework_enabled(c), 'staff', staff, 'admin', c is not null and public.is_admin(),
     -- вход нужен семье и при выключенном разделе, пока есть что отозвать (Д6)
-    'keep', exists (select 1 from public.homework_video_consents v where v.parent_id = u and v.granted and public.is_guardian_of(v.player_id))
+    'keep', exists (select 1 from public.homework_video_consents v
+                     where v.granted and v.player_id in (select g.player_id from public.player_guardians g where g.user_id = u)
+                       and public.is_guardian_of(v.player_id) and (v.parent_id = u or public.homework_consent_ok(v.player_id)))
          or exists (select 1 from public.homework_submissions s
                      where s.player_id in (select g.player_id from public.player_guardians g where g.user_id = u union select l.player_id from public.child_links l where l.user_id = u)
                        and s.status in ('pending', 'accepted', 'retry') and s.file_deleted_at is null and s.purge_after > now() and public.homework_is_family(s.player_id)),
@@ -563,6 +565,20 @@ begin
 end $$;
 
 -- ===== Удаление файлов по сроку: только сервер =====
+-- Доступ родителя отозван на самом деле. Новый режим согласий или новая версия документа доступ только приостанавливают:
+-- пока родитель не принял её, видео закрыто, но не удаляется раньше обычного срока.
+create or replace function public.homework_access_withdrawn(p_parent uuid, p_player uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select not public.parent_access_ok(p_parent, p_player) and (
+       not exists (select 1 from public.player_guardians g where g.user_id = p_parent and g.player_id = p_player)
+    or exists (select 1 from public.parental_consents pc where pc.parent_user_id = p_parent and pc.player_id = p_player
+                 and pc.consent_type = 'data_processing' and pc.status = 'revoked')
+    -- старая отметка об отзыве не действует, если родитель потом принял согласие по новой модели
+    or (exists (select 1 from public.player_guardians g where g.user_id = p_parent and g.player_id = p_player and g.consent_revoked_at is not null)
+        and not (public.consent_new_model_for(p_parent, p_player)
+                 and exists (select 1 from public.parental_consents pc where pc.parent_user_id = p_parent and pc.player_id = p_player
+                               and pc.consent_type = 'data_processing' and pc.status = 'granted'))))
+$$;
 -- Ссылка на загрузку живёт 2 часа: файл, удалённый раньше, по ней можно положить снова. Поэтому такой файл удаляем ещё раз через 3 часа.
 create or replace function public.homework_file_due(p_created timestamptz, p_deleted timestamptz) returns boolean
 language sql stable security definer set search_path = '' as $$
@@ -572,14 +588,13 @@ create or replace function public.homework_purge_list(p_limit int default 100) r
 language plpgsql security definer set search_path = '' as $$
 begin
   -- Общее согласие родителя отозвано или связь удалена: разрешение на видео больше не действует и не вернётся вместе с доступом.
-  -- Отказ сохраняем. Без действующего разрешения видео игрока удаляем так же, как при отзыве.
-  delete from public.homework_video_consents c where c.granted and not public.parent_access_ok(c.parent_id, c.player_id);
+  -- Отказ сохраняем. Если разрешений не осталось, видео игрока удаляем так же, как при отзыве.
+  delete from public.homework_video_consents c where c.granted and public.homework_access_withdrawn(c.parent_id, c.player_id);
   update public.homework_submissions s
      set purge_after = case when s.status in ('uploading', 'failed') then least(s.purge_after, greatest(now(), s.created_at + interval '3 hours')) else now() end,
          status = case when s.status in ('uploading', 'pending') then 'withdrawn' else s.status end
    where s.file_deleted_at is null and (s.purge_after > now() or s.status = 'pending')
-     and s.player_id in (select x.player_id from (select distinct o.player_id from public.homework_submissions o where o.file_deleted_at is null) x
-                          where not public.homework_consent_ok(x.player_id));
+     and not exists (select 1 from public.homework_video_consents c where c.player_id = s.player_id and c.granted);
   update public.homework_submissions s set status = case s.status when 'pending' then 'expired' else 'failed' end
    where s.status in ('pending', 'uploading') and s.purge_after <= now();
   return query select s.id, s.storage_path from public.homework_submissions s
