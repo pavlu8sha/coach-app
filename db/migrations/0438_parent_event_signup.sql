@@ -1,4 +1,5 @@
 -- 0438 (#1353): родитель сам записывает ребенка на мероприятие клуба и отменяет запись.
+-- День и время считаются по часам клуба: сначала примените 0429 (public.club_tz()).
 -- Условия: docs/acceptance/parent-event-signup-1353.md (Р1-Р10). Тесты: db/tests/rls_parent_event_signup_test.sql, db/tests/concurrency_parent_event_signup.sh.
 -- Откат: db/ops/rollback-0438-parent-event-signup.sql. Требует 0204.
 --  * club_events: parent_signup (по умолчанию false) и cancel_deadline. Меняет администратор через club_event_signup_set.
@@ -29,7 +30,7 @@ end $$;
 -- Почему действие недоступно родителю; null — доступно. Одно определение для списка и для самих действий.
 create or replace function public.parent_event_block(ev public.club_events, act text) returns text
 language plpgsql stable security definer set search_path = '' as $$
-declare local_now timestamp := now() at time zone 'Asia/Tbilisi'; until_ timestamp;
+declare local_now timestamp := now() at time zone (select public.club_tz()); until_ timestamp;
 begin
   if ev.status <> 'active' then return 'event not active'; end if;
   if not ev.parent_signup then return 'signup closed'; end if;
