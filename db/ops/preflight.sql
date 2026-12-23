@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0423 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0430 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1542,7 +1542,7 @@ with m(migration, applied) as (values
         false, true, '')))[1]::text = 'true', false)
       else false end
   ), false)),
-  ('0423_remote_coach', coalesce((
+  ('0430_remote_coach', coalesce((
     (select count(*) from pg_class c where c.relnamespace = 'public'::regnamespace and c.relrowsecurity
        and c.relname in ('remote_settings', 'remote_members', 'remote_periods')
        and not has_table_privilege('anon', c.oid, 'select,insert,update,delete') and not has_table_privilege('authenticated', c.oid, 'select,insert,update,delete')) = 3

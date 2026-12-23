@@ -1,9 +1,9 @@
--- pgTAP: дистанционный тренер по подписке (0423). Условия: docs/REMOTE_COACH_ACCEPTANCE.md.
+-- pgTAP: дистанционный тренер по подписке (0430). Условия: docs/REMOTE_COACH_ACCEPTANCE.md.
 begin;
 create extension if not exists pgtap;
 select no_plan();
 
-create function pg_temp.id(t text) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0423-' || lpad(t, 12, '0'))::uuid $$;
+create function pg_temp.id(t text) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0430-' || lpad(t, 12, '0'))::uuid $$;
 insert into clubs (id, name) values (pg_temp.id('c1'), 'Клуб'), (pg_temp.id('c2'), 'Другой клуб');
 insert into users (id, telegram_id, display_name, is_admin, club_id, notifications_enabled) values
   (pg_temp.id('a1'), 42301, 'Админ', true, pg_temp.id('c1'), true),

@@ -1,11 +1,11 @@
--- 0423 (Issue #265, второй этап): дистанционный тренер по подписке для внешних игроков. Условия: docs/REMOTE_COACH_ACCEPTANCE.md.
+-- 0430 (Issue #265, второй этап): дистанционный тренер по подписке для внешних игроков. Условия: docs/REMOTE_COACH_ACCEPTANCE.md.
 --  * Внешний ученик: players.status = 'remote' без группы; родитель хранится в remote_members, а не в player_guardians,
 --    поэтому расписание, абонементы, долги, рассылки и остальное приложение клуба его не видят.
 --  * Месяц подписки: remote_periods со снимком условий; деньги в общем журнале service_payments (kind = 'remote').
 --  * Продажа выключена, пока администратор не задаст цену, лимит видео и срок ответа.
 --  * Функции 0398 и кассы правятся точечной заменой текста в действующем определении, а не копией тела: параллельные изменения этих
 --    функций не теряются, а если место правки изменилось, миграция останавливается с ошибкой и ничего не меняет.
--- Зависит от 0398, 0188, 0379. Откат: db/ops/rollback-0423-remote-coach.sql.
+-- Зависит от 0398, 0188, 0379. Откат: db/ops/rollback-0430-remote-coach.sql.
 -- Применять в SQL Editor целиком, сначала db/ops/preflight.sql.
 begin;
 
@@ -14,7 +14,7 @@ declare d text := pg_get_functiondef(f);
 begin
   if position(b in d) > 0 and (position(a in b) > 0 or position(a in d) = 0) then return; end if; -- уже заменено
   if (length(d) - length(replace(d, a, ''))) / length(a) <> 1 then
-    raise exception '0423: в % не найдено ровно одно место для правки: %', f, a using errcode = '55000';
+    raise exception '0430: в % не найдено ровно одно место для правки: %', f, a using errcode = '55000';
   end if;
   execute replace(d, a, b);
 end $h$;
@@ -25,13 +25,13 @@ declare d text;
 begin
   select pg_get_constraintdef(oid) into strict d from pg_constraint where conrelid = 'public.players'::regclass and conname = 'players_status_check';
   if d not like '%''remote''%' then
-    if d not like '%''active''::text%' then raise exception '0423: неожиданное ограничение players_status_check: %', d using errcode = '55000'; end if;
+    if d not like '%''active''::text%' then raise exception '0430: неожиданное ограничение players_status_check: %', d using errcode = '55000'; end if;
     alter table public.players drop constraint players_status_check;
     execute 'alter table public.players add constraint players_status_check ' || replace(d, '''active''::text', '''active''::text, ''remote''::text');
   end if;
   select pg_get_constraintdef(oid) into strict d from pg_constraint where conrelid = 'public.service_payments'::regclass and conname = 'service_payments_kind_check';
   if d not like '%''remote''%' then
-    if d not like '%''event''::text%' then raise exception '0423: неожиданное ограничение service_payments_kind_check: %', d using errcode = '55000'; end if;
+    if d not like '%''event''::text%' then raise exception '0430: неожиданное ограничение service_payments_kind_check: %', d using errcode = '55000'; end if;
     alter table public.service_payments drop constraint service_payments_kind_check;
     execute 'alter table public.service_payments add constraint service_payments_kind_check ' || replace(d, '''event''::text', '''event''::text, ''remote''::text');
   end if;

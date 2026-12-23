@@ -3,7 +3,7 @@ import { fmtDate } from './coach';
 import { hwRpc } from './homework';
 import { genericKnown, userError } from './userError';
 
-// Дистанционный тренер: подписка для внешних игроков (Issue #265, миграция 0423; условия: docs/REMOTE_COACH_ACCEPTANCE.md).
+// Дистанционный тренер: подписка для внешних игроков (Issue #265, миграция 0430; условия: docs/REMOTE_COACH_ACCEPTANCE.md).
 // Цена, лимит видео и срок ответа приходят из базы: на экране нет своих значений.
 export interface RemoteOffer { price: number; video_limit: number; reply_hours: number }
 export interface RemoteView {
@@ -54,7 +54,7 @@ export async function loadRemoteState(): Promise<RemoteState | null> {
   }
 }
 
-/** Функций 0423 еще нет в базе: раздела подписки нет, это не ошибка. */
+/** Функций 0430 еще нет в базе: раздела подписки нет, это не ошибка. */
 export const remoteMissing = (e: unknown): boolean => {
   const err = (e ?? {}) as { message: string };
   return /Could not find the function|schema cache/.test(err.message);

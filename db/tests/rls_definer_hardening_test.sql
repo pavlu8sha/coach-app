@@ -250,9 +250,9 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'homework_set_enabled', 'homework_library', 'homework_task_save', 'homework_task_status', 'homework_assign', 'homework_unassign', 'homework_queue', 'homework_review', 'homework_review_cancel',
         -- 0398: семья видит и отправляет только за своего игрока (homework_is_family), согласие дает только родитель (is_guardian_of), путь к видео после homework_can_review или homework_is_family; чужим и без пользователя отказ 42501
         'homework_state', 'homework_player', 'homework_consent_set', 'homework_submit_begin', 'homework_upload_path', 'homework_withdraw', 'homework_video_path',
-        -- 0423 (#265): дистанционная подписка. Управление, оплата и тренер: только администратор своего клуба (remote_admin_club внутри); список учеников: сотрудник (homework_staff_club)
+        -- 0430 (#265): дистанционная подписка. Управление, оплата и тренер: только администратор своего клуба (remote_admin_club внутри); список учеников: сотрудник (homework_staff_club)
         'remote_admin', 'remote_settings_save', 'remote_set_coach', 'remote_confirm_payment', 'remote_void_payment', 'remote_students',
-        -- 0423: семья видит только своих учеников; заявку подает взрослый (аккаунту ребенка 42501), закрывает ее автор или администратор клуба
+        -- 0430: семья видит только своих учеников; заявку подает взрослый (аккаунту ребенка 42501), закрывает ее автор или администратор клуба
         'remote_state', 'remote_apply', 'remote_leave');
 
 select is(

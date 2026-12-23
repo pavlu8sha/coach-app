@@ -17,7 +17,7 @@ export const skillLabel = (s: string) => SKILL_LABEL[s as Skill] ?? s;
 
 /** Версия текста разрешения на экране семьи. Меняется вместе с текстом, homework_consent_set и docs/HOMEWORK_ACCEPTANCE.md. */
 export const CONSENT_VERSION = 'v1';
-/** То же для дистанционного ученика (0423): видео видит назначенный клубом тренер, а не тренер группы. */
+/** То же для дистанционного ученика (0430): видео видит назначенный клубом тренер, а не тренер группы. */
 export const REMOTE_CONSENT_VERSION = 'remote-v1';
 
 export interface HomeworkState { enabled: boolean; keep?: boolean; staff: boolean; admin: boolean; pending: number | null }
@@ -33,7 +33,7 @@ export interface Submission {
 export interface FamilyView {
   enabled: boolean; name: string; active: boolean; consent: boolean; can_consent: boolean; can_submit: boolean; my_consent: boolean | null;
   tasks: FamilyTask[]; history: Submission[];
-  remote?: RemoteView | null; // подписка дистанционного ученика (0423); у игрока клуба null
+  remote?: RemoteView | null; // подписка дистанционного ученика (0430); у игрока клуба null
 }
 export interface Assignment { id: string; group_id: string | null; player_id: string | null; due_on: string | null; name: string | null }
 export interface LibraryTask {
@@ -43,7 +43,7 @@ export interface LibraryTask {
 export interface QueueItem {
   id: string; player_id: string; full_name: string; group_name: string | null; title: string; skill: string; level: number;
   criteria: string | null; points: number; submitted_at: string; attempt: number;
-  remote?: boolean; due_at?: string | null; // 0423: дистанционный ученик и срок ответа
+  remote?: boolean; due_at?: string | null; // 0430: дистанционный ученик и срок ответа
 }
 
 const known = (m: string): string | null => {

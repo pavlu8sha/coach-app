@@ -21,7 +21,7 @@ import './Homework.css';
 // Вложенные экраны (проверка, задание, форма) — записи стека, «Назад» регистрирует NavRoot.
 
 interface Data { state: HomeworkState; queue: { total: number; items: QueueItem[] }; library: LibraryTask[]; remote: { data: RemoteAdminData | null; error: string | null } | null }
-// Подписка — отдельный раздел: ее сбой не закрывает проверку видео. До миграции 0423 вкладки нет.
+// Подписка — отдельный раздел: ее сбой не закрывает проверку видео. До миграции 0430 вкладки нет.
 const loadRemote = async (s: HomeworkState): Promise<Data['remote']> => {
   if (!s.admin) return null;
   try {
@@ -296,7 +296,7 @@ function Item({ task, groups, reload }: { task: LibraryTask; groups: CoachGroup[
   const [picked, setPicked] = useState<string[]>([]);
   const [due, setDue] = useState('');
   const [students, setStudents] = useState<RemoteStudent[]>([]);
-  useEffect(() => { // дистанционных учеников нет в общем поиске игроков; без 0423 или при сбое блока просто нет
+  useEffect(() => { // дистанционных учеников нет в общем поиске игроков; без 0430 или при сбое блока просто нет
     let live = true;
     void hwRpc<RemoteStudent[] | null>('remote_students').then(r => { if (live && Array.isArray(r)) setStudents(r); }, () => {});
     return () => { live = false; };
