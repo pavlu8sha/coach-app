@@ -556,3 +556,25 @@ describe('#788: состав семьи на экране сборов', () => {
     expect(await screen.findByText('Зимний лагерь')).toBeInTheDocument();
   });
 });
+
+describe('Родитель: первоначальная дата записи (#989)', () => {
+  it('показывает только сохраненную дату своей записи, не выводит дату оплаты как дату записи', async () => {
+    seed();
+    fake.db.camp_participants[0].registered_on = '2026-10-25';
+    fake.db.camp_participants[1].registered_on = '2026-09-01';
+    fake.db.camp_participants[2].registered_on = '2026-11-15';
+    await openCamp();
+    expect(within(await section('Иванов Петр')).getByText('запись 25.10.2026')).toBeInTheDocument();
+    expect(within(await section('Гость Маша')).getByText('запись 15.11.2026')).toBeInTheDocument();
+    expect(within(await section('Иванов Петр')).queryByText('запись 01.11.2026')).toBeNull();
+    expect(screen.queryByText('запись 01.09.2026')).toBeNull();
+    expect(within(await section('Иванова Аня')).queryByText(/^запись /)).toBeNull();
+  });
+
+  it('отсутствующая историческая дата не подменяется датой платежа', async () => {
+    seed();
+    fake.db.camp_participants[0].registered_on = null;
+    await openCamp();
+    expect(within(await section('Иванов Петр')).queryByText(/^запись /)).toBeNull();
+  });
+});
