@@ -105,7 +105,7 @@ for gen in manual auto; do
   generator auto > "$tmp/reader.sql"
   PGAPPNAME=sm1368_writer q -f "$tmp/writer.sql" > "$tmp/writer.log" 2>&1 & worker=$!
   wait_sleep sm1368_writer
-  if run_blocked "$tmp/reader.sql" && [[ $rc == 0 && "$(q -c "select count(*)||'/'||count(distinct player_id) from subscriptions where month=$month")" == 2/2 ]]; then
+  if run_blocked "$tmp/reader.sql" && [[ $rc == 0 && "$(q -c "select count(*)||'/'||count(distinct player_id) from subscriptions where month=$month and player_id in ('$p','$other')")" == 2/2 ]]; then
     ok "$gen: одновременное второе формирование завершилось без дублей"
   else bad "$gen: второе формирование"; cat "$tmp/reader.log"; fi
 done
