@@ -1,0 +1,25 @@
+name: Weekend preview current equipment-link integration proof
+on:
+  push:
+    branches: [ci/1227-r7-equipment-link-current-web]
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 995f3469680e7be846d855e4af60f23ef93c8c38
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          test "$(git rev-parse HEAD)" = 995f3469680e7be846d855e4af60f23ef93c8c38
+          test "$(git rev-parse HEAD^{tree})" = 98ffeb0563508da8830048792cc77b47996bc968
+          cd web
+          npm ci
+          npm test -- src/screens/WeekendPlacesPreview.test.tsx src/screens/Individual.test.tsx src/AppSections.test.tsx src/App.auth.test.tsx src/screens/CoachToday.week.app.test.tsx src/i18n/i18n.test.tsx src/noRawErrors.test.ts src/noYo.test.ts src/App.equipmentLink.test.tsx src/screens/Equipment.test.tsx src/lib/startParam.test.ts src/lib/equipmentLink.test.ts src/nav/guard.test.ts
+          npm run build
