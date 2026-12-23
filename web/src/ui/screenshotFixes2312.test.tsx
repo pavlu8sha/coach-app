@@ -84,7 +84,15 @@ describe('Б8: категории истории платежей', () => {
   };
   it('полная история: только категории с платежами', async () => {
     await openWith([{ kind: 'camp', amount: 10 }, { kind: 'opening_balance', amount: 5 }]);
-    expect(kinds()).toEqual(['Все', 'Абонементы', 'Сборы', 'Экипировка']);
+    expect(kinds()).toEqual(['Все', 'Сборы', 'Экипировка']);
+    // абонементов нет: сразу показаны все платежи, а не пустая категория
+    expect(screen.getByRole('combobox', { name: 'Категория' })).toHaveValue('all');
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+  });
+  it('есть оплата абонемента: она выбрана сразу', async () => {
+    await openWith([{ kind: 'subscription', amount: 165 }, { kind: 'camp', amount: 10 }]);
+    expect(kinds()).toEqual(['Все', 'Абонементы', 'Сборы']);
+    expect(screen.getByRole('combobox', { name: 'Категория' })).toHaveValue('subscription');
   });
   it('загружена часть: список полный, чтобы не выдать непроверенное за отсутствие', async () => {
     await openWith(Array.from({ length: 31 }, () => ({ kind: 'camp', amount: 10 })));
