@@ -2,10 +2,14 @@ import { TrialInbox } from './TrialJourney';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNav, useNavState, useSubEntry } from '../nav';
 import ParentCamps from './ParentCamps';
-import { CAMP, CHAMPIONSHIPS, EQUIPMENT, GOALKEEPERS, INDIVIDUAL, PRODUCTS, SUIT_SIZES, type Product } from '../lib/clubInfo';
+import { CAMP, CHAMPIONSHIPS, GOALKEEPERS, INDIVIDUAL, PRODUCTS, SUIT_SIZES, type Product } from '../lib/clubInfo';
 import { useClub, useClubContent } from '../lib/clubProfile';
+import { currency } from '../lib/currency';
 import { ClubLink, useClubUrl } from '../ui/ClubLinks';
 import { Photo } from '../lib/photos';
+import { equipmentPhotoKey } from './ParentEquipmentCatalog';
+import { ONE_SIZE } from './ParentOrderForm';
+import { useOrderCatalog } from './useOrderCatalog';
 import { Gallery, ZoomPhoto } from '../ui/Lightbox';
 import { Art, CoverBanner, CoverTile, type CoverId } from '../ui/Cover';
 import { ListRow, Pill, Segmented } from '../ui/components';
@@ -123,25 +127,44 @@ function Goalkeepers({ cabinet }: { cabinet?: boolean }) {
   );
 }
 
-function ProductCard({ p, onOpen }: { p: Product; onOpen: () => void }) {
+// Catalogue prices, exact keys and size choices are live; curated KAIRA copy is display-only.
+// No new product description/stock/offer source in the existing API. Unknown items stay neutral.
+type CatalogueProduct = {
+  id: string; name: string; price: number; photos: string[]; tagline?: string;
+  sections: Product['sections']; sizes: string[]; reference?: Product['id'];
+};
+const CATALOGUE_REFERENCE = new Map<string, Product['id']>([
+  ['kit-train', 'train'], ['kit-game', 'game'], ['kit-gk', 'gk'], ['suit', 'suit'], ['rain-front', 'rain'],
+]);
+function catalogueProduct(kit: string, price: number, sizes: string[]): CatalogueProduct {
+  const key = equipmentPhotoKey(kit);
+  const reference = PRODUCTS.find(p => p.id === CATALOGUE_REFERENCE.get(key ?? ''));
+  const photos = reference?.photos ?? (key ? [key] : []);
+  return { id: kit, name: tr(kit), price, photos, tagline: reference?.tagline,
+    sections: reference?.sections ?? [], sizes, reference: reference?.id };
+}
+
+function ProductCard({ p, onOpen }: { p: CatalogueProduct; onOpen: () => void }) {
   return (
     <button type="button" className="ks-prod" onClick={onOpen}>
       {p.photos[0] ? <Photo name={p.photos[0]} alt="" /> : <span className="ph" aria-hidden="true"><Art id="equipment" size={44} /></span>}
       <span className="ks-row-main">
         <span className="ks-row-title">{p.name}</span>
-        <span className="ks-row-sub">{p.tagline}</span>
+        {p.tagline && <span className="ks-row-sub">{p.tagline}</span>}
       </span>
-      <span className="pr">{p.price} GEL</span>
+      <span className="pr">{p.price} {currency()}</span>
     </button>
   );
 }
 
-function ProductDetail({ p, onOrder }: { p: Product; onOrder?: () => void }) {
+function ProductDetail({ p, onOrder, sizesUnknown }: { p: CatalogueProduct; onOrder?: () => void; sizesUnknown: boolean }) {
+  const referenceRows = p.reference === 'suit' && !sizesUnknown
+    ? SUIT_SIZES.filter(r => p.sizes.includes(String(r[0]))) : [];
   return (
     <>
       <h1 className="ks-ptitle">{p.name}</h1>
-      <p className="ks-pprice">{p.price} GEL</p>
-      <p className="ks-hint" style={{ marginTop: 0 }}>{p.tagline}</p>
+      <p className="ks-pprice">{p.price} {currency()}</p>
+      {p.tagline && <p className="ks-hint" style={{ marginTop: 0 }}>{p.tagline}</p>}
       {p.photos.length > 0 && (
         <Gallery className="ks-gallery flush" keys={p.photos} alt={p.name} />
       )}
@@ -154,14 +177,17 @@ function ProductDetail({ p, onOrder }: { p: Product; onOrder?: () => void }) {
         ))}
         <div className="ks-eq-sec">
           <p className="ks-label">{tr('Размеры')}</p>
-          <p className="ks-lead" style={{ margin: 0 }}><b>{p.sizes}</b></p>
+          <p className="ks-lead" style={{ margin: 0 }}><b>{sizesUnknown
+            ? tr('Размеры пока недоступны')
+            : p.sizes.length === 1 && p.sizes[0] === ONE_SIZE ? tr('Один размер для всех')
+            : p.sizes.length > 0 ? p.sizes.join(' / ') : tr('Размеры не заданы')}</b></p>
         </div>
       </Card>
-      {p.id === 'suit' && (
+      {referenceRows.length > 0 && (
         <Card title={tr('Размерная таблица')}>
           <table className="ks-table">
             <thead><tr><th>{tr('Рост, см')}</th><th>{tr('Длина кофты')}</th><th>{tr('Брюки, внутр.')}</th><th>{tr('Брюки, внеш.')}</th></tr></thead>
-            <tbody>{SUIT_SIZES.map(r => <tr key={r[0]}><th scope="row">{r[0]}</th><td>{r[3]}</td><td>{r[1]}</td><td>{r[2]}</td></tr>)}</tbody>
+            <tbody>{referenceRows.map(r => <tr key={r[0]}><th scope="row">{r[0]}</th><td>{r[3]}</td><td>{r[1]}</td><td>{r[2]}</td></tr>)}</tbody>
           </table>
           <p className="ks-hint">{tr('Длины в сантиметрах, включают пояс и манжеты. Допуск ±1 см. Размеры можно примерить на тренировке.')}</p>
         </Card>
@@ -171,40 +197,33 @@ function ProductDetail({ p, onOrder }: { p: Product; onOrder?: () => void }) {
   );
 }
 
-function Equipment({ product, setProduct, onOrder }: { product: Product['id'] | null; setProduct: (id: Product['id'] | null) => void; onOrder?: () => void }) {
-  const cur = PRODUCTS.find(p => p.id === product);
-  if (cur) return <ProductDetail p={cur} onOrder={onOrder} />;
-  const E = EQUIPMENT;
+function Equipment({ product, setProduct, onOrder }: { product: string | null; setProduct: (id: string | null) => void; onOrder?: () => void }) {
+  const { kits, sizes, catalogError, sizesError, sizesLoading, refresh } = useOrderCatalog();
+  const products = (kits ?? []).map(k => catalogueProduct(k.kit, k.price, sizes[k.kit] ?? []));
+  const cur = products.find(p => p.id === product);
+  const retry = <button type="button" className="ks-btn secondary" onClick={refresh}>{tr('Повторить')}</button>;
+  if (catalogError) return <Card><p role="alert">{tr('Не удалось загрузить каталог экипировки.')}</p>{retry}</Card>;
+  if (!kits) return <Card><p role="status">{tr('Загрузка…')}</p></Card>;
+  if (product !== null) {
+    if (!cur) return <Card><p role="status">{tr('Этой вещи нет в каталоге.')}</p></Card>;
+    return <>
+      {sizesError && <Card><p role="alert">{tr('Размеры пока недоступны')}</p>{retry}</Card>}
+      <ProductDetail p={cur} onOrder={onOrder} sizesUnknown={sizesError || sizesLoading} />
+    </>;
+  }
   return (
     <>
-      <CoverBanner id="equipment" title={E.title} sub={E.sub} />
-      <section className="ks-card">
-        <ZoomPhoto name="kit-lineup" alt={E.lineup} className="ks-photo" />
-        <p className="ks-lead" style={{ marginBottom: 0 }}><b>{E.lineup}</b></p>
-      </section>
-      <section className="ks-card" style={{ padding: 0 }}>
-        {PRODUCTS.map(p => <ProductCard key={p.id} p={p} onOpen={() => setProduct(p.id)} />)}
-      </section>
-      <Card title={E.bundle.title}>
-        <p className="ks-hint" style={{ marginTop: 0 }}>{E.bundle.sub}</p>
-        {E.bundle.items.map(([n, pr]) => <Price key={n} name={n} price={`${pr} GEL`} />)}
-        <p className="ks-hint">{E.bundle.separate}</p>
-        <div className="ks-eq-total">
-          <b>{E.bundle.total}</b>
-          <span>{E.bundle.benefit}</span>
-          <small>{E.bundle.note}</small>
-        </div>
-        <h3 className="ks-eq-h3">{E.installment.title}</h3>
-        <p className="ks-lead" style={{ marginBottom: 0 }}>{E.installment.text}</p>
-      </Card>
-      <Card title={E.order.title}>
-        <p className="ks-hint" style={{ marginTop: 0 }}>{E.order.sub}</p>
-        <ol className="ks-steps2 ks-eq-steps">
-          {E.order.steps.map(x => <li key={x.title}><b>{x.title}</b>{x.text}</li>)}
-        </ol>
+      <CoverBanner id="equipment" title={tr('Экипировка')} sub={tr('Каталог с фото')} />
+      {products.length > 0
+        ? <section className="ks-card" style={{ padding: 0 }}>
+            {products.map(p => <ProductCard key={p.id} p={p} onOpen={() => setProduct(p.id)} />)}
+          </section>
+        : <Card><p role="status">{tr('В каталоге пока нет товаров')}</p></Card>}
+      {products.length > 0 && <Card title={tr('Размеры и заказ')}>
+        <p className="ks-hint" style={{ marginTop: 0 }}>{tr('Скидку за комплект посчитает клуб.')}</p>
         <OrderButtons onOrder={onOrder} />
         <ClubLink kind="installment" className="ks-btn secondary">{tr('Вопросы по рассрочке')}</ClubLink>
-      </Card>
+      </Card>}
     </>
   );
 }
@@ -312,7 +331,7 @@ const TILES: { id: Exclude<CoverId, 'channel'>; title: string; sub: string; wide
   { id: 'champ', title: tr('Чемпионаты'), sub: tr('Сезон 2026/27') },
   { id: 'individual', title: tr('Индивидуальные'), sub: tr('До 3 футболистов на тренера') },
   { id: 'gk', title: tr('Вратарские'), sub: tr('Отдельные тренировки') },
-  { id: 'equipment', title: tr('Экипировка'), sub: tr('Комплекты от 100 GEL') },
+  { id: 'equipment', title: tr('Экипировка'), sub: tr('Каталог с фото') },
 ];
 const SCREENS: Record<Exclude<CoverId, 'channel'>, (p: { cabinet?: boolean }) => ReactNode> = { branches: Branches, champ: Championships, individual: Individual, gk: Goalkeepers, equipment: () => null, camp: Camp };
 
@@ -322,10 +341,10 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
   // раздел, товар и материалы — записи стека: «Назад» и системная кнопка идут по шагам, плитки остаются на прежнем месте
   const nav = useNav();
   const open = (useSubEntry('ab.open')?.params.id as Id | undefined) ?? null;
-  const product = (useSubEntry('ab.product')?.params.id as Product['id'] | undefined) ?? null;
+  const product = (useSubEntry('ab.product')?.params.id as string | undefined) ?? null;
   const materials = (useSubEntry('ab.materials')?.params.s as ArticleSection | undefined) ?? null;
   const setOpen = (id: Id) => nav.push('ab.open', { id });
-  const setProduct = (id: Product['id'] | null) => (id ? nav.push('ab.product', { id }) : nav.back());
+  const setProduct = (id: string | null) => (id ? nav.push('ab.product', { id }) : nav.back());
   const setMaterials = (s: ArticleSection) => nav.push('ab.materials', { s });
 
   const campsOpen = Boolean(useSubEntry('ab.camps'));
@@ -358,7 +377,7 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
   const tiles = !own ? TILES.filter(t => t.id === 'branches').map(t => ({ ...t, sub: tr('Адреса и карты') }))
     : role === 'guest' ? TILES.filter(t => t.id !== 'equipment') : TILES;
   const showTrial = role !== 'child' && !cabinet;
-  if (open && (own || open === 'trial' || open === 'branches') && (open !== 'trial' || showTrial) && (open !== 'equipment' || role !== 'guest')) {
+  if (open && (own || open === 'trial' || open === 'branches') && (open !== 'trial' || showTrial) && (open !== 'equipment' || (role !== 'guest' && role !== null))) {
     const Screen = open === 'trial' ? null : SCREENS[open];
     return (
       <main className="page">
