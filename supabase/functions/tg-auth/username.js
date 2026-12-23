@@ -1,6 +1,6 @@
 // Ник Telegram для кнопки «Написать в Telegram» у тренера (миграция 0218). Берётся только из initData с проверенной подписью.
 // Формат Telegram: 5-32 знака, латиница, цифры, «_», начинается с буквы; то же ограничение в базе (миграция 0218).
-import { validateInitData } from './init-data.js';
+import { validateWithBots } from './bots.js';
 
 export function normalizeTgUsername(u) {
   const v = String(u ?? '').trim().replace(/^@+/, '');
@@ -18,8 +18,10 @@ export async function saveVerifiedUsername(admin, user) {
  * Подпись initData проверяется, ник берётся только из проверенного user, строка выбирается по проверенному user.id.
  * Возвращает { status, body } для HTTP-ответа; при неверной подписи ничего не пишется.
  */
-export async function handleUsernameOnly({ initData, botToken, admin, hit, now }) {
-  const v = await validateInitData(initData, botToken, now === undefined ? {} : { now });
+export async function handleUsernameOnly({ initData, bots, botToken, admin, hit, now }) {
+  // bots — боты из секретов (#1236 этап 2); botToken — прежний вызов с одним ботом
+  const list = bots ?? (botToken ? [{ name: null, token: botToken }] : []);
+  const v = await validateWithBots(initData, list, now === undefined ? {} : { now });
   if (!v.ok) return { status: 401, body: { error: 'unauthorized', reason: v.reason } };
   if (!(await hit(`tg:${v.user.id}`))) return { status: 429, body: { error: 'rate_limited' } };
   let saved = false;

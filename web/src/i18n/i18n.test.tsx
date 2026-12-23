@@ -265,7 +265,7 @@ describe('экран на английском', () => {
       expect(rest.match(/[А-Яа-я][^\n]*/g) ?? [], f).toEqual([]);
     }
     expect(SOURCES['../lib/clubInfo.ts']).toContain("title: '1. Абонементы'");
-    expect(SOURCES['../screens/CashDesk.tsx']).toContain('<PaymentMethodOptions />');
+    expect(SOURCES['../screens/cash/paymentFields.tsx']).toContain('<PaymentMethodOptions />');
     setLangForTests('en');
     expect(tr('Записаться на пробную тренировку')).toBe('Sign up for a trial session');
     expect(tr('Не меньше {n}.', { n: 5 })).toBe('At least 5.');

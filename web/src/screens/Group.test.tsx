@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { supabase } from '../lib/supabase';
 import { fake } from '../test/fakeSupabase';
 import Group, { competitionPlaces } from './Group';
@@ -31,6 +31,37 @@ const slow = <T extends object>(o: T): T => new Proxy(o, {
 });
 
 describe('список группы', () => {
+  afterEach(() => { vi.useRealTimers(); });
+  it('выбор группы сохраняет место, открытие карточки не перемонтирует ее, возврат не скрывает список', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-01-05T12:00:00+04:00')); // «Слово за 3 месяца» видно с 2027 года (ИТ-07)
+    seed();
+    const holdRoster = fake.hold('players');
+    render(<Group groups={[...groups, { id: 'g2', name: 'U11' }]} />);
+    const picker = screen.getByRole('combobox', { name: 'Группа' });
+    expect(screen.getByRole('status', { name: 'Загрузка' })).toBeVisible();
+    const note = document.querySelector('.ks-roster-note') as HTMLElement;
+    expect(note.querySelector('.ks-roster-note-loading')).toHaveAttribute('aria-hidden', 'true');
+    expect(within(note).queryByRole('button')).toBeNull();
+    holdRoster.release();
+    const row = await screen.findByText('Иванов Петр');
+    expect(document.querySelector('.ks-roster-note')).toBe(note);
+    expect(within(note).getByRole('button', { name: /Слово за 3 месяца/ })).toBeVisible();
+    expect(picker).toBe(screen.getByRole('combobox', { name: 'Группа' }));
+    const readPoints = fake.hold('points_ledger');
+    fireEvent.click(row);
+    const header = screen.getByRole('heading', { name: 'Иванов Петр' });
+    expect(screen.queryByRole('heading', { name: 'Группа' })).toBeNull();
+    readPoints.release();
+    await screen.findByText(/Всего: 4/);
+    expect(screen.getByRole('heading', { name: 'Иванов Петр' })).toBe(header);
+    expect(fake.rpcCalls('points_manual_status')).toHaveLength(1);
+    const refresh = fake.hold('players');
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
+    expect(screen.getByText('Место 1 по баллам')).toBeVisible();
+    expect(screen.queryByRole('status', { name: 'Загрузка' })).toBeNull();
+    refresh.release();
+  });
   it('сначала не показывает список по алфавиту: имена появляются сразу с местом по баллам', async () => {
     seed();
     const real = supabase.from.bind(supabase);
@@ -56,6 +87,33 @@ describe('список группы', () => {
 });
 
 describe('ошибки загрузки баллов (#504, D2, D3)', () => {
+  it.each([false, true])('не меняет ручные начисления пока баланс не подтвержден (ошибка: %s)', async fail => {
+    seed();
+    render(<Group groups={groups} />);
+    const player = await screen.findByText('Иванов Петр');
+    const balance = fake.hold('points_ledger');
+    fireEvent.click(player);
+    const cancel = await screen.findByRole('button', { name: 'Отменить' });
+    expect(cancel).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/За что/), { target: { value: 'Комментарий' } });
+    expect(screen.getByRole('button', { name: 'Начислить' })).toBeDisabled();
+    fireEvent.click(cancel);
+    expect(screen.queryByRole('button', { name: 'Подтвердить отмену' })).toBeNull();
+    expect(fake.rpcCalls('points_manual_cancel')).toHaveLength(0);
+    balance.release(fail ? { error: { message: 'network error' } } : undefined);
+    if (fail) {
+      await screen.findByText('Не удалось загрузить игрока');
+      expect(screen.queryByRole('button', { name: 'Отменить' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Начислить' })).toBeNull();
+    } else {
+      await waitFor(() => expect(cancel).toBeEnabled());
+      fireEvent.click(cancel);
+      expect(await screen.findByRole('button', { name: 'Подтвердить отмену' })).toBeDisabled();
+    }
+    expect(fake.rpcCalls('points_manual_award')).toHaveLength(0);
+    expect(fake.rpcCalls('points_manual_cancel')).toHaveLength(0);
+  });
+
   it('D3: если баллы не загрузились, есть предупреждение и повтор; после повтора появляются баллы и места', async () => {
     seed();
     fake.errorsNext.points_ledger = 'сбой связи';

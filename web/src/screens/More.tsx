@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { TodayMutationActor } from '../lib/todayMutationScope';
 import type { CoachGroup } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { SECTIONS, isSection, type SectionId } from '../lib/adminMenu';
@@ -15,7 +16,7 @@ import { tr } from '../i18n';
 
 // «Еще» у администратора: разделы, которых нет на нижней панели. Открытый подраздел хранится в стеке раздела «Еще» (src/nav):
 // «Назад» и системная кнопка возвращают в каталог на прежнее место, повторное нажатие «Еще» ничего не сбрасывает.
-export default function More({ groups, bar, onMenuChanged, onPreview }: { groups: CoachGroup[]; bar: SectionId[]; onMenuChanged: () => void; onPreview?: (r: 'guest' | 'parent' | 'child') => void }) {
+export default function More({ groups, mine = [], bar, onMenuChanged, onGroupsChanged, onPreview, canOpenGuardianCoverage = false, clubEventActor }: { groups: CoachGroup[]; mine?: CoachGroup[]; bar: SectionId[]; onMenuChanged: () => void; onGroupsChanged?: () => void; onPreview?: (r: 'guest' | 'parent' | 'child') => void; canOpenGuardianCoverage?: boolean; clubEventActor?: TodayMutationActor }) {
   const nav = useNav();
   const store = useNavStore();
   // «Требует внимания» (#1004): раздел открывается в стеке «Еще», как из каталога, сразу на нужной вкладке
@@ -35,7 +36,7 @@ export default function More({ groups, bar, onMenuChanged, onPreview }: { groups
   // раздел — вторая запись стека; вложенные экраны раздела (карточка, форма) лежат выше и каталогом не подменяются
   const base = nav.entries[1];
   const subId = base?.screen === 'section' ? base.params.id : null;
-  const sub: SectionId | 'owner' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | 'owner-directions' | 'owner-other-income' | 'cash-handover' | null = (subId === 'owner' || subId === 'owner-expenses' || subId === 'owner-salaries' || subId === 'owner-pay-rates' || subId === 'owner-report' || subId === 'owner-directions' || subId === 'owner-other-income') && owner ? subId : subId === 'cash-handover' ? subId : subId && isSection(subId) ? subId : null;
+  const sub: SectionId | 'owner' | 'owner-access' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | 'owner-directions' | 'owner-other-income' | 'cash-handover' | null = (subId === 'owner' || subId === 'owner-access' || subId === 'owner-expenses' || subId === 'owner-salaries' || subId === 'owner-pay-rates' || subId === 'owner-report' || subId === 'owner-directions' || subId === 'owner-other-income') && owner ? subId : subId === 'cash-handover' ? subId : subId && isSection(subId) ? subId : null;
   if (sub) {
     return (
       <NavEntry index={nav.depth - 1}>
@@ -47,7 +48,7 @@ export default function More({ groups, bar, onMenuChanged, onPreview }: { groups
             </button>
           </div>
         )}
-        <AdminSection id={sub} groups={groups} onMenuChanged={onMenuChanged} />
+        <AdminSection id={sub} groups={groups} mine={mine} onMenuChanged={onMenuChanged} onGroupsChanged={onGroupsChanged} canOpenGuardianCoverage={canOpenGuardianCoverage} clubEventActor={clubEventActor} />
       </NavEntry>
     );
   }
@@ -75,6 +76,7 @@ export default function More({ groups, bar, onMenuChanged, onPreview }: { groups
       {owner && (
         <div>
           <p className="ks-label">{tr('Владелец')}</p>
+          <ListRow icon="user-round-cog" title={tr('Доступ')} sub={[tr('Администраторы и касса филиалов')]} onClick={() => nav.push('section', { id: 'owner-access' })} />
           <ListRow icon="wallet-cards" title={tr('Поступления')} sub={[tr('Подтвержденные поступления клуба за период')]} onClick={() => nav.push('section', { id: 'owner' })} />
           <ListRow icon="wallet-cards" title={tr('Расходы')} sub={[tr('Оплаченные расходы клуба за месяц')]} onClick={() => nav.push('section', { id: 'owner-expenses' })} />
           <ListRow icon="wallet-cards" title={tr('Зарплаты')} sub={[tr('Начислено, выплачено и остаток по тренерам')]} onClick={() => nav.push('section', { id: 'owner-salaries' })} />

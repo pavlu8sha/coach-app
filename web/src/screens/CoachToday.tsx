@@ -15,6 +15,8 @@ type Slot = {
   day: string; time: string; original: string; location: string | null; name: string;
   gid: string | null; mine: boolean; ambiguous: boolean; cancelled: boolean;
   missing: number | null; total: number | null;
+  slot_kind?: 'moved-source' | 'moved' | 'unscheduled';
+  from_day?: string | null; to_day?: string; to_time?: string; source_key?: string;
 };
 type Match = { id?: string; team: string; opponent: string | null; day: string; time: string; venue: string | null };
 type Report<T> = { day: string; assigned: boolean; items: T[] };
@@ -34,10 +36,19 @@ function useBlock<T>(block: Block, revision: number, isActorCurrent: IsCurrent) 
     let active = true;
     async function load() {
       if (!request.isActorCurrent()) return;
-      const res = request.block === 'club-match'
-        ? await supabase.rpc('coach_today_club_match')
-        : await supabase.rpc('coach_today', { p_block: request.block });
-      if (!active || !request.isActorCurrent()) return;
+      const valid = () => active && request.isActorCurrent();
+      const args = { p_block: request.block };
+      let res;
+      if (request.block === 'club-match') {
+        res = await supabase.rpc('coach_today_club_match');
+      } else if (request.block === 'match') {
+        res = await supabase.rpc('coach_today', args);
+      } else {
+        res = await supabase.rpc('coach_today_schedule', args);
+        // Old DB before 0422: only an absent endpoint allows the old report.
+        if (valid() && res.error?.code === 'PGRST202') res = await supabase.rpc('coach_today', args);
+      }
+      if (!valid()) return;
       if (res.error || !res.data?.day || !Array.isArray(res.data.items)) {
         setResult({ request, error: request.block === 'club-match' && res.error?.code === 'PGRST202' ? 'missing-api' : 'failed' });
       } else {
@@ -74,7 +85,9 @@ export default function CoachToday({ groups, journalGroups = groups, isActorCurr
   </FocusFrame></TodayMutationScope.Provider>;
   if (next?.screen === 'today.journal') return <TodayMutationScope.Provider value={mutationActor}><FocusFrame>
     {nav.depth === 2 && <div className="coach-return"><BackNav managed onBack={back} /></div>}
-    <Sessions groups={journalGroups} />
+    {next.params.specialKey ? (
+      <Sessions groups={groups} existing={{ gid: next.params.gid, day: next.params.day, key: next.params.specialKey }} />
+    ) : <Sessions groups={journalGroups} />}
   </FocusFrame></TodayMutationScope.Provider>;
   return <Dashboard groups={groups} anchor={anchor} isActorCurrent={isActorCurrent} />;
 }
@@ -135,20 +148,28 @@ function Dashboard({ groups, anchor, isActorCurrent }: { groups: CoachGroup[]; a
     } else if (store.getUi(nav.root, 0, 'date') == null) {
       store.setUi(nav.root, 0, 'date', tbilisiToday());
     }
-    nav.push('today.journal');
+    nav.push('today.journal', slot?.source_key ? { gid: slot.gid ?? '', day: slot.day, specialKey: slot.source_key } : undefined);
   }
 
   function lesson(s: Slot, i: number, queue: boolean) {
     const time = s.original === s.time || s.cancelled ? s.time : s.original + ' → ' + s.time;
     const review = s.ambiguous ? tr('Несколько занятий в один день') : s.total === 0 ? tr('Пустой состав') : null;
-    const action = s.mine && !s.cancelled && !review && s.gid && groups.some(g => g.id === s.gid);
+    const isSource = s.slot_kind === 'moved-source';
+    const special = s.slot_kind === 'moved' || s.slot_kind === 'unscheduled';
+    const action = s.mine && !s.cancelled && !isSource && !review && (!special || !!s.source_key)
+      && s.gid && groups.some(g => g.id === s.gid);
+    const change = isSource && s.to_day && s.to_time
+      ? tr('Перенесено на {day} в {time}', { day: fmtDate(s.to_day), time: s.to_time })
+      : s.slot_kind === 'moved' && s.from_day ? tr('Перенос вместо {day}', { day: fmtDate(s.from_day) })
+      : s.slot_kind === 'unscheduled' ? tr('Внеплановая тренировка') : null;
     const progress = s.total ? tr('Отмечено {x} из {y}', { x: s.total - (s.missing ?? 0), y: s.total }) : null;
-    const opener = (queue ? 'pending:' : 'day:') + [s.day, s.original, s.gid ?? i].join(':');
+    const opener = (queue ? 'pending:' : 'day:') + [s.day, s.original, s.source_key ?? s.gid ?? i].join(':');
     return <div key={opener} data-today-anchor={opener}><ListRow title={time + ' · ' + s.name}
-      sub={[...(queue ? [fmtDate(s.day)] : []), ...(s.location ? [s.location] : []),
+      sub={[...(queue ? [fmtDate(s.day)] : []), ...(s.location ? [s.location] : []), ...(change ? [change] : []),
         ...(s.cancelled ? [tr('Отменено')] : s.mine && review ? [review, tr('Уточните у администратора')] :
           progress ? [progress] : [])]}
       end={s.cancelled ? <Pill tone="danger">{tr('Отмена')}</Pill> :
+        isSource ? <Pill tone="warning">{tr('Перенос')}</Pill> :
         queue ? <Pill tone="warning">{review ? tr('Проверить') : tr('Осталось {x}', { x: s.missing ?? 0 })}</Pill> :
           filter === 'club' && s.mine ? <Pill tone="primary">{tr('Моя группа')}</Pill> : undefined}
       onClick={action ? () => journal(opener, s) : undefined} /></div>;
@@ -163,7 +184,7 @@ function Dashboard({ groups, anchor, isActorCurrent }: { groups: CoachGroup[]; a
         : <p className="muted">{pending.data?.assigned ? tr('Нет незакрытых занятий') : tr('Нет назначений для проверки')}</p>)}
       <button type="button" data-today-anchor="journal" className="ks-btn secondary" onClick={() => journal('journal')}>{tr('Все отметки')}</button>
     </section>
-    <Segmented label={tr('Тренировки и ближайший матч')} value={filter} onChange={value => { if (isActorCurrent()) setFilter(value); }}
+    <Segmented mode="filter" label={tr('Тренировки и ближайший матч')} value={filter} onChange={value => { if (isActorCurrent()) setFilter(value); }}
       items={[{ value: 'mine', label: tr('Мои') }, { value: 'club', label: tr('Весь клуб') }]} />
     <section>
       <h2>{tr('Расписание дня')}</h2>
