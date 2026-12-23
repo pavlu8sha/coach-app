@@ -1,0 +1,26 @@
+name: R12 manual contact current equipment link integration proof
+on:
+  push:
+    branches: [ci/1160-r12-guard-equipment-link-web-proof]
+permissions:
+  contents: read
+jobs:
+  focused-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3fa350070c55f49ca5ee2dbd2a00aa313d139bc1
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          test "$(git rev-parse HEAD)" = 3fa350070c55f49ca5ee2dbd2a00aa313d139bc1
+          test "$(git rev-parse HEAD^{tree})" = e3300c890e00c7389e1c6478edd644df34555d88
+          node --test tests/consent-legacy-guard.test.mjs
+          cd web
+          npm ci
+          npm test -- src/screens/PlayerCard.test.tsx src/screens/PlayerProfile.test.tsx src/screens/Group.test.tsx src/App.auth.test.tsx src/noRawErrors.test.ts src/noYo.test.ts src/App.equipmentLink.test.tsx src/screens/Equipment.test.tsx src/lib/startParam.test.ts src/lib/equipmentLink.test.ts src/nav/guard.test.ts
+          npm run build
