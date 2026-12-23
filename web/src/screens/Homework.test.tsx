@@ -93,6 +93,67 @@ describe('семья: согласие (Д5)', () => {
     expect(await screen.findByText(/попросите родителя/)).toBeInTheDocument();
     expect(screen.queryByText('Разрешаю отправлять видео тренеру')).toBeNull();
   });
+  it('ребенок видит разрешение и его отзыв с другого телефона без выхода из задания', async () => {
+    let consent = false;
+    fake.rpc.homework_player = () => family({ consent, can_consent: false, my_consent: null });
+    const send = vi.spyOn(lib, 'sendVideo').mockResolvedValue(undefined);
+    openFamily();
+    fireEvent.click(await screen.findByText('Восьмерка'));
+    expect(await screen.findByText(/попросите родителя/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Снять или выбрать видео')).toBeNull();
+    expect(screen.queryByText('Разрешаю отправлять видео тренеру')).toBeNull();
+    consent = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Обновить' }));
+    const input = await screen.findByLabelText('Снять или выбрать видео');
+    fireEvent.change(input, { target: { files: [video()] } });
+    expect(screen.getByText(/Выбрано: a.mp4/)).toBeInTheDocument();
+    // Return to the visible app after the parent has withdrawn permission on another phone.
+    consent = false;
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    try {
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      await waitFor(() => expect(screen.queryByLabelText('Выбрать другое')).toBeNull());
+      expect(await screen.findByText(/попросите родителя/)).toBeInTheDocument();
+      expect(screen.queryByText('Отправить тренеру')).toBeNull();
+      expect(screen.getByRole('heading', { name: 'Восьмерка' })).toBeInTheDocument();
+      expect(send).not.toHaveBeenCalled();
+      expect(fake.rpcCalls('homework_consent_set')).toEqual([]);
+    } finally { hidden.mockRestore(); }
+  });
+  it('если при обновлении разрешение отозвано, незавершенная детская отправка останавливается', async () => {
+    let consent = true;
+    fake.rpc.homework_player = () => family({ consent, can_consent: false, my_consent: null });
+    let signal: AbortSignal | undefined;
+    vi.spyOn(lib, 'sendVideo').mockImplementation(o => {
+      signal = o.signal;
+      o.onProgress(40);
+      return new Promise<void>((_, reject) => {
+        o.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+      });
+    });
+    openFamily();
+    fireEvent.click(await screen.findByText('Восьмерка'));
+    fireEvent.change(await screen.findByLabelText('Снять или выбрать видео'), { target: { files: [video()] } });
+    fireEvent.click(screen.getByText('Отправить тренеру'));
+    expect(await screen.findByText(/Отправляю: 40%/)).toBeInTheDocument();
+    consent = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Обновить' }));
+    expect(await screen.findByText(/попросите родителя/)).toBeInTheDocument();
+    await waitFor(() => expect(signal?.aborted).toBe(true));
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.queryByText('На проверке')).toBeNull();
+    expect(fake.rpcCalls('homework_consent_set')).toEqual([]);
+  });
+  it('обычное обновление сохраняет выбранный файл, пока статус не меняется', async () => {
+    fake.rpc.homework_player = () => family({ can_consent: false, my_consent: null });
+    openFamily();
+    fireEvent.click(await screen.findByText('Восьмерка'));
+    fireEvent.change(await screen.findByLabelText('Снять или выбрать видео'), { target: { files: [video()] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Обновить' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Обновить' })).not.toBeDisabled());
+    expect(screen.getByText(/Выбрано: a.mp4/)).toBeInTheDocument();
+    expect(screen.getByText('Отправить тренеру')).toBeInTheDocument();
+  });
   it('отзыв спрашивает подтверждение; «Отмена» ничего не вызывает', async () => {
     fake.rpc.homework_player = () => family();
     fake.rpc.homework_consent_set = () => null;
@@ -215,6 +276,27 @@ describe('входы в раздел', () => {
     fake.rpc.homework_state = () => ({ enabled: false, keep: true, staff: false, admin: false, pending: null });
     render(<ChildHome player={kid} />);
     expect(await screen.findByText('Домашние задания')).toBeInTheDocument();
+  });
+  it('включен: ребенок открывает свое задание и отправляет видео после согласия родителя', async () => {
+    let history: ReturnType<typeof sub>[] = [];
+    fake.rpc.homework_state = () => ({ enabled: true, staff: false, admin: false, pending: null });
+    fake.rpc.homework_player = () => family({ can_consent: false, my_consent: null, history });
+    const send = vi.spyOn(lib, 'sendVideo').mockImplementation(async o => {
+      expect(o.player).toBe('p1');
+      expect(o.task).toBe('t1');
+      expect(o.file.name).toBe('a.mp4');
+      history = [sub({})];
+    });
+    render(<ChildHome player={kid} />);
+    fireEvent.click(await screen.findByText('Домашние задания'));
+    fireEvent.click(await screen.findByText('Восьмерка'));
+    expect(screen.queryByText('Разрешаю отправлять видео тренеру')).toBeNull();
+    fireEvent.change(await screen.findByLabelText('Снять или выбрать видео'), { target: { files: [video()] } });
+    fireEvent.click(screen.getByText('Отправить тренеру'));
+    expect(await screen.findByText('На проверке')).toBeInTheDocument();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(fake.rpcCalls('homework_player').every(a => a.p === 'p1')).toBe(true);
+    expect(fake.rpcCalls('homework_consent_set')).toEqual([]);
   });
   it('включен: родитель открывает задания именно этого ребенка', async () => {
     fake.rpc.homework_state = () => ({ enabled: true, staff: false, admin: false, pending: null });

@@ -41,26 +41,35 @@ export default function HomeworkFamily({ playerId, onBack }: { playerId: string;
   const taskId = useSubEntry('hw.task')?.params.id;
   const [view, setView] = useState<FamilyView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const seq = useRef(0);
   const load = useCallback(async () => {
     const mine = ++seq.current;
+    setRefreshing(true);
     try {
       const v = await hwRpc<FamilyView>('homework_player', { p: playerId });
       if (mine === seq.current) { setView(v); setError(null); }
     } catch (e) {
       if (mine === seq.current) setError(homeworkError(e));
+    } finally {
+      if (mine === seq.current) setRefreshing(false);
     }
   }, [playerId]);
   useEffect(() => {
     setView(null);
     void load();
-    return () => { seq.current++; };
+    // A parent may grant or withdraw permission on another phone while this screen stays open.
+    const resume = () => { if (!document.hidden) void load(); };
+    document.addEventListener('visibilitychange', resume);
+    return () => { seq.current++; document.removeEventListener('visibilitychange', resume); };
   }, [load]);
 
   const back = <BackNav onBack={taskId ? () => nav.back() : onBack} managed />;
   if (error && !view) return <Failure title={tr('Не удалось загрузить задания')} text={error} back={back} onRetry={() => { setError(null); void load(); }} />;
   if (!view) return <>{back}<Loading title={tr('Домашние задания')} /></>;
-  if (!view.enabled) return <main className="page hw-page">{back}<h1>{tr('Домашние задания')}</h1><EmptyState icon="calendar" title={tr('Раздел сейчас выключен')} text={tr('Клуб временно не выдает домашние задания.')} />
+  // Keep the current task mounted while refreshing, preserving a file selection or progress if nothing changed.
+  const refresh = <button type="button" className="ks-btn secondary sm" aria-label={tr('Обновить')} disabled={refreshing} onClick={() => void load()}>{refreshing ? tr('Обновляю…') : tr('Обновить')}</button>;
+  if (!view.enabled) return <main className="page hw-page">{back}<h1>{tr('Домашние задания')}</h1>{refresh}<EmptyState icon="calendar" title={tr('Раздел сейчас выключен')} text={tr('Клуб временно не выдает домашние задания.')} />
     {error && <p className="error" role="alert">{error}</p>}
     {view.can_consent && (view.consent || view.my_consent) && <Consent view={view} playerId={playerId} reload={load} />}
     {view.history.length > 0 && <><h2>{tr('Мои видео')}</h2><div className="hw-list">{view.history.map(h => <Sent key={h.id} item={h} playerId={playerId} mayWithdraw={view.can_submit} reload={load} />)}</div></>}
@@ -72,6 +81,7 @@ export default function HomeworkFamily({ playerId, onBack }: { playerId: string;
     return (
       <main className="page hw-page">
         {back}
+        {refresh}
         {error && <p className="error" role="alert">{error}</p>}
         {task?.open
           ? <Task key={task.id} task={task} view={view} playerId={playerId} reload={load} />
@@ -102,6 +112,7 @@ export default function HomeworkFamily({ playerId, onBack }: { playerId: string;
       {back}
       <h1>{tr('Домашние задания')}</h1>
       <p className="muted">{view.name}</p>
+      {refresh}
       {error && <p className="error" role="alert">{error}</p>}
       <Consent view={view} playerId={playerId} reload={load} />
       {!view.tasks.length && <EmptyState icon="calendar" title={tr('Заданий пока нет')} text={tr('Когда тренер добавит задание, оно появится здесь.')} />}
