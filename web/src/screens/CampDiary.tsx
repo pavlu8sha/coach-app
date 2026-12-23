@@ -74,6 +74,19 @@ export function placeOn(b: Book, id: string, kind: string, day: string) {
 const activeOn = (b: Book, day: string) => b.people.filter(p => !p.last || p.last >= day);
 const presentOn = (b: Book, id: string, day: string) => b.presence.find(h => h.participant === id && h.day === day)?.present;
 
+/** Номинации с оценкой 1–5, без победителей и комнат. */
+const scoredCats = (b: Book) => b.categories.filter(c => c.enabled && !c.winner && !c.room);
+const scoredBy = (b: Book, id: string, day: string) => scoredCats(b).filter(c => !c.team || c.team === placeOn(b, id, 'group', day));
+/** Группа, детей которой тренер оценивал в свой последний день. */
+function lastGroup(b: Book) {
+  const cats = scoredCats(b).map(c => c.id);
+  const mine = b.marks.filter(m => m.author === b.me && cats.includes(m.nomination));
+  const day = mine.map(m => m.day).sort().at(-1) ?? '';
+  const count = new Map<string, number>();
+  for (const m of mine) if (m.day === day) { const g = placeOn(b, m.subject, 'group', day); if (g) count.set(g, (count.get(g) ?? 0) + 1); }
+  return [...count].sort((x, y) => y[1] - x[1])[0]?.[0] ?? '';
+}
+
 function quickKey(op: string, p: Body) {
   return op === 'score' ? [op, p.day, p.nomination, p.subject, p.author].join() : [op, p.day, p.participant ?? p.unit].join();
 }
@@ -88,6 +101,12 @@ function overlay(book: Book, queue: Quick[]): Book {
     } else if (op === 'presence_all') {
       const added = activeOn(book, day).filter(p => (!payload.unit || placeOn(book, p.id, 'group', day) === payload.unit) && !presence.some(h => h.participant === p.id && h.day === day));
       presence = [...presence, ...added.map(p => ({ participant: p.id, day, present: true }))];
+    } else if (op === 'score_all') {
+      const group = activeOn(book, day).filter(p => (!payload.unit || placeOn(book, p.id, 'group', day) === payload.unit) && presence.find(h => h.participant === p.id && h.day === day)?.present !== false);
+      presence = [...presence, ...group.filter(p => !presence.some(h => h.participant === p.id && h.day === day)).map(p => ({ participant: p.id, day, present: true }))];
+      marks = [...marks, ...group.flatMap(p => scoredBy(book, p.id, day)
+        .filter(c => !marks.some(m => m.subject === p.id && m.day === day && m.nomination === c.id && m.author === book.me))
+        .map(c => ({ subject: p.id, author: book.me, day, nomination: c.id, value: Number(payload.value) })))];
     } else if (op === 'score') {
       marks = marks.filter(m => m.subject !== payload.subject || m.day !== day || m.nomination !== payload.nomination || m.author !== payload.author);
       if (payload.value != null) marks = [...marks, { subject: String(payload.subject), author: String(payload.author), day, nomination: String(payload.nomination), value: Number(payload.value) }];
@@ -107,7 +126,8 @@ function CampDiaryPage({ cid, ownerOnly = false }: { cid: string; ownerOnly?: bo
   const [tab, page] = useState<'day' | 'roster' | 'totals' | 'settings'>('day'),
     [date, pick] = useState(''),
     [cat, choose] = useState(''),
-    [team, setTeam] = useState('');
+    [picked, setTeam] = useState<string | null>(null);
+  const home = useRef<string | null>(null);
   const [busy, wait] = useState(false),
     [failure, error] = useState<Action | null>(null),
     [conflict, stale] = useState(false);
@@ -130,6 +150,9 @@ function CampDiaryPage({ cid, ownerOnly = false }: { cid: string; ownerOnly?: bo
   known.current = Math.max(known.current, base.revision);
   queue.current = queue.current.filter(q => q.done === undefined || q.done > base.revision);
   const b = overlay(base, queue.current);
+  // Своя группа определяется один раз при открытии, чтобы первая оценка не переключала список.
+  home.current ??= lastGroup(base);
+  const team = picked ?? home.current;
 
   const send = async (action: Action) => {
     if (lock.current || !isCurrent()) return;
@@ -202,6 +225,8 @@ function CampDiaryPage({ cid, ownerOnly = false }: { cid: string; ownerOnly?: bo
   const edit = b.phase !== 'published' && (b.role === 'owner' || b.phase !== 'correction');
   const cats = b.categories.filter(x => x.enabled);
   const a = cats.find(x => x.id === cat) ?? cats[0];
+  const several = scoredCats(b).length > 1;
+  const all = tab === 'day' && several && a?.id !== cat;
   const phases = {
     new: tr('Не создан'),
     draft: tr('Черновик'),
@@ -209,12 +234,17 @@ function CampDiaryPage({ cid, ownerOnly = false }: { cid: string; ownerOnly?: bo
     published: tr('Опубликовано'),
     correction: tr('Исправление'),
   };
+  const grid = gridStats(b, day, team);
   const stats = a && dayStats(b, a, day, team);
-  const left = stats && !a.winner && day <= today ? stats.counted.filter(p => !stats.mine(p.id)) : [];
+  const [done, total] = all ? [grid.done, grid.total] : [stats?.done ?? 0, stats?.counted.length ?? 0];
+  const wins = !all && !!a?.winner;
+  const left = day > today || wins ? [] : all ? grid.left : stats?.counted.filter(p => !stats.mine(p.id)) ?? [];
+  const waiting = done > 0 && left.length > 0;
   const catPicker = (
     <div className="cd-chips" role="group" aria-label={tr('Номинация')}>
+      {tab === 'day' && several && <button type="button" aria-pressed={all} onClick={() => choose('')}>{tr('Все оценки')}</button>}
       {cats.map(x => (
-        <button key={x.id} type="button" aria-pressed={x.id === a?.id} onClick={() => choose(x.id)}>
+        <button key={x.id} type="button" aria-pressed={!all && x.id === a?.id} onClick={() => choose(x.id)}>
           {tr(x.name)}{x.team ? ' · ' + (b.units.find(u => u.id === x.team)?.name ?? '') : ''}
         </button>
       ))}
@@ -228,10 +258,10 @@ function CampDiaryPage({ cid, ownerOnly = false }: { cid: string; ownerOnly?: bo
         <small>{b.name} · {phases[b.phase]} {b.version || ''}</small>
         {tab === 'day' && b.phase !== 'new' && a && stats && (
           <>
-            <h2>{shortDate(day)} · {tr(a.name)}</h2>
-            {day <= today && stats.subjects.length > 0 && <span role="status">{a.winner ? tr('Выбрано: {x}', { x: stats.done }) : tr('Оценено {x} из {y}', { x: stats.done, y: stats.counted.length })}</span>}
-            {day <= today && !a.winner && stats.counted.length > 0 && <progress value={stats.done} max={stats.counted.length} aria-label={tr('Оценено')} />}
-            {left.length > 0 && left.length < stats.counted.length && <span>{tr('Ожидает оценки')} · {left.slice(0, 3).map(p => p.name).join(', ')}{left.length > 3 ? ' +' + (left.length - 3) : ''}</span>}
+            <h2>{shortDate(day)} · {all ? b.units.find(u => u.id === team)?.name ?? tr('Все оценки') : tr(a.name)}</h2>
+            {day <= today && (wins ? stats.subjects.length : total) > 0 && <span role="status">{wins ? tr('Выбрано: {x}', { x: done }) : tr('Оценено {x} из {y}', { x: done, y: total })}</span>}
+            {day <= today && !wins && total > 0 && <progress value={done} max={total} aria-label={tr('Оценено')} />}
+            {waiting && <span>{tr('Ожидает оценки')} · {left.slice(0, 3).map(p => p.name).join(', ')}{left.length > 3 ? ' +' + (left.length - 3) : ''}</span>}
           </>
         )}
       </div>
@@ -274,7 +304,8 @@ function CampDiaryPage({ cid, ownerOnly = false }: { cid: string; ownerOnly?: bo
           ]}>
           {(tab === 'day' || tab === 'roster') && <DiaryDays days={campDays(b.start, b.end)} value={day} today={tab === 'day' ? today : undefined} onPick={pick} />}
           {(tab === 'day' || tab === 'totals') && catPicker}
-          {tab === 'day' && a && <Day key={day + a.id} book={b} day={day} today={today} category={a} edit={edit} admin={admin} mark={mark} team={team} setTeam={setTeam} />}
+          {tab === 'day' && all && <DayAll key={day} book={b} day={day} today={today} edit={edit} mark={mark} team={team} setTeam={setTeam} />}
+          {tab === 'day' && a && !all && <Day key={day + a.id} book={b} day={day} today={today} category={a} edit={edit} admin={admin} mark={mark} team={team} setTeam={setTeam} />}
           <fieldset disabled={busy || !!failure || conflict}>
             {tab === 'roster' && <Roster book={b} day={day} edit={admin && edit} save={save} />}
             {tab === 'totals' && <Totals book={b} category={a} admin={admin} edit={edit} save={save} pending={queue.current.length > 0}
@@ -318,9 +349,127 @@ function dayStats(b: Book, a: Category, day: string, team: string) {
   return { unit, subjects, here, counted, mine, done: counted.filter(p => mine(p.id)).length };
 }
 
+/** То же для всех номинаций 1–5 сразу: считаем клетки, а не детей. */
+function gridStats(b: Book, day: string, team: string) {
+  const subjects = activeOn(b, day).filter(p => !team || team === placeOn(b, p.id, 'group', day));
+  const mine = (id: string, nomination: string) => b.marks.find(m => m.day === day && m.nomination === nomination && m.subject === id && m.author === b.me)?.value;
+  const rows = subjects.filter(p => presentOn(b, p.id, day) !== false).map(p => ({ p, cats: scoredBy(b, p.id, day) }));
+  const total = rows.reduce((n, x) => n + x.cats.length, 0);
+  const empty = rows.reduce((n, x) => n + x.cats.filter(c => !mine(x.p.id, c.id)).length, 0);
+  return { subjects, mine, total, empty, done: total - empty, left: rows.filter(x => x.cats.some(c => !mine(x.p.id, c.id))).map(x => x.p) };
+}
+
+function GroupPicker({ book: b, team, setTeam }: { book: Book; team: string; setTeam: (id: string) => void }) {
+  const groups = b.units.filter(u => u.kind === 'group');
+  return groups.length > 0 && (
+    <div className="cd-chips" role="group" aria-label={tr('Группа')}>
+      {[{ id: '', name: tr('Все') }, ...groups].map(g => (
+        <button key={g.id} type="button" aria-pressed={team === g.id} onClick={() => setTeam(g.id)}>{g.name}</button>
+      ))}
+    </div>
+  );
+}
+
+/** «Все на месте» и «Остальным 4»: массовые отметки для выбранной группы. */
+function DayBar({ book: b, day, unit, unmarked, mark, fill }: { book: Book; day: string; unit: string; unmarked: number; mark: Mark; fill: boolean }) {
+  const empty = fill ? gridStats(b, day, unit).empty : 0;
+  const choose = empty > 0 && !unit && b.units.some(u => u.kind === 'group');
+  const scope = { day, ...(unit ? { unit } : {}) };
+  if (!unmarked && !empty) return null;
+  return (
+    <div className="cd-all">
+      <span>
+        {empty > 0 && <span>{tr('Без оценки: {x}', { x: empty })}</span>}
+        {unmarked > 0 && <span>{tr('Не отмечено присутствие')}: {unmarked}</span>}
+      </span>
+      <div>
+        {unmarked > 0 && <button type="button" className={btn} onClick={() => mark('presence_all', scope, tr('Все на месте'))}>{tr('Все на месте')}</button>}
+        {empty > 0 && !choose && <button type="button" className="ks-btn" onClick={() => mark('score_all', { ...scope, value: 4 }, tr('Остальным 4'))}>{tr('Остальным 4')}</button>}
+      </div>
+      {choose ? <p className="cd-note">{tr('Выберите свою группу, чтобы поставить остальным 4.')}</p>
+        : empty > 0 && unmarked > 0 && <p className="cd-note">{tr('«Остальным 4» отметит неотмеченных присутствующими. Сначала отметьте, кого не было.')}</p>}
+    </div>
+  );
+}
+
+function Attendance({ at, disabled, onPick }: { at?: boolean; disabled: boolean; onPick: (present: boolean) => void }) {
+  return <Segmented mode="filter" label={tr('Посещаемость')} value={at === undefined ? '' : at ? 'yes' : 'no'} disabled={disabled}
+    items={[{ value: 'yes', label: tr('Был') }, { value: 'no', label: tr('Не был') }]} onChange={v => onPick(v === 'yes')} />;
+}
+
+function DayNote({ day, future, edit }: { day: string; future: boolean; edit: boolean }) {
+  return future ? <p>{tr('Отметки за этот день откроются {x}', { x: shortDate(day) })}</p>
+    : !edit ? <p>{tr('Отметки закрыты: итоги опубликованы или исправляются владельцем.')}</p> : null;
+}
+
+/** Своя группа на одном экране: у каждого ребенка все номинации 1–5. */
+function DayAll({ book: b, day, today, edit, mark, team, setTeam }: { book: Book; day: string; today: string; edit: boolean; mark: Mark; team: string; setTeam: (id: string) => void }) {
+  // Что раскрыто под ребенком: выбор оценки по номинации или, без номинации, присутствие.
+  const [open, setOpen] = useState<{ id: string; cat: string } | null>(null);
+  const { subjects, mine } = gridStats(b, day, team);
+  const future = day > today;
+  const can = edit && !future;
+  const toggle = (id: string, cat: string) => setOpen(open?.id === id && open.cat === cat ? null : { id, cat });
+  return (
+    <>
+      <GroupPicker book={b} team={team} setTeam={setTeam} />
+      <DayNote day={day} future={future} edit={edit} />
+      {!subjects.length && <p>{tr('Нет участников на эту дату')}</p>}
+      {can && <DayBar book={b} day={day} unit={team} fill mark={mark} unmarked={subjects.filter(p => presentOn(b, p.id, day) === undefined).length} />}
+      <ul className="cd-list">
+        {subjects.map(p => {
+          const at = presentOn(b, p.id, day);
+          const shown = !future && open?.id === p.id ? open : null;
+          const cat = at !== false && shown?.cat ? scoredBy(b, p.id, day).find(c => c.id === shown.cat) : undefined;
+          return (
+            <li key={p.id}>
+              <div className="cd-row">
+                <button type="button" className="cd-name" aria-expanded={shown?.cat === ''} disabled={future} onClick={() => toggle(p.id, '')}>
+                  {p.name}
+                  {at === undefined && !future && <small>{tr('Не отмечен')}</small>}
+                </button>
+                {at === false && <span className="cd-off">{tr('Не был')}</span>}
+              </div>
+              {!future && at !== false && (
+                <div className="cd-cells">
+                  {scoredBy(b, p.id, day).map(c => {
+                    const value = mine(p.id, c.id);
+                    return (
+                      <button key={c.id} type="button" className={value ? 'set' : undefined} aria-expanded={cat?.id === c.id} disabled={!can} onClick={() => toggle(p.id, c.id)}>
+                        <small>{tr(c.name)}</small><strong>{value ?? '—'}</strong>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {shown && (cat ? can && (
+                <div className="cd-more">
+                  <span className="cd-scale" role="group" aria-label={p.name + ' · ' + tr(cat.name)}>
+                    {[1, 2, 3, 4, 5].map(v => (
+                      <button key={v} type="button" aria-pressed={mine(p.id, cat.id) === v} onClick={() => {
+                        setOpen(null);
+                        if (mine(p.id, cat.id) === v) return;
+                        if (at === undefined) mark('presence', { participant: p.id, day, present: true }, p.name);
+                        mark('score', { day, subject: p.id, nomination: cat.id, author: b.me, value: v }, p.name);
+                      }}>{v}</button>
+                    ))}
+                  </span>
+                </div>
+              ) : shown.cat === '' && (
+                <div className="cd-more">
+                  <Attendance at={at} disabled={!can} onPick={present => { setOpen(null); mark('presence', { participant: p.id, day, present }, p.name); }} />
+                </div>
+              ))}
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
 function Day({ book: b, day, today, category: a, edit, admin, mark, team, setTeam }: { book: Book; day: string; today: string; category: Category; edit: boolean; admin: boolean; mark: Mark; team: string; setTeam: (id: string) => void }) {
   const [open, setOpen] = useState('');
-  const groups = b.units.filter(u => u.kind === 'group');
   const { unit, subjects, here } = dayStats(b, a, day, team);
   const future = day > today;
   const can = edit && !future;
@@ -341,23 +490,11 @@ function Day({ book: b, day, today, category: a, edit, admin, mark, team, setTea
   );
   return (
     <>
-      {!a.room && !a.team && groups.length > 0 && (
-        <div className="cd-chips" role="group" aria-label={tr('Группа')}>
-          {[{ id: '', name: tr('Все') }, ...groups].map(g => (
-            <button key={g.id} type="button" aria-pressed={team === g.id} onClick={() => setTeam(g.id)}>{g.name}</button>
-          ))}
-        </div>
-      )}
-      {future ? <p>{tr('Отметки за этот день откроются {x}', { x: shortDate(day) })}</p>
-        : !edit ? <p>{tr('Отметки закрыты: итоги опубликованы или исправляются владельцем.')}</p>
-        : a.winner && <p className="cd-note">{tr('Можно выбрать нескольких победителей за день.')}</p>}
+      {!a.room && !a.team && <GroupPicker book={b} team={team} setTeam={setTeam} />}
+      <DayNote day={day} future={future} edit={edit} />
+      {can && a.winner && <p className="cd-note">{tr('Можно выбрать нескольких победителей за день.')}</p>}
       {!subjects.length && <p>{a.room ? tr('Нет комнат на эту дату. Распределите детей в «Составе».') : tr('Нет участников на эту дату')}</p>}
-      {can && unmarked > 0 && (
-        <div className="cd-all">
-          <span>{tr('Не отмечено присутствие')}: {unmarked}</span>
-          <button type="button" className={btn} onClick={() => mark('presence_all', { day, ...(unit ? { unit } : {}) }, tr('Все на месте'))}>{tr('Все на месте')}</button>
-        </div>
-      )}
+      {can && <DayBar book={b} day={day} unit={unit} unmarked={unmarked} mark={mark} fill={!a.team && scoredCats(b).length === 1 && scoredCats(b)[0].id === a.id} />}
       <ul className="cd-list">
         {subjects.map(p => {
           const marks = marksOf(p.id);
@@ -385,9 +522,7 @@ function Day({ book: b, day, today, category: a, edit, admin, mark, team, setTea
               {shown && (
                 <div className="cd-more">
                   {!a.room && (
-                    <Segmented mode="filter" label={tr('Посещаемость')} value={at === undefined ? '' : at ? 'yes' : 'no'} disabled={!can}
-                      items={[{ value: 'yes', label: tr('Был') }, { value: 'no', label: tr('Не был') }]}
-                      onChange={v => mark('presence', { participant: p.id, day, present: v === 'yes' }, p.name)} />
+                    <Attendance at={at} disabled={!can} onPick={present => mark('presence', { participant: p.id, day, present }, p.name)} />
                   )}
                   {can && at !== false && mine !== undefined && cancel(b.me)}
                   {admin && can && at !== false && others.map(m => (
@@ -568,6 +703,7 @@ function Settings({ book: b, save, edit }: { book: Book; save: Write; edit: bool
     presence_all: tr('Все на месте'),
     category: tr('Номинация'),
     score: tr('Оценка'),
+    score_all: tr('Остальным 4'),
     ready: tr('На проверке'),
     publish: tr('Опубликовать'),
     correct: tr('Исправление'),

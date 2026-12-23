@@ -622,3 +622,120 @@ it('published diary settings (#1428) keep all switches disabled', async () => {
   fireEvent.click(screen.getByText('Synthetic locked trainer'));
   expect(write).not.toHaveBeenCalled();
 });
+
+// Быстрые оценки 23.12, условия В1-В7: docs/product/camps/diary-905/quick-v1.3-acceptance.md
+const quick = { ...two, categories: [{ id: 'c', name: 'Дисциплина', enabled: true }, { id: 'd', name: 'Самоотдача', enabled: true }, { id: 'n', name: 'Инициативность', enabled: false }, { id: 'w', name: 'Лучший игрок дня', winner: true, enabled: true }, { id: 'r', name: 'Чистота и порядок', room: true, enabled: true }] };
+const grouped = { ...quick, units: [{ id: 'g', kind: 'group', name: 'Старшая' }, { id: 'h', kind: 'group', name: 'Младшая' }], moves: [{ participant: 'p', kind: 'group', day: '2025-01-02', unit: 'g' }, { participant: 'q', kind: 'group', day: '2025-01-02', unit: 'h' }] };
+const cell = (name: string, cat: string) => within(row(name)).getByRole('button', { name: new RegExp('^' + cat) });
+
+it('В1, В2: все номинации ребенка рядом, выбранная оценка видна сразу и уходит одной записью', async () => {
+  fake.rpc.camp_diary_read = () => ({ ...quick, units: [] });
+  const write = vi.fn(() => 8);
+  fake.rpc.camp_diary_write = write;
+  renderScoped(<CampDiary cid="camp" />);
+  expect(await screen.findByRole('button', { name: 'Все оценки' })).toHaveAttribute('aria-pressed', 'true');
+  const names = within(row('Test Player')).getAllByRole('button').map(x => x.textContent);
+  expect(names).toEqual(['Test Player', 'Дисциплина—', 'Самоотдача—']);
+  expect(screen.getByRole('status')).toHaveTextContent('Оценено 0 из 4');
+  fireEvent.click(cell('Test Player', 'Самоотдача'));
+  fireEvent.click(within(row('Test Player')).getByRole('button', { name: '5' }));
+  expect(cell('Test Player', 'Самоотдача')).toHaveTextContent('5');
+  expect(screen.getByRole('status')).toHaveTextContent('Оценено 1 из 4');
+  await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+  expect(write).toHaveBeenCalledWith(expect.objectContaining({ op: 'score', payload: { day: '2025-01-03', subject: 'p', nomination: 'd', author: 'coach', value: 5 } }));
+  await click('Лучший игрок дня');
+  expect(screen.getAllByRole('button', { name: 'Победа' })).toHaveLength(2);
+  expect(screen.queryByRole('button', { name: 'Остальным 4' })).toBeNull();
+});
+
+it('В3: «Остальным 4» одним запросом заполняет пустое, не трогает поставленное и пропускает «Не был»', async () => {
+  fake.rpc.camp_diary_read = () => ({ ...quick, units: [], people: [...two.people, { id: 'z', name: 'Absent Player' }],
+    presence: [...book.presence, { day: '2025-01-03', participant: 'z', present: false }],
+    marks: [{ subject: 'p', author: 'coach', day: '2025-01-03', nomination: 'c', value: 2 }] });
+  const response = held<number>();
+  const write = vi.fn(() => response.promise);
+  fake.rpc.camp_diary_write = write;
+  renderScoped(<CampDiary cid="camp" />);
+  expect(await screen.findByText('Без оценки: 3')).toBeInTheDocument();
+  await click('Остальным 4');
+  expect(cell('Test Player', 'Дисциплина')).toHaveTextContent('2');
+  expect(cell('Test Player', 'Самоотдача')).toHaveTextContent('4');
+  expect(cell('Second Player', 'Дисциплина')).toHaveTextContent('4');
+  expect(within(row('Absent Player')).getAllByRole('button')).toHaveLength(1);
+  expect(row('Absent Player')).toHaveTextContent('Не был');
+  expect(screen.queryByRole('button', { name: 'Остальным 4' })).toBeNull();
+  await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+  expect(write).toHaveBeenCalledWith(expect.objectContaining({ op: 'score_all', payload: { day: '2025-01-03', value: 4 } }));
+  await act(async () => response.release(8));
+});
+
+it('В4: при группах «Остальным 4» просит выбрать свою и ставит только ей', async () => {
+  fake.rpc.camp_diary_read = () => grouped;
+  const write = vi.fn(() => held<number>().promise);
+  fake.rpc.camp_diary_write = write;
+  renderScoped(<CampDiary cid="camp" />);
+  expect(await screen.findByText('Выберите свою группу, чтобы поставить остальным 4.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Остальным 4' })).toBeNull();
+  await click('Старшая');
+  expect(screen.queryByText('Second Player')).toBeNull();
+  await click('Остальным 4');
+  await waitFor(() => expect(write).toHaveBeenCalledWith(expect.objectContaining({ op: 'score_all', payload: { day: '2025-01-03', value: 4, unit: 'g' } })));
+  await click('Все');
+  expect(cell('Test Player', 'Дисциплина')).toHaveTextContent('4');
+  expect(cell('Second Player', 'Дисциплина')).toHaveTextContent('—');
+});
+
+it('В5: открывается группа, которую тренер оценивал последней, и первая оценка группу не меняет', async () => {
+  fake.rpc.camp_diary_read = () => ({ ...grouped, marks: [
+    { subject: 'p', author: 'coach', day: '2025-01-02', nomination: 'c', value: 4 }, { subject: 'q', author: 'other', day: '2025-01-03', nomination: 'c', value: 4 }] });
+  const view = renderScoped(<CampDiary cid="camp" />);
+  expect(await screen.findByRole('button', { name: 'Старшая' })).toHaveAttribute('aria-pressed', 'true');
+  view.unmount();
+  fake.rpc.camp_diary_read = () => grouped;
+  fake.rpc.camp_diary_write = () => held<number>().promise;
+  renderScoped(<CampDiary cid="camp" />);
+  await screen.findByText('Test Player');
+  fireEvent.click(cell('Test Player', 'Дисциплина'));
+  fireEvent.click(within(row('Test Player')).getByRole('button', { name: '5' }));
+  expect(screen.getByRole('button', { name: 'Все' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText('Second Player')).toBeInTheDocument();
+});
+
+it('В6: «Не был» отмечается на том же экране, клетки скрываются', async () => {
+  fake.rpc.camp_diary_read = () => ({ ...quick, units: [] });
+  const write = vi.fn(() => held<number>().promise);
+  fake.rpc.camp_diary_write = write;
+  renderScoped(<CampDiary cid="camp" />);
+  await screen.findByText('Second Player');
+  fireEvent.click(screen.getByRole('button', { name: /^Second Player/ }));
+  await click('Не был');
+  expect(within(row('Second Player')).queryByRole('button', { name: /^Дисциплина/ })).toBeNull();
+  expect(screen.getByRole('status')).toHaveTextContent('Оценено 0 из 2');
+  await waitFor(() => expect(write).toHaveBeenCalledWith(expect.objectContaining({ op: 'presence', payload: { participant: 'q', day: '2025-01-03', present: false } })));
+});
+
+it('В7: сбой «Остальным 4» не выдает четверки за сохраненные, повтор с тем же ключом', async () => {
+  fake.rpc.camp_diary_read = () => ({ ...quick, units: [] });
+  const write = vi.fn().mockReturnValueOnce({ error: { message: 'offline' } }).mockReturnValue(8);
+  fake.rpc.camp_diary_write = write;
+  renderScoped(<CampDiary cid="camp" />);
+  await click('Остальным 4');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Не сохранено: Остальным 4');
+  expect(cell('Test Player', 'Дисциплина')).toHaveTextContent('—');
+  await click('Повторить');
+  await waitFor(() => expect(write).toHaveBeenCalledTimes(2));
+  expect(write.mock.calls[1][0]).toEqual(write.mock.calls[0][0]);
+});
+
+it('В1, В3: при одной номинации 1–5 остается прежний список, «Остальным 4» есть и в нем; после публикации кнопки нет', async () => {
+  fake.rpc.camp_diary_read = () => ({ ...two, units: [] });
+  const view = renderScoped(<CampDiary cid="camp" />);
+  expect(await screen.findByRole('button', { name: 'Остальным 4' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Все оценки' })).toBeNull();
+  view.unmount();
+  fake.rpc.camp_diary_read = () => ({ ...quick, units: [], phase: 'published' });
+  renderScoped(<CampDiary cid="camp" />);
+  await screen.findByRole('button', { name: 'Все оценки' });
+  expect(screen.queryByRole('button', { name: 'Остальным 4' })).toBeNull();
+  expect(within(row('Test Player')).getByRole('button', { name: /^Дисциплина/ })).toBeDisabled();
+});

@@ -79,8 +79,9 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     [ "$f" = db/migrations/0351_service_waive.sql ] && continue
     # 0324 requires the exact complete diary prerequisites and canonical lease; unrelated partial fixtures omit it.
     [ "$f" = db/migrations/0324_camp_diary.sql ] && continue
-    # 0420 replaces only the 0324 writer and refuses without it.
+    # 0420 and 0428 replace only the 0324 writer and refuse without it.
     [ "$f" = db/migrations/0420_camp_diary_parallel.sql ] && continue
+    [ "$f" = db/migrations/0428_camp_diary_score_all.sql ] && continue
     # 0410 intentionally refuses an incomplete cash/ACL predecessor.
     if [ "$f" = db/migrations/0410_payment_method_cash_guard.sql ] &&
        [[ "$skip" =~ (0202_club_events|0216_payment_set_method|0240_owner_foundation|0247_definer_batch1|0284_cash_handover|0313_payment_intake_snapshot|0325_cash_refund_issue|0326_cash_settlement) ]]; then continue; fi
@@ -1823,21 +1824,24 @@ for drift in \
 done
 $PSQL -q -d postgres -c "drop database if exists $rb358"
 # Откат 0385 (цвет клуба): сохраненный цвет удален, 0321 остается APPLIED; повторное применение возвращает APPLIED и тест проходит.
-# 0420 (Д9): бэкап, откат и возобновление 0324 узнают обе версии camp_diary_write; откат 0420 возвращает тело 0324, повторное применение работает.
-echo "== rollback 0420 (db/ops/rollback-0420-camp-diary-parallel.sql)"
+# 0428 и 0420 (Б8, Д9): бэкап, откат и возобновление 0324 узнают все версии camp_diary_write; откаты по очереди возвращают тела 0420 и 0324.
+echo "== rollback 0428, 0420 (db/ops/rollback-0428-camp-diary-score-all.sql, db/ops/rollback-0420-camp-diary-parallel.sql)"
 rb420="${DB}_rb420"
 $PSQL -q -d postgres -c "drop database if exists $rb420" -c "create database $rb420 template $DB"
 q420() { $PSQL -Xq -v ON_ERROR_STOP=1 -d "$rb420" "$@"; }
 s420() { q420 -At -f db/ops/backup-diary-state.sql 2>&1 | sed -n 1p; }
-p420() { q420 -At -f db/ops/preflight.sql | awk -F'|' '$1=="0324_camp_diary"||$1=="0420_camp_diary_parallel"{printf "%s ",$3}'; }
-if a420=$(s420) && [[ "$a420" == PRESENT* ]] && [ "$(p420)" = "APPLIED APPLIED " ] \
-   && q420 -f db/ops/rollback-0420-camp-diary-parallel.sql && [ "$(s420)" = "$a420" ] && [ "$(p420)" = "APPLIED NOT_APPLIED " ] \
+p420() { q420 -At -f db/ops/preflight.sql | awk -F'|' '$1=="0324_camp_diary"||$1=="0420_camp_diary_parallel"||$1=="0428_camp_diary_score_all"{printf "%s ",$3}'; }
+if a420=$(s420) && [[ "$a420" == PRESENT* ]] && [ "$(p420)" = "APPLIED APPLIED APPLIED " ] \
+   && ! q420 -f db/ops/rollback-0420-camp-diary-parallel.sql 2>/dev/null \
+   && q420 -f db/ops/rollback-0428-camp-diary-score-all.sql && [ "$(s420)" = "$a420" ] && [ "$(p420)" = "APPLIED APPLIED NOT_APPLIED " ] \
+   && q420 -f db/ops/rollback-0420-camp-diary-parallel.sql && [ "$(s420)" = "$a420" ] && [ "$(p420)" = "APPLIED NOT_APPLIED NOT_APPLIED " ] \
    && q420 -f db/migrations/0420_camp_diary_parallel.sql && q420 -f db/migrations/0420_camp_diary_parallel.sql && [ "$(s420)" = "$a420" ] \
+   && q420 -f db/migrations/0428_camp_diary_score_all.sql && q420 -f db/migrations/0428_camp_diary_score_all.sql && [ "$(s420)" = "$a420" ] \
    && q420 -f db/ops/rollback-0324-camp-diary.sql && [[ "$(s420)" == DISABLED* ]] \
-   && q420 -f db/ops/resume-0324-camp-diary.sql && [ "$(s420)" = "$a420" ] && [ "$(p420)" = "APPLIED APPLIED " ]; then
-  echo "ok - 0420: откат, повторное применение, контракт бэкапа и пауза дневника"
+   && q420 -f db/ops/resume-0324-camp-diary.sql && [ "$(s420)" = "$a420" ] && [ "$(p420)" = "APPLIED APPLIED APPLIED " ]; then
+  echo "ok - 0428, 0420: откат, повторное применение, контракт бэкапа и пауза дневника"
 else
-  echo "not ok - 0420: откат или контракт дневника (state=$(s420), preflight=$(p420))"; fail=1
+  echo "not ok - 0428, 0420: откат или контракт дневника (state=$(s420), preflight=$(p420))"; fail=1
 fi
 $PSQL -q -d postgres -c "drop database if exists $rb420"
 echo "== rollback 0385 (db/ops/rollback-0385-club-brand-color.sql)"

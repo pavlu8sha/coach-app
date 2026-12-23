@@ -13,8 +13,9 @@ begin
       ('public.camp_diary_pending(uuid)','d1181b11376ed40bb4cc64c91b180fdc','search_path=""'),
       ('public.camp_diary_read(uuid)','3485df6443f6d6acb021780c19ed74a0','search_path=""'),
       ('public.camp_diary_write(uuid,integer,uuid,text,jsonb)','28e40adb3962402eba61aa75dcc4d054','search_path=""'),
-      -- 0420 меняет только тело записи: подходит любая из двух известных версий.
+      -- 0420 и 0428 меняют только тело записи: подходит любая из известных версий.
       ('public.camp_diary_write(uuid,integer,uuid,text,jsonb)','528ca784d491c3ec48107d0b9f9b627f','search_path=""'),
+      ('public.camp_diary_write(uuid,integer,uuid,text,jsonb)','4822855120a9bd19e4fb3983cad180de','search_path=""'),
       ('public.renew_notifications(uuid,uuid)','735ac9600c10862d82cbe6fc4dac52af','search_path=public'),
       ('public.renew_notifications_v2(uuid,uuid,bigint)','df3dd5e39bca5ad85d26636060582995','search_path=""')
     ) v(signature,body_hash,search_path)
