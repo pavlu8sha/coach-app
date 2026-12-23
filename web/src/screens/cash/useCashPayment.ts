@@ -16,7 +16,7 @@ import { gel } from '../MonthPayments';
 import { tr } from '../../i18n';
 import { errText } from './cashError';
 
-export type DueCardProps = { due: Due; open: boolean; onOpen: () => void; onPaid: (duplicate?: boolean) => void; onClosed?: (text: string) => void; sharedMethod?: string; who: string; playerId: string; retryKeys: Map<string, { sig: string; key: string }>; locked?: boolean; revision?: string };
+export type DueCardProps = { due: Due; discounts: boolean; open: boolean; onOpen: () => void; onPaid: (duplicate?: boolean) => void; onClosed?: (text: string) => void; sharedMethod?: string; who: string; playerId: string; retryKeys: Map<string, { sig: string; key: string }>; locked?: boolean; revision?: string };
 
 export function useCashPayment({ due, open, onPaid, onClosed, sharedMethod, who, playerId, retryKeys, locked = false, revision = '' }: DueCardProps) {
   const { current: cashCurrent, start: cashStart, capture: cashCapture } = useCashAuthorization(JSON.stringify([playerId, due.key, due.due, due.paid, open, locked, revision]));

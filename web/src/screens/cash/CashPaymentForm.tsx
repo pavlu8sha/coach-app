@@ -4,7 +4,7 @@ import { tr } from '../../i18n';
 import type { useCashPayment } from './useCashPayment';
 import { PaymentFields } from './paymentFields';
 
-export function CashPaymentForm({ due, sharedMethod, payment }: { due: Due; sharedMethod?: string; payment: ReturnType<typeof useCashPayment> }) {
+export function CashPaymentForm({ due, discounts, sharedMethod, payment }: { due: Due; discounts: boolean; sharedMethod?: string; payment: ReturnType<typeof useCashPayment> }) {
   const { left, amount, setAmount, date, setDate, method, setMethod, busy, err, setErr, discOpen, setDiscOpen, discAmount, setDiscAmount, fixedAmount, num, recoverableDiscount, run, save, payWithDiscount, applyDiscount, intake } = payment;
   return (
         <div style={{ marginTop: 8 }}>
@@ -13,8 +13,8 @@ export function CashPaymentForm({ due, sharedMethod, payment }: { due: Due; shar
           {intake.field}
           {err && <p className="error">{err}</p>}
           <button type="button" className="ks-btn" disabled={busy} onClick={() => void run(save)}>{fixedAmount ? tr('Отметить оплаченным ({x})', { x: gel(left) }) : tr('Записать платеж')}</button>
-          {!fixedAmount && due.discount && Number.isFinite(num) && r2(num) > 0 && (r2(num) < left || recoverableDiscount) && <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy} onClick={() => void run(payWithDiscount)}>{r2(num) < left ? tr('Оплатить со скидкой') : tr('Завершить скидку')}</button>}
-          {due.closeFree && (
+          {discounts && !fixedAmount && due.discount && Number.isFinite(num) && r2(num) > 0 && (r2(num) < left || recoverableDiscount) && <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy} onClick={() => void run(payWithDiscount)}>{r2(num) < left ? tr('Оплатить со скидкой') : tr('Завершить скидку')}</button>}
+          {discounts && due.closeFree && (
             <>
               <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy} aria-expanded={discOpen} onClick={() => { setDiscOpen(v => !v); setErr(null); }}>{tr('Скидка или закрыть без оплаты')}</button>
               {discOpen && (
