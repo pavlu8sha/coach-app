@@ -1,4 +1,11 @@
 {
-  "contracts": {},
+  "contracts": {
+    "public.coach_today_week_matches(text)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "coach_today_week_matches_test.sql"
+    }
+  },
   "exceptions": []
 }
