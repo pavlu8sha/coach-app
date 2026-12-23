@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { EquipmentSizeSuggestions } from './EquipmentSizeSuggestions';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ParentEquipmentCatalog } from './ParentEquipmentCatalog';
@@ -27,5 +29,43 @@ describe('ParentEquipmentCatalog product photos', () => {
     expect(item.querySelector('img')).toBeNull();
     fireEvent.click(item);
     expect(onPick).toHaveBeenCalledWith(kit);
+  });
+});
+
+describe('shared catalog staff ordering', () => {
+  it('uses the same product list and photos; only staff can select missing-size products', () => {
+    const onPick = vi.fn();
+    const kits = [{ kit: 'Термобелье', priceText: '90 ₾' }, { kit: 'Шапка', priceText: '30 ₾' }];
+    const sizes = { 'Термобелье': ['128', '140'] };
+    const props = { kits, sizes, value: '', onPick, label: 'Test', initiallyOpen: true };
+    const { rerender } = render(<ParentEquipmentCatalog {...props} />);
+    expect(screen.getByRole('button', { name: /Шапка/ })).toBeDisabled();
+    rerender(<ParentEquipmentCatalog {...props} selected={['Термобелье']} allowMissingSizes />);
+    expect(screen.getByRole('button', { name: /Термобелье/ })).toHaveAttribute('aria-pressed', 'true');
+    const hat = screen.getByRole('button', { name: /Шапка/ });
+    expect(hat).not.toBeDisabled();
+    expect(hat.querySelector('img')).toHaveAttribute('src', '/img/kit-beanie.jpg');
+    fireEvent.click(hat);
+    expect(onPick).toHaveBeenCalledWith('Шапка');
+  });
+
+  it('suggests exact catalog sizes and preserves an existing custom or blank admin size', () => {
+    function Fixture() {
+      const [size, setSize] = useState('старый');
+      return <EquipmentSizeSuggestions sizes={['128', 'Единый']} value={size} label="Test" onChange={setSize} />;
+    }
+    render(<Fixture />);
+    const field = screen.getByRole('textbox', { name: 'Test' });
+    const choices = screen.getByRole('combobox');
+    expect(field).toHaveValue('старый');
+    expect(choices).toHaveValue('');
+    expect(screen.getByRole('option', { name: 'Единый' })).toBeInTheDocument();
+    fireEvent.change(choices, { target: { value: '128' } });
+    expect(field).toHaveValue('128');
+    fireEvent.change(field, { target: { value: '' } });
+    expect(choices).toHaveValue('');
+    expect(field).toHaveValue('');
+    fireEvent.change(field, { target: { value: 'иное' } });
+    expect(field).toHaveValue('иное');
   });
 });

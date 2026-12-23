@@ -192,6 +192,89 @@ describe('«Экипировка»', () => {
     expect(call.custom_total).toBeNull();
   });
 
+  it('общий фотокаталог администратора выбирает товар и его точные размеры, сохраняя ручные и пустые значения', async () => {
+    seed();
+    fake.db.equipment_catalog = [
+      { kit: 'Термобелье', price: 90, valid_from: '2026-01-01' },
+      { kit: 'Термобелье', price: 999, valid_from: '2999-01-01' },
+      { kit: 'Шапка', price: 30, valid_from: '2026-01-01' },
+      { kit: 'Новая позиция', price: 20, valid_from: '2026-01-01' },
+    ];
+    fake.rpc.eq_kit_sizes = () => [
+      { kit: 'Термобелье', size: '128', sort: 1 },
+      { kit: 'Термобелье', size: '140', sort: 2 },
+      { kit: 'Шапка', size: 'Единый', sort: 1 },
+    ];
+    render(<Equipment />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Новый заказ' }));
+    fireEvent.change(screen.getByLabelText('Найти игрока'), { target: { value: 'Иванов' } });
+    fireEvent.click(await screen.findByText('Иванов Петр'));
+    const grid = within(await screen.findByRole('group', { name: 'Каталог: Что заказываем' }));
+    const thermal = grid.getByRole('button', { name: /Термобелье.*90/ });
+    expect(thermal.querySelector('img')).toHaveAttribute('src', '/img/kit-thermal.jpg');
+    fireEvent.click(thermal);
+    expect(thermal).toHaveAttribute('aria-pressed', 'true');
+    const size = screen.getByRole('combobox', { name: 'Размер: Термобелье — Выберите' });
+    fireEvent.change(size, { target: { value: '140' } });
+    expect(screen.getByLabelText('Размер: Термобелье')).toHaveValue('140');
+    expect(screen.getByText('По каталогу: 90 ₾')).toBeInTheDocument();
+    const hat = grid.getByRole('button', { name: /Шапка.*30/ });
+    expect(hat.querySelector('img')).toHaveAttribute('src', '/img/kit-beanie.jpg');
+    fireEvent.click(hat);
+    expect(screen.getByLabelText('Размер: Шапка')).toHaveValue('');
+    expect(within(screen.getByRole('combobox', { name: 'Размер: Шапка — Выберите' })).getByRole('option', { name: 'Единый' })).toBeInTheDocument();
+    const custom = grid.getByRole('button', { name: /Новая позиция.*Размеры не заданы/ });
+    expect(custom).toBeEnabled();
+    fireEvent.click(custom);
+    const manual = screen.getByLabelText('Размер: Новая позиция');
+    expect(manual).toHaveValue('');
+    fireEvent.change(manual, { target: { value: 'архивный' } });
+    expect(manual).toHaveValue('архивный');
+    expect(screen.getByText('По каталогу: 140 ₾')).toBeInTheDocument();
+    expect(fake.rpcCalls('eq_create_order')).toHaveLength(0);
+  });
+
+  it('при добавлении вещи смена товара очищает только новый размер, не меняя историческую строку и оплату', async () => {
+    seed();
+    fake.db.equipment_catalog.push({ kit: 'Термобелье', price: 90, valid_from: '2026-01-01' }, { kit: 'Шапка', price: 30, valid_from: '2026-01-01' });
+    fake.rpc.eq_kit_sizes = () => [{ kit: 'Термобелье', size: '140', sort: 1 }, { kit: 'Шапка', size: 'Единый', sort: 1 }];
+    render(<Equipment />);
+    fireEvent.click(await screen.findByText('Сидоров Ян'));
+    await screen.findByText('Добавить вещь');
+    fireEvent.click(screen.getByText('Каталог с фото'));
+    const grid = within(await screen.findByRole('group', { name: 'Каталог: Вещь' }));
+    fireEvent.click(grid.getByRole('button', { name: /Термобелье/ }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Размер новой вещи — Выберите' }), { target: { value: '140' } });
+    expect(screen.getByLabelText('Размер новой вещи')).toHaveValue('140');
+    fireEvent.click(grid.getByRole('button', { name: /Шапка/ }));
+    expect(screen.getByLabelText('Размер новой вещи')).toHaveValue('');
+    expect(screen.getByLabelText('Размер: Форма')).toHaveValue('128');
+    expect(fake.db.equipment_orders[1].total).toBe(160);
+    expect(fake.db.equipment_orders[1].paid).toBe(60);
+    expect(fake.rpcCalls('eq_add_line')).toHaveLength(0);
+    expect(fake.rpcCalls('eq_edit_line')).toHaveLength(0);
+  });
+
+  it('администратор сохраняет ручной размер при сбое загрузки подсказок', async () => {
+    seed();
+    fake.db.equipment_catalog = [{ kit: 'Термобелье', price: 90, valid_from: '2026-01-01' }];
+    fake.rpc.eq_kit_sizes = () => ({ error: { message: 'offline' } });
+    render(<Equipment />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Новый заказ' }));
+    fireEvent.change(screen.getByLabelText('Найти игрока'), { target: { value: 'Иванов' } });
+    fireEvent.click(await screen.findByText('Иванов Петр'));
+    const grid = within(await screen.findByRole('group', { name: 'Каталог: Что заказываем' }));
+    fireEvent.click(grid.getByRole('button', { name: /Термобелье.*90/ }));
+    expect(await screen.findByText('Не удалось загрузить размеры. Введите размер вручную или повторите.')).toBeInTheDocument();
+    expect(grid.queryByText('Размеры не заданы')).toBeNull();
+    const manual = screen.getByLabelText('Размер: Термобелье');
+    expect(manual).toHaveValue('');
+    fireEvent.change(manual, { target: { value: 'старый' } });
+    expect(manual).toHaveValue('старый');
+    expect(screen.getByText('По каталогу: 90 ₾')).toBeInTheDocument();
+    expect(fake.rpcCalls('eq_create_order')).toHaveLength(0);
+  });
+
   it('после создания заказа остаемся на списке экипировки, а не уходим на «Еще» (правка 24.11)', async () => {
     seed();
     fake.rpc.eq_create_order = () => 'new-order';
