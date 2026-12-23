@@ -3,7 +3,7 @@ import { useGroupOrder } from '../lib/groupOrder';
 import { coachError, fmtDate, matchTeam, playsMatches, today, type CoachGroup, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { useTodayMutations } from '../lib/todayMutationScope';
-import { clubChanged, loadToday, type TodayMatch } from '../lib/coachToday';
+import { authorizeToday, clubChanged, loadToday, todayRequest, verifyTodayClub, type TodayMatch, type TodayReadScope } from '../lib/coachToday';
 import { useDirtySignature, useNav, useNavState } from '../nav';
 import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
 import { PlayerSearch } from '../ui/PlayerSearch';
@@ -158,8 +158,8 @@ async function matchDetails(list: Match[]) {
 
 // Из «Сегодня» открывается только подтвержденная сервером карточка;
 // эта загрузка не влияет на список, пагинацию и фильтры раздела «Матчи».
-export function CoachTodayMatch({ matchId, groups, back, isActorCurrent, clubId, onClubChanged }: {
-  matchId: string; groups: CoachGroup[]; back: () => void; isActorCurrent: () => boolean; clubId?: string | null; onClubChanged?: () => void;
+export function CoachTodayMatch({ matchId, groups, back, isActorCurrent, clubId, onClubChanged, readScope }: {
+  matchId: string; groups: CoachGroup[]; back: () => void; isActorCurrent: () => boolean; clubId?: string | null; onClubChanged?: () => void; readScope?: TodayReadScope;
 }) {
   const [result, setResult] = useState<{ match: Match; tournament?: Tour } | 'missing' | 'error' | null>(null);
   const [reload, setReload] = useState(0);
@@ -169,27 +169,48 @@ export function CoachTodayMatch({ matchId, groups, back, isActorCurrent, clubId,
     let active = true;
     void (async () => {
       try {
-        const allowed = await loadToday<TodayMatch>('match', clubId, () => active && isActorCurrent());
-        if (!active || !isActorCurrent()) return;
+        const current = () => active && isActorCurrent();
+        const auth = await authorizeToday(readScope, current);
+        if (!current()) return;
+        const allowed = await loadToday<TodayMatch>('match', clubId, current, readScope, auth);
+        if (!current()) return;
         if (clubChanged(allowed.error) && onClubChanged) return onClubChanged();
         if (allowed.error || !Array.isArray(allowed.data?.items)) { setResult('error'); return; }
         const own = allowed.data.items.find(m => m.id === matchId);
         if (!own) { setResult('missing'); return; }
-        const result = await supabase.from('matches').select(MATCH_COLS).eq('id', matchId).eq('lifecycle_status', 'published').maybeSingle();
-        if (!active || !isActorCurrent()) return;
+        const result = await todayRequest(auth, () => {
+          const q = supabase.from('matches').select(MATCH_COLS).eq('id', matchId).eq('lifecycle_status', 'published');
+          return auth?.scope.clubId ? q.eq('club_id', auth.scope.clubId) : q;
+        }).maybeSingle();
+        if (!current()) return;
         if (result.error) { setResult('error'); return; }
         if (!result.data || result.data.id !== matchId || result.data.team !== own.team) { setResult('missing'); return; }
-        const labels = await supabase.rpc('match_tournaments', { p_match_ids: [matchId] });
-        if (!active || !isActorCurrent()) return;
+        await verifyTodayClub(auth);
+        if (!current()) return;
+        const labels = await todayRequest(auth, () => supabase.rpc('match_tournaments', { p_match_ids: [matchId] }));
+        if (!current()) return;
         if (labels.error) { setResult('error'); return; }
+        await verifyTodayClub(auth);
+        if (!current()) return;
+        // Real shell: revalidate current personal permission after all detail reads.
+        if (auth) {
+          const final = await loadToday<TodayMatch>('match', clubId, current, readScope, auth);
+          if (!current()) return;
+          if (clubChanged(final.error) && onClubChanged) return onClubChanged();
+          if (final.error || !final.data) { setResult('error'); return; }
+          if (!final.data.items.some(m => m.id === matchId && m.team === own.team)) { setResult('missing'); return; }
+        }
         const tournament = ((labels.data ?? []) as Tour[]).find(t => t.match_id === matchId);
         setResult({ match: result.data as Match, tournament });
-      } catch {
-        if (active && isActorCurrent()) setResult('error');
+      } catch (e) {
+        if (active && isActorCurrent()) {
+          if (clubChanged(e as { code?: string }) && onClubChanged) onClubChanged();
+          else setResult('error');
+        }
       }
     })();
     return () => { active = false; };
-  }, [matchId, reload, isActorCurrent, clubId, onClubChanged]);
+  }, [matchId, reload, isActorCurrent, clubId, onClubChanged, readScope]);
   const backButton = <BackNav onBack={back} managed />;
   if (!result) return <>{backButton}<Loading /></>;
   if (result === 'error') return <Failure back={backButton} title={tr('Не удалось загрузить матчи')}

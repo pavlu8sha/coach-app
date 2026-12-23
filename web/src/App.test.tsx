@@ -88,13 +88,13 @@ describe('тренер: переходы из «Сегодня» в журнал
   const back = () => fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
 
   beforeEach(() => {
-    fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'coach' }];
+    fake.db.users = [{ id: 'u', club_id: 'synthetic-club', is_admin: false, chosen_role: 'coach' }];
     fake.db.coach_groups = CG;
     fake.db.groups = [...GROUPS, other];
     fake.db.weekly_schedule = [GROUPS[0], other].map(g => ({
       id: 'schedule-' + g.id, group_id: g.id, weekday: 3, starts_at: '16:00', ends_at: '17:30', kind: 'Групповая',
     }));
-    fake.rpc.coach_today = ({ p_block }) => ({ day: lessonDay, assigned: true, items: p_block === 'day' ? [{
+    fake.rpc.coach_today_club = ({ p_block }) => ({ club_id: 'synthetic-club', time_zone: 'Asia/Tbilisi', week_start: '2026-03-09', week_end: '2026-03-15', day: lessonDay, assigned: true, items: p_block === 'day' ? [{
       day: lessonDay, time: '16:00', original: '16:00', name: 'U9', gid: 'g1',
       mine: true, ambiguous: false, cancelled: false, missing: 1, total: 4,
     }] : [] });

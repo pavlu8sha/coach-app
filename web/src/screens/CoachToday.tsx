@@ -3,7 +3,7 @@ import { tr } from '../i18n';
 import { fmtDate, type CoachGroup } from '../lib/coach';
 import { tbilisiToday } from '../lib/campAttention';
 import { supabase } from '../lib/supabase';
-import { clubChanged, isClubChanged, loadToday, type TodayBlock, type TodayMatch, type TodayReport } from '../lib/coachToday';
+import { clubChanged, loadToday, type TodayBlock, type TodayMatch, type TodayReport, type TodayReadScope } from '../lib/coachToday';
 import { TodayMutationScope } from '../lib/todayMutationScope';
 import { useNav, useNavState, useNavStore } from '../nav';
 import { ListRow, Pill, Segmented } from '../ui/components';
@@ -23,12 +23,12 @@ type Slot = {
 type IsCurrent = () => boolean;
 const detachedActor = () => true;
 
-type ClubScope = { clubId?: string | null; onClubChanged?: () => void };
-function useBlock<T>(block: TodayBlock, revision: number, isActorCurrent: IsCurrent, { clubId, onClubChanged }: ClubScope) {
+type ClubScope = { clubId?: string | null; onClubChanged?: () => void; readScope?: TodayReadScope };
+function useBlock<T>(block: TodayBlock, revision: number, isActorCurrent: IsCurrent, { clubId, onClubChanged, readScope }: ClubScope) {
   const [attempt, setAttempt] = useState(0);
   // Even the render before effect cleanup must not show a response for the previous scope.
-  const request = useMemo(() => ({ block, revision, attempt, isActorCurrent, clubId, onClubChanged }),
-    [block, revision, attempt, isActorCurrent, clubId, onClubChanged]);
+  const request = useMemo(() => ({ block, revision, attempt, isActorCurrent, clubId, onClubChanged, readScope }),
+    [block, revision, attempt, isActorCurrent, clubId, onClubChanged, readScope]);
   const [result, setResult] = useState<{ request: typeof request; data?: TodayReport<T>; legacy?: boolean; error?: 'missing-api' | 'failed' }>();
   const data = result?.request === request ? result.data : undefined;
   const error = result?.request === request ? result.error : undefined;
@@ -37,11 +37,11 @@ function useBlock<T>(block: TodayBlock, revision: number, isActorCurrent: IsCurr
     async function load() {
       if (!request.isActorCurrent()) return;
       const valid = () => active && request.isActorCurrent();
-      const res = await loadToday<T>(request.block, request.clubId, valid);
+      const res = await loadToday<T>(request.block, request.clubId, valid, request.readScope);
       if (!valid()) return;
       if (clubChanged(res.error) && request.onClubChanged) return request.onClubChanged(); // экран откроется заново с новым клубом
       if (res.error || !res.data?.day || !Array.isArray(res.data.items)) {
-        setResult({ request, error: request.block === 'club-match' && res.error?.code === 'PGRST202' ? 'missing-api' : 'failed' });
+        setResult({ request, error: (request.block === 'club-match' || request.block === 'match') && res.error?.code === 'PGRST202' ? 'missing-api' : 'failed' });
       } else {
         setResult({ request, data: res.data, legacy: res.legacy });
       }
@@ -50,7 +50,7 @@ function useBlock<T>(block: TodayBlock, revision: number, isActorCurrent: IsCurr
     return () => { active = false; };
   }, [request]);
   const status = error ? <div role="alert" className="ks-card">
-    {error === 'missing-api' ? tr('Просмотр матчей всего клуба пока недоступен') : tr('Не удалось загрузить этот раздел')}
+    {error === 'missing-api' ? tr(clubId === undefined ? 'Просмотр матчей всего клуба пока недоступен' : 'Список матчей недели пока недоступен') : tr('Не удалось загрузить этот раздел')}
     <button className="ks-btn secondary" onClick={() => { if (isActorCurrent()) setAttempt(n => n + 1); }}>{tr('Повторить')}</button>
   </div> : !data ? <p role="status">{tr('Загрузка…')}</p> : null;
   return { data, legacy: result?.request === request && result.legacy, status, settled: !!error || !!data };
@@ -62,50 +62,93 @@ function FocusFrame({ children }: { children: ReactNode }) {
   return <div ref={node} tabIndex={-1} className="coach-today-frame">{children}</div>;
 }
 
+function OpenGate({ children, readScope, clubId, onClubChanged, isActorCurrent, back, onReady }: ClubScope & { children: ReactNode; isActorCurrent: IsCurrent; back: () => void; onReady: (ready: boolean) => void }) {
+  const detached = !readScope && clubId === undefined;
+  const [attempt, retry] = useState(0);
+  const [state, setState] = useState<'checking' | 'ready' | 'error'>('checking');
+  const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    if (detached) return;
+    let live = true, sequence = 0;
+    const check = async () => {
+      if (!isActorCurrent()) return;
+      const own = ++sequence;
+      setState('checking'); onReady(false);
+      const current = () => live && own === sequence && isActorCurrent();
+      const response = await loadToday('context', clubId, current, readScope);
+      if (!current()) return;
+      if (clubChanged(response.error)) { onClubChanged?.(); setState('error'); return; }
+      if (response.error || !response.data) { setState('error'); return; }
+      onReady(true); setOpened(true); setState('ready');
+    };
+    void check();
+    const update = () => { if (!document.hidden) void check(); };
+    document.addEventListener('visibilitychange', update);
+    const timer = setInterval(update, 60_000);
+    return () => { live = false; sequence++; onReady(false); clearInterval(timer); document.removeEventListener('visibilitychange', update); };
+  }, [detached, attempt, clubId, readScope, onClubChanged, isActorCurrent, onReady]);
+  if (detached) return <>{children}</>;
+  return <>
+    {state !== 'ready' && <main className="page">
+      <BackNav managed onBack={back} />
+      {state === 'checking' ? <p role="status">{tr('Загрузка…')}</p> : <div role="alert" className="ks-card">
+        {tr('Не удалось загрузить этот раздел')}
+        <button className="ks-btn secondary" onClick={() => retry(n => n + 1)}>{tr('Повторить')}</button>
+      </div>}
+    </main>}
+    {opened && <div hidden={state !== 'ready'}>{children}</div>}
+  </>;
+}
+
 export default function CoachToday({ groups, journalGroups = groups, isActorCurrent = detachedActor, actorId, actorSignal, clubId, onClubChanged }: {
   groups: CoachGroup[]; journalGroups?: CoachGroup[]; isActorCurrent?: IsCurrent; actorId?: string | null; actorSignal?: AbortSignal;
 } & ClubScope) {
   const nav = useNav();
   const anchor = useRef<string | null>(null);
+  const readScope = useMemo<TodayReadScope | undefined>(() => actorSignal
+    ? { id: actorId ?? null, clubId: clubId ?? null, current: isActorCurrent, signal: actorSignal } : undefined,
+    [actorId, actorSignal, clubId, isActorCurrent]);
   const confirmClub = useCallback(async () => {
-    if (isActorCurrent() && await isClubChanged(clubId) && isActorCurrent()) onClubChanged?.();
-  }, [clubId, isActorCurrent, onClubChanged]);
-  const mutationActor = useMemo(() => actorSignal
-    ? { id: actorId ?? null, current: isActorCurrent, signal: actorSignal, rejected: () => { void confirmClub(); } } : undefined,
-    [actorId, actorSignal, isActorCurrent, confirmClub]);
+    if (!isActorCurrent()) return;
+    const result = await loadToday('context', clubId, isActorCurrent, readScope);
+    if (isActorCurrent() && clubChanged(result.error)) onClubChanged?.();
+  }, [clubId, readScope, isActorCurrent, onClubChanged]);
+  const verifiedOpen = useRef(false);
+  const onOpenReady = useCallback((ready: boolean) => { verifiedOpen.current = ready; }, []);
+  const mutationActor = useMemo(() => readScope
+    ? { ...readScope, current: () => isActorCurrent() && verifiedOpen.current, rejected: () => { void confirmClub(); } } : undefined,
+    [readScope, confirmClub, isActorCurrent]);
   const next = nav.entries[1];
-  const opened = next ? [next.screen, next.params.id, next.params.gid, next.params.day].join(':') : null;
-  // Сводка сверяет клуб в каждом своем запросе, открытый журнал или матч сверяем отдельно.
-  useEffect(() => {
-    if (!opened) return;
-    const check = () => { if (!document.hidden) void confirmClub(); };
-    check();
-    document.addEventListener('visibilitychange', check);
-    const timer = setInterval(check, 60_000);
-    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', check); };
-  }, [opened, confirmClub]);
   const back = () => { if (isActorCurrent()) nav.back(); };
   if (next?.screen === 'today.match') return <TodayMutationScope.Provider value={mutationActor}><FocusFrame>
-    <CoachTodayMatch key={next.params.id} groups={journalGroups} matchId={next.params.id} back={back} isActorCurrent={isActorCurrent}
-      clubId={clubId} onClubChanged={onClubChanged} />
+    <OpenGate key={JSON.stringify([clubId, next.params.id])} readScope={readScope} clubId={clubId} onClubChanged={onClubChanged} isActorCurrent={isActorCurrent} back={back} onReady={onOpenReady}>
+      <CoachTodayMatch key={JSON.stringify([clubId, next.params.id])} groups={journalGroups} matchId={next.params.id} back={back} isActorCurrent={isActorCurrent}
+        clubId={clubId} readScope={readScope} onClubChanged={onClubChanged} />
+    </OpenGate>
   </FocusFrame></TodayMutationScope.Provider>;
   if (next?.screen === 'today.journal') return <TodayMutationScope.Provider value={mutationActor}><FocusFrame>
+    <OpenGate key={JSON.stringify([clubId, next.params.gid, next.params.day, next.params.specialKey])} readScope={readScope} clubId={clubId} onClubChanged={onClubChanged} isActorCurrent={isActorCurrent} back={back} onReady={onOpenReady}>
     {nav.depth === 2 && <div className="coach-return"><BackNav managed onBack={back} /></div>}
     {next.params.specialKey ? (
       <Sessions groups={groups} existing={{ gid: next.params.gid, day: next.params.day, key: next.params.specialKey }} />
     ) : <Sessions groups={journalGroups} />}
+    </OpenGate>
   </FocusFrame></TodayMutationScope.Provider>;
-  return <Dashboard groups={groups} anchor={anchor} isActorCurrent={isActorCurrent} clubId={clubId} onClubChanged={onClubChanged} />;
+  return <Dashboard groups={groups} anchor={anchor} isActorCurrent={isActorCurrent} clubId={clubId} onClubChanged={onClubChanged} readScope={readScope} />;
 }
 
-function Dashboard({ groups, anchor, isActorCurrent, clubId, onClubChanged }: {
+function Dashboard({ groups, anchor, isActorCurrent, clubId, onClubChanged, readScope }: {
   groups: CoachGroup[]; anchor: RefObject<string | null>; isActorCurrent: IsCurrent;
 } & ClubScope) {
-  const scope = { clubId, onClubChanged };
+  const scope = { clubId, onClubChanged, readScope };
   const nav = useNav();
   const store = useNavStore();
   const [filter, setFilter] = useNavState<'mine' | 'club'>('today.filter', 'mine');
   const [revision, refresh] = useState(0);
+  const live = useRef(true);
+  const opening = useRef(0);
+  const [actionError, setActionError] = useState('');
+  useEffect(() => { live.current = true; return () => { live.current = false; opening.current++; }; }, []);
   const pending = useBlock<Slot>('pending', revision, isActorCurrent, scope);
   const schedule = useBlock<Slot>('day', revision, isActorCurrent, scope);
   const match = useBlock<TodayMatch>(filter === 'club' ? 'club-match' : 'match', revision, isActorCurrent, scope);
@@ -144,8 +187,23 @@ function Dashboard({ groups, anchor, isActorCurrent, clubId, onClubChanged }: {
     };
   }, [isActorCurrent]);
 
-  function journal(opener: string, slot?: Slot) {
+  async function journal(opener: string, slot?: Slot, queue = false) {
     if (!isActorCurrent()) return;
+    const attempt = ++opening.current;
+    const current = () => live.current && opening.current === attempt && isActorCurrent();
+    setActionError('');
+    if (readScope || clubId !== undefined) {
+      const response = await loadToday<Slot>(slot ? (queue ? 'pending' : 'day') : 'context', clubId, current, readScope);
+      if (!current()) return;
+      if (clubChanged(response.error)) { onClubChanged?.(); return; }
+      if (response.error || !response.data) { setActionError(tr('Не удалось загрузить этот раздел')); return; }
+      if (slot && !response.data.items.some(s => s.gid === slot.gid && s.day === slot.day && s.original === slot.original &&
+        s.time === slot.time && s.source_key === slot.source_key && s.mine && !s.cancelled && !s.ambiguous &&
+        s.slot_kind !== 'moved-source' && s.total !== 0)) {
+        setActionError(tr('Занятие изменилось или больше недоступно')); refresh(n => n + 1); return;
+      }
+    }
+    if (!current()) return;
     anchor.current = opener;
     if (slot) {
       store.setUi(nav.root, 0, 'date', slot.day);
@@ -179,19 +237,20 @@ function Dashboard({ groups, anchor, isActorCurrent, clubId, onClubChanged }: {
         isSource ? <Pill tone="warning">{tr('Перенос')}</Pill> :
         queue ? <Pill tone="warning">{review ? tr('Проверить') : tr('Осталось {x}', { x: s.missing ?? 0 })}</Pill> :
           filter === 'club' && s.mine ? <Pill tone="primary">{tr('Моя группа')}</Pill> : undefined}
-      onClick={action ? () => journal(opener, s) : undefined} /></div>;
+      onClick={action ? () => void journal(opener, s, queue) : undefined} /></div>;
   }
 
   return <main ref={main} className="page coach-today">
-    <header><h1 tabIndex={-1}>{tr('Сегодня')}</h1><span>{fmtDate(schedule.data?.day ?? tbilisiToday())} · {tr('Тбилиси')}</span></header>
+    <header><h1 tabIndex={-1}>{tr('Сегодня')}</h1><span>{fmtDate(schedule.data?.day ?? tbilisiToday())} · {schedule.data?.time_zone && schedule.data.time_zone !== 'Asia/Tbilisi' ? schedule.data.time_zone : tr('Тбилиси')}</span></header>
+    {actionError && <p className="error" role="alert">{actionError}</p>}
     {schedule.data && !schedule.data.assigned && <p className="ks-card">{tr('Нет подтвержденных групп. Проверьте назначения с администратором.')}</p>}
     <section>
       <h2>{tr('Незакрытые отметки')} <small>{tr('7 дней')}</small></h2>
       {pending.status ?? (pending.data?.items.length ? pending.data.items.map((s, i) => lesson(s, i, true))
         : <p className="muted">{pending.data?.assigned ? tr('Нет незакрытых занятий') : tr('Нет назначений для проверки')}</p>)}
-      <button type="button" data-today-anchor="journal" className="ks-btn secondary" onClick={() => journal('journal')}>{tr('Все отметки')}</button>
+      <button type="button" data-today-anchor="journal" className="ks-btn secondary" onClick={() => void journal('journal')}>{tr('Все отметки')}</button>
     </section>
-    <Segmented mode="filter" label={tr('Тренировки и матчи')} value={filter} onChange={value => { if (isActorCurrent()) setFilter(value); }}
+    <Segmented mode="filter" label={tr(clubId === undefined ? 'Тренировки и матчи' : 'Тренировки и матчи недели')} value={filter} onChange={value => { if (isActorCurrent()) setFilter(value); }}
       items={[{ value: 'mine', label: tr('Мои') }, { value: 'club', label: tr('Весь клуб') }]} />
     <section>
       <h2>{tr('Расписание дня')}</h2>
@@ -199,13 +258,13 @@ function Dashboard({ groups, anchor, isActorCurrent, clubId, onClubChanged }: {
         : <p className="muted">{tr('Сегодня нет групповых занятий')}</p>)}
     </section>
     <section>
-      <h2>{match.legacy ? tr('Ближайший матч') : tr('Матчи до конца недели')}</h2>
+      <h2>{match.legacy ? tr('Ближайший матч') : tr('Ближайшие матчи недели')}</h2>
       {match.status ?? (match.data?.items.length ? match.data.items.map((m, i) => {
         // У матча чужой группы нет id: это сводка без перехода.
         const opener = m.id ? 'match:' + m.id : undefined;
-        return <div key={opener ?? i} data-today-anchor={opener}><ListRow title={[m.team, m.opponent].filter(Boolean).join(' — ')}
+        return <div key={opener ?? [m.day, m.time, m.team, i].join(':')} data-today-anchor={opener}><ListRow title={[m.team, m.opponent].filter(Boolean).join(' — ')}
           sub={[fmtDate(m.day) + ' · ' + m.time, ...(m.venue ? [m.venue] : [])]}
-          onClick={opener ? () => { if (!isActorCurrent()) return; anchor.current = opener; nav.push('today.match', { id: m.id ?? '' }); } : undefined} /></div>;
+          onClick={opener ? () => { if (!isActorCurrent()) return; opening.current++; anchor.current = opener; nav.push('today.match', { id: m.id ?? '' }); } : undefined} /></div>;
       }) : <p className="muted">{!match.legacy ? tr('До конца недели матчей нет')
         : filter === 'club' ? tr('Нет предстоящих опубликованных матчей клуба') : tr('Нет опубликованных матчей ваших групп')}</p>)}
     </section>

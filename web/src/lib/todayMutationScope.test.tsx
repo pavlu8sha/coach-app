@@ -52,3 +52,13 @@ describe('Today mutation transport at the verified actor boundary', () => {
     expect(rejected).toHaveBeenCalledTimes(1);
   });
 });
+
+it('scoped Today mutation requires positive current-club context before it dispatches', async () => {
+  fake.user = { id: 'a' };
+  fake.db.users = [{ id: 'a', club_id: 'club-a' }];
+  fake.rpc.coach_today_club = () => ({ error: { message: 'offline' } });
+  const rpc = mounted({ id: 'a', clubId: 'club-a', current: () => true, signal: new AbortController().signal });
+  expect((await rpc.mutate('synthetic', {})).error?.code).toBe('42501');
+  expect(fake.rpcCalls('synthetic')).toEqual([]);
+  expect(fake.rpcCalls('coach_today_club')).toEqual([{ p_club: 'club-a', p_block: 'context' }]);
+});

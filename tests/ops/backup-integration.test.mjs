@@ -31,7 +31,7 @@ const DIARY_PARALLEL = 'db/migrations/0420_camp_diary_parallel.sql'; // меня
 const diarySkip = skip || (!fs.existsSync(path.join(ROOT, DIARY_MIGRATION)) && '0324 candidate not present');
 const MIGRATION = 'db/migrations/0351_service_waive.sql';
 // Пакет второго клуба (#1236) пересоздаёт функции, тела которых 0351 сверяет дословно: в проде он применяется после 0351. 0422 (#1020) идет после пакета.
-const CLUB_STACK = /\/(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0388|0421|0422)_/;
+const CLUB_STACK = /\/(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0388|0421|0422|0432)_/;
 // 0406 переписывает parent_dues поверх тела 0351 и без 0351 не применяется.
 const AFTER_WAIVER = 'db/migrations/0406_guest_visit_waived_debt.sql';
 const canonical = /create function public\.service_waive_state\(/.test(fs.readFileSync(path.join(ROOT, MIGRATION), 'utf8'));

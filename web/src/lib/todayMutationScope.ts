@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext } from 'react';
 import { tr } from '../i18n';
 import { supabase } from './supabase';
+import { authorizeToday, loadToday, verifyTodayClub } from './coachToday';
 
-export type TodayMutationActor = { id: string | null; current: () => boolean; signal: AbortSignal; /** База отклонила запись: возможно, у пользователя уже другой клуб. */ rejected?: () => void };
+export type TodayMutationActor = { id: string | null; current: () => boolean; signal: AbortSignal; clubId?: string | null; /** База отклонила запись: возможно, у пользователя уже другой клуб. */ rejected?: () => void };
 export const TodayMutationScope = createContext<TodayMutationActor | undefined>(undefined);
 
 const scopeDenied = () => ({
@@ -17,6 +18,23 @@ export function useTodayMutations() {
     // Existing standalone routes keep their existing transport; this fence is local to Today drill-downs.
     if (actor === undefined) return await supabase.rpc(name, args);
     if (!actor.id || !isCurrent()) return scopeDenied();
+    // Today routes use a positive current-club attestation, not a negative mismatch heuristic.
+    // Other existing contexts do not yet opt into this new endpoint.
+    if (actor.clubId !== undefined) {
+      try {
+        const scope = { ...actor, clubId: actor.clubId };
+        const pin = await authorizeToday(scope, isCurrent);
+        if (!pin || !isCurrent()) return scopeDenied();
+        const confirmed = await loadToday('context', actor.clubId, isCurrent, scope, pin);
+        if (confirmed.error || !confirmed.data || !isCurrent()) { actor.rejected?.(); return scopeDenied(); }
+        const res = await supabase.rpc(name, args)
+          .setHeader('Authorization', `Bearer ${pin.token}`).abortSignal(actor.signal);
+        if (res.error) { actor.rejected?.(); return res; }
+        await verifyTodayClub(pin);
+        if (!isCurrent()) return scopeDenied();
+        return res;
+      } catch { actor.rejected?.(); return scopeDenied(); }
+    }
     let session;
     try {
       const auth = await supabase.auth.getSession();

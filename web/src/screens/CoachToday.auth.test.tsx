@@ -5,11 +5,13 @@ import { fake, supabase } from '../test/fakeSupabase';
 import { mockShellAuth } from '../test/shellAuth';
 
 const coach = 'coach-a';
+const club = 'club-a';
 const parent = 'parent-b';
 const day = '2026-03-11';
 const lesson = { gid: 'a-group', mine: true, day, name: 'Учебная А', time: '15:00', original: '15:00', location: 'Стадион', missing: 2, total: 3 };
 const match = { id: 'a-match', team: lesson.name, opponent: 'Соперник А', day, time: '19:00' };
 const report = (items: unknown[]) => ({ day, assigned: true, items });
+const attested = (r: ReturnType<typeof report>, block: string) => ({ ...r, club_id: club, time_zone: 'Asia/Tbilisi', week_start: '2026-03-09', week_end: '2026-03-15', items: block === 'matches' || block === 'club-matches' ? r.items.map(m => ({ opponent: null, venue: null, ...m as object })) : r.items });
 const navigation = () => screen.getByRole('navigation', { name: 'Разделы' });
 const marks = () => screen.getByRole('button', { name: 'Все отметки' });
 
@@ -24,17 +26,27 @@ let calls: string[];
 beforeEach(() => {
   fake.user = { id: coach };
   fake.db.users = [
-    { id: coach, is_admin: false, chosen_role: 'coach' },
-    { id: parent, is_admin: false, chosen_role: 'parent' },
+    { id: coach, club_id: club, is_admin: false, chosen_role: 'coach' },
+    { id: parent, club_id: 'club-b', is_admin: false, chosen_role: 'parent' },
   ];
   fake.db.groups = [{ id: lesson.gid, name: lesson.name }];
   fake.db.coach_groups = [{ user_id: coach, groups: fake.db.groups[0] }];
   fake.db.player_guardians = [{ user_id: parent, players: { id: 'b-child', full_name: 'Ученик Б' } }];
-  fake.db.matches = [{ ...match, lifecycle_status: 'published', played_on: day, starts_at: '2099-03-11T15:00:00Z' }];
+  fake.db.matches = [{ ...match, club_id: club, lifecycle_status: 'published', played_on: day, starts_at: '2099-03-11T15:00:00Z' }];
   calls = [];
   fake.rpc.coach_today = ({ p_block }) => {
     calls.push(fake.user?.id ?? 'signed-out');
     return report(p_block === 'match' ? [match] : [lesson]);
+  };
+  // Test fixtures retain their block-specific data and deferred responses, but actual App calls only 0432.
+  fake.rpc.coach_today_club = async ({ p_club, p_block }) => {
+    if (p_club !== club) return { error: { code: 'KS432', message: 'club changed' } };
+    if (p_block === 'context') return attested(report([]), p_block);
+    let result;
+    if (p_block === 'club-matches') result = await (fake.rpc.coach_today_club_match?.({}) ?? report([]));
+    else if (p_block === 'matches') result = await fake.rpc.coach_today({ p_block: 'match' });
+    else result = await (fake.rpc.coach_today_schedule?.({ p_block }) ?? fake.rpc.coach_today({ p_block }));
+    return result?.error ? result : attested(result, p_block);
   };
   auth = mockShellAuth();
 });
@@ -246,7 +258,7 @@ it('never renders a delayed club summary into the incoming parent account', asyn
   render(<App />);
   await screen.findByRole('button',{name:/Соперник А/});
   fireEvent.click(screen.getByRole('button', { name: 'Весь клуб' }));
-  await waitFor(() => expect(fake.rpcCalls('coach_today_club_match')).toHaveLength(1));
+  await waitFor(() => expect(fake.rpcCalls('coach_today_club').filter(a => a.p_block === 'club-matches')).toHaveLength(1));
   await auth.change('SIGNED_IN', parent);
   await parentScreen();
   await act(async () => old.release(report([{team:'U12',opponent:'Поздний матч клуба',day,time:'17:00'}])));
@@ -304,7 +316,7 @@ it('shows a moved source without controls and keeps the club special and match a
   expect(await screen.findByText('11:30 · Соседняя группа')).toBeVisible();
   expect(await screen.findByText(/Соперник клуба/)).toBeVisible();
   expect(screen.queryByRole('button', { name: /Соперник клуба|Соседняя группа/ })).toBeNull();
-  expect(fake.rpcCalls('coach_today')).toEqual([{p_block:'match'}]);
+  expect(fake.rpcCalls('coach_today')).toEqual([]);
 });
 
 it('does not recreate a moved session that was selected and then removed', async () => {
@@ -327,7 +339,7 @@ it('does not use an old report to mask a real schedule error', async () => {
     ? {error:{code:'42501',message:'forbidden'}} : report([]);
   render(<App />);
   expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить этот раздел');
-  expect(fake.rpcCalls('coach_today')).toEqual([{p_block:'match'}]);
+  expect(fake.rpcCalls('coach_today')).toEqual([]);
 });
 
 it('drops a selected special journal when the coach signs out while the existing target is checked', async () => {
