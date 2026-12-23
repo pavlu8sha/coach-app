@@ -1,3 +1,4 @@
+import { intlZone } from '../lib/clubTime';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { coachError, fmtDate } from '../lib/coach';
@@ -68,7 +69,7 @@ export const campErr = (m: string): string => MESSAGES.find(([k]) => m.includes(
 const num = (s: string) => Number(s.replace(',', '.'));
 const when = (iso: string) => {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('ru-RU', { timeZone: 'Asia/Tbilisi', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('ru-RU', { timeZone: intlZone(), day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 };
 
 // ===== Заявки (43) =====

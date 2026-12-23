@@ -1,3 +1,4 @@
+import { clubDay } from './clubTime';
 import { r2 } from './cashOperations';
 import { fmtDate } from './coach';
 import { afterLeftMonthTest, pausedMonthTest, type StatusLogPoint } from './playerStatus';
@@ -12,7 +13,7 @@ export interface CalculatedDue { target: string; key: string; kind: 'sub' | 'eq'
 export { r2 } from './cashOperations';
 export const SECTIONS = ['Абонемент', 'Экипировка', 'Индивидуальные и вратари', 'Дополнительные тренировки', 'Сборы', 'Взносы матчей', 'Взносы событий', 'Доп. посещения', 'Оплата за визит', 'Мероприятия'];
 export const EVENT_KIND: Record<string, string> = { championship: tr('Чемпионат'), festival: tr('Фестиваль'), cup: tr('Кубок') };
-export const dayOf = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tbilisi' }).format(new Date(iso)); // YYYY-MM-DD по Тбилиси
+export const dayOf = (iso: string) => clubDay(iso); // YYYY-MM-DD по часам клуба
 
 export type PriceRow = { group_id: string | null; amount: number; valid_from: string; valid_to: string | null };
 export type PayRow = { amount: number; paid_on: string; pay_month?: string | null };

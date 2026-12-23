@@ -1,3 +1,4 @@
+import { clubDay } from '../lib/clubTime';
 import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { useEffect, useRef, useState } from 'react';
 import { locationOptions, useBranchNames } from '../lib/branches';
@@ -25,8 +26,8 @@ interface Tpl { id: string; name: string; category_id: string; category_name: st
 interface TplForm { id: string | null; name: string; category: string; amount: string; location: string; method: string; comment: string }
 interface Form { template: string; id: string | null; category: string; spent_on: string; amount: string; location: string; method: string; comment: string }
 
-/** Календарный день Asia/Tbilisi: по нему сервер проверяет дату расхода (0250), а не по часовому поясу устройства. */
-export const tbilisiToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' });
+/** Календарный день клуба (0424): по нему сервер проверяет дату расхода (0250), а не по часовому поясу устройства. */
+export const tbilisiToday = () => clubDay();
 const PAGE = 50;
 const ERR: [string, string][] = [
   ['bad amount', tr('Сумма должна быть больше нуля и не больше 10 000 000.')],
@@ -53,7 +54,7 @@ const expErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? tr('Не 
 const isForbidden = (e: { message: string; code?: string }) => e.code === '42501' || /forbidden/i.test(e.message);
 const monthsBack = () => {
   const out: string[] = [];
-  const [y, m] = tbilisiToday().split('-').map(Number); // месяцы по календарю Asia/Tbilisi, как и сервер
+  const [y, m] = tbilisiToday().split('-').map(Number); // месяцы по календарю клуба, как и сервер
   for (let i = 0; i < 13; i++) out.push(monthIso(new Date(y, m - 1 - i, 1)));
   return out;
 };

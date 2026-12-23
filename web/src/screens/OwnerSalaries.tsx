@@ -59,7 +59,7 @@ const salErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? tr('Не 
 const isForbidden = (e: { message: string; code?: string }) => e.code === '42501' || /forbidden/i.test(e.message);
 const monthsBack = () => {
   const out: string[] = [];
-  const [y, m] = tbilisiToday().split('-').map(Number); // месяцы по календарю Asia/Tbilisi, как и сервер
+  const [y, m] = tbilisiToday().split('-').map(Number); // месяцы по календарю клуба, как и сервер
   for (let i = 0; i < 13; i++) out.push(monthIso(new Date(y, m - 1 - i, 1)));
   return out;
 };

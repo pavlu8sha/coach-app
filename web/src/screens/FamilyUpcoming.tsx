@@ -1,3 +1,4 @@
+import { intlZone } from '../lib/clubTime';
 import { useEffect, useState } from 'react';
 import { dirtyGuard, useNavState, useNavStore } from '../nav';
 import { supabase } from '../lib/supabase';
@@ -16,11 +17,10 @@ interface Entry {
   title: string;
   location: string | null;
 }
-const zone = 'Asia/Tbilisi';
 const dayKey = (date: Date) => tbilisiNow(date).day;
 const endDay = (today: string) => new Date(Date.parse(today + 'T00:00:00Z') + 7 * 86400000).toISOString().slice(0, 10);
-const eventDate = (key: string) => new Date(key + 'T12:00:00+04:00').toLocaleDateString(locale(), {
-  timeZone: zone, day: 'numeric', month: 'short',
+const eventDate = (key: string) => new Date(key + 'T12:00:00Z').toLocaleDateString(locale(), {
+  timeZone: 'UTC', day: 'numeric', month: 'short',
 });
 
 async function upcoming(player: string, today: string) {
@@ -43,7 +43,7 @@ async function upcoming(player: string, today: string) {
       if (!result.error) for (const row of result.data ?? []) {
         if (ids.includes(row.id) && row.starts_at && Number.isFinite(Date.parse(row.starts_at))) {
           times.set(row.id, new Date(row.starts_at).toLocaleTimeString('en-GB', {
-            timeZone: zone, hour: '2-digit', minute: '2-digit', hour12: false,
+            timeZone: intlZone(), hour: '2-digit', minute: '2-digit', hour12: false,
           }));
         }
       }

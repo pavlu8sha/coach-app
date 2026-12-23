@@ -1,3 +1,4 @@
+import { clubDay } from '../lib/clubTime';
 import { SectionTabs } from '../ui/SectionTabs';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavState } from '../nav';
@@ -36,8 +37,8 @@ export interface TrainingRow { day: string; starts_at: string | null; kind: 'gro
 const WINDOW = 90; // дней в одной порции ленты
 const MAX_BACK = 360; // лента не глубже примерно года (четыре порции)
 
-/** Сегодня по Тбилиси (YYYY-MM-DD), как считает сервер. */
-export const tbilisiToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tbilisi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+/** Сегодня по часам клуба (YYYY-MM-DD), как считает сервер. */
+export const tbilisiToday = () => clubDay();
 const shiftDay = (iso: string, d: number) => {
   const t = new Date(`${iso}T00:00:00Z`);
   t.setUTCDate(t.getUTCDate() + d);

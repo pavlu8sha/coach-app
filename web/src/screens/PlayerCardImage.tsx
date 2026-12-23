@@ -1,3 +1,4 @@
+import { clubDay } from '../lib/clubTime';
 import { useCardBrand } from '../lib/cardBrand';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
@@ -9,7 +10,7 @@ import { inTelegram } from '../lib/telegram';
 import { PhotoError, photoFailText, preparePhoto } from '../lib/photoPrepare';
 import { CARD_THEMES, cardAlt, cardFileName, cardModel, loadCardOpts, renderCardPng, saveCardOpts, type CardInput, type CardOpts, type CardTheme } from '../lib/playerCard';
 import { tr } from '../i18n';
-const tbilisiToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tbilisi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const tbilisiToday = () => clubDay();
 
 // Личная карточка-изображение (К1; условия в docs/PLAYER_CARD_IMAGE_ACCEPTANCE.md).
 // Данные только те, что профиль уже получил; на сервер ничего не пишется, ссылки нет.

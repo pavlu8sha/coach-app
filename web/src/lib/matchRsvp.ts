@@ -1,3 +1,4 @@
+import { clubLocal, fromClubLocal } from './clubTime';
 import { currencySign } from './currency';
 import { fallbackError } from './userError';
 import { tr } from '../i18n';
@@ -20,26 +21,17 @@ export const RESPONSE_LABEL: Record<RsvpResponse, string> = { yes: tr('Буде�
 export const responseText = (r: RsvpResponse | null) => (r ? RESPONSE_LABEL[r] : tr('Не ответил'));
 export const LIFECYCLE_LABEL: Record<Lifecycle, string> = { legacy: tr('Без подтверждения'), draft: tr('Черновик'), published: tr('Опубликован'), cancelled: tr('Отменен') };
 
-const TZ = 'Asia/Tbilisi';
-const parts = (iso: string) => {
-  const o: Record<string, string> = {};
-  for (const p of new Intl.DateTimeFormat('ru-RU', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(iso))) o[p.type] = p.value;
-  return o;
-};
-/** «05.11.2026 17:30» по времени клуба (Asia/Tbilisi), а не телефона. */
+/** «05.11.2026 17:30» по времени клуба, а не телефона. */
 export function fmtWhen(iso: string): string {
-  const p = parts(iso);
-  return `${p.day}.${p.month}.${p.year} ${p.hour}:${p.minute}`;
+  const t = clubLocal(iso);
+  return `${t.slice(8, 10)}.${t.slice(5, 7)}.${t.slice(0, 4)} ${t.slice(11, 16)}`;
 }
-/** Значение для поля datetime-local из момента времени, по часам Тбилиси. */
+/** Значение для поля datetime-local из момента времени, по часам клуба (0424; имя прежнее). */
 export function toTbilisiLocal(iso: string): string {
-  const p = parts(iso);
-  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+  return clubLocal(iso).slice(0, 16);
 }
-/** Из поля datetime-local (время клуба) в момент времени для базы. В Грузии нет перехода на летнее время: UTC+4. */
-export function fromTbilisiLocal(local: string): string {
-  return `${local.length === 16 ? local + ':00' : local}+04:00`;
-}
+/** Из поля datetime-local (время клуба) в момент времени для базы, с учетом летнего времени. */
+export const fromTbilisiLocal = fromClubLocal;
 
 /** Сумма взноса: «30», «30,5», «30.50»; пусто = без взноса. Отрицательное и нечисло не принимаются. */
 export function parseFee(input: string): { value: number | null } | { error: string } {

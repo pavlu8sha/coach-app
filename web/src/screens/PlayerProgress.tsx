@@ -1,3 +1,4 @@
+import { clubDay } from '../lib/clubTime';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { errMsg, fmtDate } from '../lib/coach';
@@ -30,7 +31,7 @@ export function progressAuthEvent(ev: string, session: { user?: { id?: string } 
   else if (id) lastUser = id;
 }
 
-const todayTbilisi = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tbilisi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const todayTbilisi = () => clubDay();
 const daysAgo = (iso: string, d: number) => { const t = new Date(`${iso}T00:00:00Z`); t.setUTCDate(t.getUTCDate() - d); return t.toISOString().slice(0, 10); };
 
 async function fetchProgress(playerId: string): Promise<Raw> {

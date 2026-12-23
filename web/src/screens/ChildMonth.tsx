@@ -1,3 +1,4 @@
+import { clubDay } from '../lib/clubTime';
 import { useEffect, useRef, useState } from 'react';
 import { tr } from '../i18n';
 import { errMsg } from '../lib/coach';
@@ -10,8 +11,8 @@ import { BackNav } from '../ui/nav';
 // «Месяц ребенка» для родителя (0392). Условия: docs/CHILD_MONTH_ACCEPTANCE.md.
 // Данные хранятся только в состоянии экрана: общего кэша, который пережил бы выход, нет.
 
-const thisMonth = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tbilisi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()).slice(0, 7);
-/** Последний закончившийся месяц по Тбилиси (YYYY-MM). */
+const thisMonth = () => clubDay().slice(0, 7);
+/** Последний закончившийся месяц по часам клуба (YYYY-MM). */
 export const lastFullMonth = () => shiftMonth(thisMonth(), -1);
 
 export async function loadChildMonth(playerId: string, month: string): Promise<{ data: MonthSummary | null; error: string | null }> {

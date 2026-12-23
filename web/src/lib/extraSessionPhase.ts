@@ -1,28 +1,24 @@
 // Где показывать дополнительную тренировку: «Предстоящие» или «Прошедшие» (#1303).
-// Граница считается по часам клуба (Asia/Tbilisi), а не телефона: даты и время занятия
+// Граница считается по часам клуба (0424), а не телефона: даты и время занятия
 // (`starts_on`, `starts_time`, `ends_time`) хранятся как время клуба.
 //
 // Правила:
-// - дата раньше сегодняшней (по Тбилиси) — прошла; дата позже — предстоит;
+// - дата раньше сегодняшней (по часам клуба) — прошла; дата позже — предстоит;
 // - сегодня с указанным окончанием — предстоит до окончания, с момента окончания прошла;
 //   между началом и окончанием — «Идет» (остается в «Предстоящих»);
 // - сегодня без окончания — предстоит до конца дня (окончания мы не знаем, «Идет» не ставим).
 // Окна записи и отмены и долги/оплаты эти правила не меняют.
 
+import { clubLocal } from './clubTime';
+
 export type ExtraPhase = 'upcoming' | 'running' | 'past';
 
 export interface ExtraTimes { starts_on: string; starts_time: string | null; ends_time: string | null }
 
-const TZ = 'Asia/Tbilisi';
-
-/** Сегодняшняя дата «ГГГГ-ММ-ДД» и время «ЧЧ:ММ:СС» по Тбилиси. */
+/** Сегодняшняя дата «ГГГГ-ММ-ДД» и время «ЧЧ:ММ:СС» по часам клуба; имя прежнее. */
 export function tbilisiNow(now: Date = new Date()): { day: string; time: string } {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
-  }).formatToParts(now);
-  const p = (t: string) => parts.find(x => x.type === t)?.value ?? '00';
-  return { day: `${p('year')}-${p('month')}-${p('day')}`, time: `${p('hour')}:${p('minute')}:${p('second')}` };
+  const t = clubLocal(now);
+  return { day: t.slice(0, 10), time: t.slice(11, 19) };
 }
 
 // «18:00» и «18:00:00» из базы приводим к «18:00:00», чтобы сравнивать строками.

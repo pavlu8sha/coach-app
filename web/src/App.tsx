@@ -21,6 +21,7 @@ import { progressAuthEvent } from './screens/PlayerProgress';
 import { parentEquipmentAuthEvent } from './screens/ParentEquipment';
 import { attentionAuthEvent } from './screens/Attention';
 import { onCurrency, currency } from './lib/currency';
+import { clubZone, onClubZone } from './lib/clubTime';
 import { clubCurrencyAuthEvent, loadClubCurrency } from './lib/clubCurrency';
 import { clubColorAuthEvent, restoreClubColor, restoreTelegramColor } from './lib/clubColor';
 import { ownerRequestKeysAuthEvent } from './lib/ownerRequestKey';
@@ -137,6 +138,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
   preview: Role | null; setPreview: (r: Role | null) => void; actor: ShellActor; epoch: number;
 }) {
   useSyncExternalStore(onCurrency, currency, currency); // смена валюты клуба перерисовывает суммы
+  useSyncExternalStore(onClubZone, clubZone, clubZone); // смена пояса клуба перерисовывает даты и время
   const [adminReal, setAdmin] = useState(false);
   const [assigned, setCoachGroups] = useState<CoachGroup[]>([]);
   const [available, setAllGroups] = useState<CoachGroup[]>([]); // все группы: администратору и тренеру (тренеры ведут все группы, миграция 0042)

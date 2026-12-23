@@ -1,3 +1,4 @@
+import { intlZone } from '../lib/clubTime';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from 'react';
 import { supabase } from '../lib/supabase';
 import { diaryRequest, useDiaryAuthorization } from '../lib/diaryAuthorization';
@@ -59,7 +60,7 @@ type Family = {
 };
 function shortDate(day: string) {
   return day
-    ? new Date(day + 'T12:00:00Z').toLocaleDateString(lang(), { day: 'numeric', month: 'short', timeZone: 'Asia/Tbilisi' })
+    ? new Date(day + 'T12:00:00Z').toLocaleDateString(lang(), { day: 'numeric', month: 'short', timeZone: 'UTC' })
     : '';
 }
 const btn = 'ks-btn secondary';
@@ -668,7 +669,7 @@ function Settings({ book: b, save, edit }: { book: Book; save: Write; edit: bool
           <summary>
             #{h.revision} · {operations[h.operation]} · {b.authors[h.actor]}
           </summary>
-          {new Date(h.created).toLocaleString('en-GB', { timeZone: 'Asia/Tbilisi' })}
+          {new Date(h.created).toLocaleString('en-GB', { timeZone: intlZone() })}
           {h.previous && (
             <div>
               {tr('Было')} {describe(h.previous)}

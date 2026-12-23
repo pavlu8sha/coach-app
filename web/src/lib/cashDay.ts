@@ -1,10 +1,11 @@
+import { intlZone } from './clubTime';
 import { tr } from '../i18n';
 import { fmtDate } from './coach';
 import { dayOf } from './cashDues';
 import { CASH, TRANSFER } from './paymentMethods';
 
-// время записи платежа по Тбилиси, ЧЧ:ММ
-const timeOf = (iso: string) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tbilisi' }).format(new Date(iso));
+// время записи платежа по часам клуба, ЧЧ:ММ
+const timeOf = (iso: string) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: intlZone() }).format(new Date(iso));
 // время записи: если внесено в тот же день, что и оплата, только время; иначе «внесено 02.11 08:41», чтобы вчерашняя оплата не выглядела сегодняшней
 const whenOf = (iso: string, payDay: string) => dayOf(iso) === payDay ? timeOf(iso) : tr('внесено {x} {x2}', { x: fmtDate(dayOf(iso)), x2: timeOf(iso) });
 interface TodayRow {

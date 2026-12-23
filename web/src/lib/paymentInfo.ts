@@ -1,3 +1,4 @@
+import { intlZone } from './clubTime';
 import { useEffect, useState } from 'react';
 import { PAYMENT_DETAILS, PAYMENT_INFO_UPDATED, PAYMENT_RULES } from './clubInfo';
 import { supabase } from './supabase';
@@ -45,7 +46,7 @@ export function parsePaymentInfo(row: { details?: unknown; rules?: unknown; upda
 /** Дата обновления для подписи: «2 ноября 2026» (время Тбилиси). */
 export const updatedLabel = (stamp: string) => {
   const d = stamp.length > 10 ? new Date(stamp) : new Date(`${stamp}T12:00:00`);
-  return d.toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Tbilisi' });
+  return d.toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric', timeZone: intlZone() });
 };
 
 type PaymentState =

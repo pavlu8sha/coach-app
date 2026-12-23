@@ -1,3 +1,4 @@
+import { clubDay } from '../lib/clubTime';
 import { currencySign } from '../lib/currency';
 import { DiaryFamily } from './CampDiary';
 import { BackNav } from '../ui/nav';
@@ -65,7 +66,7 @@ const STATUS: Record<Part['status'] | 'none', { label: string; tone: 'success' |
 const SURAMI = 'surami-2027';
 const money = (n: number) => `${Math.round(n * 100) / 100} ${currencySign()}`;
 const paidOf = (p: Part) => (p.camp_payments ?? []).reduce((s, x) => s + Number(x.amount), 0);
-const tbilisiToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' });
+const tbilisiToday = () => clubDay();
 const periodText = (p: Period) => {
   const range = p.from && p.to ? tr('с {x} по {x2}', { x: fmtDate(p.from), x2: fmtDate(p.to) }) : p.from ? tr('с {x}', { x: fmtDate(p.from) }) : p.to ? tr('по {x}', { x: fmtDate(p.to) }) : tr('всегда');
   return `${range}: ${p.text}`;

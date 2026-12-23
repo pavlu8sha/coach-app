@@ -35,7 +35,7 @@ export const tourLabel = (t: Tour | undefined) => (t && (t.match_kind === FRIEND
 
 const matchWord = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? tr('матч') : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? tr('матча') : tr('матчей'));
 const fmtDate = (iso: string) => iso.split('-').reverse().join('.');
-// #1347: «сегодня» по календарному дню клуба (Asia/Tbilisi), как в календаре родителя (0353), а не по часовому поясу телефона
+// #1347: «сегодня» по календарному дню клуба (0424), как в календаре родителя (0353), а не по часовому поясу телефона
 const today = () => tbilisiNow().day;
 
 const isResult = (m: Match) => m.goals_for !== null && m.goals_against !== null;

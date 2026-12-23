@@ -1,3 +1,4 @@
+import { clubDay } from '../lib/clubTime';
 import { useEffect, useState } from 'react';
 import { tr } from '../i18n';
 import { errMsg } from '../lib/coach';
@@ -14,7 +15,7 @@ import { Failure, Loading } from './Message';
 
 interface Row { player_id: string; full_name: string; note: string | null }
 
-const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tbilisi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const today = () => clubDay();
 /** До 20 числа по умолчанию подводим итоги прошлого месяца, потом текущего. */
 export const defaultNoteMonth = (day: string) => (Number(day.slice(8, 10)) >= 20 ? day.slice(0, 7) : shiftMonth(day.slice(0, 7), -1));
 

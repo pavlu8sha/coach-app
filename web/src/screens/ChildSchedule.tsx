@@ -1,3 +1,4 @@
+import { clubDay } from '../lib/clubTime';
 import { SectionTabs } from '../ui/SectionTabs';
 import { useEffect, useState } from 'react';
 import { locale, tr } from '../i18n';
@@ -24,7 +25,7 @@ const STATUS = {
   upcoming: 'Предстоит', past: 'Прошло', completed: 'Завершен', cancelled: 'Отменено',
   invited: 'Приглашение', confirmed: 'Подтвержден', not_coming: 'Ответ: не приду',
 } as const;
-const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' });
+const today = () => clubDay();
 const dateOf = (key: string) => new Date(key + 'T12:00:00');
 const keyOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const DAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] as const;

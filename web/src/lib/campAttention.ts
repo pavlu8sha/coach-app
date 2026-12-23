@@ -1,3 +1,4 @@
+import { clubDay } from './clubTime';
 // Что на сборе требует действия администратора (условия 66-68, аудит 11.11 C-01 и C-02). Только расчет для показа:
 // статусы, места и деньги меняет человек в карточке участника.
 interface PartLike { id: string; status: 'registered' | 'declined' | 'cancelled'; camp_payments: { amount: number | string }[] }
@@ -9,7 +10,7 @@ const cents = (n: number) => Math.round(n * 100) / 100;
 export const netPaid = (p: Pick<PartLike, 'camp_payments'>) => cents(p.camp_payments.reduce((s, x) => s + Number(x.amount), 0));
 
 /** Сегодня по времени клуба (YYYY-MM-DD). */
-export const tbilisiToday = (now = new Date()) => now.toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' });
+export const tbilisiToday = (now = new Date()) => clubDay(now); // сегодня по часам клуба (0424); имя прежнее
 
 export function campAttention<P extends PartLike>(camp: CampLike, parts: P[], today = tbilisiToday()) {
   const fee = Number(camp.booking_fee ?? 0);

@@ -1,6 +1,7 @@
 import ClubPassportEditor from './ClubPassportEditor';
 import ClubColor from './ClubColor';
 import ClubCurrency from './ClubCurrency';
+import ClubTimeZone from './ClubTimeZone';
 import { BRAND_COLOR_KEY } from '../lib/clubColor';
 import { SettingHistory } from './SettingHistory';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
@@ -205,6 +206,7 @@ export default function ClubSettings() {
       <SettingHistory club={s.clubId} version={historyVersion} />
       <ClubPassportEditor clubId={s.clubId} />
       <ClubCurrency clubId={s.clubId} onSaved={saved} />
+      <ClubTimeZone clubId={s.clubId} onSaved={saved} />
       <ClubColor clubId={s.clubId} saved={values[BRAND_COLOR_KEY]} onSaved={saved} />
       <section aria-labelledby="club-notifications-title">
         <h2 id="club-notifications-title" className="ks-section-title">{tr('Уведомления')}</h2>

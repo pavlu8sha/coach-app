@@ -1,3 +1,4 @@
+import { clubCity } from '../lib/clubTime';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { tr } from '../i18n';
 import { fmtDate, type CoachGroup } from '../lib/coach';
@@ -155,7 +156,7 @@ function Dashboard({ groups, anchor, isActorCurrent }: { groups: CoachGroup[]; a
   }
 
   return <main ref={main} className="page coach-today">
-    <header><h1 tabIndex={-1}>{tr('Сегодня')}</h1><span>{fmtDate(schedule.data?.day ?? tbilisiToday())} · {tr('Тбилиси')}</span></header>
+    <header><h1 tabIndex={-1}>{tr('Сегодня')}</h1><span>{fmtDate(schedule.data?.day ?? tbilisiToday())} · {clubCity()}</span></header>
     {schedule.data && !schedule.data.assigned && <p className="ks-card">{tr('Нет подтвержденных групп. Проверьте назначения с администратором.')}</p>}
     <section>
       <h2>{tr('Незакрытые отметки')} <small>{tr('7 дней')}</small></h2>
