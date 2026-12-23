@@ -40,7 +40,7 @@ describe('ввод кода ребенком', () => {
     type('ABCD2345');
     expect(await screen.findByText('К этому игроку уже привязан другой аккаунт.')).toBeInTheDocument();
   });
-  it('#1111: ребёнок видит серию своей карточки на главной', async () => {
+  it('#1111: ребенок видит серию своей карточки на главной', async () => {
     fake.db.match_players = [];
     fake.rpc.points_series_info = () => ({ current: 4, record: 8, next_threshold: '6', next_bonus: '1', remaining: 2 });
     render(<ChildHome player={{ id: 'p1', name: 'Иван', group: 'U9' }} />);
