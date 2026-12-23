@@ -1,7 +1,7 @@
 // @ts-expect-error node:fs в тестах без типов node
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clubTheme, clubColorError, contrast, standardTheme, type ClubTokens } from './clubTheme';
+import { clubPaint, clubTheme, clubColorError, contrast, standardTheme, type ClubTokens } from './clubTheme';
 import { applyTelegramTheme, setClubColor } from './telegram-theme';
 
 // Условия: docs/CLUB_THEME_ACCEPTANCE.md
@@ -67,6 +67,37 @@ describe('Расчет оттенков (Ц2–Ц8, Ц11)', () => {
     expect(clubColorError('#fffbe6')).toBe('light');
     for (const v of ['', 'red', '#fff', '#12345g', '25335a', '#25335a;']) expect(clubColorError(v)).toBe('format');
     expect(clubColorError('#FFD100')).toBeNull();
+  });
+});
+
+describe('Краски карточки и обложки (Ц20, Ц21)', () => {
+  const inks = ['#12306a', '#0a1d46', '#050f2a', '#142546ed', 'rgba(120,175,255,0.55)', 'rgba(205,220,250,0.92)'];
+  it('Ц20: без цвета клуба и с неверным кодом краски прежние', () => {
+    for (const c of [null, undefined, 'red', '#ffffff']) expect(inks.map(clubPaint(c))).toEqual(inks);
+  });
+
+  it('прозрачность сохраняется, формат верный', () => {
+    const p = clubPaint('#c8102e');
+    expect(p('#142546ed')).toMatch(/^#[0-9a-f]{6}ed$/);
+    expect(p('rgba(120,175,255,0.55)')).toMatch(/^rgba\(\d+,\d+,\d+,0\.55\)$/);
+    expect(p('#12306a')).not.toBe('#12306a');
+  });
+
+  it('белый текст читается на фоне карточки и обложки любого цвета сетки, QR темный на белом', () => {
+    const bad: string[] = [];
+    for (let r = 0; r < 256; r += 51) for (let g = 0; g < 256; g += 51) for (let b = 0; b < 256; b += 51) {
+      const seed = `#${[r, g, b].map(x => x.toString(16).padStart(2, '0')).join('')}`;
+      if (clubColorError(seed)) continue;
+      const p = clubPaint(seed);
+      for (const ink of ['#12306a', '#0a1d46', '#050f2a', '#142546', '#11203a', '#0c1939', '#34457a', '#141c33']) if (contrast(p(ink), '#ffffff') < 7) bad.push(`${seed} ${ink}`);
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('черный клуб: краски серые', () => {
+    const x = clubPaint('#1a1a1a')('#12306a');
+    expect(x.slice(1, 3)).toBe(x.slice(3, 5));
+    expect(x.slice(3, 5)).toBe(x.slice(5, 7));
   });
 });
 
