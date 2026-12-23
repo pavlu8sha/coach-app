@@ -146,6 +146,8 @@ select throws_ok(format($$select payment_set_method(%L,'Наличные','Пе�
 reset role;
 alter function public.payment_history_audit() set search_path=public;
 -- Dropped/conditional or replica-only audit cannot authorize an ordinary correction.
+-- Отложенный триггер «Спасибо» (0437) не дает менять таблицу, пока его события ждут.
+set constraints all immediate;
 alter table public.payments enable replica trigger payments_history_audit;
 select pg_temp.as_user(pg_temp.id('adminA'));
 select throws_ok(format($$select payment_set_method(%L,'Наличные','Перевод')$$,pg_temp.id('free')),'55000','payment history audit not installed','replica-only audit refuses');
