@@ -47,6 +47,7 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         ('public.coach_today(text)'),
         ('public.coach_today_schedule(text)'),
         ('public.coach_history(date)'),
+        ('public.coach_today_club(uuid,text)'),
         ('public.coach_squad(uuid,uuid)'),
         -- 0385: только цвет клуба вошедшего, без остальных настроек.
         ('public.club_brand_color()'),
@@ -271,7 +272,9 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         -- 0423: валюту клуба читает любой вошедший (только код своего клуба), меняет администратор своего клуба (is_admin() и my_club внутри)
         'club_currency', 'club_currency_set',
         -- 0429: пояс клуба меняет администратор своего клуба (is_admin() и my_club внутри); club_tz отдает только пояс клуба вошедшего
-        'club_tz', 'club_time_zone_set');
+        'club_tz', 'club_time_zone_set',
+        -- 0426: загрузка игроков из таблицы, её отмена и список; только администратор своего клуба (is_admin() и my_club внутри)
+        'players_import', 'players_import_undo', 'players_import_list');
 
 select is(
   (select coalesce(string_agg(proname, ', ' order by proname), '') from pg_temp.unexpected_authenticated_definers),

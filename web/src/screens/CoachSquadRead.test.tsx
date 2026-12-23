@@ -70,3 +70,37 @@ it('rejects another child in a detail response', async () => {
   expect(await screen.findByText('Не удалось загрузить состав')).toBeInTheDocument();
   expect(screen.queryByText('История отметок')).toBeNull();
 });
+
+// Чат с родителем: docs/acceptance/coach-cabinet-finish-911.md, К15–К17
+const detail = { ...row, history: [] };
+async function openPlayer() {
+  fake.rpc.coach_squad = ({ p }) => [p ? detail : row];
+  render(<CoachSquadRead {...props} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Synthetic player/ }));
+  await screen.findByText('История отметок');
+}
+
+it('К15: из карточки игрока открывается чат с его родителем, чужих родителей нет', async () => {
+  fake.rpc.group_parents = () => [
+    { player_id: 'p1', parent_name: 'Synthetic parent', telegram_id: 4242 },
+    { player_id: 'p2', parent_name: 'Other parent', telegram_id: 4343 },
+  ];
+  fake.rpc.group_parent_usernames = () => [{ telegram_id: 4242, username: 'synthetic_nick' }];
+  await openPlayer();
+  expect(await screen.findByRole('link', { name: 'Написать в Telegram' })).toHaveAttribute('href', 'https://t.me/synthetic_nick');
+  expect(screen.queryByText('Other parent')).toBeNull();
+  expect(fake.rpcCalls('group_parents')).toEqual([{ g: 'g1' }]);
+});
+
+it('К17: нет ника или контакты недоступны — пояснение, посещаемость остается', async () => {
+  fake.rpc.group_parents = () => [{ player_id: 'p1', parent_name: 'Synthetic parent', telegram_id: 4242 }];
+  fake.rpc.group_parent_usernames = () => [{ telegram_id: 4242, username: null }];
+  await openPlayer();
+  expect(await screen.findByText(/Ника в Telegram нет/)).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Написать в Telegram' })).toBeNull();
+  fake.rpc.group_parents = () => ({ error: { code: '42501', message: 'forbidden' } });
+  fireEvent.click(screen.getByRole('button', { name: /Назад/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /Synthetic player/ }));
+  expect(await screen.findByText('Контакты недоступны.')).toBeInTheDocument();
+  expect(screen.getByText('История отметок')).toBeInTheDocument();
+});
