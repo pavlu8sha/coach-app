@@ -1,20 +1,30 @@
 {
   "contracts": {
-    "public.schedule_holiday_set(uuid[],date,date,text,boolean)": {
+    "public.club_event_get(uuid)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_schedule_holiday_test.sql",
-      "concurrency": "concurrency_schedule_holiday.sh",
+      "test": "rls_club_event_cancelled_debt_test.sql",
       "legacy": true
     },
-    "public.schedule_holiday_clear(uuid[],date,date,boolean)": {
+    "public.club_event_participants_list(uuid,text)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_schedule_holiday_test.sql",
-      "concurrency": "concurrency_schedule_holiday.sh",
+      "test": "rls_club_event_cancelled_debt_test.sql",
       "legacy": true
+    },
+    "public.club_event_pay(uuid,uuid,numeric,text,date,uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_club_event_cancelled_debt_test.sql",
+      "concurrency": "concurrency_club_event_pay.sh",
+      "idempotent": true,
+      "legacy": true
+    },
+    "public.service_payments_event_guard()": {
+      "roles": []
     }
   },
   "exceptions": []
