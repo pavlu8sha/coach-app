@@ -6,6 +6,8 @@ import { monthLabel, shiftMonth } from '../lib/pointsLedger';
 import { supabase } from '../lib/supabase';
 import { EmptyState, Segmented, SkeletonRows } from '../ui/components';
 import { BackNav } from '../ui/nav';
+import { useClubColor } from '../ui/telegram-theme';
+import { useCardBrand } from '../lib/cardBrand';
 
 // «Месяц ребенка» для родителя (0392). Условия: docs/CHILD_MONTH_ACCEPTANCE.md.
 // Данные хранятся только в состоянии экрана: общего кэша, который пережил бы выход, нет.
@@ -38,19 +40,22 @@ function MonthPicture({ s, month, onBack }: { s: MonthSummary; month: string; on
   const [pic, setPic] = useState<{ url: string; blob: Blob } | null>(null);
   const [failed, setFailed] = useState(false);
   const [tries, setTries] = useState(0);
+  const color = useClubColor();
+  const brand = useCardBrand();
   useEffect(() => {
+    if (!brand) return; // паспорт клуба еще грузится
     let live = true;
     let url: string | null = null;
-    renderMonthPng(s, month).then(
+    renderMonthPng(s, month, color, brand).then(
       blob => { if (!live) return; url = URL.createObjectURL(blob); setPic({ url, blob }); },
       () => { if (live) setFailed(true); },
     );
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
-  }, [s, month, tries]);
+  }, [s, month, tries, color, brand]);
   const share = async () => {
     if (!pic) return;
     try {
-      await navigator.share({ files: [new File([pic.blob], `kickstart-${month}.png`, { type: 'image/png' })] });
+      await navigator.share({ files: [new File([pic.blob], `${brand?.own ? 'kickstart' : 'itogi'}-${month}.png`, { type: 'image/png' })] });
     } catch (e) {
       if (!(e instanceof DOMException && e.name === 'AbortError')) setFailed(true);
     }
