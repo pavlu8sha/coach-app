@@ -1,0 +1,26 @@
+name: R12 exact static consent guard and focused web proof
+on:
+  push:
+    branches: [ci/1160-r12-guard-fix-web-20261223]
+permissions:
+  contents: read
+jobs:
+  focused-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 16f146c0423503ca963462b5adfe993288097ebe
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = 16f146c0423503ca963462b5adfe993288097ebe
+          test "$(git rev-parse HEAD^{tree})" = cc58d038d8f162c40eb9bbb28ca395cd044842b6
+          node --test tests/consent-legacy-guard.test.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+        working-directory: web
+      - run: npm --prefix web test -- --run PlayerCard.test.tsx PlayerProfile.test.tsx Group.test.tsx App.auth.test.tsx noRawErrors.test.ts noYo.test.ts
+      - run: npm --prefix web run build
