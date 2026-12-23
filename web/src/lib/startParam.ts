@@ -25,11 +25,12 @@ function readRaw(): string | null {
 
 // Кнопка «Открыть приложение» под сообщением о записи открывает адрес с ?open=booking (docs/BOT_BOOKING_BUTTON_ACCEPTANCE.md, О1).
 // Тот же экран открывает и ссылка t.me/<бот клуба>?startapp=booking. Другие значения игнорируются.
+// equipment — ссылка родителю на «Профиль → Экипировка» (docs/EQUIPMENT_LINK_ACCEPTANCE.md).
 // Адрес не меняем: историей браузера управляет только src/nav (страж nav/guard.test.ts); как и ссылка на сбор,
 // значение применяется один раз за запуск.
-export type OpenTarget = 'booking';
+export type OpenTarget = 'booking' | 'equipment';
 export function openTargetFrom(v: string | null | undefined): OpenTarget | null {
-  return v === 'booking' ? 'booking' : null;
+  return v === 'booking' || v === 'equipment' ? v : null;
 }
 function readOpen(): OpenTarget | null {
   try {
