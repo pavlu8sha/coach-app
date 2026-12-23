@@ -434,6 +434,24 @@ if [ "$(st95 0395_cash_handover_notify)" = "APPLIED" ] \
   echo "ok - rollback 0395 убрал триггеры и функции уведомлений, повторное применение даёт APPLIED"
 else echo "not ok - rollback 0395 не отработал (0395=$(st95 0395_cash_handover_notify))"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb95"
+# 0402 (все уведомления включаются переключателем в приложении): на базе без неё строка 0402 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0402" '0402_notify_switches_in_app' 0402_notify_switches_in_app
+# Откат 0402: список ключей возвращается к 0395 (шесть ключей уведомлений закрыты для club_setting_write), повторное применение даёт APPLIED.
+echo "== rollback 0402 (db/ops/rollback-0402-notify-switches-in-app.sql)"
+rb97="${DB}_rb97"
+$PSQL -q -d postgres -c "drop database if exists $rb97" -c "create database $rb97"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb97" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb97" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0402: миграция $f не применилась"; fail=1; }; done
+st97() { $PSQL -q -At -d "$rb97" -f db/ops/preflight.sql | awk -F'|' -v k="$1" '$1 == k {print $3}'; }
+if [ "$(st97 0402_notify_switches_in_app)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb97" -f db/ops/rollback-0402-notify-switches-in-app.sql >/dev/null 2>&1 \
+   && [ "$(st97 0402_notify_switches_in_app)" = "NOT_APPLIED" ] && [ "$(st97 0395_cash_handover_notify)" = "APPLIED" ] \
+   && [ "$($PSQL -q -At -d "$rb97" -c "select public.club_setting_history_key('cash.notify') and not public.club_setting_history_key('booking.notify')")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb97" -f db/migrations/0402_notify_switches_in_app.sql >/dev/null 2>&1 \
+   && [ "$(st97 0402_notify_switches_in_app)" = "APPLIED" ]; then
+  echo "ok - rollback 0402 вернул список ключей 0395, повторное применение даёт APPLIED"
+else echo "not ok - rollback 0402 не отработал (0402=$(st97 0402_notify_switches_in_app))"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb97"
 # 0286 (#269, «Все долги»): на базе без нее preflight не падает (to_regprocedure), строка 0286 дает NOT_APPLIED.
 preflight_partial "без 0286 и 0327" '0286_club_dues|0327_club_dues_home_branch' 0286_club_dues 0327_club_dues_home_branch
 preflight_partial "без 0327" '0327_club_dues_home_branch' 0327_club_dues_home_branch

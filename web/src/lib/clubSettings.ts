@@ -13,6 +13,11 @@ export const MATCH_DURATION_KEY = 'matches.durationMin';
 export const CAMPS_NOTIFY_KEY = 'camps.notify';
 export const CAMPS_SIGNUP_NOTIFY_KEY = 'camps.notifySignup';
 export const CASH_NOTIFY_KEY = 'cash.notify';
+export const BOOKING_NOTIFY_KEY = 'booking.notify';
+export const SCHEDULE_NOTIFY_KEY = 'schedule.notify';
+export const EQUIPMENT_DIGEST_KEY = 'equipment.digest';
+export const EQUIPMENT_NOTIFY_EACH_KEY = 'equipment.notify_each';
+export const EQUIPMENT_NOTIFY_PARENT_KEY = 'equipment.notify_parent';
 /** Длительность матча, если настройка не задана, не читается или недопустима. */
 export const MATCH_DURATION_DEFAULT = 90;
 
@@ -54,6 +59,12 @@ export const SETTINGS: SettingDef[] = [
   { key: MATCH_DURATION_KEY, title: tr('Длительность матча, минут — общая'), group: tr('Матчи'), kind: 'number', def: String(MATCH_DURATION_DEFAULT), min: 10, max: 600, integer: true, hint: tr('Столько минут после начала матч без счета показывается родителям как «Идет», потом как «Прошел, результат не внесен». Свои значения команд ниже.') },
   { key: CASH_NOTIFY_KEY, title: tr('Уведомления о передаче наличных'), group: tr('Передача наличных'), kind: 'flag', def: 'off', flagLabel: tr('Включить уведомления о передаче наличных'), hint: tr('При включении получатель наличных получает сообщение в Telegram о новой передаче и просьбу подтвердить, а отправитель сообщение о подтверждении или отклонении.') },
   { key: CAMPS_SIGNUP_NOTIFY_KEY, title: tr('Уведомления о новых записях на кэмпы'), group: tr('Кэмпы'), kind: 'flag', def: 'off', hint: tr('При включении администраторы клуба получают сообщение в Telegram только о новой записи родителя. Отмены, гостевые заявки, документы и рассылки настраиваются отдельно.') },
+  { key: CAMPS_NOTIFY_KEY, title: tr('Прочие уведомления по кэмпам'), group: tr('Кэмпы'), kind: 'flag', def: 'off', flagLabel: tr('Включить прочие уведомления по кэмпам'), hint: tr('При включении администраторы получают сообщения об отмене записи родителем, гостевых заявках и документах, а рассылки по кэмпу можно отправлять. Если уведомления о новых записях не заданы отдельно, они тоже следуют этой настройке.') },
+  { key: BOOKING_NOTIFY_KEY, title: tr('Уведомления о записи на занятия'), group: tr('Запись на занятия'), kind: 'flag', def: 'off', flagLabel: tr('Включить уведомления о записи на занятия'), hint: tr('При включении родители получают сообщения о записи на индивидуальные, вратарские и дополнительные тренировки (подтверждение, лист ожидания, отмена), а администраторы об отмене записи. Родитель может отключить сообщения у себя.') },
+  { key: SCHEDULE_NOTIFY_KEY, title: tr('Уведомления об изменении тренировки'), group: tr('Расписание'), kind: 'flag', def: 'off', flagLabel: tr('Включить уведомления об изменении тренировки'), hint: tr('При включении кнопка «Изменить и оповестить» отправляет родителям группы сообщение о новом времени или отмене тренировки на один день.') },
+  { key: EQUIPMENT_DIGEST_KEY, title: tr('Ежедневная сводка по заказам экипировки'), group: tr('Экипировка'), kind: 'flag', def: 'off', flagLabel: tr('Включить ежедневную сводку по заказам'), hint: tr('При включении администраторы каждый день в 09:00 по Тбилиси получают в Telegram сводку новых заказов родителей: позиция и размер.') },
+  { key: EQUIPMENT_NOTIFY_EACH_KEY, title: tr('Сообщение о каждом заказе экипировки'), group: tr('Экипировка'), kind: 'flag', def: 'off', flagLabel: tr('Включить сообщение о каждом заказе'), hint: tr('При включении администраторы получают сообщение сразу после каждого заказа экипировки от родителя.') },
+  { key: EQUIPMENT_NOTIFY_PARENT_KEY, title: tr('Сообщения родителям о заказе экипировки'), group: tr('Экипировка'), kind: 'flag', def: 'off', flagLabel: tr('Включить сообщения родителям о заказе'), hint: tr('При включении родитель получает сообщение, когда заказ принят, передан в пошив, готов, выдан, отменен, восстановлен или изменен.') },
 ];
 
 export const settingDef = (key: string) => SETTINGS.find(s => s.key === key);
