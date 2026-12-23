@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0422 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0426 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1663,6 +1663,15 @@ with m(migration, applied) as (values
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
   )),
+  ('0426_players_import', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.players_import(uuid,jsonb,boolean)'), to_regprocedure('public.players_import_undo(uuid)'), to_regprocedure('public.players_import_list()'))
+        and p.prosecdef and p.proconfig = array['search_path=""']
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 3
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.player_name_key(text)'), to_regprocedure('public.players_import_date(text)'), to_regprocedure('public.players_import_used(uuid[])'))
+        and not has_function_privilege('authenticated', p.oid, 'execute')) = 3
+    and exists (select 1 from pg_class t where t.oid = to_regclass('public.player_imports') and t.relrowsecurity
+        and not has_table_privilege('authenticated', t.oid, 'select,insert,update,delete'))
+  ), false)),
   ('0421_club_owner_setup', coalesce((
     (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.group_admin_list()'), to_regprocedure('public.group_save(uuid,text,text,boolean)'),
           to_regprocedure('public.group_delete(uuid)'), to_regprocedure('public.club_access_list(text)'), to_regprocedure('public.club_access_set(uuid,boolean,text[])'))
