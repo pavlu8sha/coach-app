@@ -18,6 +18,7 @@ import { prefetchPoints } from './PointsLedger';
 import { DEBT_START } from '../lib/debtSeason';
 import { isMissingColumn, loadPayMode, perVisitMonth, type PayMode } from '../lib/payMode';
 import { useClubSettings } from '../lib/clubSettings';
+import PlayerParentTelegram from './PlayerParentTelegram';
 import { nextMonthDueFor } from '../lib/nextMonth';
 import { monthIso, monthName, nextMonth, Row, tariffFor, type Sub } from './MonthPayments';
 import type { PlayerForm } from './PlayerEdit';
@@ -189,6 +190,7 @@ function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope,
       </div>
       <PlayerStatusPanel playerId={player.id} status={status} externalId={player.external_id} onChanged={st => { if (activeView()) { setStatus(st); onStatus?.(st); } }} />
       <PlayerPayMode playerId={player.id} memoScope={memoScope} playerClubId={playerClubId} />
+      {canMemo && memoScope?.clubId && <PlayerParentTelegram key={`${player.id}:${player.group_id ?? ''}:${status}:${memoScope.clubId}`} playerId={player.id} withdrawOnly={!player.group_id || status !== 'active'} expectedActor={memoScope.uid} expectedClub={memoScope.clubId} activeView={activeView} />}
       <button type="button" className="ks-btn secondary" onClick={onEdit}>{tr('Изменить данные')}</button>
 
       <SectionTabs label={tr('Раздел карточки')} value={tab} onChange={setTab} items={[
