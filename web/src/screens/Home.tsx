@@ -64,7 +64,7 @@ function ChildCard({ c, onProfile, onQuarter, onHomework }: { c: Child; onProfil
   );
 }
 
-export default function Home({ isAdmin = false, onGuest, onChangeRole }: { isAdmin?: boolean; onGuest?: () => void; onChangeRole?: () => void }) {
+export default function Home({ isAdmin = false, onKids, onGuest, onChangeRole }: { isAdmin?: boolean; onKids?: () => void; onGuest?: () => void; onChangeRole?: () => void }) {
   const [children, setChildren] = useState<Child[] | null>(null);
   const [reqs, setReqs] = useState<Req[]>([]);
   const [pendingConsents, setPendingConsents] = useState<PendingConsent[]>([]); // подтверждено, но не принято согласие (0217)
@@ -110,6 +110,8 @@ export default function Home({ isAdmin = false, onGuest, onChangeRole }: { isAdm
     if (hasKids && hadKids.current === false && addMore) closeSearch();
     if (children) hadKids.current = hasKids;
   }, [hasKids, children, addMore, closeSearch]);
+  // после closeSearch: оболочка может сразу открыть другой раздел (ссылка на экипировку), поиск к этому времени уже закрыт
+  useEffect(() => { if (hasKids) onKids?.(); }, [hasKids, onKids]);
   // после выхода из поиска (и «Назад», и системной) подтянуть новых детей и запросы, как после статусов
   const wasLink = useRef(false);
   useEffect(() => {

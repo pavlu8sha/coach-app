@@ -24,7 +24,8 @@ const errBase = (m: string) =>
 /** Событие, которое отправляет экран отметок после сохранения: визиты появляются на сервере по триггеру. */
 export const ATTENDANCE_SAVED = 'ks-attendance-saved';
 
-export default function OwnVisits({ gid, date, admin = false }: { gid: string; date: string; admin?: boolean }) {
+// sourceKey: ключ занятия (#1020: перенесенное или внеплановое); по умолчанию обычное занятие дня
+export default function OwnVisits({ gid, date, admin = false, sourceKey }: { gid: string; date: string; admin?: boolean; sourceKey?: string }) {
   const { isCurrent, mutate } = useTodayMutations();
   const [visits, setVisits] = useState<Visit[] | null>(null);
   const [waivers, setWaivers] = useState<WaiveState | null>(null);
@@ -50,7 +51,7 @@ export default function OwnVisits({ gid, date, admin = false }: { gid: string; d
     setSessionId(null);
     void (async () => {
       if (!isCurrent()) return;
-      const s = await supabase.from('sessions').select('id').eq('group_id', gid).eq('source_key', 'ATT|' + date).maybeSingle();
+      const s = await supabase.from('sessions').select('id').eq('group_id', gid).eq('source_key', sourceKey ?? 'ATT|' + date).maybeSingle();
       if (!active || !isCurrent()) return;
       if (s.error) return setError(errMsg(s.error));
       const id = (s.data as { id: string } | null)?.id ?? null;
@@ -67,7 +68,7 @@ export default function OwnVisits({ gid, date, admin = false }: { gid: string; d
       setVisits(rows);
     })().catch(() => { if (active && isCurrent()) setError(coachError('')); });
     return () => { active = false; };
-  }, [gid, date, admin, reload, isCurrent]);
+  }, [gid, date, sourceKey, admin, reload, isCurrent]);
 
   const run = async (key: string, call: () => PromiseLike<{ error: { message: string } | null }>) => {
     if (!isCurrent()) return;
