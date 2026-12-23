@@ -1,7 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import App from '../App';
-import { tbilisiToday } from '../lib/campAttention';
 import { dirtyGuard } from '../nav';
 import { fake } from '../test/fakeSupabase';
 import { mockShellAuth } from '../test/shellAuth';
@@ -21,20 +20,31 @@ beforeEach(() => {
   fake.rpc.coach_today_club = ({ p_block }) => report(p_block === 'day' ? [lesson] : []);
   auth = mockShellAuth();
 });
-afterEach(() => auth.restore());
+afterEach(() => { auth.restore(); vi.useRealTimers(); });
 
-it('К18, К20: вкладка «Отметки» сразу показывает список, не дожидаясь сверки клуба', async () => {
+it.each([
+  ['Asia/Tbilisi', '2026-12-23T19:59:00Z', '2026-12-23'],
+  ['Asia/Tbilisi', '2026-12-23T20:01:00Z', '2026-12-24'],
+  ['America/New_York', '2026-12-24T00:01:00Z', '2026-12-23'],
+])('К18, К20: вкладка «Отметки» сразу показывает дату клуба %s (%s)', async (zone, instant, expected) => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(instant));
+  fake.rpc.club_currency = () => ({ currency: 'GEL', can_change: false, time_zone: zone, can_change_zone: false });
   fake.rpc.coach_today_club = () => new Promise(() => {});
   render(<App />);
-  expect(await screen.findByLabelText('Дата')).toHaveValue(tbilisiToday());
+  expect(await screen.findByLabelText('Дата')).toHaveValue(expected);
   expect(screen.getByRole('heading', { name: 'Отметки', level: 1 })).toBeVisible();
   expect(within(nav()).getByRole('button', { name: 'Отметки' })).toHaveAttribute('aria-current', 'page');
   expect(within(nav()).queryByRole('button', { name: 'Сегодня' })).toBeNull();
 });
 
 it('К19, К21: «Сегодня» рядом; занятие из него не меняет дату, выбранную в «Отметках»', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-23T20:01:00Z'));
   render(<App />);
-  await screen.findByLabelText('Дата');
+  const date = await screen.findByLabelText('Дата');
+  expect(date).toHaveValue('2026-12-24');
+  fireEvent.change(date, { target: { value: '2026-12-19' } });
   fireEvent.click(screen.getByRole('tab', { name: 'Сегодня' }));
   fireEvent.click(await screen.findByRole('button', { name: /15:00 · Учебная А/ }));
   expect(await screen.findByLabelText('Дата')).toHaveValue(day);
@@ -42,7 +52,7 @@ it('К19, К21: «Сегодня» рядом; занятие из него не
   fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
   await screen.findByRole('heading', { name: 'Сегодня', level: 1 });
   fireEvent.click(screen.getByRole('tab', { name: 'Отметки' }));
-  expect(await screen.findByLabelText('Дата')).toHaveValue(tbilisiToday());
+  expect(await screen.findByLabelText('Дата')).toHaveValue('2026-12-19');
 });
 
 it('К20: смена клуба на списке открывает приложение заново', async () => {
