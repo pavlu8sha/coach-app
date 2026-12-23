@@ -46,6 +46,7 @@ select pg_temp.login(11);
 select lives_ok($$select club_currency_set(pg_temp.uid(1),'AMD')$$, '[public.club_currency_set(uuid,text)] direct');
 select is(club_currency()->>'currency', 'AMD', 'новая валюта видна');
 reset role; select pg_temp.login(21);
+select throws_ok($$update club_profile set currency = 'USD' where club_id = pg_temp.uid(1)$$, '42501', null, '[public.club_profile] rls');
 select is(club_currency()->>'currency', 'GEL', '[public.club_currency()] cross-club');
 reset role;
 select is((select before||after from audit_log where entity='club_profile' and entity_id=pg_temp.uid(1) and actor_id=pg_temp.uid(11)), '{"currency":"AMD"}'::jsonb, 'В5: запись в журнале');
