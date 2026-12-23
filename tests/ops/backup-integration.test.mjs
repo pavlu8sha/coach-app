@@ -29,8 +29,8 @@ const DIARY_CONCUR = `kickstart_it_diary_concur_${rnd}`;
 const DIARY_MIGRATION = 'db/migrations/0324_camp_diary.sql';
 const diarySkip = skip || (!fs.existsSync(path.join(ROOT, DIARY_MIGRATION)) && '0324 candidate not present');
 const MIGRATION = 'db/migrations/0351_service_waive.sql';
-// Пакет второго клуба (#1236) пересоздаёт функции, тела которых 0351 сверяет дословно: в проде он применяется после 0351.
-const CLUB_STACK = /\/(0359|036[01237]|0368|037[6-9]|038[0-4]|0387)_/;
+// Пакет второго клуба (#1236) пересоздаёт функции, тела которых 0351 сверяет дословно: в проде он применяется после 0351. 0422 (#1020) идет после пакета.
+const CLUB_STACK = /\/(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422)_/;
 const canonical = /create function public\.service_waive_state\(/.test(fs.readFileSync(path.join(ROOT, MIGRATION), 'utf8'));
 const waiverSkip = skip || (!canonical && '0351 canonical migration pending; legacy refusal tested separately');
 const BYSTANDERS = ['kickstart_restore_check', `kickstart_restore_check_bystander_${rnd}`];

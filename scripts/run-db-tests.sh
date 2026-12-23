@@ -1397,19 +1397,27 @@ st359() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0359
 st360() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0360_club_profile_short_logo" {print $3}'; }
 st362() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0362_club_invite_login" {print $3}'; }
 # Откат 0422 (#1020): функции снова из 0353, 0379 и 0380 (их строки APPLIED); повторное применение APPLIED, тест проходит.
-# Затем 0422 снимается перед откатами пакета: она пересоздаёт функции 0379 и 0380.
-st422() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="${1:-0422_session_moved_unscheduled}" '$1 == m {print $3}'; }
+# Своя чистая база: к этому месту тесты конкурентности уже оставили в "$DB" клубы с теми же id, что в фикстурах теста 0422.
+# Затем 0422 снимается в "$DB" перед откатами пакета: она пересоздаёт функции 0379 и 0380.
+st422() { $PSQL -q -At -d "$rb422" -f db/ops/preflight.sql | awk -F'|' -v m="${1:-0422_session_moved_unscheduled}" '$1 == m {print $3}'; }
 echo "== rollback 0422 (db/ops/rollback-0422-session-moved-unscheduled.sql)"
+rb422="${DB}_rb422"
+$PSQL -q -d postgres -c "drop database if exists $rb422" -c "create database $rb422"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb422" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$rb422" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0422: миграция $f не применилась"; fail=1; }
+done
 if [ "$(st422)" = APPLIED ] \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0422-session-moved-unscheduled.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb422" -f db/ops/rollback-0422-session-moved-unscheduled.sql >/dev/null 2>&1 \
    && [ "$(st422)" = NOT_APPLIED ] \
    && [ "$(st422 0353_parent_calendar_invited_matches)$(st422 0379_club_isolation_payments)$(st422 0380_club_isolation_players)" = APPLIEDAPPLIEDAPPLIED ] \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0422_session_moved_unscheduled.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb422" -f db/migrations/0422_session_moved_unscheduled.sql >/dev/null 2>&1 \
    && [ "$(st422)" = APPLIED ] \
-   && out422=$($PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_session_special_1020_test.sql 2>&1) \
+   && out422=$($PSQL -q -v ON_ERROR_STOP=1 -d "$rb422" -f db/tests/rls_session_special_1020_test.sql 2>&1) \
    && ! echo "$out422" | grep -qE 'not ok|Looks like you (failed|planned)'; then
   echo "ok - rollback 0422 вернул функции 0353, 0379 и 0380; повторное применение дает APPLIED и тест проходит"
 else echo "${out422:-}" | grep -E '^ *not ok|ERROR' || true; echo "not ok - rollback 0422 не отработал (0422=$(st422))"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb422"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0422-session-moved-unscheduled.sql >/dev/null 2>&1 || { echo "not ok - rollback 0422 перед откатом 0387"; fail=1; }
 # Откат 0387 (#1236 этап 4): без создания клуба и правил общего бота; 0384 остается APPLIED, 0387 NOT_APPLIED;
 # повторное применение снова APPLIED, тест проходит. Затем 0387 снимается перед откатом 0384.
