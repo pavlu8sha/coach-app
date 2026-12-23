@@ -1,3 +1,4 @@
+import { useCardBrand } from '../lib/cardBrand';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { BackNav } from '../ui/nav';
@@ -5,6 +6,7 @@ import PlayerCardLink from './PlayerCardLink';
 import CardBackView from './CardBackView';
 import { errMsg } from '../lib/coach';
 import { inTelegram } from '../lib/telegram';
+import { useClubColor } from '../ui/telegram-theme';
 import { PhotoError, photoFailText, preparePhoto } from '../lib/photoPrepare';
 import { CARD_THEMES, cardAlt, cardFileName, cardModel, loadCardOpts, renderCardPng, saveCardOpts, type CardInput, type CardOpts, type CardTheme } from '../lib/playerCard';
 import { tr } from '../i18n';
@@ -47,7 +49,8 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
     setSaved(next);
   };
   if (loadedFor !== playerId) { setLoadedFor(playerId); setPhBusy(false); setPhError(null); setPh({ status: 'loading' }); setOpts(loadCardOpts(playerId)); setPreview(null); setPreviewFailed(false); if (savedRef.current) { URL.revokeObjectURL(savedRef.current); savedRef.current = null; } setSaved(null); setBackUrl(null); }
-  const m = cardModel(input, opts, tbilisiToday());
+  const color = useClubColor();
+  const m = { ...cardModel(input, opts, tbilisiToday()), color };
   const allOn = cardModel(input, { ...opts, number: true, position: true, group: true, year: true }, tbilisiToday()); // что есть у игрока независимо от переключателей карточки
   const fileName = cardFileName(m.first, m.last);
   const closeSaved = () => setSavedUrl(null);
@@ -73,13 +76,14 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
     return () => { live = false; };
   }, [playerId]);
   const photoUrl = ph.status === 'ready' && ph.photo && opts.photo ? `data:image/jpeg;base64,${ph.photo}` : null;
-  const cardKey = JSON.stringify([m, photoUrl]);
+  const brand = useCardBrand(); // null, пока паспорт клуба грузится: чужое название на карточку не ставим (#1236 Т4)
+  const cardKey = JSON.stringify([m, photoUrl, brand]);
   useEffect(() => {
-    if (ph.status === 'loading') return; // пока неизвестно, есть ли фото, не рисуем «без фото»: нет кадра, который потом изменится
+    if (ph.status === 'loading' || !brand) return; // пока неизвестно, есть ли фото, не рисуем «без фото»: нет кадра, который потом изменится
     let live = true;
     void (async () => {
       try {
-        const blob = await renderCardPng(m, photoUrl);
+        const blob = await renderCardPng(m, photoUrl, brand);
         if (!live) return;
         const url = URL.createObjectURL(blob);
         if (urlRef.current) URL.revokeObjectURL(urlRef.current);
@@ -132,7 +136,8 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
     setBusy(true);
     setError(false);
     try {
-      return await renderCardPng(m, photoUrl);
+      if (!brand) throw new Error('club profile is loading');
+      return await renderCardPng(m, photoUrl, brand);
     } catch {
       setError(true);
       return null;

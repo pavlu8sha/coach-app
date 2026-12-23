@@ -1,8 +1,11 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { setClubColor } from '../ui/telegram-theme';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import About from './About';
 import { Rail, telegramPostUrl } from './GuestHome';
+import { seedClubProfile } from '../lib/clubProfile';
+import { KICKSTART_PROFILE } from '../test/clubProfileFixture';
 
 // Условия приемки: docs/GUEST_ABOUT_V3_ACCEPTANCE.md (#1258)
 const renderGuest = (role: 'guest' | null = 'guest', onChangeRole = () => undefined) => render(<About role={role} onChangeRole={onChangeRole} />);
@@ -129,6 +132,22 @@ describe('#1258 гостевая «О клубе» V3', () => {
     expect(screen.getByRole('button', { name: 'Записаться на пробную' })).toBeInTheDocument();
   });
 
+  it('Ц21: обложка и надпись на кнопке в цвете клуба; без цвета прежние', async () => {
+    // без фото: jsdom не разбирает фон с url(), вид с фото проверен снимком в Chromium
+    vi.stubGlobal('Image', class { onerror: (() => void) | null = null; set src(_: string) { queueMicrotask(() => this.onerror?.()); } });
+    const hero = () => document.querySelector<HTMLElement>('.gv-hero')!;
+    renderGuest();
+    await vi.waitFor(() => expect(hero().style.background).toContain('gradient'));
+    const before = hero().style.background;
+    expect(hero().style.getPropertyValue('--gv-ink')).toBe('');
+    act(() => setClubColor('#c8102e'));
+    expect(hero().style.background).not.toBe(before);
+    expect(hero().style.getPropertyValue('--gv-ink')).toMatch(/^#[0-9a-f]{6}$/);
+    act(() => setClubColor(null));
+    expect(hero().style.background).toBe(before);
+    expect(hero().style.getPropertyValue('--gv-ink')).toBe('');
+  });
+
   it('Рг1: тренер без групп видит прежний главный экран', () => {
     render(<About role="coach" onChangeRole={() => undefined} />);
     expect(screen.queryByText('Первая тренировка')).toBeNull();
@@ -250,6 +269,14 @@ describe('#1258 гостевая «О клубе» V3', () => {
         expect(url.origin + url.pathname).toBe('https://t.me/share/url');
         expect(url.searchParams.get('url')).toBe('https://t.me/kicksapp');
       } finally { delete (window as any).Telegram; }
+    });
+
+    it('Д7: без бота в паспорте кнопки «Пригласить на пробную» нет', async () => {
+      seedClubProfile({ ...KICKSTART_PROFILE, botUsername: null });
+      fake.db.camps = [camp({ full_payment_deadline: day(-1) })];
+      renderParent();
+      expect(await screen.findByText('Приведите друга')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Пригласить на пробную' })).toBeNull();
     });
 
     it('Р-7: вне Telegram ссылка открывается в новом окне; без срока оплаты считается дата начала', async () => {

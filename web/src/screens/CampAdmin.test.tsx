@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import Camps from './Camps';
+import { seedClubProfile } from '../lib/clubProfile';
+import { KICKSTART_PROFILE } from '../test/clubProfileFixture';
 
 // Админский экран сборов, самозапись (Issue #470, docs/CAMP_SELF_SIGNUP_ACCEPTANCE.md, условия 43-48)
 function seed(extra: Record<string, unknown> = {}) {
@@ -77,6 +79,21 @@ describe('Админ: настройки и условия отмены (усл�
     expect(screen.getByText('https://t.me/kicksapp?startapp=camp_zima')).toBeInTheDocument();
     expect(await screen.findByText('Свободно мест: 18')).toBeInTheDocument();
     expect(fake.rpcCalls('camp_seats')[0]).toEqual({ cid: 'c1' });
+  });
+  it('Д7: ссылка ведет в бота клуба из паспорта; без бота ссылки нет, есть подсказка', async () => {
+    seedClubProfile({ ...KICKSTART_PROFILE, botUsername: 'club_b_bot' });
+    seed();
+    const view = render(<Camps />);
+    fireEvent.click(await screen.findByText('Зимний лагерь'));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Настройки' }));
+    expect(await screen.findByText('https://t.me/club_b_bot?startapp=camp_zima')).toBeInTheDocument();
+    view.unmount();
+    seedClubProfile({ ...KICKSTART_PROFILE, botUsername: null });
+    await openCamp('Настройки');
+    await screen.findByLabelText('Лимит мест');
+    expect(screen.queryByText(/t\.me\//)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Скопировать ссылку' })).toBeNull();
+    expect(screen.getByText('Ссылка появится, когда в «Настройки клуба» → «Паспорт клуба» указан бот Telegram.')).toBeInTheDocument();
   });
   it('кнопка «Скопировать» копирует показанную ссылку; подсказка без чужого примера (условия 99-100)', async () => {
     seed();
@@ -329,6 +346,22 @@ describe('Админ: рассылки (условие 47)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Напоминание об оплате' }));
     expect(screen.queryByText('Получателей: 12')).toBeNull();
   });
+  it('поздний предпросмотр не показывает образец и не разрешает отправить предыдущий текст', async () => {
+    seed();
+    let release!: (v: typeof preview) => void;
+    fake.rpc.camp_broadcast_list = () => [];
+    fake.rpc.camp_broadcast_preview = () => new Promise(resolve => { release = resolve; });
+    await openCamp('Рассылки');
+    const input = await screen.findByLabelText('Текст рассылки');
+    fireEvent.change(input, { target: { value: 'Первая версия' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Предпросмотр' }));
+    fireEvent.change(input, { target: { value: 'Вторая версия' } });
+    await waitFor(() => expect(typeof release).toBe('function'));
+    release(preview);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Предпросмотр' })).toBeEnabled());
+    expect(screen.queryByText('Получателей: 12')).toBeNull();
+    expect(fake.rpcCalls('camp_broadcast_send')).toHaveLength(0);
+  });
   it('отправка: подтверждение с числом, метка состава и число уходят в camp_broadcast_send', async () => {
     seed();
     fake.rpc.camp_broadcast_list = () => [];
@@ -347,6 +380,47 @@ describe('Админ: рассылки (условие 47)', () => {
     expect(await screen.findByText('Рассылка поставлена в очередь: 12.')).toBeInTheDocument();
     expect(screen.queryByText('Получателей: 12')).toBeNull();
   });
+  it('изменение текста во время подтверждения отменяет отправку старого предпросмотра', async () => {
+    seed();
+    fake.rpc.camp_broadcast_list = () => [];
+    fake.rpc.camp_broadcast_preview = () => preview;
+    fake.rpc.camp_broadcast_send = () => ({ id: 'b1', recipients: 12 });
+    await openCamp('Рассылки');
+    const input = await screen.findByLabelText('Текст рассылки');
+    fireEvent.change(input, { target: { value: 'Первая версия' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Предпросмотр' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Отправить 12 получателям' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(input, { target: { value: 'Вторая версия' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Отправить' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByText('Получателей: 12')).toBeNull();
+    expect(fake.rpcCalls('camp_broadcast_send')).toHaveLength(0);
+    expect(input).toHaveValue('Вторая версия');
+  });
+  it('результат отправки прежнего текста обновляет журнал, но не новый черновик', async () => {
+    seed();
+    let release!: (v: { id: string; recipients: number }) => void;
+    fake.rpc.camp_broadcast_list = () => [];
+    fake.rpc.camp_broadcast_preview = () => preview;
+    fake.rpc.camp_broadcast_send = () => new Promise(resolve => { release = resolve; });
+    await openCamp('Рассылки');
+    const input = await screen.findByLabelText('Текст рассылки');
+    fireEvent.change(input, { target: { value: 'Первая версия' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Предпросмотр' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Отправить 12 получателям' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Отправить' }));
+    await waitFor(() => expect(typeof release).toBe('function'));
+    fireEvent.change(input, { target: { value: 'Вторая версия' } });
+    release({ id: 'b1', recipients: 12 });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Предпросмотр' })).toBeEnabled());
+    await waitFor(() => expect(fake.rpcCalls('camp_broadcast_list')).toHaveLength(2));
+    expect(screen.queryByText('Рассылка поставлена в очередь: 12.')).toBeNull();
+    expect(screen.queryByText('Получателей: 12')).toBeNull();
+    expect(input).toHaveValue('Вторая версия');
+    expect(fake.rpcCalls('camp_broadcast_send')).toHaveLength(1);
+  });
   it('напоминание: текст необязателен, показывается число недостижимых должников', async () => {
     seed();
     fake.rpc.camp_broadcast_list = () => [];
@@ -357,6 +431,23 @@ describe('Админ: рассылки (условие 47)', () => {
     expect(await screen.findByText('Получателей: 3')).toBeInTheDocument();
     expect(screen.getByText('Должников, до которых рассылка не дойдет: 2')).toBeInTheDocument();
     expect(fake.rpcCalls('camp_broadcast_preview')[0]).toEqual({ cid: 'c1', k: 'reminder', b: null });
+  });
+  it('отделяет личный пример от авторского текста и не отправляет при просмотре', async () => {
+    seed();
+    fake.rpc.camp_broadcast_list = () => [];
+    fake.rpc.camp_broadcast_preview = () => ({ ...preview, sample: 'Игрок А: 10 ₾\n\nПожалуйста, внесите оплату.' });
+    await openCamp('Рассылки');
+    fireEvent.click(await screen.findByRole('button', { name: 'Напоминание об оплате' }));
+    const input = screen.getByLabelText('Текст рассылки');
+    fireEvent.change(input, { target: { value: 'Пожалуйста, внесите оплату.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Предпросмотр' }));
+    const summary = await screen.findByText('Пример сообщения для одной семьи');
+    expect(summary.closest('details')).not.toHaveAttribute('open');
+    fireEvent.click(summary);
+    expect(screen.getByText(/Игрок А: 10 ₾/, { selector: 'pre' })).toBeVisible();
+    expect(input).toHaveValue('Пожалуйста, внесите оплату.');
+    expect(fake.rpcCalls('camp_broadcast_preview')[0].b).toBe('Пожалуйста, внесите оплату.');
+    expect(fake.rpcCalls('camp_broadcast_send')).toHaveLength(0);
   });
   it('при выключенных уведомлениях по сборам отправка недоступна, виден запрет', async () => {
     seed();

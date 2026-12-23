@@ -1,0 +1,77 @@
+/* Дневник сборов (#905). Списки строками, выбор кнопками, цвета только из токенов. */
+.diary { overflow-wrap: anywhere; }
+.diary fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.diary h2 { margin: 18px 0 8px; }
+.diary h3 { margin: 12px 0 6px; font-size: 14px; color: var(--ks-text-muted); }
+.diary p { margin: 8px 0; }
+.diary .cd-note { font-size: 14px; color: var(--ks-text-muted); }
+.diary > section, .cd-panel > section, .diary fieldset > section, .cd-awards section { display: grid; gap: 8px; margin: 10px 0; padding: 12px 14px; background: var(--ks-surface); border: 1px solid var(--ks-border); border-radius: var(--ks-radius-card); }
+.diary .cd-lost { border-color: var(--ks-danger); }
+.diary form { display: grid; gap: 8px; margin: 8px 0; }
+.diary form .ks-input { margin: 0; }
+.diary summary { padding-block: 12px; font-weight: 600; cursor: pointer; }
+
+/* Баннер всегда темный в обеих темах, поэтому цвета свои, а не из токенов. */
+.cd-hero { display: grid; gap: 9px; margin: 12px 0; padding: 14px 18px; border-radius: 20px; background: radial-gradient(circle at 105% -30%, #306c91, transparent 62%), #18294d; color: #fff; font-size: 14px; }
+.cd-hero small { color: #b9e1ff; font-size: 13px; font-weight: 600; }
+.diary .cd-hero h2 { margin: 0; color: #fff; font-size: 21px; line-height: 1.23; }
+.diary .cd-hero progress { height: 8px; background: #415374; }
+.diary .cd-hero progress::-webkit-progress-bar { background: #415374; }
+.diary .cd-hero progress::-webkit-progress-value { background: #5ae5bd; }
+.diary .cd-hero progress::-moz-progress-bar { background: #5ae5bd; }
+.diary > .ks-seg, .diary .ks-seg.row { display: flex; }
+.diary > .ks-seg button, .diary .ks-seg.row button { flex: 1 0 auto; }
+.diary > .ks-seg { background: var(--ks-primary-subtle); border-color: transparent; }
+.diary > .ks-seg button { font-size: 13px; }
+
+.cd-days, .cd-chips { display: flex; gap: 6px; margin: 10px 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.cd-days::-webkit-scrollbar, .cd-chips::-webkit-scrollbar { display: none; }
+.cd-days button, .cd-chips button { min-height: var(--ks-tap); border: 1px solid var(--ks-border); background: var(--ks-surface); color: var(--ks-text); font: 600 14px var(--ks-font); cursor: pointer; }
+.cd-days button { flex: 1 0 38px; padding: 4px 0; border-radius: var(--ks-radius); font-size: 16px; }
+.cd-days small { display: block; font-size: 11px; font-weight: 500; }
+.cd-days .later:not([aria-pressed='true']) { color: var(--ks-text-muted); border-style: dashed; }
+.cd-chips button { flex: none; padding: 0 14px; border-radius: var(--ks-radius-pill); white-space: nowrap; }
+.cd-days button[aria-pressed='true'], .cd-chips button[aria-pressed='true'], .cd-scale button[aria-pressed='true'] { background: var(--ks-primary); border-color: var(--ks-primary); color: var(--ks-on-primary); }
+
+.cd-all { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--ks-tap); font-size: 14px; }
+.cd-all .ks-btn { width: auto; margin: 0; min-height: var(--ks-tap); padding: 0 14px; font-size: 14px; }
+.diary progress { width: 100%; height: 6px; appearance: none; border: 0; border-radius: 6px; overflow: hidden; background: var(--ks-neutral-fill); }
+.diary progress::-webkit-progress-bar { background: var(--ks-neutral-fill); }
+.diary progress::-webkit-progress-value { background: var(--ks-success); border-radius: 6px; }
+.diary progress::-moz-progress-bar { background: var(--ks-success); }
+
+.cd-list { list-style: none; margin: 10px 0; padding: 0; background: var(--ks-surface); border: 1px solid var(--ks-border); border-radius: var(--ks-radius-card); }
+.cd-list:empty { display: none; }
+.cd-list > li + li { border-top: 1px solid var(--ks-border); }
+.cd-row { display: flex; align-items: center; gap: 8px; min-height: 54px; padding: 4px 10px 4px 12px; }
+.cd-name { flex: 1; min-width: 0; font: 600 15px var(--ks-font); color: var(--ks-text); text-align: left; }
+.cd-name small { display: block; font-size: 12px; font-weight: 400; color: var(--ks-text-muted); }
+button.cd-name { min-height: var(--ks-tap); padding: 0; border: 0; background: none; cursor: pointer; }
+.cd-off { flex: none; max-width: 45%; font-size: 14px; color: var(--ks-text-muted); text-align: right; }
+.cd-scale { display: flex; flex: none; gap: 4px; }
+.cd-scale button { min-width: 36px; height: var(--ks-tap); padding: 0 4px; border: 1px solid transparent; border-radius: 10px; background: var(--ks-primary-subtle); color: var(--ks-text); font: 700 15px var(--ks-font); cursor: pointer; }
+.cd-scale button:only-child { padding: 0 14px; }
+.cd-more { display: grid; gap: 10px; padding: 0 12px 12px; }
+.cd-more .ks-seg, .cd-more form { margin: 0; }
+.cd-row input[type='checkbox'] { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--ks-primary); }
+.cd-row input[type='date'] { flex: none; width: 150px; margin: 0; }
+.cd-place { min-width: 26px; }
+.cd-result { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 12px 12px; }
+
+.cd-move { position: sticky; top: 0; z-index: 2; display: grid; gap: 8px; padding: 10px 0; background: var(--ks-bg); font-size: 14px; }
+.cd-move > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.cd-move .ks-btn { width: auto; margin: 0; min-height: var(--ks-tap); padding: 0 14px; font-size: 14px; }
+.cd-switches { display: grid; gap: 6px; }
+.cd-switches .ks-switch-row { min-height: 50px; }
+.cd-awards { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+.cd-awards section { align-content: start; gap: 2px; margin: 0; }
+.cd-awards section > span { font-size: 24px; }
+.cd-awards small { color: var(--ks-text-muted); }
+
+/* Узкий телефон: пять оценок помещаются под именем, а не сжимают его. */
+@media (max-width: 359px) {
+  .cd-row:has(.cd-scale button:not(:only-child)) { flex-wrap: wrap; padding-block: 8px; }
+  .cd-row:has(.cd-scale button:not(:only-child)) .cd-name { flex-basis: 100%; }
+  .cd-row .cd-scale:has(button:not(:only-child)) { flex: 1; }
+  .cd-scale button:not(:only-child) { flex: 1; }
+}

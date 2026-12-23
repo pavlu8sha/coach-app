@@ -17,6 +17,8 @@ insert into clubs (id, name) values ('$CL', 'Конкурентность зая
 insert into users (id, telegram_id, display_name, is_admin) values
   ('$A1', 990401, 'Админ 1', true), ('$A2', 990402, 'Админ 2', true),
   ('$U1', 990403, 'Гость 1', false), ('$U2', 990404, 'Гость 2', false), ('$U3', 990405, 'Гость 3', false), ('$U4', 990406, 'Гость 4', false);
+-- 0363: пользователи этого клуба (в общей проверочной базе клубов много, клуб по умолчанию не определяется).
+update users set club_id = '$CL' where id in ('$A1', '$A2', '$U1', '$U2', '$U3', '$U4');
 insert into camps (club_id, name, starts_on, ends_on, capacity)
   select '$CL', 'Заявки-' || g, date '2099-01-01' + g, date '2099-02-01' + g, 1 from generate_series(1, 10) g;
 insert into camp_tariffs (camp_id, name, price) select id, 'Тариф', 100 from camps where club_id = '$CL';
