@@ -79,6 +79,8 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     # 0410 intentionally refuses an incomplete cash/ACL predecessor.
     if [ "$f" = db/migrations/0410_payment_method_cash_guard.sql ] &&
        [[ "$skip" =~ (0202_club_events|0216_payment_set_method|0240_owner_foundation|0247_definer_batch1|0284_cash_handover|0313_payment_intake_snapshot|0325_cash_refund_issue|0326_cash_settlement) ]]; then continue; fi
+    # 0430 правит действующие функции кассы и требует оплаты мероприятий 0210: без неё она отказывается применяться.
+    [ "$f" = db/migrations/0430_remote_coach.sql ] && [[ "$skip" =~ 0210_club_event_payments ]] && continue
     if echo "$f" | grep -Eq "$skip"; then continue; fi
     $PSQL -q -v ON_ERROR_STOP=1 -d "$pdb" -f "$f" >/dev/null 2>&1 || { echo "not ok - preflight ($label): миграция $f не применилась"; fail=1; }
   done
