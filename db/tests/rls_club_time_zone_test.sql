@@ -37,6 +37,7 @@ reset role; select pg_temp.login(31);
 select is(club_currency(), '{"currency":"GEL","can_change":false,"time_zone":"Asia/Tbilisi","can_change_zone":false}'::jsonb, 'П2: клуб без паспорта');
 reset role; select pg_temp.login(11);
 select is(club_currency()->'can_change_zone', 'true'::jsonb, 'П2: администратору видно, что менять можно');
+select is(club_currency() - array['time_zone','can_change_zone'], '{"currency":"GEL","can_change":true}'::jsonb, '[public.club_currency()] legacy');
 
 -- П3, П5
 select throws_ok($$select club_time_zone_set(pg_temp.uid(2),'Europe/Moscow')$$, '42501', 'forbidden', '[public.club_time_zone_set(uuid,text)] cross-club');
