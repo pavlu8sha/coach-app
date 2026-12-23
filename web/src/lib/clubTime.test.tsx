@@ -9,7 +9,7 @@ import { fmtWhen, fromTbilisiLocal, toTbilisiLocal } from './matchRsvp';
 import ClubTimeZone from '../screens/ClubTimeZone';
 
 const src = import.meta.glob('../**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-const migration = import.meta.glob('../../../db/migrations/0424_club_time_zone.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const migration = import.meta.glob('../../../db/migrations/0428_club_time_zone.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const answer = (zone: string, more = {}) => () => ({ currency: 'GEL', time_zone: zone, ...more });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -20,7 +20,7 @@ it('Э1: постоянного пояса вне lib/clubTime.ts в коде н
   expect(bad).toEqual([]);
 });
 
-it('П1: список городов совпадает с миграцией 0424, устройство знает каждый пояс', () => {
+it('П1: список городов совпадает с миграцией 0428, устройство знает каждый пояс', () => {
   const sql = Object.values(migration)[0];
   const list = sql.slice(sql.indexOf('check (time_zone in ('), sql.indexOf('));'));
   expect([...list.matchAll(/'([A-Za-z]+\/[A-Za-z_]+)'/g)].map(m => m[1]).sort()).toEqual(Object.keys(ZONES).sort());
@@ -57,7 +57,7 @@ it('Э2: перевод часов: несуществующий час сдви
   expect(Number.isNaN(Date.parse(fromClubLocal('nullT23:59:59')))).toBe(true);
 });
 
-it('Э3: 0424 не применена: Тбилиси; сбой сети: последний известный пояс этого человека; выход сбрасывает', async () => {
+it('Э3: 0428 не применена: Тбилиси; сбой сети: последний известный пояс этого человека; выход сбрасывает', async () => {
   fake.rpc.club_currency = () => ({ currency: 'GEL' });
   await loadClubCurrency('a');
   expect(clubZone()).toBe('Asia/Tbilisi');
@@ -94,7 +94,7 @@ it('Э4: выбор города с подтверждением', async () => {
   expect(saved).toHaveBeenCalledTimes(1);
 });
 
-it('Э4: после занятий поле закрыто; отказ сервера понятен; до 0424 раздела нет', async () => {
+it('Э4: после занятий поле закрыто; отказ сервера понятен; до 0428 раздела нет', async () => {
   fake.rpc.club_currency = answer('Asia/Tbilisi', { can_change_zone: false });
   const a = render(<ClubTimeZone clubId="c1" onSaved={() => {}} />);
   expect(await screen.findByText(/уже есть занятия/)).toBeInTheDocument();

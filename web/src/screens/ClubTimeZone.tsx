@@ -5,7 +5,7 @@ import { ZONES, clubLocal, clubZone, deviceZone, zoneCity } from '../lib/clubTim
 import { supabase } from '../lib/supabase';
 import { tr } from '../i18n';
 
-// «Часовой пояс» в «Настройках клуба» (миграция 0424, docs/CLUB_TIME_ZONE_ACCEPTANCE.md Э4). Можно ли менять, решает сервер.
+// «Часовой пояс» в «Настройках клуба» (миграция 0428, docs/CLUB_TIME_ZONE_ACCEPTANCE.md Э4). Можно ли менять, решает сервер.
 const clock = (zone: string) => clubLocal(new Date(), deviceZone(zone) ?? undefined).slice(11, 16);
 
 export default function ClubTimeZone({ clubId, onSaved }: { clubId: string; onSaved: () => void }) {
@@ -25,7 +25,7 @@ export default function ClubTimeZone({ clubId, onSaved }: { clubId: string; onSa
   }, []);
   useEffect(() => { void load(); }, [load]);
   useDirtyGuard(!!state && zone !== state.zone);
-  if (failed === 'missing') return null; // 0424 еще не применена
+  if (failed === 'missing') return null; // 0428 еще не применена
 
   const save = async () => {
     if (busy || !state) return;

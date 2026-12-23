@@ -1,8 +1,8 @@
 import { tr } from '../i18n';
-// Часовой пояс клуба (миграция 0424, docs/CLUB_TIME_ZONE_ACCEPTANCE.md). Единственное место, где приложение переводит время в часы клуба:
+// Часовой пояс клуба (миграция 0428, docs/CLUB_TIME_ZONE_ACCEPTANCE.md). Единственное место, где приложение переводит время в часы клуба:
 // другие модули берут день и время отсюда. Загружает пояс lib/clubCurrency.ts вместе с валютой.
 export const DEFAULT_ZONE = 'Asia/Tbilisi';
-/** Список совпадает с club_profile_time_zone_known (0424). Названия переводятся при показе. */
+/** Список совпадает с club_profile_time_zone_known (0428). Названия переводятся при показе. */
 export const ZONES: Record<string, string> = {
   'Asia/Tbilisi': 'Тбилиси', 'Asia/Yerevan': 'Ереван', 'Asia/Baku': 'Баку', 'Asia/Dubai': 'Дубай',
   'Europe/Lisbon': 'Лиссабон', 'Europe/London': 'Лондон', 'Europe/Madrid': 'Мадрид', 'Europe/Paris': 'Париж', 'Europe/Berlin': 'Берлин', 'Europe/Rome': 'Рим',

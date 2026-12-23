@@ -2,7 +2,7 @@ import { supabase } from './supabase';
 import { DEFAULT_ZONE, deviceZone, setClubZone } from './clubTime';
 import { isCurrency, setCurrency, type CurrencyCode } from './currency';
 
-// Загрузка валюты и часового пояса клуба (club_currency, миграции 0423 и 0424; docs/CLUB_CURRENCY_ACCEPTANCE.md Э2, Э3, docs/CLUB_TIME_ZONE_ACCEPTANCE.md Э3).
+// Загрузка валюты и часового пояса клуба (club_currency, миграции 0423 и 0428; docs/CLUB_CURRENCY_ACCEPTANCE.md Э2, Э3, docs/CLUB_TIME_ZONE_ACCEPTANCE.md Э3).
 // Последнее значение хранится на устройстве вместе с владельцем: при сбое сети суммы не получают чужой знак, а занятия чужое время.
 const STORE = 'ks-club-currency';
 let owner: string | null = null;
@@ -33,7 +33,7 @@ function use(v: Known): void {
   setClubZone(v.zone);
 }
 
-/** timeZone null — 0424 еще не применена: пояс Тбилиси, менять нельзя. */
+/** timeZone null — 0428 еще не применена: пояс Тбилиси, менять нельзя. */
 export interface ClubCurrencyState { currency: CurrencyCode; canChange: boolean; timeZone: string | null; canChangeZone: boolean }
 /** Ответ сервера; missing — 0423 еще не применена. */
 export async function readClubCurrency(): Promise<{ state: ClubCurrencyState | null; missing: boolean; error: unknown }> {

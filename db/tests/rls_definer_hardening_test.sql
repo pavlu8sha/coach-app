@@ -266,7 +266,7 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'group_admin_list', 'group_save', 'group_delete', 'club_access_list', 'club_access_set', 'club_access_cash',
         -- 0423: валюту клуба читает любой вошедший (только код своего клуба), меняет администратор своего клуба (is_admin() и my_club внутри)
         'club_currency', 'club_currency_set',
-        -- 0424: пояс клуба меняет администратор своего клуба (is_admin() и my_club внутри); club_tz отдает только пояс клуба вошедшего
+        -- 0428: пояс клуба меняет администратор своего клуба (is_admin() и my_club внутри); club_tz отдает только пояс клуба вошедшего
         'club_tz', 'club_time_zone_set');
 
 select is(
