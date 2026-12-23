@@ -16,7 +16,7 @@ declare bad text;
 begin
   select string_agg(w.sig, ', ' order by w.sig) into bad
   from (values
-    ('public.parent_dues()', '6d01945ee043582d652fd6167c8fdbb343c39192ffce16ce9272688524b7af40'),
+    ('public.parent_dues()', '6d01945ee043382d652fd6167c8fdbb343c39192ffce16ce9272688524b7af40'),
     ('public.parent_dues_with_payment_status()', 'd64f191d6b9308a00f48a177bb1dd1cd9cdcda40e64239112380c18b61d00039')
   ) as w(sig, old_sha)
   left join pg_proc p on p.oid = to_regprocedure(w.sig)

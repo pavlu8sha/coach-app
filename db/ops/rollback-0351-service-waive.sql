@@ -18,7 +18,7 @@ from (values
   ('public.extra_cancel_session(uuid,text)', true, false, '4572c28311806400cf9331fe24c7cb72ce911ccf06231d44214d85419452a762', 'bf191cbbf8b85195c1d0c91129a382f7b3171949c27dc069f947d9b9ebfc11fd'),
   ('public.extra_set_paid(uuid,uuid,boolean,text,numeric,date)', true, false, 'ebf41ddfee1be9701698064699124b85b3e86376a2b2c3cf095a39e65640cf49', 'a436f00be2eb9b4316a85d0a6bd203c83cc1dfd95fd59a5b1e81ed768aa0c7d1'),
   ('public.own_visit_set_paid(uuid,uuid,boolean,text,numeric,date)', true, false, '90c5b287b593e57e31975d71659db00f8dcb231a96d392baa8ee56a8ee2b4fd7', 'ad6624447347c1b1387a51651b317c875f2b3e99adc64c6474022eeee244b3c3'),
-  ('public.parent_dues()', true, false, '6d01945ee043582d652fd6167c8fdbb343c39192ffce16ce9272688524b7af40', 'a70ebbd958d14d0d8253128d396a48a274f5dd4fdc6cd1452fe1d3f8cb93363d'),
+  ('public.parent_dues()', true, false, '6d01945ee043382d652fd6167c8fdbb343c39192ffce16ce9272688524b7af40', 'a70ebbd958d14d0d8253128d396a48a274f5dd4fdc6cd1452fe1d3f8cb93363d'),
   ('public.parent_dues_with_payment_status()', true, false, 'd64f191d6b9308a00f48a177bb1dd1cd9cdcda40e64239112380c18b61d00039', '39f3da009eea993707a3bb34757b11ee328419aeae816c1b0c365e3feec02059'),
   ('public.player_visit_month(uuid,date)', true, false, '9e01f625295c5e407084b66555d54c70830063f71f52fda06c6a377b2fb7785e', 'd0d85b0b2f8d846b7de3c1642c724c353fdf847e661d36c7bdd54187a457cdc5'),
   ('public.create_subscription_month(date)', false, true, null, null),
