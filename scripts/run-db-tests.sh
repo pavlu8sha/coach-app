@@ -79,7 +79,7 @@ $PSQL -q -d postgres -c "drop database if exists $db429"
 # Пакет второго клуба (#1236: 0359-0363, 0367, 0368, 0376-0384, 0387) пересоздаёт функции многих старых миграций.
 # Откат идёт от новых миграций к старым, поэтому откат старой миграции проверяется на базе без этого пакета;
 # откаты самого пакета проверяются ниже своими блоками.
-club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421|0423|0429)_ ]]; }
+club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421|0423|0429|0425)_ ]]; }
 preflight_partial() {  # $1 метка, $2 шаблон пропускаемых файлов (egrep), остальные аргументы: ожидаемые NOT_APPLIED строки
   local label=$1 skip=$2; shift 2
   local pdb="${DB}_pre"
@@ -453,7 +453,8 @@ if [ "$(st95 0395_cash_handover_notify)" = "APPLIED" ] \
 else echo "not ok - rollback 0395 не отработал (0395=$(st95 0395_cash_handover_notify))"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb95"
 # 0402 (все уведомления включаются переключателем в приложении): на базе без неё строка 0402 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0402" '0402_notify_switches_in_app' 0402_notify_switches_in_app
+# 0425 дополняет список ключей из 0402 и без нее отказывает.
+preflight_partial "без 0402" '0402_notify_switches_in_app|0425_owner_access_fixes' 0402_notify_switches_in_app 0425_owner_access_fixes
 # Откат 0402: список ключей возвращается к 0395 (шесть ключей уведомлений закрыты для club_setting_write), повторное применение даёт APPLIED.
 echo "== rollback 0402 (db/ops/rollback-0402-notify-switches-in-app.sql)"
 rb97="${DB}_rb97"
@@ -496,7 +497,8 @@ preflight_partial "без 0354" '0354_camp_broadcast_recipient_children|0368_clu
 preflight_partial "без 0355 и 0411" '0355_parents_roster_links|0411_coach_squad_read' 0355_parents_roster_links 0411_coach_squad_read
 preflight_partial "без 0423" '0423_club_currency|0429_club_time_zone' 0423_club_currency 0429_club_time_zone
 preflight_partial "без 0429" '0429_club_time_zone' 0429_club_time_zone
-preflight_partial "без 0421" '0421_club_owner_setup' 0421_club_owner_setup
+preflight_partial "без 0421" '0421_club_owner_setup|0425_owner_access_fixes' 0421_club_owner_setup 0425_owner_access_fixes
+preflight_partial "без 0425" '0425_owner_access_fixes' 0425_owner_access_fixes
 preflight_partial "без 0365" '0365_guardian_coverage' 0365_guardian_coverage
 # 0369 (#893, отмененные матчи вне сводки): на базе без нее строка 0369 дает NOT_APPLIED, preflight не падает.
 preflight_partial "без 0369" '0369_match_stats_not_cancelled' 0369_match_stats_not_cancelled
@@ -1423,6 +1425,8 @@ echo "== db/tests/concurrency_club_currency.sh"
 DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_club_currency.sh || fail=1
 echo "== db/tests/concurrency_club_time_zone.sh"
 DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_club_time_zone.sh || fail=1
+echo "== db/tests/concurrency_club_setting_write.sh"
+DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_club_setting_write.sh || fail=1
 echo "== db/tests/concurrency_club_owner_setup.sh"
 DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_club_owner_setup.sh || fail=1
 echo "== db/tests/concurrency_payment_add.sh"
@@ -1497,6 +1501,19 @@ echo "== rollback 0359 (db/ops/rollback-0359-club-profile.sql)"
 st359() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0359_club_profile" {print $3}'; }
 st360() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0360_club_profile_short_logo" {print $3}'; }
 st362() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0362_club_invite_login" {print $3}'; }
+# Откат 0425 (исправления #1435): остальные строки не меняются; повторное применение и тест проходят. Затем 0425 снимается перед откатом 0429.
+st425() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0425_owner_access_fixes" {print $3}'; }
+echo "== rollback 0425 (db/ops/rollback-0425-owner-access-fixes.sql)"
+if [ "$(st425)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0425-owner-access-fixes.sql >/dev/null 2>&1 \
+   && [ "$(st425)" = NOT_APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0425_owner_access_fixes.sql >/dev/null 2>&1 \
+   && [ "$(st425)" = APPLIED ] \
+   && out425=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_owner_access_fixes_test.sql 2>&1) \
+   && ! printf '%s\n' "$out425" | grep -q '^not ok' && printf '%s\n' "$out425" | grep -q '^ok'; then
+  echo "ok - rollback 0425 вернул прежние функции, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
+else echo "${out425:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0425 не отработал (0425=$(st425))"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0425-owner-access-fixes.sql >/dev/null 2>&1 || { echo "not ok - rollback 0425 перед откатом 0429"; fail=1; }
 # Откат 0429 (часовой пояс): остальные строки не меняются; повторное применение и тест проходят. Затем 0429 снимается перед откатом 0423.
 st429() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0429_club_time_zone" {print $3}'; }
 echo "== rollback 0429 (db/ops/rollback-0429-club-time-zone.sql)"

@@ -9,6 +9,7 @@ import { useDirtyGuard } from '../nav';
 import { useEffect, useRef, useState } from 'react';
 import { useApplyGroupOrder, useRefreshGroupOrder } from '../lib/groupOrder';
 import { CAMPS_SIGNUP_NOTIFY_KEY, CHAMP_FEE_KEY, MATCH_DURATION_KEY, SETTINGS, campSignupNotifyOn, settingError, settingFlagOn, settingText, useClubSettings, type SettingDef, type SettingValues } from '../lib/clubSettings';
+import { useIsOwner } from '../lib/ownerAccess';
 import { writeSetting } from '../lib/settingWrite';
 import { Pill, SwitchRow } from '../ui/components';
 import { Loading } from './Message';
@@ -103,7 +104,7 @@ function FlagRow({ def, savedOn, inherited, clubId, onSaved }: { def: SettingDef
   const inputId = `setting-${def.key}`;
   const toggle = async (next: boolean) => {
     if (busy) return;
-    const failText = next ? tr('Не удалось включить уведомления.') : tr('Не удалось выключить уведомления.');
+    const failText = def.ownerOnly ? tr('Не удалось сохранить настройку.') : next ? tr('Не удалось включить уведомления.') : tr('Не удалось выключить уведомления.');
     setBusy(true);
     setMsg(null);
     try {
@@ -180,6 +181,7 @@ function TeamValues({ settingKey, labels, clubId, teams, onSaved }: { settingKey
 
 export default function ClubSettings() {
   const s = useClubSettings(undefined, true);
+  const isOwner = useIsOwner();
   const [historyVersion, setHistoryVersion] = useState(0);
   const saved = () => {
     setHistoryVersion(v => v + 1);
@@ -198,7 +200,8 @@ export default function ClubSettings() {
   const general = SETTINGS.filter(d => d.kind !== 'flag');
   const groups = [...new Set(general.map(x => x.group))];
   // Все переключатели уведомлений в одном разделе, по группам в порядке списка SETTINGS.
-  const flags = SETTINGS.filter(d => d.kind === 'flag');
+  const flags = SETTINGS.filter(d => d.kind === 'flag' && !d.ownerOnly);
+  const ownerFlags = isOwner ? SETTINGS.filter(d => d.kind === 'flag' && d.ownerOnly) : [];
   const flagGroups = [...new Set(flags.map(x => x.group))];
   const values: SettingValues = s.values;
   return (
@@ -221,6 +224,12 @@ export default function ClubSettings() {
           </div>
         ))}
       </section>
+      {ownerFlags.length > 0 && (
+        <section aria-labelledby="club-owner-flags-title">
+          <h2 id="club-owner-flags-title" className="ks-section-title">{tr('Только для владельца')}</h2>
+          {ownerFlags.map(d => <FlagRow key={d.key} def={d} savedOn={settingFlagOn(values[d.key])} inherited={false} clubId={s.clubId!} onSaved={saved} />)}
+        </section>
+      )}
       {groups.map(g => (
         <section key={g}>
           <h3 className="ks-section-title">{g}</h3>
