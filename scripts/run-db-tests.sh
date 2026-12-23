@@ -1775,7 +1775,9 @@ echo "== rollback 0369 (db/ops/rollback-0369-match-stats-not-cancelled.sql)"
 rb369="${DB}_rb369"
 $PSQL -q -d postgres -c "drop database if exists $rb369" -c "create database $rb369"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb369" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do
   $PSQL -q -v ON_ERROR_STOP=1 -d "$rb369" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0369: миграция $f не применилась"; fail=1; }
+done
 st369() { $PSQL -q -At -d "$rb369" -f db/ops/preflight.sql | awk -F'|' '$1 == "0369_match_stats_not_cancelled" {print $3}'; }
 if [ "$(st369)" = APPLIED ] \
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb369" -f db/ops/rollback-0369-match-stats-not-cancelled.sql >/dev/null 2>&1 \
