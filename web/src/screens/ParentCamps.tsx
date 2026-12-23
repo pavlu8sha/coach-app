@@ -1,12 +1,15 @@
+import { DiaryFamily } from './CampDiary';
 import { BackNav } from '../ui/nav';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fmtDate, errMsg } from '../lib/coach';
 import { openCampDoc } from '../lib/campDocs';
 import { supabase } from '../lib/supabase';
+import { loadMyChildren } from '../lib/myChildren';
 import { currentUserId } from '../lib/auth';
 import { useNav, useSubEntry } from '../nav';
-import { CAMP, INSTALLMENT_CHAT } from '../lib/clubInfo';
+import { CAMP } from '../lib/clubInfo';
+import { ClubLink } from '../ui/ClubLinks';
 import { CoverBanner } from '../ui/Cover';
 import { EmptyState, ListRow, Pill } from '../ui/components';
 import { useConfirm } from '../ui/ConfirmSheet';
@@ -67,27 +70,41 @@ const periodText = (p: Period) => {
   return `${range}: ${p.text}`;
 };
 
-// Свои дети и свои записи. Администратору база отдает больше, поэтому фильтруем по себе.
-// Доступ к ребенку решает база (#238, parent_access_ok в политике players): ребенок без доступа приходит без players и не показывается.
+// Состав семьи определяет только my_children(). Поля клуба и статуса читаем
+// под прежней RLS только для этих ID: в текущем контракте RPC нет club_id.
+// Если запись перестала быть доступна после RPC, не восстанавливаем ее из связей.
 async function loadMine(campId?: string, onlyPlayer?: string): Promise<{ me: string; kids: Kid[]; parts: Part[] } | { error: string }> {
-  const who = await currentUserId();
-  if (who.error !== undefined) return { error: who.error };
-  const me = who.id;
-  const links = supabase.from('player_guardians').select('player_id, players(id, full_name, club_id, status)').eq('user_id', me);
-  const g = await (onlyPlayer ? links.eq('player_id', onlyPlayer) : links);
-  if (g.error) return { error: errMsg(g.error) };
-  const kids: Kid[] = (g.data ?? []).filter((l: any) => l.players?.id).map((l: any) => ({ id: l.players.id, name: l.players.full_name ?? '', club: l.players.club_id ?? null, active: l.players.status === 'active' }));
-  const ids = kids.map(k => k.id);
-  const byKid = ids.length ? supabase.from('camp_participants').select(PART_COLS).in('player_id', ids) : null;
-  const byOwner = onlyPlayer ? null : supabase.from('camp_participants').select(PART_COLS).eq('owner_user_id', me);
-  const empty = { data: [], error: null };
-  const [a, b] = await Promise.all([campId && byKid ? byKid.eq('camp_id', campId) : byKid ?? empty,
-    campId && byOwner ? byOwner.eq('camp_id', campId) : byOwner ?? empty]);
-  if (a.error) return { error: errMsg(a.error) };
-  if (b.error) return { error: errMsg(b.error) };
-  const seen = new Set<string>();
-  const parts = ([...(a.data ?? []), ...(b.data ?? [])] as unknown as Part[]).filter(p => (seen.has(p.id) ? false : (seen.add(p.id), true)));
-  return { me, kids, parts };
+  try {
+    const who = await currentUserId();
+    if (who.error !== undefined) return { error: who.error };
+    const me = who.id;
+    const links = await loadMyChildren();
+    if (links.error) return { error: errMsg(links.error) };
+    const linked = (links.kids ?? []).filter(k => !onlyPlayer || k.player_id === onlyPlayer);
+    const playerIds = [...new Set(linked.map(k => k.player_id))];
+    const meta = playerIds.length
+      ? await supabase.from('players').select('id, club_id, status').in('id', playerIds)
+      : { data: [], error: null };
+    if (meta.error) return { error: errMsg(meta.error) };
+    const byId = new Map(((meta.data ?? []) as { id: string; club_id: string | null; status: string | null }[]).map(row => [row.id, row]));
+    const kids: Kid[] = linked.flatMap(k => {
+      const row = byId.get(k.player_id);
+      return row ? [{ id: k.player_id, name: k.full_name ?? '', club: row.club_id ?? null, active: row.status === 'active' }] : [];
+    });
+    const ids = kids.map(k => k.id);
+    const byKid = ids.length ? supabase.from('camp_participants').select(PART_COLS).in('player_id', ids) : null;
+    const byOwner = onlyPlayer ? null : supabase.from('camp_participants').select(PART_COLS).eq('owner_user_id', me);
+    const empty = { data: [], error: null };
+    const [a, b] = await Promise.all([campId && byKid ? byKid.eq('camp_id', campId) : byKid ?? empty,
+      campId && byOwner ? byOwner.eq('camp_id', campId) : byOwner ?? empty]);
+    if (a.error) return { error: errMsg(a.error) };
+    if (b.error) return { error: errMsg(b.error) };
+    const seen = new Set<string>();
+    const parts = ([...(a.data ?? []), ...(b.data ?? [])] as unknown as Part[]).filter(p => (seen.has(p.id) ? false : (seen.add(p.id), true)));
+    return { me, kids, parts };
+  } catch {
+    return { error: tr('Нет связи с сервером. Попробуйте еще раз.') };
+  }
 }
 
 export default function ParentCamps({ onBack, openSlug, calendarTarget }: { onBack?: () => void; openSlug?: string | null; calendarTarget?: CalendarTarget } = {}) {
@@ -173,6 +190,7 @@ export default function ParentCamps({ onBack, openSlug, calendarTarget }: { onBa
 }
 
 function CampCard({ camp: sourceCamp, onBack, calendarTarget }: { camp: Camp; onBack: () => void; calendarTarget?: CalendarTarget }) {
+  const nav = useNav();
   const [verifiedCamp, setVerifiedCamp] = useState<Camp | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [calendarNotice, setCalendarNotice] = useState<CampAction | null>(null);
@@ -270,10 +288,18 @@ function CampCard({ camp: sourceCamp, onBack, calendarTarget }: { camp: Camp; on
     .filter(k => (k.active && k.club === camp.club_id) || mine.parts.some(p => p.player_id === k.id))
     .map(k => ({ key: k.id, name: k.name, kid: k, part: mine.parts.find(p => p.player_id === k.id) ?? null }));
   const guestRows = mine.parts.filter(p => !p.player_id).map(p => ({ key: p.id, name: p.guest_name ?? tr('Гость'), kid: null, part: p }));
+  const registered = mine.parts.filter(p => p.status === 'registered' && (!targetPlayer || p.player_id === targetPlayer));
+  const diaryParticipant = targetPlayer ? registered[0]?.id : undefined;
+  const canDiary = registered.length > 0 && (!targetPlayer || registered.length === 1);
+  if (canDiary && nav.top.screen === 'diary.family' && nav.top.params.id === camp.id &&
+      (!targetPlayer || nav.top.params.participant === diaryParticipant)) {
+    return <DiaryFamily key={camp.id + ':' + (diaryParticipant ?? '')} cid={camp.id} participant={diaryParticipant} />;
+  }
 
   return (
     <>{notice}<main className="page">
       {back}
+      {canDiary && <button type="button" className="ks-btn secondary" onClick={() => nav.push('diary.family', { id: camp.id, ...(diaryParticipant ? { participant: diaryParticipant } : {}) })}>{tr('Дневник сборов')}</button>}
       <CoverBanner id="camp" title={camp.name} sub={`${fmtDate(camp.starts_on)} — ${fmtDate(camp.ends_on)}${camp.location ? ` · ${camp.location}` : ''}`} photo={isSurami ? 'camp-hero' : undefined} />
       <div className="ks-camp-facts">
         {seats !== null && <span className="ks-camp-fact">{tr('Свободно мест: {seats}', { seats })}</span>}
@@ -316,7 +342,7 @@ function CampCard({ camp: sourceCamp, onBack, calendarTarget }: { camp: Camp; on
             {CAMP.installment.steps.map(x => <li key={x.amount}><b>{x.amount} · {x.due}</b>{x.text}</li>)}
           </ul>
           <p className="ks-callout"><b>{CAMP.installment.total}</b></p>
-          <a className="ks-btn secondary" href={INSTALLMENT_CHAT} target="_blank" rel="noreferrer">{CAMP.installment.contact}</a>
+          <ClubLink kind="installment" className="ks-btn secondary">{CAMP.installment.contact}</ClubLink>
         </section>
       )}
       {termsFailed && (

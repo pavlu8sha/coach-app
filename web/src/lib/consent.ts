@@ -6,6 +6,8 @@
 // (по смыслу не менялся); lawyer-2026-11-v2-en — английский перевод. Версия у каждого языка своя: в базе видно, какой текст видел родитель.
 // При правке текста меняйте версию и добавьте ее в таблицу consent_versions (миграция), иначе база отклонит запрос.
 // Прежние версии остаются действующими: уже данные согласия повторно не запрашиваются.
+import { isOwnContentBot, tmeHandle, type ClubProfile } from './clubProfile';
+
 export type Lang = 'ru' | 'en';
 
 export const CONSENT_VERSIONS: Record<Lang, string> = { ru: 'lawyer-2026-11-v2', en: 'lawyer-2026-11-v2-en' };
@@ -348,7 +350,7 @@ const SECTIONS_EN: RuleSection[] = [
   },
 ];
 
-type ConsentText = {
+export type ConsentText = {
   version: string;
   heading: string;
   title: string;
@@ -379,3 +381,34 @@ const EN: ConsentText = {
 };
 
 export const CONSENT: Record<Lang, ConsentText> = { ru: RU, en: EN };
+
+// Другие клубы (#1236 этап 4, Т2): тот же порядок обработки данных, но от имени своего клуба. Название и чат администратора
+// из паспорта; телефона, почты и примера с именем игрока Kickstart нет. Версия своя (consent_versions, миграция 0387).
+// Юристом для других клубов текст не проверялся.
+export const CLUB_CONSENT_VERSIONS: Record<Lang, string> = { ru: 'club-2026-12-v1', en: 'club-2026-12-v1-en' };
+const KICKSTART_ONLY = /^(Телефон|Phone|Email): |^(Например: лучший игрок|For example: best player)/;
+const KICKSTART_CONTACT = /@fc_kickstart_tbs/;
+
+function clubConsent(club: ClubProfile, l: Lang): ConsentText {
+  const contact = club.adminChatUrl
+    ? `Telegram: ${tmeHandle(club.adminChatUrl) ?? club.adminChatUrl}`
+    : l === 'en' ? 'Club administrator' : 'Администратор клуба';
+  const own = (s: string) => (KICKSTART_CONTACT.test(s) ? contact : s.replaceAll('FC Kickstart', () => club.title));
+  const src = CONSENT[l];
+  return {
+    ...src,
+    version: CLUB_CONSENT_VERSIONS[l],
+    title: own(src.title),
+    intro: src.intro.map(own),
+    sections: src.sections.map(sec => ({
+      h: own(sec.h),
+      blocks: sec.blocks.filter(b => typeof b !== 'string' || !KICKSTART_ONLY.test(b)).map(b => (typeof b === 'string' ? own(b) : b.map(own))),
+    })),
+  };
+}
+
+/** Текст согласия клуба; без загруженного паспорта null: согласие на чужой текст дать нельзя. */
+export function consentFor(club: ClubProfile | null, l: Lang): ConsentText | null {
+  if (!club) return null;
+  return isOwnContentBot(club.botUsername) ? CONSENT[l] : clubConsent(club, l);
+}

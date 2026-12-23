@@ -41,10 +41,10 @@ beforeEach(() => {
 afterEach(() => auth.restore());
 
 async function parentScreen() {
-  await screen.findByRole('button', { name: 'Оплата' });
+  await waitFor(() => expect(within(navigation()).getByRole('button', { name: 'Оплата' })).toBeInTheDocument());
   expect(within(navigation()).queryByRole('button', { name: 'Сегодня' })).toBeNull();
   expect(within(navigation()).queryByRole('button', { name: 'Группа' })).toBeNull();
-  expect(screen.queryByRole('heading', { name: 'Сегодня' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Сегодня', level: 1 })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Все отметки' })).toBeNull();
   expect(screen.queryByText(/Соперник А|Учебная А/)).toBeNull();
   expect(calls).not.toContain(parent);
@@ -230,11 +230,11 @@ it('applies the same filter to sessions and match from the Today tab; an unrelat
   render(<App />);
   await screen.findByRole('button',{name:/Соперник А/});
   expect(screen.queryByText(/U12/)).toBeNull();
-  fireEvent.click(screen.getByRole('tab',{name:'Весь клуб'}));
+  fireEvent.click(screen.getByRole('button', { name: 'Весь клуб' }));
   expect((await screen.findByText('U12 — Соперник клуба')).closest('button')).toBeNull();
   expect(screen.getByText('15:00 · U12').closest('button')).toBeNull();
   expect(screen.queryByText(/Соперник А/)).toBeNull();
-  fireEvent.click(screen.getByRole('tab',{name:'Мои'}));
+  fireEvent.click(screen.getByRole('button', { name: 'Мои' }));
   await screen.findByRole('button',{name:/Соперник А/});
   expect(screen.queryByText(/U12/)).toBeNull();
   expect(fake.rpcCalls('match_tournaments')).toEqual([]);
@@ -245,7 +245,7 @@ it('never renders a delayed club summary into the incoming parent account', asyn
   fake.rpc.coach_today_club_match = () => old.promise;
   render(<App />);
   await screen.findByRole('button',{name:/Соперник А/});
-  fireEvent.click(screen.getByRole('tab',{name:'Весь клуб'}));
+  fireEvent.click(screen.getByRole('button', { name: 'Весь клуб' }));
   await waitFor(() => expect(fake.rpcCalls('coach_today_club_match')).toHaveLength(1));
   await auth.change('SIGNED_IN', parent);
   await parentScreen();

@@ -317,3 +317,19 @@ describe('Кассовый отчет: порядок внесения (14.12)',
     expect(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // Аню внесли позже Бори
   });
 });
+
+it('#1016: после фильтра по виду неизвестный способ входит только в свой итог и общую сумму', async () => {
+  const rows = ['Наличные', 'Перевод', 'не указан', 'Наличные'].map((method, i) => ({
+    ...report.rows[0], id: String(i), method, amount: [100, 50, 37, -10][i],
+  }));
+  fake.rpc.cash_report = () => ({ ...report, total: 177, rows, by_method: [
+    { method: 'Наличные', sum: 90 }, { method: 'Перевод', sum: 50 }, { method: 'не указан', sum: 37 },
+  ] });
+  render(<CashReport />);
+  await screen.findByText('По сотрудникам');
+  pick('Абонемент');
+  expect(screen.getByRole('heading', { level: 2, name: /177/ })).toBeInTheDocument();
+  for (const [method, amount] of [['Наличные', '90'], ['Перевод', '50'], ['не указан', '37']]) {
+    expect(screen.getByText(method, { selector: '.ks-tile b' }).closest('.ks-tile')).toHaveTextContent(amount + ' ₾');
+  }
+});

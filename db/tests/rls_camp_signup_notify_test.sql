@@ -98,6 +98,8 @@ select throws_ok($$select camp_signup_notify_enabled('00000000-0000-0000-0000-00
 -- Отсечка чужого клуба, неясного legacy клуба и личного opt-out.
 reset role;
 insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c902', 'Другой клуб');
+-- 0363: пока клуб был один, триггер users_default_club дал клуб всем; «неясный legacy клуб» у остальных админов задается явно.
+update users set club_id = null where is_admin and telegram_id <> 7901;
 update users set club_id = '00000000-0000-0000-0000-00000000c901' where telegram_id = 7901;
 insert into users (id, telegram_id, display_name, is_admin, notifications_enabled, club_id) values
   ('00000000-0000-0000-0000-0000000009a3', 7904, 'Чужой админ', true, true, '00000000-0000-0000-0000-00000000c902'),

@@ -1,3 +1,5 @@
+import { CampDiary, DiaryLinks } from './CampDiary';
+import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { SectionTabs } from '../ui/SectionTabs';
 import { useGroupOrder } from '../lib/groupOrder';
 import { retryUnavailable } from '../lib/paymentRetry';
@@ -32,7 +34,6 @@ interface Part {
 
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
 const num = (s: string) => Number(s.replace(',', '.'));
-const METHODS = ['Наличные', 'Перевод']; // значения из базы, подпись через tr()
 const KIND: Record<Pay['kind'], string> = { booking: tr('Бронь'), payment: tr('Оплата'), refund: tr('Возврат') };
 const errText = (m: string) =>
   m.includes('camp full') ? tr('На сборе нет свободных мест.') : m.includes('capacity below registered') ? tr('Лимит не может быть меньше числа подтвержденных участников.') : m.includes('already registered') ? tr('Уже записан на этот сбор.') : m.includes('not a guest') ? tr('Имя и контакт правятся только у гостя.') : m.includes('already cancelled') ? tr('Этот платеж уже отменен.') : m.includes('not cancellable') ? tr('Этот платеж отменить нельзя.') : m.includes('paid below zero') ? tr('Отмена увела бы оплату ниже нуля.') :
@@ -77,6 +78,7 @@ export default function Camps() {
   }, [reload]);
 
   const done = () => { setCamps(null); setReload(n => n + 1); };
+  if (nav.top.screen === 'diary.staff' && nav.top.params.id) return <CampDiary key={nav.top.params.id} cid={nav.top.params.id} />;
   if (error) return <Failure title={tr('Не удалось загрузить сборы')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   if (nav.top.screen === 'camp.form') {
     const editing = camps?.find(c => c.id === nav.top.params.id);
@@ -88,6 +90,7 @@ export default function Camps() {
   return (
     <main className="page">
       <h1>{tr('Сборы')}</h1>
+      <DiaryLinks />
       <button type="button" className="ks-btn" onClick={() => nav.push('camp.form')}>{tr('Новый сбор')}</button>
       {!camps ? <Loading /> : camps.length === 0 ? <EmptyState icon="users" title={tr('Сборов нет')} text={tr('Создайте сбор кнопкой выше.')} /> : camps.map(c => (
         <ListRow key={c.id} avatar={tr('Сбор')} title={c.name} sub={[`${fmtDate(c.starts_on)} — ${fmtDate(c.ends_on)}`, c.location ?? tr('место не указано')]} end={c.active ? undefined : <Pill>{tr('Архив')}</Pill>} onClick={() => nav.push('camp', { id: c.id })} />
@@ -489,7 +492,7 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
             <label className="field">{tr('Сумма возврата, ₾')}<input inputMode="decimal" value={refundAmount} onChange={e => setRefundAmount(e.target.value)} /></label>
             <label className="field">{tr('Дата возврата')}<input type="date" value={refundDate} max={today()} onChange={e => setRefundDate(e.target.value)} /></label>
           </div>
-          <label className="field">{tr('Способ возврата')}<select value={refundMethod} onChange={e => setRefundMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m} value={m}>{tr(m)}</option>)}</select></label>
+          <label className="field">{tr('Способ возврата')}<select value={refundMethod} onChange={e => setRefundMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option><PaymentMethodOptions /></select></label>
           <label className="field">{tr('Комментарий к возврату')}<input value={refundNote} maxLength={120} onChange={e => setRefundNote(e.target.value)} /></label>
           <button type="button" className="ks-btn secondary" disabled={busy === 'refund' || !refundMethod || refundAmount.trim() === '' || Number.isNaN(num(refundAmount)) || num(refundAmount) <= 0 || !refundDate} onClick={() => void refund()}>{tr('Оформить возврат')}</button>
         </>
@@ -508,7 +511,7 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
       <label className="field">{tr('Сумма, ₾')}<input inputMode="decimal" value={payAmount} onChange={e => setPayAmount(e.target.value)} /></label>
       <div className="two">
         <label className="field">{tr('Дата')}<input type="date" value={date} max={today()} onChange={e => setDate(e.target.value)} /></label>
-        <label className="field">{tr('Способ')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m} value={m}>{tr(m)}</option>)}</select></label>
+        <label className="field">{tr('Способ')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option><PaymentMethodOptions /></select></label>
       </div>
       <button type="button" className="ks-btn" disabled={busy === 'pay' || !method || payAmount.trim() === '' || Number.isNaN(num(payAmount)) || num(payAmount) <= 0} onClick={() => void recordPay()}>{tr('Записать платеж')}</button>
 

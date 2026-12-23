@@ -14,6 +14,8 @@ fail=0; ok() { echo "ok - $1"; }; bad() { echo "not ok - $1"; fail=1; }
 q <<SQL
 insert into clubs (id, name) values ('$CL', 'Конкурентность сборов');
 insert into users (id, telegram_id, display_name, is_admin) values ('$AD', 990301, 'Админ', true), ('$P1', 990302, 'Родитель 1', false), ('$P2', 990303, 'Родитель 2', false);
+-- 0363: пользователи этого клуба (в общей проверочной базе клубов много, клуб по умолчанию не определяется).
+update users set club_id = '$CL' where id in ('$AD', '$P1', '$P2');
 insert into players (id, club_id, full_name, status) values ('$K1', '$CL', 'Ребёнок 1', 'active'), ('$K2', '$CL', 'Ребёнок 2', 'active'), ('$K3', '$CL', 'Ребёнок 3', 'active');
 insert into player_guardians (player_id, user_id, consent_version, consent_given_at) values ('$K1', '$P1', 't', now()), ('$K2', '$P2', 't', now());
 insert into camps (club_id, name, starts_on, ends_on, capacity)
