@@ -1642,7 +1642,7 @@ echo "== rollback 0420 (db/ops/rollback-0420-camp-diary-parallel.sql)"
 rb420="${DB}_rb420"
 $PSQL -q -d postgres -c "drop database if exists $rb420" -c "create database $rb420 template $DB"
 q420() { $PSQL -Xq -v ON_ERROR_STOP=1 -d "$rb420" "$@"; }
-s420() { q420 -At -f db/ops/backup-diary-state.sql 2>&1 | head -1; }
+s420() { q420 -At -f db/ops/backup-diary-state.sql 2>&1 | sed -n 1p; }
 p420() { q420 -At -f db/ops/preflight.sql | awk -F'|' '$1=="0324_camp_diary"||$1=="0420_camp_diary_parallel"{printf "%s ",$3}'; }
 if a420=$(s420) && [[ "$a420" == PRESENT* ]] && [ "$(p420)" = "APPLIED APPLIED " ] \
    && q420 -f db/ops/rollback-0420-camp-diary-parallel.sql && [ "$(s420)" = "$a420" ] && [ "$(p420)" = "APPLIED NOT_APPLIED " ] \
