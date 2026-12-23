@@ -65,7 +65,21 @@ select lives_ok($$select club_access_set(pg_temp.uid(12),false,'{}')$$,'Д10: с
 select pg_temp.login(21);
 select throws_ok($$select club_access_cash(pg_temp.uid(12))$$,'42501','forbidden','[public.club_access_cash(uuid)] cross-club');
 
+-- Н: заказ экипировки родителями
+select throws_ok($$select club_setting_write(pg_temp.uid(1),'equipment.parent_order','','on')$$,'42501','forbidden','Н2: владелец другого клуба');
+select pg_temp.login(14);
+select throws_ok($$select club_setting_write(pg_temp.uid(1),'equipment.parent_order','','on')$$,'42501','forbidden','Н2: родитель');
 reset role;
+update users set is_admin=true where id=pg_temp.uid(12);
+select pg_temp.login(12);
+select throws_ok($$select club_setting_write(pg_temp.uid(1),'equipment.parent_order','','on')$$,'42501','unsupported setting','Н2: администратор не владелец');
+select lives_ok($$select club_setting_write(pg_temp.uid(1),'equipment.notify_parent','','on')$$,'Н2: прочие ключи администратору открыты');
+select pg_temp.login(11);
+select throws_ok($$select club_setting_write(pg_temp.uid(1),'equipment.parent_order','U10','on')$$,'42501','unsupported setting','Н2: только общий ключ');
+select lives_ok($$select club_setting_write(pg_temp.uid(1),'equipment.parent_order','','on')$$,'Н1: владелец включает');
+reset role;
+select is((select value from club_settings where club_id=pg_temp.uid(1) and key='equipment.parent_order'),'on','Н1: сохранено');
+select ok(club_setting_history_key('equipment.parent_order') and club_setting_history_key('equipment.notify_parent') and not club_setting_history_key('consent.mode'),'Н1: ключ заказа родителем открыт, прежние на месте');
 select throws_ok($$insert into groups(club_id,name) values (pg_temp.uid(1),null)$$,'23502',null,'[public.groups] constraint');
 select throws_ok($$insert into location_admins values (null,'Зал')$$,'23502',null,'[public.location_admins] constraint');
 select * from finish();

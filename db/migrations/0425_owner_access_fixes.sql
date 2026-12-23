@@ -62,4 +62,22 @@ do $$ begin
   end if;
 end $$;
 
+-- Н (переключатель): владелец клуба сам включает заказ экипировки родителем в «Настройках клуба»; администратору этот ключ закрыт, значения не меняются.
+do $$ declare d text; begin
+  if to_regprocedure('public.club_setting_history_key(text)') is not null then
+    d := pg_get_functiondef(to_regprocedure('public.club_setting_history_key(text)'));
+    if position('''equipment.parent_order''' in d) = 0 then
+      if position('''equipment.notify_parent''' in d) = 0 then raise exception '0425: сначала примените 0402' using errcode = '55000'; end if;
+      execute replace(d, '''equipment.notify_parent''', '''equipment.notify_parent'',''equipment.parent_order''');
+    end if;
+  end if;
+  if to_regprocedure('public.club_setting_write(uuid,text,text,text)') is not null then
+    d := pg_get_functiondef(to_regprocedure('public.club_setting_write(uuid,text,text,text)'));
+    if position('equipment.parent_order' in d) = 0 then
+      if array_length(string_to_array(d, 'or setting_key = ''points_start'' or'), 1) <> 2 then raise exception '0425: неизвестная версия club_setting_write' using errcode = '55000'; end if;
+      execute replace(d, 'or setting_key = ''points_start'' or', 'or setting_key = ''points_start'' or (setting_key = ''equipment.parent_order'' and owner_private.is_owner(c) is not true) or');
+    end if;
+  end if;
+end $$;
+
 reset check_function_bodies;

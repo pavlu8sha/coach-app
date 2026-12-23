@@ -16,5 +16,9 @@ language sql stable security definer set search_path = '' as $$
        or exists (select 1 from public.players p join public.player_profiles pp on pp.player_id = p.id
                    where p.group_id = gr.id and pp.jersey_team is not null)))
 $$;
+do $$ begin
+  execute replace(pg_get_functiondef('public.club_setting_history_key(text)'::regprocedure), ',''equipment.parent_order''', '');
+  execute replace(pg_get_functiondef('public.club_setting_write(uuid,text,text,text)'::regprocedure), ' (setting_key = ''equipment.parent_order'' and owner_private.is_owner(c) is not true) or', '');
+end $$;
 grant insert, delete on public.groups to authenticated;
 grant insert, delete on public.location_admins to authenticated;
