@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
+import { seedClubProfile } from '../lib/clubProfile';
+import { KICKSTART_PROFILE } from '../test/clubProfileFixture';
 import Equipment from './Equipment';
 import { playerTeam, today } from '../lib/coach';
 import { seasonStart } from '../lib/seasonStats';
@@ -20,6 +22,37 @@ function seed() {
   ];
   fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр' }];
 }
+
+// docs/EQUIPMENT_LINK_ACCEPTANCE.md, Э6
+describe('ссылка на экипировку для родителя', () => {
+  const URL = 'https://t.me/kicksapp?startapp=equipment';
+  const button = () => screen.findByRole('button', { name: 'Скопировать ссылку для родителя' });
+  const clipboard = (writeText: (t: string) => Promise<void>) => vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+
+  it('копирует ссылку с ботом клуба', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    clipboard(writeText);
+    seed();
+    render(<Equipment />);
+    fireEvent.click(await button());
+    expect(await screen.findByRole('button', { name: 'Ссылка скопирована' })).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith(URL);
+  });
+  it('буфер недоступен: ссылка показана текстом', async () => {
+    clipboard(() => Promise.reject(new Error('нет доступа')));
+    seed();
+    render(<Equipment />);
+    fireEvent.click(await button());
+    expect(await screen.findByText(URL)).toBeInTheDocument();
+  });
+  it('без бота в паспорте кнопки нет', async () => {
+    seedClubProfile({ ...KICKSTART_PROFILE, botUsername: null });
+    seed();
+    render(<Equipment />);
+    await screen.findByText('Иванов Петр');
+    expect(screen.queryByRole('button', { name: 'Скопировать ссылку для родителя' })).toBeNull();
+  });
+});
 
 describe('«Экипировка»', () => {
   it('различает фильтры и команды перехода в одной группе (#1018)', async () => {
