@@ -381,6 +381,31 @@ describe('История настроек', () => {
     expect(fake.writes('club_settings', 'upsert')).toEqual([]);
   });
 
+  // docs/CLUB_OWNER_SETUP_ACCEPTANCE.md, раздел Н (0425)
+  it('заказ экипировки родителями: владелец видит и включает, ошибка не меняет переключатель', async () => {
+    fake.rpc.owner_me = () => ({ is_owner: true, club_ids: ['c1'] });
+    render(<ClubSettings />);
+    const section = await screen.findByRole('region', { name: 'Только для владельца' });
+    const sw = within(section).getByRole('switch', { name: 'Разрешить родителям заказывать экипировку' });
+    expect(sw).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(sw);
+    await within(section).findByText('Включено.');
+    expect(fake.rpcCalls('club_setting_write')).toEqual([{ expected_club: 'c1', setting_key: 'equipment.parent_order', setting_scope: '', setting_value: 'on' }]);
+    fake.rpc.club_setting_write = () => { throw new TypeError('network down'); };
+    fireEvent.click(within(section).getByRole('switch'));
+    expect(await within(section).findByText('Не удалось сохранить настройку.')).toBeInTheDocument();
+    expect(within(section).getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('заказ экипировки родителями: администратор не владелец переключателя не видит', async () => {
+    fake.rpc.owner_me = () => ({ is_owner: false, club_ids: [] });
+    fake.db.club_settings = [{ club_id: 'c1', key: 'equipment.parent_order', scope: '', value: 'on' }];
+    render(<ClubSettings />);
+    await screen.findByRole('region', { name: 'Уведомления' });
+    await waitFor(() => expect(fake.rpcCalls('owner_me')).toHaveLength(1));
+    expect(screen.queryByText('Заказ экипировки родителями')).toBeNull();
+  });
+
   it.each(ALL_FLAGS)('Н2: %s включается и выключается переключателем через club_setting_write', async (key, label, title) => {
     render(<ClubSettings />);
     const sw = await screen.findByRole('switch', { name: label });

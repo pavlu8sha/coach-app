@@ -54,6 +54,47 @@ describe('«Доступ»', () => {
     await waitFor(() => expect(fake.rpcCalls('club_access_set')).toEqual([{ p_user: 'u1', p_admin: false, p_locations: ['Зал'] }]));
   });
 
+  it('Д10: несданные наличные видны до снятия прав, снять можно', async () => {
+    fake.rpc.club_access_list = list(p({ is_admin: true }));
+    fake.rpc.club_access_cash = () => 100;
+    render(<OwnerAccess />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Изменить доступ: Анна' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Администратор клуба' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    const d = await screen.findByRole('dialog');
+    expect(d).toHaveTextContent(/Не сдано наличных.*100/);
+    expect(d).toHaveTextContent(/лучше сначала принять их/);
+    expect(fake.rpcCalls('club_access_cash')).toEqual([{ p_user: 'u1' }]);
+    fireEvent.click(within(d).getByRole('button', { name: 'Снять права' }));
+    await waitFor(() => expect(fake.rpcCalls('club_access_set')).toEqual([{ p_user: 'u1', p_admin: false, p_locations: [] }]));
+  });
+
+  it('Д10: снятие последней кассы с несданными наличными спрашивает', async () => {
+    fake.rpc.club_access_list = list(p({ locations: ['Зал'] }));
+    fake.rpc.club_access_cash = () => 40;
+    render(<OwnerAccess />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Изменить доступ: Анна' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Зал' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    const d = await screen.findByRole('dialog');
+    expect(d).toHaveTextContent('Снять кассу филиала?');
+    fireEvent.click(within(d).getByRole('button', { name: 'Отмена' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(fake.rpcCalls('club_access_set')).toEqual([]);
+  });
+
+  it.each([['0425 не применена', 'PGRST202', true], ['сбой', '500', false]])('Д10: проверка наличных: %s', async (_n, code, goes) => {
+    fake.rpc.club_access_list = list(p({ is_admin: true }));
+    fake.rpc.club_access_cash = () => ({ data: null, error: { code, message: 'x' } });
+    render(<OwnerAccess />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Изменить доступ: Анна' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Администратор клуба' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    if (goes) expect(await screen.findByRole('dialog')).not.toHaveTextContent('Не сдано');
+    else { expect(await screen.findByRole('alert')).toBeInTheDocument(); expect(screen.queryByRole('dialog')).toBeNull(); }
+    expect(fake.rpcCalls('club_access_set')).toEqual([]);
+  });
+
   it('отказ сервера понятен', async () => {
     fake.rpc.club_access_set = () => ({ data: null, error: { code: '55000', message: 'child account' } });
     render(<OwnerAccess />);

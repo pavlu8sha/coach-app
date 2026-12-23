@@ -1,3 +1,4 @@
+import { currencySign, maxAmount } from '../lib/currency';
 import { useGroupOrder } from '../lib/groupOrder';
 import { useMemo, useEffect, useState } from 'react';
 import { useDirtyGuard } from '../nav';
@@ -12,7 +13,7 @@ interface Price { id: string; group_id: string | null; kind: string; amount: num
 interface Group { id: string; name: string }
 
 const KINDS: Record<string, string> = { subscription: tr('Абонемент'), individual: tr('Индивидуальное занятие') };
-const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
+const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ${currencySign()}`;
 const monthLabel = (iso: string) => {
   const [y, m] = iso.split('-').map(Number);
   const s = new Date(y, m - 1, 1).toLocaleDateString('ru', { month: 'long', year: 'numeric' });
@@ -57,7 +58,7 @@ export default function AdminPrices() {
   const gname = (id: string | null) => (id ? groups.find(g => g.id === id)?.name ?? tr('группа') : tr('все группы'));
   const add = async () => {
     const num = Number(amount.replace(',', '.'));
-    if (!amount.trim() || !Number.isFinite(num) || num < 0 || num > 100000) return setMsg({ ok: false, text: tr('Цена — число от 0 до 100000.') });
+    if (!amount.trim() || !Number.isFinite(num) || num < 0 || num > maxAmount()) return setMsg({ ok: false, text: tr('Цена — число от 0 до {n}.', { n: maxAmount() }) });
     if (from < thisMonth()) return setMsg({ ok: false, text: tr('Цену можно задать с текущего или будущего месяца: прошлые месяцы остаются по своей цене.') });
     const gid = kind === 'subscription' && group ? group : null;
     const validFrom = `${from}-01`;
