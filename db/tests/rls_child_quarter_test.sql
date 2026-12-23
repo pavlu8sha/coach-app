@@ -32,6 +32,13 @@ create temp table clock as select date '2027-04-02' as today;
 grant select on clock to authenticated;
 create or replace function tbilisi_day(ts timestamptz) returns date language sql stable set search_path = '' as
   $$ select case when ts = now() then (select today from pg_temp.clock) else (ts at time zone 'Asia/Tbilisi')::date end $$;
+-- 0424: функции зовут tbilisi_day(пояс, время); то же «сегодня», только если такая функция уже есть
+do $d$ begin
+  if to_regprocedure('public.tbilisi_day(text,timestamptz)') is not null then
+    execute $f$create or replace function public.tbilisi_day(text, timestamptz) returns date language sql stable
+      as $b$ select case when $2 = now() then (select today from pg_temp.clock) else ($2 at time zone $1)::date end $b$ $f$;
+  end if;
+end $d$;
 create temp table t as select date '2027-04-01' as cur, date '2027-01-01' as prev;
 grant select on t to authenticated;
 -- прошлый период: первый и последний день по Тбилиси «Был», один «Не был»; соседние периоды не входят
