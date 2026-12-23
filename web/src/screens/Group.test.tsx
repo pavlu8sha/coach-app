@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { supabase } from '../lib/supabase';
 import { fake } from '../test/fakeSupabase';
 import Group, { competitionPlaces } from './Group';
@@ -31,7 +31,10 @@ const slow = <T extends object>(o: T): T => new Proxy(o, {
 });
 
 describe('список группы', () => {
+  afterEach(() => { vi.useRealTimers(); });
   it('выбор группы сохраняет место, открытие карточки не перемонтирует ее, возврат не скрывает список', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-01-05T12:00:00+04:00')); // «Слово за 3 месяца» видно с 2027 года (ИТ-07)
     seed();
     const holdRoster = fake.hold('players');
     render(<Group groups={[...groups, { id: 'g2', name: 'U11' }]} />);
@@ -43,7 +46,7 @@ describe('список группы', () => {
     holdRoster.release();
     const row = await screen.findByText('Иванов Петр');
     expect(document.querySelector('.ks-roster-note')).toBe(note);
-    expect(within(note).getByRole('button', { name: /Слово о месяце/ })).toBeVisible();
+    expect(within(note).getByRole('button', { name: /Слово за 3 месяца/ })).toBeVisible();
     expect(picker).toBe(screen.getByRole('combobox', { name: 'Группа' }));
     const readPoints = fake.hold('points_ledger');
     fireEvent.click(row);

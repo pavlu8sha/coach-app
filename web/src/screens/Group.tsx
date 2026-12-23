@@ -1,4 +1,6 @@
+import { CampDiary, DiaryLinks } from './CampDiary';
 import CoachWorkspace from './CoachWorkspace';
+import CoachSquadRead from './CoachSquadRead';
 import { useEffect, useRef, useState } from 'react';
 import { coachError, fmtDate, plural, type CoachGroup, errMsg } from '../lib/coach';
 import { fetchLedgerTotals } from '../lib/pointsLedger';
@@ -10,7 +12,8 @@ import { GroupPicker } from '../ui/coach';
 import NotifyToggle from '../ui/NotifyToggle';
 import { BackNav } from '../ui/nav';
 import { Failure } from './Message';
-import MonthNotes from './MonthNotes';
+import QuarterNotes from './QuarterNotes';
+import { noteQuarters, todayTbilisi } from '../lib/quarter';
 import PointsLedger from './PointsLedger';
 import LangSwitch from '../ui/LangSwitch';
 import ThemePreference from '../ui/ThemePreference';
@@ -26,9 +29,12 @@ type GroupProps = { groups: CoachGroup[]; notify?: boolean };
 
 export default function Group(props: GroupProps) {
   const nav = useNav();
+  if (props.notify && nav.top.screen === 'diary.staff' && nav.top.params.id) return <CampDiary key={nav.top.params.id} cid={nav.top.params.id} />;
   if (props.notify && nav.top.screen === 'myGroups') return <CoachWorkspace back={() => nav.back()} />;
-  const noted = nav.top.screen === 'monthNotes' ? props.groups.find(g => g.id === nav.top.params.gid) : undefined;
-  if (noted) return <MonthNotes gid={noted.id} groupName={noted.name} onBack={() => nav.back()} />;
+  const squad = props.notify && nav.top.screen === 'coachSquad' ? props.groups.find(g => g.id === nav.top.params.gid) : undefined;
+  if (squad) return <CoachSquadRead key={squad.id} gid={squad.id} groupName={squad.name} back={() => nav.back()} />;
+  const noted = nav.top.screen === 'quarterNotes' ? props.groups.find(g => g.id === nav.top.params.gid) : undefined;
+  if (noted) return <QuarterNotes gid={noted.id} groupName={noted.name} onBack={() => nav.back()} />;
   return <GroupRoster {...props} />;
 }
 
@@ -82,11 +88,13 @@ function GroupRoster({ groups, notify = false }: GroupProps) {
       <h1>{tr('Группа')}</h1>
       {notify && <ThemePreference />}
       {assignments}
+      {notify && <DiaryLinks />}
       <GroupPicker groups={groups} value={gid} onChange={setGid} />
-      {(!players || players.length > 0) && <div className="ks-roster-note">
+      {notify && gid && <div><ListRow title={tr('Состав и посещаемость')} sub={[tr('Посещаемость за 30 дней')]} onClick={() => nav.push('coachSquad', { gid })} /></div>}
+      {noteQuarters(todayTbilisi()).length > 0 && (!players || players.length > 0) && <div className="ks-roster-note">
         {!players ? <div className="ks-roster-note-loading" aria-hidden="true">
-          <ListRow title={tr('Слово о месяце')} sub={[tr('Пара фраз родителю о каждом ребенке')]} end={<span className="ks-chev" aria-hidden="true" />} />
-        </div> : <ListRow title={tr('Слово о месяце')} sub={[tr('Пара фраз родителю о каждом ребенке')]} onClick={() => nav.push('monthNotes', { gid })} />}
+          <ListRow title={tr('Слово за 3 месяца')} sub={[tr('Пара фраз родителю о каждом ребенке')]} end={<span className="ks-chev" aria-hidden="true" />} />
+        </div> : <ListRow title={tr('Слово за 3 месяца')} sub={[tr('Пара фраз родителю о каждом ребенке')]} onClick={() => nav.push('quarterNotes', { gid })} />}
       </div>}
       {current && !totals && (
         <p className="muted" role="alert">

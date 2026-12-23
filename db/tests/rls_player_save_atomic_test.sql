@@ -104,7 +104,7 @@ select throws_ok($$select player_save('00000000-0000-0000-0000-00000000d002', nu
   '{"full_name":"Перевод В Чужой Клуб","group_id":"00000000-0000-0000-0000-0000000000f2","status":"active"}'::jsonb,
   '{"first_name":"Перевод","last_name":"Чужой","primary_position":"Защитник"}'::jsonb)$$, '42501', 'group belongs to another club', 'ISO2 перевод в группу другого клуба отклонён');
 select throws_ok($$select player_save(null, '00000000-0000-0000-0000-00000000c999',
-  '{"full_name":"Нет Клуба","status":"active"}'::jsonb, '{}'::jsonb)$$, '23503', null, 'ISO3 несуществующий клуб отклонён');
+  '{"full_name":"Нет Клуба","status":"active"}'::jsonb, '{}'::jsonb)$$, '42501', null, 'ISO3 несуществующий клуб отклонён (0363: клуб не свой — политика club_isolation)');
 reset role;
 select is((select count(*)::int from players where full_name in ('Чужая Группа', 'Нет Клуба')), 0, 'ISO1 игрок с чужой группой не создан');
 select is((select count(*)::int from player_profiles where last_name = 'Чужая'), 0, 'ISO1 профиль не создан');

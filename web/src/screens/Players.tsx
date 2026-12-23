@@ -11,10 +11,12 @@ import { createPlayerCardMemoScope, usePlayerMemoViewActive, type PlayerCardMemo
 import { useNav, useNavState } from '../nav';
 import { EmptyState, ListRow, Pill, SearchInput, type Tone } from '../ui/components';
 import { FilterSheet } from '../ui/FilterSheet';
+import { BackNav } from '../ui/nav';
 import { Failure, Loading } from './Message';
 import { tariffFor } from './MonthPayments';
 import PlayerCard, { type CardPlayer } from './PlayerCard';
 import PlayerEdit, { type PlayerForm } from './PlayerEdit';
+import GuardianCoverage from './GuardianCoverage';
 import { tr } from '../i18n';
 
 interface ProfileRow { first_name: string | null; last_name: string | null; primary_position: string | null; jersey_number: number | null; jersey_team: string | null; jersey_season_start: string | null }
@@ -45,7 +47,8 @@ function payState(got: number, tariff: number | null, sub?: Sub): { tone: Tone; 
 }
 
 // «Игроки» для администратора: поиск, фильтры, статус оплаты за текущий месяц. Права проверяет база (администратор читает все).
-export function VerifiedPlayers() {
+export function VerifiedPlayers({ coverageBack }: { coverageBack?: () => void } = {}) {
+  const coverageOnly = coverageBack !== undefined;
   const [attempt, setAttempt] = useState(0);
   const [access, setAccess] = useState<PlayerCardMemoScope | 'denied' | 'retry' | null>(null);
   useLayoutEffect(() => {
@@ -80,6 +83,9 @@ export function VerifiedPlayers() {
       if (!active()) return;
       if (staff.error) { setAccess('retry'); return; }
       if (!staff.data?.is_admin || staff.data.id !== verified) { retire(); return; }
+      // The coverage RPC requires an explicit club; never use the generic
+      // settings fallback for the shortcut from Requests.
+      if (coverageOnly && (typeof staff.data.club_id !== 'string' || !staff.data.club_id)) { retire(); return; }
       const club = staff.data.club_id || (await settingsClub()).id;
       if (!active()) return;
       scope = createPlayerCardMemoScope(verified, typeof club === 'string' && club.length > 0 ? club : null);
@@ -90,10 +96,14 @@ export function VerifiedPlayers() {
       scope?.revoke();
       sub?.data.subscription.unsubscribe();
     };
-  }, [attempt]);
-  if (access === 'denied') return <main className="page"><p role="alert">{tr('Нет прав на это действие.')}</p></main>;
-  if (access === 'retry') return <Failure title={tr('Не удалось загрузить игроков')} text={tr('Не удалось загрузить данные')} onRetry={() => setAttempt(n => n + 1)} />;
-  if (access?.active()) return <Players key={access.epoch} memoScope={access} />;
+  }, [attempt, coverageOnly]);
+  const coverageReturn = coverageBack && <BackNav managed onBack={coverageBack} />;
+  if (access === 'denied') return <main className="page">{coverageReturn}<p role="alert">{tr('Нет прав на это действие.')}</p></main>;
+  if (access === 'retry') return <Failure title={tr('Не удалось загрузить игроков')} text={tr('Не удалось загрузить данные')} onRetry={() => setAttempt(n => n + 1)} back={coverageReturn} />;
+  if (access?.active()) return coverageBack
+    ? <GuardianCoverage key={access.epoch} back={coverageBack} isScopeActive={access.active} fromRequests />
+    : <Players key={access.epoch} memoScope={access} />;
+  if (coverageBack) return <main className="page">{coverageReturn}<h1>{tr('Игроки · Привязки родителей')}</h1><p role="status">{tr('Загрузка…')}</p></main>;
   return <Loading title={tr('Игроки')} />;
 }
 
@@ -200,6 +210,9 @@ export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope
   }, [players, q, gid, status, years, onlyUnpaid, paid, subs, prices, groupName, groupById, month]);
 
   if (memoScope && !memoScope.active()) return null;
+  if (memoScope && nav.top.screen === 'guardian.coverage') {
+    return <GuardianCoverage back={() => nav.back()} isScopeActive={scopeActive} />;
+  }
   if (error) return <Failure title={tr('Не удалось загрузить игроков')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   if (!players) return <Loading title={tr('Игроки')} />;
   const done = () => {
@@ -247,6 +260,7 @@ export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope
       </div>
       <SearchInput value={q} onChange={setQ} placeholder={tr('Поиск: ФИ, ID, группа')} label={tr('Поиск игроков')} suggestions={q.trim().length >= 2 ? list.slice(0, 8).map(p => p.full_name) : []} />
       <div className="ks-toolbar">
+        {memoScope && <button type="button" className="ks-chip" onClick={() => nav.push('guardian.coverage')}>{tr('Привязки родителей')}</button>}
         <button type="button" className="ks-chip" onClick={() => setSheet(true)}>{count ? tr('Фильтры · {count}', { count }) : tr('Фильтры')}</button>
         <button type="button" className="ks-chip" aria-pressed={onlyUnpaid} onClick={() => setOnlyUnpaid(v => !v)}>{tr('Не оплатили')}</button>
       </div>

@@ -263,3 +263,9 @@ h3 { font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color
 }
 .ks-roster-note-loading .ks-row-sub::after { width: 42%; }
 .ks-roster-note-loading .ks-chev { visibility: hidden; }
+
+.guardian-coverage .ks-line { min-height: var(--ks-tap); }
+.guardian-coverage .ks-select { width: 100%; margin-bottom: 12px; }
+.guardian-coverage .ks-seg { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.guardian-coverage .ks-seg button { white-space: normal; overflow-wrap: anywhere; padding-inline: 2px; }
+.guardian-coverage .ks-row-title { overflow-wrap: anywhere; white-space: normal; }
