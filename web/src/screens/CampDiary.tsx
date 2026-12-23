@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { DiaryBack, DiaryDays, campDays, shortDate, useDiary, useDiaryScope, type Body } from '../lib/useDiary';
+import { recallDiaryLinks, rememberDiaryLinks } from '../lib/diaryLinksMemory';
 import { tbilisiToday } from '../lib/campAttention';
 import { useNav } from '../nav';
 import { BackNav } from '../ui/nav';
@@ -37,17 +38,21 @@ type Book = {
 };
 const btn = 'ks-btn secondary';
 
-export function DiaryLinks({ ownerOnly = false, onOpen }: { ownerOnly?: boolean; onOpen?: (cid: string) => void }) {
+/** reserve: пока ответа нет и запомнить было нечего, место одной кнопки занято, чтобы экран не прыгал. */
+export function DiaryLinks({ ownerOnly = false, reserve = false, onOpen }: { ownerOnly?: boolean; reserve?: boolean; onOpen?: (cid: string) => void }) {
   const nav = useNav();
   const { data: owner } = useDiary<{ is_owner: boolean }>('owner_me', undefined, ownerOnly);
-  const { data, status } = useDiary<StaffCamp[]>('camp_diary_list', undefined, !ownerOnly || owner?.is_owner === true);
-  const camps = data?.filter(c => !ownerOnly || c.role === 'owner');
+  const { data, status, failed } = useDiary<StaffCamp[]>('camp_diary_list', undefined, !ownerOnly || owner?.is_owner === true);
+  const scope = useDiaryScope();
+  const remembered = useMemo(() => (ownerOnly ? undefined : recallDiaryLinks(scope)), [ownerOnly, scope]);
+  useEffect(() => { if (data && !ownerOnly) rememberDiaryLinks(scope, data); }, [data, ownerOnly, scope]);
+  const camps: Named[] | undefined = data?.filter(c => !ownerOnly || c.role === 'owner') ?? (failed ? undefined : remembered);
   if (ownerOnly && owner?.is_owner !== true) return null;
   return camps ? (
     <>{camps.map(c => <button key={c.id} className={btn} onClick={() => onOpen ? onOpen(c.id) : nav.push('diary.staff', { id: c.id })}>
       {tr('Дневник сборов')} · {c.name}
     </button>)}</>
-  ) : ownerOnly ? status : null;
+  ) : ownerOnly ? status : reserve && !failed ? <button type="button" className={btn} disabled aria-hidden="true">{'\u00a0'}</button> : null;
 }
 
 export function OwnerDiaryEntry({ onOpen }: { onOpen: () => void }) {

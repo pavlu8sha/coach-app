@@ -2115,7 +2115,6 @@ export const EN: Record<string, string> = {
   'Измените запрос или сбросьте фильтр.': 'Change the search or reset the filter.',
   'Закрыть месяц без оплаты': 'Close the month without payment',
   'Введите сумму (не ноль).': 'Enter an amount (not zero).',
-  ' · внесено {x}': ' · paid {x}',
   ' из {x}': ' of {x}',
   'Причина: {closed_reason}': 'Reason: {closed_reason}',
   'Режим оплаты не загружен: платеж и закрытие месяца недоступны, пока не выполнена повторная загрузка.': 'Payment type didn\'t load: payment and closing the month are unavailable until it reloads.',
