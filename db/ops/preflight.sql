@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0422 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0432 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1583,6 +1583,20 @@ with m(migration, applied) as (values
         'select not exists (select 1 from public.equipment_catalog c where not exists (select 1 from public.equipment_products p where p.club_id = c.club_id and p.catalog_key = c.kit)) as v',
         false, true, '')))[1]::text = 'true', false)
       else false end
+  ), false)),
+  -- 0431: «Оплачено» с суммой 0 не закрывает гостевой визит (#1437)
+  ('0431_guest_visit_zero_amount', coalesce((
+    select p.prosrc like '%zero amount%'
+    from pg_proc p where p.oid = to_regprocedure('public.session_guest_set_paid(uuid,uuid,boolean,text,numeric,date)')
+  ), false)),
+  -- 0432: блоки «Сегодня» с подтверждением клуба и матчи недели (#1445, #1365)
+  ('0432_coach_today_club', coalesce((
+    select p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
+      and p.prosrc like '%club changed%' and p.prosrc like '%public.coach_today_schedule(p_block)%' and p.prosrc like '%week_end%'
+      and to_regprocedure('public.coach_today(text)') is not null and to_regprocedure('public.coach_today_schedule(text)') is not null
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
+      and not has_function_privilege('service_role', p.oid, 'execute')
+    from pg_proc p where p.oid = to_regprocedure('public.coach_today_club(uuid,text)')
   ), false)),
   ('0393_coach_history', coalesce((
     select (select count(*) from pg_proc z where z.pronamespace = 'public'::regnamespace and z.proname = 'coach_history') = 1

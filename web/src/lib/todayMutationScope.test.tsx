@@ -38,4 +38,17 @@ describe('Today mutation transport at the verified actor boundary', () => {
     expect((await result).error?.code).toBe('42501');
     expect(requests).not.toHaveBeenCalled();
   });
+
+  it('К7: отказ базы на запись запускает сверку клуба, успешная запись нет', async () => {
+    fake.user = { id: 'a' };
+    const rejected = vi.fn();
+    const query = (result: unknown) => { const q = { setHeader: () => q, abortSignal: () => Promise.resolve(result) }; return q; };
+    const requests = vi.spyOn(supabase, 'rpc').mockReturnValue(query({ data: 'ok', error: null }));
+    const rpc = mounted({ id: 'a', current: () => true, signal: new AbortController().signal, rejected });
+    await rpc.mutate('synthetic', {});
+    expect(rejected).not.toHaveBeenCalled();
+    requests.mockReturnValue(query({ data: null, error: { code: '42501', message: 'forbidden' } }));
+    expect((await rpc.mutate('synthetic', {})).error?.code).toBe('42501');
+    expect(rejected).toHaveBeenCalledTimes(1);
+  });
 });

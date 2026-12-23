@@ -3,6 +3,7 @@ import { useGroupOrder } from '../lib/groupOrder';
 import { coachError, fmtDate, matchTeam, playsMatches, today, type CoachGroup, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { useTodayMutations } from '../lib/todayMutationScope';
+import { clubChanged, loadToday, type TodayMatch } from '../lib/coachToday';
 import { useDirtySignature, useNav, useNavState } from '../nav';
 import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
 import { PlayerSearch } from '../ui/PlayerSearch';
@@ -157,8 +158,8 @@ async function matchDetails(list: Match[]) {
 
 // Из «Сегодня» открывается только подтвержденная сервером карточка;
 // эта загрузка не влияет на список, пагинацию и фильтры раздела «Матчи».
-export function CoachTodayMatch({ matchId, groups, back, isActorCurrent }: {
-  matchId: string; groups: CoachGroup[]; back: () => void; isActorCurrent: () => boolean;
+export function CoachTodayMatch({ matchId, groups, back, isActorCurrent, clubId, onClubChanged }: {
+  matchId: string; groups: CoachGroup[]; back: () => void; isActorCurrent: () => boolean; clubId?: string | null; onClubChanged?: () => void;
 }) {
   const [result, setResult] = useState<{ match: Match; tournament?: Tour } | 'missing' | 'error' | null>(null);
   const [reload, setReload] = useState(0);
@@ -168,14 +169,16 @@ export function CoachTodayMatch({ matchId, groups, back, isActorCurrent }: {
     let active = true;
     void (async () => {
       try {
-        const allowed = await supabase.rpc('coach_today', { p_block: 'match' });
+        const allowed = await loadToday<TodayMatch>('match', clubId, () => active && isActorCurrent());
         if (!active || !isActorCurrent()) return;
+        if (clubChanged(allowed.error) && onClubChanged) return onClubChanged();
         if (allowed.error || !Array.isArray(allowed.data?.items)) { setResult('error'); return; }
-        if (allowed.data.items[0]?.id !== matchId) { setResult('missing'); return; }
+        const own = allowed.data.items.find(m => m.id === matchId);
+        if (!own) { setResult('missing'); return; }
         const result = await supabase.from('matches').select(MATCH_COLS).eq('id', matchId).eq('lifecycle_status', 'published').maybeSingle();
         if (!active || !isActorCurrent()) return;
         if (result.error) { setResult('error'); return; }
-        if (!result.data || result.data.id !== matchId || result.data.team !== allowed.data.items[0]?.team) { setResult('missing'); return; }
+        if (!result.data || result.data.id !== matchId || result.data.team !== own.team) { setResult('missing'); return; }
         const labels = await supabase.rpc('match_tournaments', { p_match_ids: [matchId] });
         if (!active || !isActorCurrent()) return;
         if (labels.error) { setResult('error'); return; }
@@ -186,7 +189,7 @@ export function CoachTodayMatch({ matchId, groups, back, isActorCurrent }: {
       }
     })();
     return () => { active = false; };
-  }, [matchId, reload, isActorCurrent]);
+  }, [matchId, reload, isActorCurrent, clubId, onClubChanged]);
   const backButton = <BackNav onBack={back} managed />;
   if (!result) return <>{backButton}<Loading /></>;
   if (result === 'error') return <Failure back={backButton} title={tr('Не удалось загрузить матчи')}

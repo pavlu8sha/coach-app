@@ -167,7 +167,7 @@ it('#1399: «Мои / Весь клуб» — группа кнопок-филь
   fake.rpc.coach_today = () => data([]);
   fake.rpc.coach_today_club_match = () => data([]);
   render(<CoachToday groups={groups} />);
-  const group = await screen.findByRole('group', { name: 'Тренировки и ближайший матч' });
+  const group = await screen.findByRole('group', { name: 'Тренировки и матчи' });
   const pressed = () => within(group).getAllByRole('button').map(b => b.getAttribute('aria-pressed'));
   expect(screen.queryByRole('tablist')).toBeNull();
   expect(pressed()).toEqual(['true', 'false']);

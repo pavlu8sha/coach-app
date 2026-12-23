@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext } from 'react';
 import { tr } from '../i18n';
 import { supabase } from './supabase';
 
-export type TodayMutationActor = { id: string | null; current: () => boolean; signal: AbortSignal };
+export type TodayMutationActor = { id: string | null; current: () => boolean; signal: AbortSignal; /** База отклонила запись: возможно, у пользователя уже другой клуб. */ rejected?: () => void };
 export const TodayMutationScope = createContext<TodayMutationActor | undefined>(undefined);
 
 const scopeDenied = () => ({
@@ -28,9 +28,11 @@ export function useTodayMutations() {
     if (!isCurrent() || session?.user?.id !== actor.id || !session.access_token) return scopeDenied();
     // Do not let a lazy PostgREST builder substitute the credentials of a later session.
     // The auth boundary also aborts any old queued or in-flight transport.
-    return await supabase.rpc(name, args)
+    const res = await supabase.rpc(name, args)
       .setHeader('Authorization', `Bearer ${session.access_token}`)
       .abortSignal(actor.signal);
+    if (res.error) actor.rejected?.();
+    return res;
   }, [actor, isCurrent]);
   return { isCurrent, mutate };
 }
