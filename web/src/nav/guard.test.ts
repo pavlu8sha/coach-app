@@ -32,6 +32,7 @@ describe('общий слой навигации: страж', () => {
       'src/nav/dirtyGuard.ts',
       'src/nav/react.tsx',
       'src/ui/ConfirmSheet.tsx', // блокировка прокрутки под модальным окном
+      'src/ui/navKeeper.ts', // Б1: сдвиг на 1 px и обратно, когда меню отстало от низа экрана на iPhone; позиция не меняется
     ]);
   });
 

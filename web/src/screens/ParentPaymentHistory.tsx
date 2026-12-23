@@ -93,12 +93,15 @@ function History({ player, name }: { player: string; name: string }) {
   // The RPC returns a single newest-first snapshot. Keep its order and paginate
   // all operations, never derive the next offset from the filtered list.
   const visible = category === 'all' ? rows : rows.filter(row => groupKind(row.kind) === category);
+  // Пока загружена не вся история, список полный: отсутствие вида еще не проверено.
+  const present = new Set(rows.map(row => groupKind(row.kind)));
+  const groups = loading || failed || hasMore ? GROUPS : GROUPS.filter(([kind]) => kind === 'subscription' || kind === category || present.has(kind));
   return <section className="ks-history-panel" aria-label={tr('История платежей: {x}', { x: name })}>
     <label className="ks-history-category">
       <span>{tr('Категория')}</span>
       <select className="ks-input" value={category} onChange={event => setCategory(event.currentTarget.value as Category)}>
         <option value="all">{tr('Все')}</option>
-        {GROUPS.map(([kind, title]) => <option key={kind} value={kind}>{tr(title)}</option>)}
+        {groups.map(([kind, title]) => <option key={kind} value={kind}>{tr(title)}</option>)}
       </select>
     </label>
     {restarted && !loading && !failed && <p role="status" className="ks-muted">{tr('История изменилась. Показаны актуальные платежи с начала списка.')}</p>}

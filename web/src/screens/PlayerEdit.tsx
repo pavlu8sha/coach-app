@@ -77,6 +77,7 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel, 
   // #864: пол для подписей «Играла / Не играла». null — поле еще не загружено или колонки нет (миграция 0335 не применена): поле скрыто
   const [sexStart, setSexStart] = useState<Sex | '' | null>(null);
   const [sex, setSex] = useState<Sex | ''>('');
+  const [sexLoading, setSexLoading] = useState(true); // место поля занято до ответа, форма не прыгает
   const playerId = initial.id ?? null;
   const isNew = !playerId;
   const showJoined = initial.joined_on !== undefined; // 0255: и гостям, и импортным (пусто = ограничения нет)
@@ -102,7 +103,9 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel, 
   useEffect(() => {
     let live = true;
     void loadSexField(initial.id ?? null).then(r => {
-      if (!live || !r.available) return;
+      if (!live) return;
+      setSexLoading(false);
+      if (!r.available) return;
       setSexStart(r.sex ?? '');
       setSex(r.sex ?? '');
     });
@@ -336,6 +339,13 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel, 
         {tr('Основная позиция')}
         <input disabled={lockSavedFields} value={f.primary_position ?? ''} onChange={e => setF({ ...f, primary_position: e.target.value || null })} placeholder={tr('например, вратарь')} autoComplete="off" />
       </label>
+      {sexLoading && (
+        <div className="field" aria-hidden="true" data-testid="sex-loading">
+          {tr('Пол')}
+          <select disabled />
+          <span className="muted" style={{ fontSize: 13 }}>{tr('У девочек в матчах пишется «Играла» и «Не играла».')}</span>
+        </div>
+      )}
       {sexStart !== null && (
         <label className="field">
           {tr('Пол')}

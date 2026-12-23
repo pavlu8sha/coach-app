@@ -1,8 +1,9 @@
 // UI-kit Mini App: React-компоненты по образцу приложения тренеров. Пока не используются экранами —
 // подключение по шагам из docs/MINIAPP_UI_PLAN.md. Стили — ui/tokens.css и ui/kit.css.
-import { useId, type FocusEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type FocusEvent, type ReactNode } from 'react';
 import { dirtyGuard } from '../nav/dirtyGuard';
 import { tr } from '../i18n';
+import { keepNavAtBottom } from './navKeeper';
 
 export type Tone = 'success' | 'danger' | 'warning' | 'primary' | 'neutral';
 
@@ -398,8 +399,10 @@ export function NavSvg(props: { icon: NavIcon; size?: number; className?: string
 
 export function BottomNav<T extends string>(props: { value: T; items: { value: T; label: string; icon: NavIcon; ariaLabel?: string }[]; onChange: (v: T) => void; onReselect?: () => void; label: string; typing?: boolean }) {
   // #1328: пока в поле открыта клавиатура, на телефоне меню прячется (CSS), чтобы не закрывать поле и не ловить касания.
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => nav.current ? keepNavAtBottom(nav.current) : undefined, []); // меню не отстает от нижнего края на iPhone
   return (
-    <nav className={props.typing ? 'ks-bottomnav is-typing' : 'ks-bottomnav'} aria-label={props.label}>
+    <nav ref={nav} className={props.typing ? 'ks-bottomnav is-typing' : 'ks-bottomnav'} aria-label={props.label}>
       <div>
         {props.items.map(it => (
           <button key={it.value} type="button" aria-label={it.ariaLabel} aria-current={it.value === props.value ? 'page' : undefined} onClick={() => (it.value === props.value ? (props.onReselect ? props.onReselect() : props.onChange(it.value)) : dirtyGuard.leave(() => props.onChange(it.value)))}>

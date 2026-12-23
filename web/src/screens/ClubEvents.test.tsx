@@ -176,7 +176,7 @@ describe('участники: UI5/UI14', () => {
     await open();
     expect(screen.getByText('Долг 100 ₾')).toBeInTheDocument();
     expect(screen.getByText('Переплата 50 ₾')).toBeInTheDocument();
-    expect(screen.getByText('Не из группы мероприятия')).toBeInTheDocument();
+    expect(screen.getByText('Другая группа')).toBeInTheDocument();
     expect(screen.queryByText('Отмененный Олег')).not.toBeInTheDocument();
     expect(screen.queryByText(/-\d+ ₾/)).not.toBeInTheDocument(); // отрицательного остатка нет
     expect(screen.queryByText('Активна')).not.toBeInTheDocument();

@@ -417,7 +417,7 @@ function EventView({ id, index, ver, onBack }: { id: string; index: number; ver:
                   tr('{x} · {x2}', { x: p.group_name ?? tr('Без группы'), x2: gel(p.price) }),
                   ...(isExempt(p) ? [tr('Освобожден от оплаты')] : []),
                   ...(!obligationCancelled(ev, p) && num(p.debt) > 0 ? [tr('Долг {x}', { x: gel(p.debt) })] : num(p.overpay) > 0 ? [tr('Переплата {x}', { x: gel(p.overpay) })] : []),
-                  ...(p.not_in_group ? [<Pill key="g" tone="warning">{tr('Не из группы мероприятия')}</Pill>] : []),
+                  ...(p.not_in_group ? [<Pill key="g" tone="warning">{tr('Другая группа')}</Pill>] : []),
                 ]}
                 end={<Pill tone={recordPill(p, obligationCancelled(ev, p)).tone} dot>{recordPill(p, obligationCancelled(ev, p)).label}</Pill>}
                 onClick={() => nav.push('ce.person', { id: p.id })}
