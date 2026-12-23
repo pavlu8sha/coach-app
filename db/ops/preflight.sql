@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0422 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0433 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1169,6 +1169,23 @@ with m(migration, applied) as (values
       and p.prosecdef and p.proconfig = array['search_path=public, pg_temp'] and p.prosrc like '%g.paid_amount = 0 and g.amount > 0%'
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 2
   ), false)),
+  ('0433_player_access_coverage', exists (
+    select from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure('public.player_access_coverage()')
+      and (select pg_catalog.count(*) from pg_catalog.pg_proc
+        where pronamespace = 'public'::pg_catalog.regnamespace and proname = 'player_access_coverage') = 1
+      and p.prokind = 'f' and p.prosecdef and p.provolatile = 's' and not p.proretset and not p.proisstrict
+      and p.prolang = (select oid from pg_catalog.pg_language where lanname = 'plpgsql')
+      and p.proconfig = array['search_path=""'] and p.prorettype = 'pg_catalog.jsonb'::pg_catalog.regtype
+      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc, pg_catalog.chr(13), ''), 'UTF8')), 'hex') = '2a11514bf147aac07de0d0a54b733fdbcbc600936e2ad12ea87fb7ecee005911'
+      and pg_catalog.has_function_privilege('authenticated', p.oid, 'execute')
+      and not pg_catalog.has_function_privilege('anon', p.oid, 'execute')
+      and not pg_catalog.has_function_privilege('service_role', p.oid, 'execute')
+      and not exists (
+        select from pg_catalog.aclexplode(coalesce(p.proacl, pg_catalog.acldefault('f', p.proowner))) a
+        where a.privilege_type = 'EXECUTE' and (a.grantor <> p.proowner or
+          (a.grantee <> p.proowner and (a.grantee is distinct from
+            (select oid from pg_catalog.pg_roles where rolname = 'authenticated') or a.is_grantable))))
+  )),
   ('0365_guardian_coverage', exists (
     select from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure('public.guardian_coverage()')
       and (select pg_catalog.count(*) from pg_catalog.pg_proc
@@ -1716,6 +1733,11 @@ overrides(migration, status) as (
     when (select count(*) from pg_proc where pronamespace='public'::regnamespace and proname='coach_workspace') <> 0 then 'UNKNOWN'
     else 'NOT_APPLIED'
   end
+  union all select '0433_player_access_coverage', case
+    when coalesce((select applied from m where migration = '0433_player_access_coverage'), false)
+     and coalesce((select applied from m where migration = '0365_guardian_coverage'), false) then 'APPLIED'
+    when exists (select from pg_catalog.pg_proc where pronamespace = 'public'::pg_catalog.regnamespace and proname = 'player_access_coverage') then 'UNKNOWN'
+    else 'NOT_APPLIED' end
   union all select '0365_guardian_coverage', case
     when coalesce((select applied from m where migration = '0365_guardian_coverage'), false) then 'APPLIED'
     when exists (select from pg_catalog.pg_proc where pronamespace = 'public'::pg_catalog.regnamespace and proname = 'guardian_coverage') then 'UNKNOWN'
