@@ -120,6 +120,11 @@ stale_wait pt1367_profile PLAYER_GROUP_CHANGED -f "$tmp/stale-profile.sql"
 echo 'ok - ordinary profile save waits on concurrent transfer and cannot revert the group/month or alter the name'
 
 # In this same clone there is now real committed synthetic transfer and ledger
+# 0424 меняет пояс в функциях перевода, а откат 0364 узнает только точные тела: сначала снимается 0424 (порядок от новых к старым).
+if [ "$(q -Atc "select to_regprocedure('public.club_tz()') is not null")" = t ]; then
+  q -c "update public.club_profile set time_zone = 'Asia/Tbilisi' where time_zone <> 'Asia/Tbilisi'"
+  q -f db/ops/rollback-0424-club-time-zone.sql
+fi
 # state: a contract rollback must leave every byte of these rows alone.
 state() {
   q -c "select jsonb_build_array(
