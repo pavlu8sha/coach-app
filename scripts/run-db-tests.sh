@@ -79,7 +79,7 @@ $PSQL -q -d postgres -c "drop database if exists $db429"
 # Пакет второго клуба (#1236: 0359-0363, 0367, 0368, 0376-0384, 0387) пересоздаёт функции многих старых миграций.
 # Откат идёт от новых миграций к старым, поэтому откат старой миграции проверяется на базе без этого пакета;
 # откаты самого пакета проверяются ниже своими блоками.
-club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421|0423|0429|0425)_ ]]; }
+club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421|0423|0429|0425|0446)_ ]]; }
 preflight_partial() {  # $1 метка, $2 шаблон пропускаемых файлов (egrep), остальные аргументы: ожидаемые NOT_APPLIED строки
   local label=$1 skip=$2; shift 2
   local pdb="${DB}_pre"
@@ -498,6 +498,7 @@ preflight_partial "без 0355 и 0411" '0355_parents_roster_links|0411_coach_sq
 preflight_partial "без 0423" '0423_club_currency|0429_club_time_zone' 0423_club_currency 0429_club_time_zone
 preflight_partial "без 0429" '0429_club_time_zone' 0429_club_time_zone
 preflight_partial "без 0421" '0421_club_owner_setup|0425_owner_access_fixes' 0421_club_owner_setup 0425_owner_access_fixes
+preflight_partial "без 0446" '0446_club_self_create' 0446_club_self_create
 preflight_partial "без 0425" '0425_owner_access_fixes' 0425_owner_access_fixes
 preflight_partial "без 0365" '0365_guardian_coverage' 0365_guardian_coverage
 # 0369 (#893, отмененные матчи вне сводки): на базе без нее строка 0369 дает NOT_APPLIED, preflight не падает.
@@ -1501,6 +1502,20 @@ echo "== rollback 0359 (db/ops/rollback-0359-club-profile.sql)"
 st359() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0359_club_profile" {print $3}'; }
 st360() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0360_club_profile_short_logo" {print $3}'; }
 st362() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0362_club_invite_login" {print $3}'; }
+# Откат 0446 (клуб по ссылке): preflight NOT_APPLIED; повторное применение и тест проходят. Затем 0446 снимается перед остальными откатами.
+st446() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0446_club_self_create" {print $3}'; }
+echo "== rollback 0446 (db/ops/rollback-0446-club-self-create.sql)"
+if [ "$(st446)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0446-club-self-create.sql >/dev/null 2>&1 \
+   && [ "$(st446)" = NOT_APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0446_club_self_create.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0446_club_self_create.sql >/dev/null 2>&1 \
+   && [ "$(st446)" = APPLIED ] \
+   && out446=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_club_self_create_test.sql 2>&1) \
+   && ! printf '%s\n' "$out446" | grep -q '^not ok' && printf '%s\n' "$out446" | grep -q '^ok'; then
+  echo "ok - rollback 0446 убрал создание клуба, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
+else echo "${out446:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0446 не отработал (0446=$(st446))"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0446-club-self-create.sql >/dev/null 2>&1 || { echo "not ok - rollback 0446 перед остальными"; fail=1; }
 # Откат 0425 (исправления #1435): остальные строки не меняются; повторное применение и тест проходят. Затем 0425 снимается перед откатом 0429.
 st425() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0425_owner_access_fixes" {print $3}'; }
 echo "== rollback 0425 (db/ops/rollback-0425-owner-access-fixes.sql)"
