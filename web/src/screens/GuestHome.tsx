@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
-import { ADMIN_CHAT, BRANCHES, CAMP, CLUB_CHANNEL } from '../lib/clubInfo';
+import { CAMP } from '../lib/clubInfo';
+import { botLink, useClub, useClubContent, useClubProfile } from '../lib/clubProfile';
+import { ClubLink } from '../ui/ClubLinks';
 import { supabase } from '../lib/supabase';
 import { allowedAudiences, articleDate, articleExcerpt, safeHttpUrl } from '../lib/articles';
-import { usePhoto } from '../lib/photos';
+import { usePhoto, usePhotoOverride } from '../lib/photos';
 import { tbilisiToday } from '../lib/campAttention';
 import { inTelegram, tgApp } from '../lib/telegram';
 import { ListRow } from '../ui/components';
+import { clubPaint, clubTheme } from '../ui/clubTheme';
+import { useClubColor } from '../ui/telegram-theme';
 import { Art, COVER_COLORS, CoverTile, type CoverId } from '../ui/Cover';
 import type { ArticleSection } from '../lib/articles';
 import { tr } from '../i18n';
@@ -42,6 +46,16 @@ function coverStyle(id: CoverId, photo: string | undefined, ok: boolean, overlay
   if (photo && ok) return { background: `${overlay}, url(${photo}) ${pos}/cover no-repeat` };
   const [a, b] = COVER_COLORS[id];
   return { background: `linear-gradient(145deg, ${a}, ${b})` };
+}
+
+/** Обложка главного блока: у клуба со своим цветом затемнение, фон без фото и надпись на белой кнопке его тона; иначе прежние синие. */
+function heroStyle(color: string | null, photo: string | undefined, ok: boolean): CSSProperties {
+  const paint = clubPaint(color);
+  const overlay = `linear-gradient(90deg,${paint('#142546ed')},${paint('#13294d88')} 52%,transparent 92%), linear-gradient(0deg,${paint('#11203ac2')},transparent 80%)`;
+  const style = coverStyle('camp', photo, ok, overlay, 'center 38%');
+  if (!color) return style;
+  if (!(photo && ok)) style.background = `linear-gradient(145deg, ${paint('#34457a')}, ${paint('#141c33')})`;
+  return { ...style, '--gv-ink': clubTheme(color, 'light').primary } as CSSProperties;
 }
 
 /** Лента с прокруткой свайпом, стрелками и клавишами ←/→. Пустая лента не показывается, при одном элементе стрелок нет. */
@@ -81,8 +95,9 @@ export function Rail({ title, items }: { title: string; items: ReactNode[] }) {
 function Spot({ id, photoKey, title, sub, onClick }: { id: CoverId; photoKey: string; title: string; sub: string; onClick: () => void }) {
   const photo = usePhoto(photoKey);
   const ok = useImageOk(photo);
+  const paint = clubPaint(useClubColor());
   return (
-    <button type="button" className="gv-spot" onClick={onClick} style={coverStyle(id, photo, ok, 'linear-gradient(0deg,#0c1939eb,transparent 92%)', 'center 34%')}>
+    <button type="button" className="gv-spot" onClick={onClick} style={coverStyle(id, photo, ok, `linear-gradient(0deg,${paint('#0c1939eb')},transparent 92%)`, 'center 34%')}>
       {!(photo && ok) && <span className="gv-art" aria-hidden="true"><Art id={id} size={84} /></span>}
       <span className="gv-spot-txt"><b>{title}</b><small>{sub}</small></span>
     </button>
@@ -106,8 +121,9 @@ function Topic({ id, photoKey, title, sub, onClick }: { id: CoverId; photoKey: s
 function Hero({ onTrial }: { onTrial: () => void }) {
   const photo = usePhoto('camp-team');
   const ok = useImageOk(photo);
+  const color = useClubColor();
   return (
-    <section className="gv-hero" style={coverStyle('camp', photo, ok, 'linear-gradient(90deg,#142546ed,#13294d88 52%,transparent 92%), linear-gradient(0deg,#11203ac2,transparent 80%)', 'center 38%')}>
+    <section className="gv-hero" style={heroStyle(color, photo, ok)}>
       <strong>{tr('Первая тренировка')}</strong>
       <button type="button" className="ks-btn" onClick={onTrial}>{tr('Записаться на пробную')}</button>
     </section>
@@ -116,16 +132,23 @@ function Hero({ onTrial }: { onTrial: () => void }) {
 
 // Главный блок родителя (Р-5–Р-8): пока запись на сбор открыта, «Зимние сборы»; потом «Приведите друга».
 // Запись открыта: есть действующий сбор, срок полной оплаты (без него дата начала) не прошел по Тбилиси.
-export const APP_LINK = 'https://t.me/kicksapp';
-export const inviteUrl = () => `https://t.me/share/url?url=${encodeURIComponent(APP_LINK)}&text=${encodeURIComponent(tr('Детская футбольная школа FC KickStart Tbilisi: запишитесь на пробную тренировку в приложении клуба'))}`;
-function inviteFriend() {
+// Бот и название клуба из паспорта (#1236, Д7); без бота приглашения нет: чужой бот не подставляется.
+export const inviteUrl = (bot: string | null | undefined, title?: string | null): string | null => {
+  const app = botLink(bot);
+  return app ? `https://t.me/share/url?url=${encodeURIComponent(app)}&text=${encodeURIComponent(title
+    ? tr('Детская футбольная школа {club}: запишитесь на пробную тренировку в приложении клуба', { club: title })
+    : tr('Детская футбольная школа: запишитесь на пробную тренировку в приложении клуба'))}` : null;
+};
+function inviteFriend(url: string) {
   // SDK только внутри Mini App: в обычном браузере скрипт тоже загружен, но initData пустой (R-7, #1293)
   const app = inTelegram() ? tgApp() : null;
-  if (typeof app?.openTelegramLink === 'function') app.openTelegramLink(inviteUrl());
-  else window.open(inviteUrl(), '_blank', 'noopener');
+  if (typeof app?.openTelegramLink === 'function') app.openTelegramLink(url);
+  else window.open(url, '_blank', 'noopener');
 }
 type CampRow = { active: boolean; starts_on: string; full_payment_deadline: string | null };
 function ParentHero({ onCamp }: { onCamp: () => void }) {
+  const club = useClub();
+  const own = useClubContent() === 'own';
   const [campOpen, setCampOpen] = useState<boolean | null>(null);
   // Есть ли кого записать на сбор (#1295): только активный ребенок (как в «Сборах»). Ошибка загрузки не прячет кнопку.
   const [canRegister, setCanRegister] = useState<boolean | null>(null);
@@ -134,6 +157,7 @@ function ParentHero({ onCamp }: { onCamp: () => void }) {
   const camp = campOpen === true && canRegister === true;
   const photo = camp ? campPhoto : teamPhoto;
   const ok = useImageOk(photo);
+  const color = useClubColor();
   useEffect(() => {
     let live = true;
     void (async () => {
@@ -150,14 +174,15 @@ function ParentHero({ onCamp }: { onCamp: () => void }) {
     });
     return () => { live = false; };
   }, []);
+  const invite = inviteUrl(club?.botUsername, club?.title);
   if (campOpen === null || (campOpen && canRegister === null)) return <div className="gv-hero gv-skel" aria-hidden="true" />;
   return (
-    <section className="gv-hero" style={coverStyle('camp', photo, ok, 'linear-gradient(90deg,#142546ed,#13294d88 52%,transparent 92%), linear-gradient(0deg,#11203ac2,transparent 80%)', 'center 38%')}>
-      <strong>{camp ? tr('Зимние сборы') : tr('Приведите друга')}</strong>
-      <small className="gv-hero-sub">{camp ? CAMP.short : tr('Запись на пробную в приложении клуба')}</small>
+    <section className="gv-hero" style={heroStyle(color, photo, ok)}>
+      <strong>{camp ? own ? tr('Зимние сборы') : tr('Сборы') : tr('Приведите друга')}</strong>
+      <small className="gv-hero-sub">{camp ? own ? CAMP.short : tr('Запись открыта') : tr('Запись на пробную в приложении клуба')}</small>
       {camp
         ? <button type="button" className="ks-btn" onClick={onCamp}>{tr('Записать ребенка')}</button>
-        : <button type="button" className="ks-btn" onClick={inviteFriend}>{tr('Пригласить на пробную')}</button>}
+        : invite && <button type="button" className="ks-btn" onClick={() => inviteFriend(invite)}>{tr('Пригласить на пробную')}</button>}
     </section>
   );
 }
@@ -211,7 +236,18 @@ export default function GuestHome({ variant = 'guest', cabinet = false, trials, 
 }) {
   const guest = variant === 'guest';
   const withAdmin = variant !== 'child';
+  // Паспорт клуба (#1236, Э3–Э5): название, чат администратора, канал и филиалы. Пока грузится, место заголовка занято.
+  const profile = useClubProfile();
+  const club = profile.status === 'ready' ? profile.profile : null;
+  // Эмблема (Б10): замена из «Фото клуба», иначе из паспорта, иначе первая буква названия; без паспорта ничего от Kickstart.
+  const logoOverride = usePhotoOverride('club-logo');
+  const logo = logoOverride ?? club?.logoUrl ?? null;
   const withMaterials = !cabinet;
+  // Тренировки, экипировка, сбор и чемпионаты описаны в коде для Kickstart (#1236 Т3): у другого клуба этих блоков нет;
+  // пока паспорт грузится, их место занято заглушкой.
+  const content = useClubContent();
+  const own = content === 'own';
+  const pending = profile.status === 'loading';
   const coaches = [
     { id: 'individual' as const, name: tr('Индивидуальные') },
     { id: 'gk' as const, name: tr('Вратарские') },
@@ -219,9 +255,11 @@ export default function GuestHome({ variant = 'guest', cabinet = false, trials, 
   return (
     <div className="gv">
       <div className="gv-brand">
-        <img src="/img/club-logo.jpg" alt="" width={54} height={54} />
+        {logo
+          ? <img src={logo} alt="" width={54} height={54} />
+          : <span className="gv-logo-ph" aria-hidden="true">{club?.title.charAt(0) ?? ''}</span>}
         <div>
-          <h1>FC KickStart Tbilisi</h1>
+          <h1 aria-hidden={club ? undefined : true}>{club?.title ?? '\u00a0'}</h1>
           <small>{tr('Детская футбольная школа')}</small>
         </div>
       </div>
@@ -230,35 +268,44 @@ export default function GuestHome({ variant = 'guest', cabinet = false, trials, 
           {guest && <Hero onTrial={onTrial} />}
           {variant === 'parent' && <ParentHero onCamp={() => onOpen('camp')} />}
           <div className="gv-lineup">
-            {withAdmin && <a href={ADMIN_CHAT} target="_blank" rel="noreferrer">{tr('Написать администратору')}</a>}
+            {withAdmin && <ClubLink kind="adminChat">{tr('Написать администратору')}</ClubLink>}
             {onChangeRole && <button type="button" onClick={onChangeRole}>{guest ? tr('Выбрать роль') : tr('Сменить роль')}<span aria-hidden="true"> ›</span></button>}
             {trials === 'some' && <button type="button" onClick={onInbox}>{tr('Мои заявки')}<span aria-hidden="true"> ›</span></button>}
+            {profile.status === 'error' && <span className="gv-note">{tr('Не удалось загрузить контакты клуба')} <button type="button" onClick={profile.retry}>{tr('Повторить')}</button></span>}
             {trials === 'error' && <span className="gv-note">{tr('Не удалось проверить ваши заявки')} <button type="button" onClick={onRetry}>{tr('Повторить')}</button></span>}
           </div>
-          <div className="gv-head">
-            <h2>{tr('Филиалы')}</h2>
-            <button type="button" onClick={() => onOpen('branches')}>{tr('Все филиалы')}<span aria-hidden="true"> ›</span></button>
-          </div>
-          <div className="gv-places">
-            {BRANCHES.map(b => <a key={b.name} href={b.map} target="_blank" rel="noreferrer" aria-label={`${b.name}: ${tr('Открыть на карте')}`}>{b.name}<span aria-hidden="true"> ›</span></a>)}
-          </div>
-          <div className="gv-head"><h2>{tr('Дополнительные тренировки')}</h2></div>
-          <div className="gv-pair">
+          {/* Нет филиалов в паспорте (#1236 Э4): блока нет; пока паспорт грузится, место занято */}
+          {(profile.status === 'loading' || !!club?.branches.length) && (
+            <>
+              <div className="gv-head">
+                <h2>{tr('Филиалы')}</h2>
+                <button type="button" onClick={() => onOpen('branches')}>{tr('Все филиалы')}<span aria-hidden="true"> ›</span></button>
+              </div>
+              <div className="gv-places">
+                {club?.branches.map(b => b.map
+                  ? <a key={b.name} href={b.map} target="_blank" rel="noreferrer" aria-label={`${b.name}: ${tr('Открыть на карте')}`}>{b.name}<span aria-hidden="true"> ›</span></a>
+                  : <span key={b.name}>{b.name}</span>)}
+              </div>
+            </>
+          )}
+          {pending && <div className="gv-topic gv-skel" aria-hidden="true" />}
+          {own && <div className="gv-head"><h2>{tr('Дополнительные тренировки')}</h2></div>}
+          {own && <div className="gv-pair">
             <CoverTile id="individual" title={tr('Индивидуальные')} sub={tr('До 3 игроков на тренера')} onClick={() => onOpen('individual')} />
             <CoverTile id="gk" title={tr('Вратарские')} sub={tr('Техника и реакция')} onClick={() => onOpen('gk')} />
-          </div>
-          {withAdmin && (
+          </div>}
+          {own && withAdmin && club?.adminChatUrl && (
             <Rail
               title={tr('Тренеры')}
               items={coaches.map(c => (
-                <a key={c.id} className="gv-entry" href={ADMIN_CHAT} target="_blank" rel="noreferrer">
+                <a key={c.id} className="gv-entry" href={club.adminChatUrl!} target="_blank" rel="noreferrer">
                   <Art id={c.id} size={34} />
                   <span><b>{c.name}</b><small>{tr('Узнать, кто ведет')}<span aria-hidden="true"> ›</span></small></span>
                 </a>
               ))}
             />
           )}
-          {!guest && (
+          {own && !guest && (
             <>
               <div className="gv-head"><h2>{tr('Экипировка')}</h2></div>
               <div className="gv-one"><CoverTile id="equipment" title={tr('Экипировка')} sub={tr('Комплекты от 100 GEL')} onClick={() => onOpen('equipment')} /></div>
@@ -266,13 +313,14 @@ export default function GuestHome({ variant = 'guest', cabinet = false, trials, 
           )}
         </div>
         <div>
-          <Rail
+          {pending && <div className="gv-topic gv-skel" aria-hidden="true" />}
+          {own && <Rail
             title={tr('Сейчас в клубе')}
             items={[
               <Spot key="camp" id="camp" photoKey="camp-hero" title={CAMP.title} sub={CAMP.short} onClick={() => onOpen('camp')} />,
               <Spot key="champ" id="champ" photoKey="camp-field" title={tr('Чемпионаты')} sub={tr('Сезон 2026/27')} onClick={() => onOpen('champ')} />,
             ]}
-          />
+          />}
           <div className="gv-head">
             <h2>{tr('Жизнь клуба')}</h2>
             {withMaterials && <button type="button" onClick={() => onMaterials('news')}>{tr('Все новости')}<span aria-hidden="true"> ›</span></button>}
@@ -280,10 +328,10 @@ export default function GuestHome({ variant = 'guest', cabinet = false, trials, 
           {withMaterials && <LifeNews audience={variant === 'parent' ? 'parent' : 'guest'} onOpen={onArticle} />}
           {withMaterials && <ListRow title={tr('Турниры и матчи')} onClick={() => onMaterials('tournaments')} />}
           {withMaterials && <ListRow title={tr('Материалы клуба')} onClick={() => onMaterials('article')} />}
-          <a className="ks-row" href={CLUB_CHANNEL} target="_blank" rel="noreferrer">
+          <ClubLink kind="channel" className="ks-row">
             <span className="ks-row-main"><span className="ks-row-title">{tr('Наш канал')}</span></span>
             <span className="ks-row-end"><span className="ks-chev" aria-hidden="true" /></span>
-          </a>
+          </ClubLink>
         </div>
       </div>
     </div>

@@ -1,13 +1,14 @@
 // Публичная страница карточки игрока /card/<токен> (К3, docs/PLAYER_CARD_PUBLIC_ACCEPTANCE.md П2.1–П2.2).
-// Без входа, Telegram, сервис-воркера и хранения данных: один анонимный вызов public_player_card обычным fetch.
-// Показываются только поля, которые родитель включил (имя, фамилия только если родитель включил, позиция, номер, группа, год); фото на странице нет.
+// Без входа, Telegram, сервис-воркера и хранения данных: анонимные вызовы public_player_card и public_card_color обычным fetch.
+// Показываются только поля, которые родитель включил (имя, фамилия только если родитель включил, позиция, номер, группа, год, фото только если родитель включил, 0389).
 // Сезон на карточке: оформление макета, считается в браузере по дате, сервер его не отдает.
 // Любой текст из базы выводится через textContent. Неизвестная, отключенная и устаревшая ссылка выглядят одинаково.
 
-import { CARD_THEMES, cardAlt, drawCard, seasonLabel, type CardModel, type CardTheme } from '../lib/playerCard';
+import { CARD_THEMES, KICKSTART_BRAND, cardAlt, clubBrand, drawCard, seasonLabel, type CardModel, type CardTheme } from '../lib/playerCard';
+import { clubColorError } from '../ui/clubTheme';
 import { tbilisiToday } from '../lib/campAttention';
 
-interface PublicCard { first_name?: string; last_name?: string; theme?: string; position?: string; number?: number; group?: string; birth_year?: number }
+interface PublicCard { first_name?: string; last_name?: string; theme?: string; position?: string; number?: number; group?: string; birth_year?: number; club?: string }
 
 const TOKEN = /^[A-Za-z0-9_-]{24,200}$/;
 
@@ -36,12 +37,14 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: 
 }
 
 const isStr = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 80;
+/** Фото с сервера: base64 JPEG (до 300 КБ в player_photos). */
+const isPhoto = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 420000 && /^[A-Za-z0-9+/]+={0,2}$/.test(v);
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 3000;
 
 function isCard(v: unknown): v is PublicCard {
   const c = v as PublicCard | null;
   return Boolean(c && typeof c === 'object' && (c.first_name === undefined || isStr(c.first_name)) && (c.last_name === undefined || isStr(c.last_name)) && (c.theme === undefined || typeof c.theme === 'string') && (c.position === undefined || isStr(c.position))
-    && (c.group === undefined || isStr(c.group)) && (c.number === undefined || isInt(c.number)) && (c.birth_year === undefined || isInt(c.birth_year)));
+    && (c.group === undefined || isStr(c.group)) && (c.club === undefined || isStr(c.club)) && (c.number === undefined || isInt(c.number)) && (c.birth_year === undefined || isInt(c.birth_year)));
 }
 
 /** Стиль с сервера; неизвестный или отсутствующий дает «Классику». */
@@ -52,20 +55,41 @@ const model = (c: PublicCard): CardModel => ({
   group: c.group ?? null, year: c.birth_year !== undefined ? String(c.birth_year) : null, season: seasonLabel(tbilisiToday()), theme: themeOf(c.theme),
 });
 
-async function fetchCard(tok: string): Promise<{ data: unknown } | 'config' | 'error'> {
+async function fetchCard(tok: string, fn = 'public_player_card', signal?: AbortSignal): Promise<{ data: unknown } | 'config' | 'error'> {
   const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
   const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
   if (!url || !key) return 'config';
   try {
-    const res = await fetch(`${url}/rest/v1/rpc/public_player_card`, {
+    const res = await fetch(`${url}/rest/v1/rpc/${fn}`, {
       method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json' }, body: JSON.stringify({ tok }),
-      cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer',
+      cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal,
     });
     if (!res.ok) return 'error';
     return { data: await res.json() };
   } catch {
     return 'error';
   }
+}
+
+/** Дополнение к карточке. Карточка важнее: при ошибке, долгом ответе или без миграции его просто нет. */
+async function fetchExtra(tok: string, fn: string, ms: number): Promise<unknown> {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), ms);
+  const r = await fetchCard(tok, fn, stop.signal);
+  clearTimeout(timer);
+  return typeof r === 'object' ? r.data : null;
+}
+
+/** Цвет клуба (0394); без него остается стандартный синий. */
+async function fetchColor(tok: string): Promise<string | null> {
+  const c = await fetchExtra(tok, 'public_card_color', 2500);
+  return typeof c === 'string' && !clubColorError(c) ? c : null;
+}
+
+/** Фото ребенка (0389): сервер отдает его только если родитель включил фото. */
+async function fetchPhoto(tok: string): Promise<string | null> {
+  const p = await fetchExtra(tok, 'public_card_photo', 6000);
+  return isPhoto(p) ? `data:image/jpeg;base64,${p}` : null;
 }
 
 function message(root: HTMLElement, title: string, text: string, retry?: () => void) {
@@ -80,12 +104,15 @@ function message(root: HTMLElement, title: string, text: string, retry?: () => v
   root.replaceChildren(m);
 }
 
-async function render(root: HTMLElement, c: PublicCard) {
-  const m = model(c);
+async function render(root: HTMLElement, c: PublicCard, color: string | null, photoUrl: string | null) {
+  const m = { ...model(c), color };
+  if (c.club) document.title = `Карточка игрока · ${c.club}`;
   const main = el('main');
   const alt = cardAlt(m, false);
   try {
-    const canvas = await drawCard(m, null);
+    const brand = c.club ? clubBrand(c.club) : KICKSTART_BRAND; // club сервер отдает только у других клубов (0387)
+    // Фото не открылось: та же карточка без фото, а не текстовая замена
+    const canvas = await drawCard(m, photoUrl, brand).catch(() => (photoUrl ? drawCard(m, null, brand) : Promise.reject(new Error('draw'))));
     canvas.className = 'pcard';
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', alt);
@@ -118,7 +145,8 @@ export function mountPublicCard(root: HTMLElement, pathname: string, hash = ''):
       if (r === 'error') return message(root, 'Не удалось загрузить карточку', 'Нет связи с сервером. Попробуйте еще раз.', load);
       if (r.data === null || r.data === undefined) return dead('S');
       if (!isCard(r.data)) return message(root, 'Не удалось загрузить карточку', 'Ответ сервера не распознан. Попробуйте позже.', load);
-      await render(root, r.data);
+      const [color, photo] = await Promise.all([fetchColor(tok), fetchPhoto(tok)]);
+      await render(root, r.data, color, photo);
     } catch {
       message(root, 'Не удалось загрузить карточку', 'Нет связи с сервером. Попробуйте еще раз.', load);
     } finally {

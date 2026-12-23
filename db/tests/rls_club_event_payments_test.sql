@@ -340,6 +340,8 @@ select set_config('request.jwt.claims', '{}', true);
 
 -- ISO/CASH5. клубная изоляция платежей и кассы
 insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c002', 'Другой клуб');
+-- 0363: пока клуб был один, триггер users_default_club дал всем пользователям этот клуб; сценарий «без users.club_id» задается явно.
+update users set club_id = null;
 insert into players (id, club_id, full_name, status) values ('00000000-0000-0000-0000-000000000d99', '00000000-0000-0000-0000-00000000c002', 'Чужой', 'active');
 select as_user('00000000-0000-0000-0000-0000000000a1');
 select throws_ok($$select club_event_pay(t_ev('Платный'), '00000000-0000-0000-0000-000000000d01', 5, 'Наличные', null, gen_random_uuid())$$, '42501', 'club not determined', 'ISO5 два клуба без users.club_id: платёж закрыт');

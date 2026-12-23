@@ -763,12 +763,13 @@ main.page.ks-calm > :not(h1):not(.ks-group):not([aria-hidden]) { animation: none
 .gv, .gv * { box-sizing: border-box; }
 .gv-brand { display: flex; align-items: center; gap: 10px; margin: 3px 0 4px; }
 .gv-brand img { width: 54px; height: 54px; border-radius: 15px; flex: none; }
+.gv-brand .gv-logo-ph { width: 54px; height: 54px; border-radius: 15px; flex: none; display: grid; place-items: center; background: var(--ks-primary-subtle); color: var(--ks-primary); font-size: 24px; font-weight: 700; }
 .gv-brand h1 { font-size: clamp(19px, 5vw, 25px); letter-spacing: -0.55px; margin: 0 0 3px; overflow-wrap: anywhere; }
 .gv-brand small, .gv-topic small, .gv-entry small { display: block; color: var(--ks-text-muted); font-size: 13px; line-height: 1.35; }
 .gv-layout > div { min-width: 0; }
 .gv-hero { margin: 16px 0 0; color: #fff; border-radius: 20px; min-height: 205px; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; padding: 18px; position: relative; overflow: hidden; }
 .gv-hero strong { font-size: 25px; line-height: 1.08; letter-spacing: -0.7px; overflow-wrap: anywhere; }
-.gv-hero .ks-btn { width: auto; max-width: 100%; background: #fff; color: #25335a; margin-top: 18px; padding: 0 16px; border: 0; font-size: 14px; }
+.gv-hero .ks-btn { width: auto; max-width: 100%; background: #fff; color: var(--gv-ink, #25335a); margin-top: 18px; padding: 0 16px; border: 0; font-size: 14px; }
 .gv-lineup { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; padding: 4px 0 0; }
 .gv-lineup a, .gv-lineup button, .gv-head > button { display: inline-flex; align-items: center; background: none; border: 0; color: var(--ks-primary); font: 600 13px var(--ks-font); padding: 0; min-height: 44px; text-decoration: none; cursor: pointer; }
 .gv-note { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--ks-text-muted); font-size: 13px; }

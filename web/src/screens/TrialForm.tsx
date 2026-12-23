@@ -2,7 +2,8 @@ import { retryTicket } from '../lib/paymentRetry';
 import { useEffect, useRef, useState } from 'react';
 import { coachError } from '../lib/coach';
 import { userError } from '../lib/userError';
-import { ADMIN_CHAT, BRANCHES } from '../lib/clubInfo';
+import { useClub } from '../lib/clubProfile';
+import { ClubLink } from '../ui/ClubLinks';
 import { supabase } from '../lib/supabase';
 import { useDirtyGuard, useNav, useSubEntry } from '../nav';
 import Privacy from './Privacy';
@@ -30,6 +31,7 @@ export default function TrialForm({ startOpen = false, journey = false, restartF
   const [year, setYear] = useState('');
   const [phone, setPhone] = useState('');
   const [branch, setBranch] = useState('');
+  const branches = useClub()?.branches ?? [];
   const [agreed, setAgreed] = useState(false);
   const nav = useNav();
   const policy = Boolean(useSubEntry('policy')); // политика — запись стека: форма остается смонтированной, введенное не теряется
@@ -59,7 +61,7 @@ export default function TrialForm({ startOpen = false, journey = false, restartF
         <p className="muted">{tr('Администратор клуба свяжется с вами и предложит время пробной тренировки.')}</p>
         <p className="ks-hint">{tr('Если вы уже подавали заявку на этого ребенка за последние 24 часа, уточните изменения у администратора.')}</p>
         <div className="ks-btns">
-          <a className="ks-btn secondary" href={ADMIN_CHAT} target="_blank" rel="noreferrer">{tr('Написать администратору')}</a>
+          <ClubLink kind="adminChat" className="ks-btn secondary">{tr('Написать администратору')}</ClubLink>
           <button type="button" className="ks-btn" onClick={() => {
             setChild('');
             setYear('');
@@ -76,7 +78,7 @@ export default function TrialForm({ startOpen = false, journey = false, restartF
         <h2>{tr('Записаться на пробную тренировку')}</h2>
         <p className="muted">{tr('Оставьте данные ребенка, и администратор подберет группу и время.')}</p>
         <button type="button" className="ks-btn" onClick={() => setOpen(true)}>{tr('Записаться на пробную')}</button>
-        <a className="ks-btn secondary" href={ADMIN_CHAT} target="_blank" rel="noreferrer">{tr('Написать администратору')}</a>
+        <ClubLink kind="adminChat" className="ks-btn secondary">{tr('Написать администратору')}</ClubLink>
       </section>
     );
   }
@@ -149,7 +151,7 @@ export default function TrialForm({ startOpen = false, journey = false, restartF
           <label className="field">{tr('Удобный филиал')}
             <select value={branch} onChange={e => setBranch(e.target.value)} aria-label={tr('Удобный филиал')}>
               <option value="">{tr('Без предпочтений')}</option>
-              {BRANCHES.map(b => <option key={b.name}>{b.name}</option>)}
+              {branches.map(b => <option key={b.name}>{b.name}</option>)}
             </select>
           </label>
         </>}
@@ -186,7 +188,7 @@ export default function TrialForm({ startOpen = false, journey = false, restartF
         </>}
         {error && <div role="alert" className="error">
           <p>{error}</p>
-          <a href={ADMIN_CHAT} target="_blank" rel="noreferrer">{tr('Написать администратору')}</a>
+          <ClubLink kind="adminChat">{tr('Написать администратору')}</ClubLink>
         </div>}
         <div className="ks-btns">
           {step === 'contact' && <button type="button" className="ks-btn secondary" onClick={() => go('child')}>{tr('К данным ребенка')}</button>}

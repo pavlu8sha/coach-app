@@ -18,6 +18,8 @@ as() { printf "select set_config('role','authenticated',false), set_config('requ
 q <<SQL
 insert into clubs (id, name) values ('$CL', 'Конкурентность оплат взносов');
 insert into users (id, telegram_id, display_name, is_admin) values ('$AD', 990722, 'Админ', true);
+-- 0363: пользователи этого клуба (в общей проверочной базе клубов много, клуб по умолчанию не определяется).
+update users set club_id = '$CL' where id in ('$AD');
 insert into players (id, club_id, full_name, status) values ('$P1', '$CL', 'Игрок 1', 'active'), ('$P2', '$CL', 'Игрок 2', 'active'), ('$P3', '$CL', 'Игрок 3', 'active');
 insert into matches (id, club_id, played_on, team, opponent, kind) values
   ('$M1', '$CL', '2026-11-01', 'U9', 'А', 'friendly'), ('$M2', '$CL', '2026-11-02', 'U9', 'Б', 'friendly'), ('$M3', '$CL', '2026-11-03', 'U9', 'В', 'friendly');

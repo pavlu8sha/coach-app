@@ -1,0 +1,7 @@
+# Cash desk: payment operation extraction (#1012)
+
+The existing, required CashAuthorization capability is passed individually to all ten payment adapters, subscription discount and recovery, guest discount/waiver, subscription cancellation and method correction. Each operation uses the same RPC or table payload as master; authorization is pinned to the captured actor and abort signal. Server-side journal, audit, constraints, and cash-history protections (0410) remain authoritative. No migration or permission change.
+
+When the payment is confirmed but the subsequent discount response is lost, the UI tells the operator not to repeat payment and to verify the discount. The current UI generation owns recovery-key settlement; an old actor/route cannot settle it. The two writes are still not atomic. Equipment, match, tournament and club-event retries preserve the same in-card request key only; no new persistence guarantee is introduced. Camp and subscription retain their existing retry mechanisms.
+
+Test with synthetic data only: ten existing payment categories and exact RPC arguments; fixed full amounts for individual/goalkeeper/extra/guest/own visit; partial amounts for supported categories; guest discount reason/waiver; subscription branch receipt; repeated keys after rejected response; confirmed payment with failed/unknown discount; actor switch before/after first write, route departure, stale correction, 0410 protected source errors, true SDK pinned header/abort. No real payments or server permission changes.

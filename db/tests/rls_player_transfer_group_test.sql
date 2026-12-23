@@ -63,14 +63,14 @@ reset role;
 select is((select group_id from players where id = tx(31)), tx(2), 'T1: предпросмотр ничего не меняет (игрок)');
 select is((select count(*)::int from player_group_history where player_id = tx(31)), 2, 'T1: предпросмотр ничего не меняет (история)');
 
--- T8 ошибки без изменений
+-- T8 ошибки без изменений. С 0363 (#1236) строки чужого клуба скрыты правилом club_isolation: чужой игрок «не найден», а не «запрещён».
 select as_user(tx(11));
 select throws_ok(format($$select player_transfer_group(%L, %L, null, true)$$, tx(31), tx(3)), '42501', 'forbidden', 'T8/T11: тренер получает forbidden');
 select as_nobody();
 select throws_ok(format($$select player_transfer_group(%L, %L, null, true)$$, tx(31), tx(3)), '42501', 'forbidden', 'T8: без входа forbidden');
 select as_user(tx(10));
 select throws_ok(format($$select player_transfer_group(%L, %L, null, false)$$, tx(31), tx(62)), '42501', 'group belongs to another club', 'T8: группа другого клуба');
-select throws_ok(format($$select player_transfer_group(%L, %L, null, false)$$, tx(63), tx(3)), '42501', 'forbidden', 'T8: игрок другого клуба даже для предпросмотра');
+select throws_ok(format($$select player_transfer_group(%L, %L, null, false)$$, tx(63), tx(3)), 'P0002', 'player not found', 'T8: игрок другого клуба даже для предпросмотра');
 select throws_ok(format($$select player_transfer_group(%L, %L, null, false)$$, tx(31), tx(2)), '22023', 'same group', 'T8/T9: та же группа');
 select throws_ok(format($$select player_transfer_group(%L, null, null, true)$$, tx(31)), '22023', 'group required', 'T8: группа не указана');
 select throws_ok(format($$select player_transfer_group(%L, %L, %L, false)$$, tx(31), tx(3), dd(1)), '22023', 'date in future', 'T8: дата в будущем');
@@ -200,7 +200,7 @@ select is(player_save_group_checked(tx(38),null,jsonb_build_object('full_name','
 select is((select group_id from subscriptions where id=tx(138)),tx(3),'R2 refreshed profile edit leaves subscription attribution intact');
 select is((select full_name from players where id=tx(38)),'Обновлено штатно','R2 refreshed profile edit saves the requested name');
 select as_user(tx(61));
-select throws_ok(format($$select player_save_group_checked(%L,null,jsonb_build_object('group_id',%L),'{}'::jsonb,%L)$$,tx(38),tx(3),tx(3)),'42501','forbidden','R2 guarded editor retains current-club authorization');
+select throws_ok(format($$select player_save_group_checked(%L,null,jsonb_build_object('group_id',%L),'{}'::jsonb,%L)$$,tx(38),tx(3),tx(3)),'P0002','player not found','R2 guarded editor retains current-club authorization');
 reset role;
 -- Same price after deleting/recreating a previously unpaid subscription still changes identity.
 select as_user(tx(10));
