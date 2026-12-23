@@ -13,7 +13,8 @@ import { useCashDayReport } from './cash/useCashDayReport';
 export { PlayerDues } from './cash/PlayerDues';
 
 // «Прием оплат»: найти игрока, увидеть все, что к оплате, и принять платеж одним шагом (миграции 0023, 0034–0037).
-export default function CashDesk() {
+// mainAdmin=false: локальный администратор. Скидку месяца, скидку (закрытие без оплаты) доп. посещения и смену способа оплаты база разрешает только главному администратору, поэтому этих действий у него нет.
+export default function CashDesk({ mainAdmin = true }: { mainAdmin?: boolean } = {}) {
   // Выбранный игрок, поиск, день и способ оплаты возвращаются при смене вкладок. Введенные суммы (черновики) не сохраняются.
   const [q, setQ] = useNavState('cd.q', '');
   const [found, setFound] = useState<Pl[]>([]);
@@ -52,7 +53,7 @@ export default function CashDesk() {
               <button type="button" key={m} className={payMethod === m ? 'ks-btn' : 'ks-btn secondary'} aria-pressed={payMethod === m} onClick={() => setPayMethod(m)}>{tr(m)}</button>
             ))}
           </div>
-          <PlayerDues embedded jumps player={player} sharedMethod={payMethod} />
+          <PlayerDues embedded jumps player={player} sharedMethod={payMethod} discounts={mainAdmin} />
         </>
       ) : (
         <>
@@ -64,9 +65,11 @@ export default function CashDesk() {
           )}
         </>
       )}
-      <CashDayList day={day} onDayChange={setDay} cashDay={cashDay} retry={retry} cancelPay={cancelPay} changeMethod={changeMethod} />
+      <CashDayList day={day} onDayChange={setDay} cashDay={cashDay} retry={retry} cancelPay={cancelPay} changeMethod={mainAdmin ? changeMethod : undefined} />
       {dialog}
-      <p className="ks-muted" style={{ fontSize: 13 }}>{tr('В списке оплаты за день: абонементы, сборы, экипировка и занятия. У оплаты абонемента через «⋯» можно изменить способ или отменить ее; остальные оплаты отменяются в своих разделах.')}</p>
+      <p className="ks-muted" style={{ fontSize: 13 }}>{mainAdmin
+        ? tr('В списке оплаты за день: абонементы, сборы, экипировка и занятия. У оплаты абонемента через «⋯» можно изменить способ или отменить ее; остальные оплаты отменяются в своих разделах.')
+        : tr('В списке оплаты за день: абонементы, сборы, экипировка и занятия. Оплату абонемента можно отменить через «⋯»; остальные оплаты отменяются в своих разделах.')}</p>
     </main>
   );
 }

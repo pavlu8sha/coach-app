@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from 'react';
 import { supabase } from '../lib/supabase';
 import { diaryRequest, useDiaryAuthorization } from '../lib/diaryAuthorization';
 import { tbilisiToday } from '../lib/campAttention';
@@ -63,6 +63,18 @@ function shortDate(day: string) {
     : '';
 }
 const btn = 'ks-btn secondary';
+
+// Keep native checkbox semantics and form submission, with the same full-row
+// switch appearance as the rest of KicksApp (including inherited fieldset disable).
+function DiaryCheckbox({ label, ...props }: { label: string } & Pick<ComponentProps<'input'>, 'checked' | 'name' | 'disabled' | 'onChange'>) {
+  return (
+    <label className="ks-switch-row diary-check">
+      <span className="diary-check-label">{label}</span>
+      <input type="checkbox" {...props} />
+      <span className="ks-switch" aria-hidden="true"><span /></span>
+    </label>
+  );
+}
 // Never retain data across actor, navigation scope, camp, mode, or failed revalidation.
 function useDiary<T>(rpc: string, cid?: string, enabled = true) {
   const store = useNavStore();
@@ -598,10 +610,7 @@ function Settings({ book: b, save, edit }: { book: Book; save: Write; edit: bool
       <fieldset disabled={!edit}>
         <h2>{tr('Тренеры')}</h2>
         {b.staff.map((s) => (
-          <label key={s.id}>
-            <input type="checkbox" checked={s.enabled} onChange={() => save('staff', { id: s.id, enabled: !s.enabled })} />{' '}
-            {s.name}
-          </label>
+          <DiaryCheckbox key={s.id} label={s.name} checked={s.enabled} onChange={() => save('staff', { id: s.id, enabled: !s.enabled })} />
         ))}
         <h2>{tr('Номинации')}</h2>
         <form
@@ -628,21 +637,16 @@ function Settings({ book: b, save, edit }: { book: Book; save: Write; edit: bool
                 </option>
               ))}
           </select>
-          <label>
-            <input type="checkbox" name="winner" /> {tr('Победитель дня вместо оценки')}
-          </label>
+          <DiaryCheckbox name="winner" label={tr('Победитель дня вместо оценки')} />
           <button className={btn}>{tr('Добавить')}</button>
         </form>
         {b.categories.map((a) => (
           <section key={a.id}>
-            <label>
-              <input
-                type="checkbox"
-                checked={a.enabled}
-                onChange={() => save('category', { nomination: a.id, enabled: !a.enabled })}
-              />{' '}
-              {tr(a.name)}
-            </label>
+            <DiaryCheckbox
+              label={tr(a.name)}
+              checked={a.enabled}
+              onChange={() => save('category', { nomination: a.id, enabled: !a.enabled })}
+            />
             <details>
               <summary>{tr('Изменить')}</summary>
               <form
@@ -683,9 +687,9 @@ function Consent({ item, reload, isCurrent, actor }: { item: Choice; reload: () 
   const generation = useMemo(() => ({}), [item.id]);
   const authorization = useDiaryAuthorization(actor, generation, isCurrent);
   return (
-    <label>
-      <input
-        type="checkbox"
+    <>
+      <DiaryCheckbox
+        label={tr('Получать итоги сборов в Telegram')}
         checked={item.notify}
         disabled={busy}
         onChange={async () => {
@@ -706,10 +710,9 @@ function Consent({ item, reload, isCurrent, actor }: { item: Choice; reload: () 
             wait(false);
           }
         }}
-      />{' '}
-      {tr('Получать итоги сборов в Telegram')}
+      />
       {failed && <span role="alert">{tr('Не удалось сохранить. Повторите.')}</span>}
-    </label>
+    </>
   );
 }
 export function DiaryFamily(props: { cid: string; participant?: string }) {
