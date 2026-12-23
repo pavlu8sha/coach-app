@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0424 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0425 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1453,6 +1453,14 @@ with m(migration, applied) as (values
         and p.prosecdef and p.proconfig = array['search_path=""']
         and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 3
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.month_note_access(uuid)') and p.prosecdef and not has_function_privilege('authenticated', p.oid, 'execute'))
+  ), false)),
+  ('0425_owner_access_fixes', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_access_cash(uuid)') and p.prosecdef and p.proconfig = array['search_path=""']
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.group_name_used(uuid)') and position('lived' in p.prosrc) > 0)
+    and exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.groups') and t.tgname = 'groups_no_direct_update' and t.tgenabled = 'O')
+    and not has_table_privilege('authenticated', to_regclass('public.groups'), 'insert') and not has_table_privilege('authenticated', to_regclass('public.groups'), 'delete')
+    and not has_table_privilege('authenticated', to_regclass('public.location_admins'), 'insert') and not has_table_privilege('authenticated', to_regclass('public.location_admins'), 'delete')
   ), false)),
   ('0424_club_time_zone', coalesce((
     (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.club_currency()'), to_regprocedure('public.club_time_zone_set(uuid,text)'))

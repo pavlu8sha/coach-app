@@ -68,7 +68,7 @@ $PSQL -q -d postgres -c "drop database if exists $db424"
 # Пакет второго клуба (#1236: 0359-0363, 0367, 0368, 0376-0384, 0387) пересоздаёт функции многих старых миграций.
 # Откат идёт от новых миграций к старым, поэтому откат старой миграции проверяется на базе без этого пакета;
 # откаты самого пакета проверяются ниже своими блоками.
-club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|042[134])_ ]]; }
+club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|042[1345])_ ]]; }
 preflight_partial() {  # $1 метка, $2 шаблон пропускаемых файлов (egrep), остальные аргументы: ожидаемые NOT_APPLIED строки
   local label=$1 skip=$2; shift 2
   local pdb="${DB}_pre"
@@ -441,7 +441,8 @@ preflight_partial "без 0354" '0354_camp_broadcast_recipient_children|0368_clu
 preflight_partial "без 0355 и 0411" '0355_parents_roster_links|0411_coach_squad_read' 0355_parents_roster_links 0411_coach_squad_read
 preflight_partial "без 0423" '0423_club_currency|0424_club_time_zone' 0423_club_currency 0424_club_time_zone
 preflight_partial "без 0424" '0424_club_time_zone' 0424_club_time_zone
-preflight_partial "без 0421" '0421_club_owner_setup' 0421_club_owner_setup
+preflight_partial "без 0421" '0421_club_owner_setup|0425_owner_access_fixes' 0421_club_owner_setup 0425_owner_access_fixes
+preflight_partial "без 0425" '0425_owner_access_fixes' 0425_owner_access_fixes
 preflight_partial "без 0365" '0365_guardian_coverage' 0365_guardian_coverage
 # 0385 (цвет клуба): на базе без нее строка 0385 дает NOT_APPLIED, preflight не падает.
 preflight_partial "без 0385" '0385_club_brand_color' 0385_club_brand_color
@@ -1006,7 +1007,7 @@ rb386="${DB}_rb386"
 $PSQL -q -d postgres -c "drop database if exists $rb386" -c "create database $rb386"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb386" -f db/tests/setup_local.sql
 for f in db/migrations/*.sql; do
-  [ "$f" = db/migrations/0386_trainer_log_names.sql ] && continue
+  [[ "$f" == */0386_* || "$f" == */0424_* ]] && continue # 0424 меняет пояс в tl_add и tl_confirm, откат возвращает точные прежние тела
   $PSQL -q -v ON_ERROR_STOP=1 -d "$rb386" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0386: миграция $f не применилась"; fail=1; }
 done
 q385="select md5(string_agg(p.oid::regprocedure::text || pg_get_functiondef(p.oid) || coalesce(p.proacl::text, ''), '' order by p.oid::regprocedure::text)) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind = 'f'"
@@ -1037,7 +1038,8 @@ echo "== rollback 0353 (db/ops/rollback-0353-parent-calendar-invited-matches.sql
 rb353="${DB}_rb353"
 $PSQL -q -d postgres -c "drop database if exists $rb353" -c "create database $rb353"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f db/tests/setup_local.sql
-for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0353: миграция $f не применилась"; fail=1; }; done
+# без 0424: она меняет пояс в parent_calendar, и сверка точного тела не сойдется
+for f in db/migrations/*.sql; do [[ "$f" == */0424_* ]] && continue; $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0353: миграция $f не применилась"; fail=1; }; done
 st353() { $PSQL -q -At -d "$rb353" -f db/ops/preflight.sql | awk -F'|' '$1 == "0353_parent_calendar_invited_matches" {print $3}'; }
 if [ "$(st353)" = "APPLIED" ] \
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f db/ops/rollback-0353-parent-calendar-invited-matches.sql >/dev/null 2>&1 \
@@ -1404,6 +1406,19 @@ echo "== rollback 0359 (db/ops/rollback-0359-club-profile.sql)"
 st359() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0359_club_profile" {print $3}'; }
 st360() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0360_club_profile_short_logo" {print $3}'; }
 st362() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0362_club_invite_login" {print $3}'; }
+# Откат 0425 (исправления #1435): остальные строки не меняются; повторное применение и тест проходят. Затем 0425 снимается перед откатом 0424.
+st425() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0425_owner_access_fixes" {print $3}'; }
+echo "== rollback 0425 (db/ops/rollback-0425-owner-access-fixes.sql)"
+if [ "$(st425)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0425-owner-access-fixes.sql >/dev/null 2>&1 \
+   && [ "$(st425)" = NOT_APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0425_owner_access_fixes.sql >/dev/null 2>&1 \
+   && [ "$(st425)" = APPLIED ] \
+   && out425=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_owner_access_fixes_test.sql 2>&1) \
+   && ! printf '%s\n' "$out425" | grep -q '^not ok' && printf '%s\n' "$out425" | grep -q '^ok'; then
+  echo "ok - rollback 0425 вернул прежние функции, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
+else echo "${out425:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0425 не отработал (0425=$(st425))"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0425-owner-access-fixes.sql >/dev/null 2>&1 || { echo "not ok - rollback 0425 перед откатом 0424"; fail=1; }
 # Откат 0424 (часовой пояс): остальные строки не меняются; повторное применение и тест проходят. Затем 0424 снимается перед откатом 0423.
 st424() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0424_club_time_zone" {print $3}'; }
 echo "== rollback 0424 (db/ops/rollback-0424-club-time-zone.sql)"
