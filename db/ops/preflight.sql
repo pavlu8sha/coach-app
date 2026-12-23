@@ -1130,6 +1130,12 @@ with m(migration, applied) as (values
       and p.prosecdef and p.prosrc like '%public.tl_event_lock%' and p.prosrc like '%public.tl_legacy_admin_club%'
       and not has_function_privilege('anon', p.oid, 'execute'))
   ), false)),
+  -- 0406: гость, закрытый без оплаты, не долг у родителя (parent_dues и parent_dues_with_payment_status)
+  ('0406_guest_visit_waived_debt', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.parent_dues()'), to_regprocedure('public.parent_dues_with_payment_status()'))
+      and p.prosecdef and p.proconfig = array['search_path=public, pg_temp'] and p.prosrc like '%g.paid_amount = 0 and g.amount > 0%'
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 2
+  ), false)),
   ('0365_guardian_coverage', exists (
     select from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure('public.guardian_coverage()')
       and (select pg_catalog.count(*) from pg_catalog.pg_proc

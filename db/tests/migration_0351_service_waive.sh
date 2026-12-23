@@ -30,6 +30,8 @@ q -c "alter default privileges in schema public grant execute on functions to an
   -c "alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated, service_role"
 for f in db/migrations/*.sql; do
   [[ "$f" == "$migration" ]] && continue
+  # 0406 переписывает parent_dues поверх тела 0351 и без 0351 не применяется; её отдельно проверяет rls_guest_visit_waived_debt_test.sql.
+  [[ "$f" == db/migrations/0406_guest_visit_waived_debt.sql ]] && continue
   # Пакет второго клуба (#1236) пересоздаёт функции, тела которых 0351 сверяет дословно: в проде он применяется после 0351.
   [[ "$f" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387)_ ]] && continue
   q -f "$f" >/dev/null 2>&1 || { echo "not ok - failed to prepare $f"; exit 1; }

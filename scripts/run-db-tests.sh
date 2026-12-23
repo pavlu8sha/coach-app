@@ -71,6 +71,8 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
   $PSQL -q -v ON_ERROR_STOP=1 -d "$pdb" -f db/tests/setup_local.sql
   for f in db/migrations/*.sql; do
     # 0351 validates its exact full predecessor; deliberately incomplete fixtures stop before it.
+    # 0406 требует тела parent_dues из 0351, поэтому пропускается вместе с ней.
+    [ "$f" = db/migrations/0406_guest_visit_waived_debt.sql ] && continue
     [ "$f" = db/migrations/0351_service_waive.sql ] && continue
     # 0324 requires the exact complete diary prerequisites and canonical lease; unrelated partial fixtures omit it.
     [ "$f" = db/migrations/0324_camp_diary.sql ] && continue
@@ -448,6 +450,7 @@ for d in "$rb89" "$ref89"; do
 done
 # 0351 (#723) пересоздаёт booking_board поверх 0289: откат 0289 проверяется на базе без 0351 (откат идёт от новых к старым, сначала rollback-0351).
 for f in db/migrations/*.sql; do
+  [ "$f" = db/migrations/0406_guest_visit_waived_debt.sql ] && continue
   [ "$f" = db/migrations/0351_service_waive.sql ] && continue
   club_stack "$f" && continue
   $PSQL -q -v ON_ERROR_STOP=1 -d "$rb89" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0289: миграция $f не применилась"; fail=1; }
@@ -479,6 +482,7 @@ for d in "$rb91" "$ref91"; do
 done
 for f in db/migrations/*.sql; do
   # 0349 пересоздаёт debt_reminder_plan, а 0351 требует 0349; откат 0291 проверяем до обеих.
+  [ "$f" = db/migrations/0406_guest_visit_waived_debt.sql ] && continue
   case "$f" in db/migrations/0349_group_has_subscription.sql|db/migrations/0351_service_waive.sql) continue;; esac
   club_stack "$f" && continue
   $PSQL -q -v ON_ERROR_STOP=1 -d "$rb91" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0291: миграция $f не применилась"; fail=1; }
@@ -793,6 +797,7 @@ elif [ "$($PSQL -q -At -d "$rbdb" -c "select to_regclass('owner_private.service_
 else
   echo "not ok - rollback 0240 потерял объекты до отката 0351"; fail=1
 fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0406-guest-visit-waived-debt.sql >/dev/null 2>&1 || { echo "not ok - rollback 0406 перед rollback 0351 не отработал"; fail=1; }
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0351-service-waive.sql >/dev/null 2>&1 || { echo "not ok - rollback 0351 перед rollback 0240 не отработал"; fail=1; }
 # Порядок отката (ревью #949): пока есть объекты 0242, rollback 0240 отказывает и ничего не удаляет; сначала rollback 0242.
 if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0240-owner-foundation.sql >/dev/null 2>&1; then echo "not ok - rollback 0240 не отказал при наличии объектов 0242"; fail=1
