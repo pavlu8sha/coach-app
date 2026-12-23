@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap;
 create function tp(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-000004400' || lpad(n::text, 3, '0'))::uuid $$;
-select plan(43);
+select plan(45);
 
 insert into clubs (id, name) values (tp(1), 'Клуб И'), (tp(2), 'Другой клуб И');
 insert into users (id, telegram_id, display_name, is_admin) values (tp(3), 44000003, 'Админ И', true), (tp(4), 44000004, 'Админ другого клуба', true), (tp(5), 44000005, 'Тренер И', false),
@@ -113,6 +113,30 @@ select is((select count(*)::int from individual_skips where club_id = tp(1) and 
 select ind_autocreate('2099-11-03');
 select is(exts(1), 'IND-2099-11-08-1800-GK IND-2099-11-14-1900 IND-2099-11-15-1800 IND-2099-11-15-1800-GK', 'К-12б: автосоздание отмененное не вернуло');
 select is((select count(*)::int from audit_log where entity_id = tp(1) and action = 'individual_holiday_set' and jsonb_array_length(before->'bookings') = 5), 1, 'К-12е: журнал хранит, кто был записан');
+
+-- таблица пропусков: родитель и администратор другого клуба не видят и не меняют строки клуба И
+create temp table rls_try (k text, n int);
+grant all on rls_try to authenticated;
+create function pg_temp.try_skip(k text) returns void language plpgsql as $$
+begin
+  insert into public.individual_skips (club_id, external_id, holiday) values ('00000000-0000-0000-0000-000004400001', 'IND-2099-12-05-1900', true);
+  insert into rls_try values (k, 1);
+exception when insufficient_privilege then insert into rls_try values (k, 0);
+end $$;
+select as_user(tp(6));
+insert into rls_try select 'parent_read', count(*) from individual_skips;
+select pg_temp.try_skip('parent_insert');
+select as_user(tp(4));
+insert into rls_try select 'foreign_read', count(*) from individual_skips where club_id = tp(1);
+select pg_temp.try_skip('foreign_insert');
+select as_user(tp(3));
+insert into rls_try select 'own_read', count(*) from individual_skips where club_id = tp(1) and holiday;
+reset role;
+select is((select string_agg(k || '=' || n, ' ' order by k) from rls_try), 'foreign_insert=0 foreign_read=0 own_read=2 parent_insert=0 parent_read=0', '[public.individual_skips] rls');
+create function pg_temp.err(q text) returns text language plpgsql as $$ begin execute q; return 'ok'; exception when others then return sqlstate; end $$;
+select is(pg_temp.err($$insert into individual_skips (club_id, external_id) select club_id, external_id from individual_skips where club_id = tp(1) limit 1$$)
+  || ' ' || pg_temp.err($$insert into individual_skips (club_id, external_id, holiday) values (tp(1), 'IND-2099-12-06-1900', null)$$)
+  || ' ' || pg_temp.err($$insert into individual_skips (club_id, external_id) values (tp(99), 'IND-2099-12-06-1900')$$), '23505 23502 23503', '[public.individual_skips] constraint');
 
 -- К-12в: без оповещения и при выключенном booking.notify
 insert into individual_sessions (id, club_id, external_id, starts_at) values (tp(31), tp(1), 'IND-2099-11-21-1200', '2099-11-21 12:00'), (tp(32), tp(1), 'IND-2099-11-22-1200', '2099-11-22 12:00');

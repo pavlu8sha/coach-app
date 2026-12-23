@@ -39,6 +39,9 @@
       ],
       "test": "rls_individual_holiday_test.sql",
       "concurrency": "concurrency_individual_holiday.sh"
+    },
+    "public.individual_skips": {
+      "test": "rls_individual_holiday_test.sql"
     }
   },
   "exceptions": []
