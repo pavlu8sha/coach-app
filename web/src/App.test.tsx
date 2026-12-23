@@ -114,6 +114,7 @@ describe('тренер: переходы из «Сегодня» в журнал
 
   it('обычный вход сохраняет выбранные дату, вкладку и группу, возвращая фокус на «Все отметки»', async () => {
     render(<App />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Сегодня' }));
     const opener = await chooseJournalState();
     await waitFor(() => expect(opener).toHaveFocus());
     fireEvent.click(opener);
@@ -125,6 +126,7 @@ describe('тренер: переходы из «Сегодня» в журнал
 
   it('переход с занятия намеренно меняет все три поля на его дату, группу и вкладку', async () => {
     render(<App />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Сегодня' }));
     await chooseJournalState();
     fireEvent.click(await screen.findByRole('button', { name: /16:00.*U9/ }));
     expect(await date()).toHaveValue(lessonDay);
@@ -139,8 +141,8 @@ describe('нижняя панель по ролям', () => {
     fake.db.coach_groups = CG;
     fake.db.groups = GROUPS;
     render(<App />);
-    expect(await labels()).toEqual(['Сегодня', 'Матчи', 'Посещаемость', 'Учет', 'Группа']);
-    expect(await current()).toEqual(['Сегодня']);
+    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Учет', 'Группа']);
+    expect(await current()).toEqual(['Отметки']);
     fireEvent.click((await bar()).getByRole('button', { name: 'Посещаемость' }));
     expect(await current()).toEqual(['Посещаемость']);
   });
@@ -166,7 +168,7 @@ describe('нижняя панель по ролям', () => {
     fake.db.groups = GROUPS;
     fake.db.player_guardians = [{ user_id: 'u', player_id: 'p1', consent_revoked_at: null, players: { id: 'p1', full_name: 'Аня' } }];
     render(<App />);
-    expect(await labels()).toEqual(['Сегодня', 'Матчи', 'Посещаемость', 'Учет', 'Группа']);
+    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Учет', 'Группа']);
     expect(screen.getByText('Режим: тренер')).toBeInTheDocument();
   });
 
@@ -184,8 +186,8 @@ describe('нижняя панель по ролям', () => {
     render(<App />);
     expect(await labels()).toEqual(['Ребенок', 'Расписание', 'Матчи', 'Оплата', 'Профиль']);
     fireEvent.click(await screen.findByRole('button', { name: 'Вернуться к тренеру' }));
-    expect(await labels()).toEqual(['Сегодня', 'Матчи', 'Посещаемость', 'Учет', 'Группа']);
-    expect(await current()).toEqual(['Сегодня']);
+    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Учет', 'Группа']);
+    expect(await current()).toEqual(['Отметки']);
     try { localStorage.removeItem('ks.parentMode'); } catch { /* нет хранилища */ }
   });
 
@@ -195,7 +197,7 @@ describe('нижняя панель по ролям', () => {
     fake.db.coach_groups = CG;
     fake.db.groups = GROUPS;
     const a = render(<App />);
-    expect(await labels()).toEqual(['Сегодня', 'Матчи', 'Посещаемость', 'Учет', 'Группа']);
+    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Учет', 'Группа']);
     expect(screen.queryByText(/Режим:/)).not.toBeInTheDocument();
     a.unmount();
     fake.db.coach_groups = [];
@@ -218,7 +220,7 @@ describe('нижняя панель по ролям', () => {
     fake.db.groups = GROUPS;
     fake.rpc.my_locations = () => ['Исани', 'Отрачала'];
     render(<App />);
-    expect(await labels()).toEqual(['Сегодня', 'Матчи', 'Посещаемость', 'Учет', 'Группа', 'Касса']);
+    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Учет', 'Группа', 'Касса']);
     fireEvent.click((await bar()).getByRole('button', { name: 'Касса' }));
     expect(await screen.findByText('Касса: Исани, Отрачала')).toBeInTheDocument();
   });
@@ -349,7 +351,7 @@ describe('кнопка из бота открывает «Запись на за
     fake.db.groups = GROUPS;
     open();
     const a = render(<App />);
-    expect(await current()).toEqual(['Сегодня']);
+    expect(await current()).toEqual(['Отметки']);
     expect(screen.queryByRole('heading', { name: 'Запись на занятия' })).toBeNull();
     a.unmount();
     fake.db.coach_groups = [];

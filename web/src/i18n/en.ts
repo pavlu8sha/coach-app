@@ -973,6 +973,7 @@ export const EN: Record<string, string> = {
   // Тренер: экраны занятий, матчей, событий, взносов, учета
   'Не удалось загрузить расписание': 'Couldn\'t load the schedule',
   'Отметки': 'Roll call',
+  'Раздел отметок': 'Roll call section',
   'Тип занятий': 'Session type',
   'Индивидуальные': 'Individual',
   'Дата': 'Date',

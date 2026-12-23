@@ -111,6 +111,7 @@ it('К6, К8: после смены клуба приложение открыв
     return report(p_block === 'matches' ? [{ ...first, opponent: club === 'club-a' ? 'Соперник А' : 'Соперник Б' }] : [], club);
   };
   render(<App />);
+  fireEvent.click(await screen.findByRole('tab', { name: 'Сегодня' }));
   await screen.findByRole('button', { name: /Соперник А/ });
   club = 'club-b';
   hold = true;
@@ -118,11 +119,13 @@ it('К6, К8: после смены клуба приложение открыв
   fake.db.groups = [{ id: 'b', name: 'Группа клуба Б' }];
   fake.db.coach_groups = [{ user_id: 'coach', groups: fake.db.groups[0] }];
   act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  await waitFor(() => expect(screen.getByRole('tab', { name: 'Сегодня' })).toHaveAttribute('aria-selected', 'false')); // открылось заново, на списке
+  fireEvent.click(screen.getByRole('tab', { name: 'Сегодня' }));
   await screen.findByRole('button', { name: /Соперник Б/ });
   expect(screen.queryByText(/Соперник А/)).toBeNull();
   await act(async () => release(report([{ gid: 'a', mine: true, day, name: 'Группа клуба А', time: '10:00', original: '10:00', location: null, missing: 1, total: 1 }])));
   expect(screen.queryByText(/Группа клуба А/)).toBeNull();
-  expect(within(screen.getByRole('navigation', { name: 'Разделы' })).getByRole('button', { name: 'Сегодня' })).toBeInTheDocument();
+  expect(within(screen.getByRole('navigation', { name: 'Разделы' })).getByRole('button', { name: 'Отметки' })).toBeInTheDocument();
 });
 
 it('rejects a report lacking the same-snapshot club metadata', async () => {

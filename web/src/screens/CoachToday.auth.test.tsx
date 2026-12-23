@@ -14,6 +14,8 @@ const report = (items: unknown[]) => ({ day, assigned: true, items });
 const attested = (r: ReturnType<typeof report>, block: string) => ({ ...r, club_id: club, time_zone: 'Asia/Tbilisi', week_start: '2026-03-09', week_end: '2026-03-15', items: block === 'matches' || block === 'club-matches' ? r.items.map(m => ({ opponent: null, venue: null, ...m as object })) : r.items });
 const navigation = () => screen.getByRole('navigation', { name: 'Разделы' });
 const marks = () => screen.getByRole('button', { name: 'Все отметки' });
+// Вкладка тренера открывает список «Отметки» (К18); «Сегодня» — вторая вкладка сверху.
+const openToday = async () => fireEvent.click(await screen.findByRole('tab', { name: 'Сегодня' }));
 
 function deferred<T>() {
   let release!: (value: T) => void;
@@ -54,7 +56,7 @@ afterEach(() => auth.restore());
 
 async function parentScreen() {
   await waitFor(() => expect(within(navigation()).getByRole('button', { name: 'Оплата' })).toBeInTheDocument());
-  expect(within(navigation()).queryByRole('button', { name: 'Сегодня' })).toBeNull();
+  expect(within(navigation()).queryByRole('button', { name: 'Отметки' })).toBeNull();
   expect(within(navigation()).queryByRole('button', { name: 'Группа' })).toBeNull();
   expect(screen.queryByRole('heading', { name: 'Сегодня', level: 1 })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Все отметки' })).toBeNull();
@@ -65,6 +67,7 @@ async function parentScreen() {
 
 it('removes the rendered coach report and its action buttons when a parent session is verified', async () => {
   render(<App />);
+  await openToday();
   await screen.findByRole('button', { name: /Соперник А/ });
   const oldMarks = marks();
   await auth.change('SIGNED_IN', parent);
@@ -79,6 +82,7 @@ it('discards a delayed block from the prior verified account without issuing coa
     return p_block === 'pending' ? pending.promise : report(p_block === 'match' ? [match] : []);
   };
   render(<App />);
+  await openToday();
   await screen.findByRole('button', { name: /Соперник А/ });
   await auth.change('SIGNED_IN', parent);
   await parentScreen();
@@ -88,6 +92,7 @@ it('discards a delayed block from the prior verified account without issuing coa
 
 it('drops the open journal and does not leave the former coach form mounted in the parent cabinet', async () => {
   render(<App />);
+  await openToday();
   fireEvent.click(await screen.findByRole('button', { name: 'Все отметки' }));
   const date = await screen.findByLabelText('Дата');
   await auth.change('SIGNED_IN', parent);
@@ -106,6 +111,7 @@ it('does not continue a pending match read after changing accounts', async () =>
     return report(p_block === 'match' ? [match] : [lesson]);
   };
   render(<App />);
+  await openToday();
   fireEvent.click(await screen.findByRole('button', { name: /Соперник А/ }));
   await waitFor(() => expect(matchReads).toBe(2));
   await auth.change('SIGNED_IN', parent);
@@ -124,6 +130,7 @@ it('retains the same-UID report on refresh but discards old reads even if that U
       : report(p_block === 'match' ? (initial ? [match] : [{ ...match, opponent: 'Новый матч' }]) : []);
   };
   render(<App />);
+  await openToday();
   const original = await screen.findByRole('button', { name: /Соперник А/ });
   const started = calls.length;
   await auth.change('TOKEN_REFRESHED', coach);
@@ -134,6 +141,8 @@ it('retains the same-UID report on refresh but discards old reads even if that U
   expect(screen.queryByRole('navigation', { name: 'Разделы' })).toBeNull();
   initial = false;
   await auth.change('SIGNED_IN', coach);
+  await waitFor(() => expect(screen.getByRole('tab', { name: 'Сегодня' })).toHaveAttribute('aria-selected', 'false')); // новый вход открывает список
+  await openToday();
   await screen.findByRole('button', { name: /Новый матч/ });
   expect(original.isConnected).toBe(false);
   await act(async () => old.release(report([lesson])));
@@ -165,6 +174,7 @@ it('keeps both normal attendance mutations for the same verified coach', async (
   fake.rpc.open_session = () => { writers.push(fake.user?.id); return 'synthetic-session'; };
   fake.rpc.mark_attendance = () => { writers.push(fake.user?.id); return null; };
   render(<App />);
+  await openToday();
   fireEvent.click(await selectAttendance());
   expect(await screen.findByText(/Отметки сохранены/)).toBeInTheDocument();
   expect(writers).toEqual([coach, coach]);
@@ -176,6 +186,7 @@ it('does not start the second attendance mutation after the actor changes mid-sa
   const opened = deferred<string>();
   fake.rpc.open_session = () => opened.promise;
   render(<App />);
+  await openToday();
   fireEvent.click(await selectAttendance());
   await waitFor(() => expect(fake.rpcCalls('open_session')).toHaveLength(1));
   await auth.change('SIGNED_IN', adminB);
@@ -188,6 +199,7 @@ it('does not start the second attendance mutation after the actor changes mid-sa
 it('does not send the first mutation when the SDK session no longer belongs to the verified actor', async () => {
   seedTraining();
   render(<App />);
+  await openToday();
   const save = await selectAttendance();
   const unauthorized = vi.spyOn(supabase.auth, 'getSession').mockResolvedValueOnce({
     data: { session: { user: { id: adminB }, access_token: 'synthetic-other-session' } }, error: null,
@@ -207,6 +219,7 @@ it('does not carry a pending match save into a fee synchronization after switchi
   const save = deferred<string>();
   fake.rpc.save_match = () => save.promise;
   render(<App />);
+  await openToday();
   fireEvent.click(await screen.findByRole('button', { name: /Соперник А/ }));
   await screen.findByText('Игрок тренировки');
   const played = screen.getByRole('checkbox', { name: 'Игрок тренировки' });
@@ -224,6 +237,7 @@ it('stops the guest addition when the preparatory attendance request returns in 
   const opened = deferred<string>();
   fake.rpc.open_session = () => opened.promise;
   render(<App />);
+  await openToday();
   fireEvent.click((await screen.findAllByRole('button', { name: /15:00 · Учебная А/ }))[0]);
   fireEvent.change(await screen.findByLabelText('Добавить гостя'), { target: { value: 'Гость' } });
   await screen.findByText('Гость тренировки');
@@ -240,6 +254,7 @@ it('applies the same filter to sessions and match from the Today tab; an unrelat
   fake.rpc.coach_today = ({p_block}) => report(p_block==='match' ? [match] : p_block==='day' ? [lesson, other] : []);
   fake.rpc.coach_today_club_match = () => report([{team:'U12',opponent:'Соперник клуба',day,time:'16:00',venue:'Парк'}]);
   render(<App />);
+  await openToday();
   await screen.findByRole('button',{name:/Соперник А/});
   expect(screen.queryByText(/U12/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Весь клуб' }));
@@ -256,6 +271,7 @@ it('never renders a delayed club summary into the incoming parent account', asyn
   const old = deferred<ReturnType<typeof report>>();
   fake.rpc.coach_today_club_match = () => old.promise;
   render(<App />);
+  await openToday();
   await screen.findByRole('button',{name:/Соперник А/});
   fireEvent.click(screen.getByRole('button', { name: 'Весь клуб' }));
   await waitFor(() => expect(fake.rpcCalls('coach_today_club').filter(a => a.p_block === 'club-matches')).toHaveLength(1));
@@ -291,6 +307,7 @@ it.each([
 ])('opens existing %s journal, not the same-day regular slot, and saves only to %s', async (time, sid, preexisting) => {
   seedSpecialToday();
   render(<App />);
+  await openToday();
   const title = new RegExp('^' + time + ' · Учебная А');
   fireEvent.click((await screen.findAllByRole('button', { name: title }))[0]);
   expect(await screen.findByRole('heading', { name: time === '10:30' ? /Перенос вместо/ : 'Внеплановая тренировка'})).toBeVisible();
@@ -309,6 +326,7 @@ it.each([
 it('shows a moved source without controls and keeps the club special and match as summaries', async () => {
   seedSpecialToday();
   render(<App />);
+  await openToday();
   expect((await screen.findAllByText(/Перенесено на.*09:30/))[0]).toBeVisible();
   expect(screen.queryByRole('button', { name: /09:00 · Учебная А/ })).toBeNull();
   expect(screen.queryByText('Соседняя группа')).toBeNull();
@@ -322,6 +340,7 @@ it('shows a moved source without controls and keeps the club special and match a
 it('does not recreate a moved session that was selected and then removed', async () => {
   seedSpecialToday();
   render(<App />);
+  await openToday();
   fireEvent.click((await screen.findAllByRole('button', {name:/^10:30 · Учебная А/}))[0]);
   const roster = await screen.findByRole('group', {name:'Посещаемость: Игрок тренировки'});
   fireEvent.click(within(roster).getByRole('button', {name:'Был'}));
@@ -338,6 +357,7 @@ it('does not use an old report to mask a real schedule error', async () => {
   fake.rpc.coach_today_schedule = ({p_block}) => p_block === 'day'
     ? {error:{code:'42501',message:'forbidden'}} : report([]);
   render(<App />);
+  await openToday();
   expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить этот раздел');
   expect(fake.rpcCalls('coach_today')).toEqual([]);
 });
@@ -345,6 +365,7 @@ it('does not use an old report to mask a real schedule error', async () => {
 it('drops a selected special journal when the coach signs out while the existing target is checked', async () => {
   seedSpecialToday();
   render(<App />);
+  await openToday();
   fireEvent.click((await screen.findAllByRole('button', {name:/^10:30 · Учебная А/}))[0]);
   const roster = await screen.findByRole('group', {name:'Посещаемость: Игрок тренировки'});
   fireEvent.click(within(roster).getByRole('button', {name:'Был'}));
