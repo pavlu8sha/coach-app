@@ -1,0 +1,43 @@
+name: Exact catalogue identity bridge native proof
+on:
+  push:
+    branches: [ci/1329-catalog-identity-0427-proof]
+permissions:
+  contents: read
+jobs:
+  exact-contract-full-backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: cf3f5e742cf101439f4b7e9c58fe3e66de40edeb
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact candidate and reviewed baseline
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = cf3f5e742cf101439f4b7e9c58fe3e66de40edeb
+          test "$(git rev-parse HEAD^{tree})" = 94bb13bf01c8ad70083bb7dfb9e17924d267d7f5
+          git merge-base --is-ancestor 74a38a9a7e9f4b043aa3d0100d067fc04f6587c3 HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Local PostgreSQL and pgTAP
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib postgresql-*-pgtap
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
+      - name: Compare exact public contracts
+        env:
+          DB_CONTRACT_BASE_SHA: 74a38a9a7e9f4b043aa3d0100d067fc04f6587c3
+          PGHOST: /var/run/postgresql
+          PGUSER: runner
+        run: scripts/check-db-contracts.sh
+      - name: Full migrations and pgTAP
+        run: PSQL="psql -h /var/run/postgresql -U runner" scripts/run-db-tests.sh
+      - name: Local encrypted backup
+        run: |
+          sudo apt-get install -y age
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "alter role runner password 'ci-only'"
+          BACKUP_IT_PG_URL=postgresql://runner@localhost:5432 PGPASSWORD=ci-only node --test tests/ops/backup-integration.test.mjs
