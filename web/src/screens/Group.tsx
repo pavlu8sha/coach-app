@@ -14,6 +14,7 @@ import { BackNav } from '../ui/nav';
 import { Failure } from './Message';
 import QuarterNotes from './QuarterNotes';
 import { noteQuarters, todayTbilisi } from '../lib/quarter';
+import PlayerProgress from './PlayerProgress';
 import PointsLedger from './PointsLedger';
 import LangSwitch from '../ui/LangSwitch';
 import ThemePreference from '../ui/ThemePreference';
@@ -159,6 +160,7 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
   const [req, setReq] = useState(() => crypto.randomUUID());
   const [cancelId, setCancelId] = useState<string | null>(null);
   const [reason, setReason] = useState('');
+  const [progress, setProgress] = useState(false); // «Прогресс» (#1088, П8): грузится только после нажатия
 
   useEffect(() => {
     void (async () => {
@@ -242,6 +244,8 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
       <p className="muted" style={{ marginBottom: 12 }}>{ledger
         ? <>{tr('Всего: {total} {word}', { total, word: plural(total) })}{ledger.count > 0 ? tr(' · начислений: {count}', { count: ledger.count }) : ''}</>
         : <span className="ks-points-line" role="status" aria-label={tr('Загрузка')} />}</p>
+      <button type="button" className="ks-btn secondary" style={{ marginBottom: 12 }} aria-expanded={progress} onClick={() => setProgress(v => !v)}>{progress ? tr('Скрыть прогресс') : tr('Прогресс')}</button>
+      {progress && <PlayerProgress playerId={player.id} />}
 
       <h2 className="ks-sub">{tr('Ручные баллы')}</h2>
       {manual === undefined && !manualError ? <PointsFormSkeleton /> : !manual ? (

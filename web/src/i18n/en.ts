@@ -899,6 +899,7 @@ export const EN: Record<string, string> = {
   'Настройки действуют, пока включены сообщения от бота.': 'The settings apply while bot messages are on.',
   'Оценка {letter}': 'Rating {letter}',
   'Прогресс': 'Progress',
+  'Скрыть прогресс': 'Hide progress',
   'Не удалось загрузить прогресс': 'Could not load progress',
   'Не удалось обновить, показаны сохраненные данные.': 'Could not refresh, showing saved data.',
   'Оценки матчей': 'Match ratings',
