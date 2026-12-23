@@ -13,10 +13,12 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 // 0186 пересоздаёт export_my_data (тело 0173): поле отзыва показывается родителю в разделе children выгрузки, доступ по parent_access_ok.
 // 0199 пересоздаёт decide_link (тело 0173): два вхождения в ветке «on conflict do update» — прежнее поведение для родителей вне новой модели; потолок опекунов считается через parent_access_ok.
 // 0236 сохраняет прежнее поведение revoke_consent вне новой модели; оба вхождения проверяются отдельно ниже — только в legacy-ветке.
+// 0380 пересоздаёт decide_link (тело 0199 без изменений, добавлена только проверка клуба): те же два вхождения.
 const MIGRATION_DATA_ONLY = {
   '0186_points_legacy_off.sql': 3,
   '0199_link_guardian_cap.sql': 2,
   '0236_revoke_consent_idempotent.sql': 2,
+  '0380_club_isolation_players.sql': 2,
 };
 
 test('миграции после 0173 не содержат consent_revoked_at', () => {

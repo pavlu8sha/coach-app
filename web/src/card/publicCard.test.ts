@@ -67,11 +67,27 @@ describe('публичная карточка: рисуется canvas без bl
     expect(root.querySelector('img')).toBeNull();
     expect(createUrl).not.toHaveBeenCalled();
   });
+  it('этап 4, Т4: у другого клуба его название вместо KICKSTART; у Kickstart подпись прежняя', async () => {
+    const texts: string[] = [];
+    const ctx = new Proxy({}, { get: (_t, k) => k === 'fillText' ? (s: string) => { texts.push(s); } : k === 'measureText' ? () => ({ width: 10 }) : () => ({ addColorStop: () => {} }), set: () => true });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never);
+    vi.stubGlobal('Image', class { onload: () => void = () => {}; onerror: () => void = () => {}; set src(_v: string) { queueMicrotask(() => this.onerror()); } });
+    api({ first_name: 'Аня', club: 'Академия Б' });
+    const root = mount('/card', `#${TOK}`);
+    await waitFor(() => expect(root.querySelector('canvas.pcard')).not.toBeNull());
+    expect(texts).toContain('АКАДЕМИЯ Б');
+    expect(texts.join('')).not.toContain('KICKSTART');
+    texts.length = 0;
+    api({ first_name: 'Аня' });
+    const k = mount('/card', `#${TOK}`);
+    await waitFor(() => expect(k.querySelector('canvas.pcard')).not.toBeNull());
+    expect(texts).toContain('KICKSTART');
+  });
 });
 
 describe('публичная карточка', () => {
   beforeEach(() => { vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null); }); // jsdom не рисует: страница показывает те же поля текстом
-  it('П2.2: включенные поля показываются, лишнего нет; запрос анонимный, без кэша и без referrer', async () => {
+  it('П2.2: включенные поля показываются, лишнего нет; запросы анонимные, без кэша и без referrer', async () => {
     api({ first_name: 'Аня', position: 'Нападающий', number: 10, group: 'U10-A', birth_year: 2016 });
     const root = mount(`/card/${TOK}`);
     await waitFor(() => expect(screen.getByLabelText(/Карточка игрока: Аня/)).toBeInTheDocument());
@@ -80,13 +96,15 @@ describe('публичная карточка', () => {
     expect(t).toContain('U10-A');
     expect(t).toContain('Номер 10');
     expect(t).toContain('Год рождения 2016');
-    expect(calls).toHaveLength(1);
-    expect(calls[0].url).toBe('http://fake.supabase/rest/v1/rpc/public_player_card');
-    expect(JSON.parse(String(calls[0].init.body))).toEqual({ tok: TOK });
-    expect(calls[0].init.cache).toBe('no-store');
-    expect(calls[0].init.credentials).toBe('omit');
-    expect(calls[0].init.referrerPolicy).toBe('no-referrer');
-    expect((calls[0].init.headers as Record<string, string>).Authorization).toBeUndefined();
+    // второй вызов отдает только цвет клуба (0394)
+    expect(calls.map(c => c.url)).toEqual(['http://fake.supabase/rest/v1/rpc/public_player_card', 'http://fake.supabase/rest/v1/rpc/public_card_color']);
+    for (const c of calls) {
+      expect(JSON.parse(String(c.init.body))).toEqual({ tok: TOK });
+      expect(c.init.cache).toBe('no-store');
+      expect(c.init.credentials).toBe('omit');
+      expect(c.init.referrerPolicy).toBe('no-referrer');
+      expect((c.init.headers as Record<string, string>).Authorization).toBeUndefined();
+    }
   });
 
   it('П2.2: отсутствующее поле не превращается в нуль или прочерк', async () => {
@@ -163,5 +181,25 @@ describe('публичная карточка: стиль и фамилия (028
       await waitFor(() => expect(themes.length).toBeGreaterThan(['premium', 'dynamic', 'gold', undefined].indexOf(t as never)));
     }
     expect(themes).toEqual(['premium', 'dynamic', 'classic', 'classic']);
+  });
+});
+
+describe('публичная карточка: цвет клуба (0394, Ц22)', () => {
+  const colorOf = async (answer: () => Promise<Response>) => {
+    const colors: (string | null | undefined)[] = [];
+    vi.spyOn(card, 'drawCard').mockImplementation(async m => { colors.push(m.color); return document.createElement('canvas'); });
+    vi.stubGlobal('fetch', vi.fn((url: string) => (url.endsWith('/public_card_color') ? answer() : Promise.resolve(new Response(JSON.stringify({ first_name: 'Аня' }), { status: 200 })))));
+    const root = mount(`/card/${TOK}`);
+    await waitFor(() => expect(root.querySelector('canvas.pcard')).not.toBeNull());
+    return colors;
+  };
+  it('карточка рисуется один раз и сразу в цвете клуба', async () => {
+    expect(await colorOf(async () => new Response('"#c8102e"', { status: 200 }))).toEqual(['#c8102e']);
+  });
+  it('нет цвета, миграция не применена, сбой сети, чужое значение: стандартная карточка', async () => {
+    expect(await colorOf(async () => new Response('null', { status: 200 }))).toEqual([null]);
+    expect(await colorOf(async () => new Response('{"code":"PGRST202"}', { status: 404 }))).toEqual([null]);
+    expect(await colorOf(async () => { throw new Error('net'); })).toEqual([null]);
+    expect(await colorOf(async () => new Response('"red"', { status: 200 }))).toEqual([null]);
   });
 });

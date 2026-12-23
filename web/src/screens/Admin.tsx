@@ -1,12 +1,13 @@
 import { SectionTabs } from '../ui/SectionTabs';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useNavState } from '../nav';
+import { useNav, useNavState, useNavStore } from '../nav';
 import { supabase } from '../lib/supabase';
-import { EmptyState } from '../ui/components';
+import { EmptyState, ListRow } from '../ui/components';
 import { ConfirmSheet, useConfirm } from '../ui/ConfirmSheet';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { Failure, Loading } from './Message';
 import ParentsRoster from './ParentsRoster';
+import { VerifiedPlayers } from './Players';
 import { errMsg } from '../lib/coach';
 import { tr } from '../i18n';
 
@@ -26,7 +27,11 @@ interface GuardianRow { player_id: string; user_id: string; users: { display_nam
 interface Del { id: string; created_at: string; users: { display_name: string | null; telegram_id: number } | null }
 
 // Подтверждение связей «родитель — ребенок». Видно только администратору (проверяет и база).
-export default function Admin() {
+export default function Admin({ canOpenGuardianCoverage = false }: { canOpenGuardianCoverage?: boolean } = {}) {
+  const nav = useNav();
+  const store = useNavStore();
+  const coverageOpen = nav.top.screen === 'requests.guardian.coverage';
+  const sectionEntry = Math.max(0, nav.entries.findIndex(e => e.screen === 'section' && e.params.id === 'requests'));
   const [rows, setRows] = useState<Pending[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -48,7 +53,7 @@ export default function Admin() {
     if (!rejectInFlight.current) setReject(null);
   }, []);
   const [hints, setHints] = useState<Record<string, Hint>>({});
-  const [tab, setTab] = useNavState<'requests' | 'parents'>('ad.tab', 'requests', { persist: { kind: 'enum', values: ['requests', 'parents'] } });
+  const [tab, setTab] = useNavState<'requests' | 'parents'>('ad.tab', 'requests', { entry: sectionEntry, persist: { kind: 'enum', values: ['requests', 'parents'] } });
 
   const load = useCallback(async () => {
     const r = await supabase
@@ -149,11 +154,13 @@ export default function Admin() {
     }
   };
 
+  if (coverageOpen) return <VerifiedPlayers coverageBack={nav.back} />;
   if (error) return <Failure title={tr('Не удалось загрузить запросы')} text={error} onRetry={() => { setError(null); void load(); }} />;
   if (!rows) return <Loading title={tr('Запросы родителей')} />;
   return (
     <main className="page">
       <h1>{tr('Запросы родителей')}</h1>
+      {canOpenGuardianCoverage && <div className="ks-card"><ListRow icon="users" title={tr('Дети без привязки')} sub={[tr('Игроки · Привязки родителей')]} onClick={() => { if (store.top(nav.root).screen !== 'requests.guardian.coverage') nav.push('requests.guardian.coverage'); }} /></div>}
       <SectionTabs label={tr('Раздел')} value={tab} onChange={setTab} items={[{ value: 'requests', label: `${tr('Запросы')}${rows.length ? ` (${rows.length})` : ''}` }, { value: 'parents', label: tr('Родители') }]}>
         {tab === 'parents' && <ParentsRoster />}
         {dialog}

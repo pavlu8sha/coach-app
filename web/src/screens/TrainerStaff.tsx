@@ -168,16 +168,21 @@ function StaffRow({ s, period }: { s: StatRow; period: Period }) {
   return (
     <details className="ks-card" open={open}>
       <summary className="ks-disclosure" aria-expanded={open} onClick={e => { e.preventDefault(); setOpen(o => !o); }}>{head}</summary>
-      {err ? <p className="error">{err}</p> : !list ? <Loading /> : (
-        <ul style={{ listStyle: 'none', margin: '10px 0 0', padding: '4px 0 0', borderTop: '1px solid var(--ks-border)' }}>
-          {list.map(x => (
-            <li key={x.id} style={{ display: 'flex', alignItems: 'baseline', gap: 10, padding: '5px 0' }}>
-              <span style={{ flex: '1 1 0', minWidth: 0, overflowWrap: 'anywhere' }}>{fmtShort(x.held_on)} · {x.group_label}</span>
-              {s.hours !== null && x.hours ? <b style={{ flex: 'none', whiteSpace: 'nowrap' }}>{fmtHours(x.hours)}</b> : null}
+      {open && (err ? <p className="error">{err}</p> : (
+        <div className="ks-held-list" aria-busy={!list} role={!list ? 'status' : undefined} aria-label={!list ? tr('Загрузка') : undefined}>
+          {!list ? Array.from({ length: Math.min(s.trainings, 500) }, (_, i) => (
+            <div className="ks-held-row" aria-hidden="true" key={i}>
+              <span><i className="ks-held-line date" /></span>
+              {s.hours !== null && <b><i className="ks-held-line hrs" /></b>}
+            </div>
+          )) : <ul>{list.map(x => (
+            <li className="ks-held-row" key={x.id}>
+              <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{fmtShort(x.held_on)} · {x.group_label}</span>
+              {s.hours !== null && x.hours ? <b>{fmtHours(x.hours)}</b> : null}
             </li>
-          ))}
-        </ul>
-      )}
+          ))}</ul>}
+        </div>
+      ))}
     </details>
   );
 }

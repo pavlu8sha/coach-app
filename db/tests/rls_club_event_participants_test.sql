@@ -382,6 +382,8 @@ select is((select count(*)::int from pg_proc where proname like 'club\_event\_%'
 
 -- ===== ISO. клубная изоляция участников =====
 insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c002', 'Другой клуб');
+-- 0363: пока клуб был один, триггер users_default_club дал всем пользователям этот клуб; сценарий «без users.club_id» задается явно.
+update users set club_id = null;
 insert into players (id, club_id, full_name, status) values ('00000000-0000-0000-0000-000000000d99', '00000000-0000-0000-0000-00000000c002', 'Чужой', 'active');
 insert into groups (id, club_id, name) values ('00000000-0000-0000-0000-0000000000e9', '00000000-0000-0000-0000-00000000c002', 'Чужая группа');
 select as_user('00000000-0000-0000-0000-0000000000a1');
