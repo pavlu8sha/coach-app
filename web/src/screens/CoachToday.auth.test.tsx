@@ -9,7 +9,8 @@ const parent = 'parent-b';
 const day = '2026-03-11';
 const lesson = { gid: 'a-group', mine: true, day, name: 'Учебная А', time: '15:00', original: '15:00', location: 'Стадион', missing: 2, total: 3 };
 const match = { id: 'a-match', team: lesson.name, opponent: 'Соперник А', day, time: '19:00' };
-const report = (items: unknown[]) => ({ day, assigned: true, items });
+const club = 'synthetic-coach-club';
+const report = (items: unknown[]) => ({ club_id: club, day, assigned: true, items });
 const navigation = () => screen.getByRole('navigation', { name: 'Разделы' });
 const marks = () => screen.getByRole('button', { name: 'Все отметки' });
 
@@ -22,15 +23,16 @@ function deferred<T>() {
 let auth: ReturnType<typeof mockShellAuth>;
 let calls: string[];
 beforeEach(() => {
+  fake.rpc.coach_today_week_matches = args => args.p_scope === 'club' ? fake.rpc.coach_today_club_match?.({}) ?? report([]) : fake.rpc.coach_today?.({ p_block: 'match' }) ?? report([]);
   fake.user = { id: coach };
   fake.db.users = [
-    { id: coach, is_admin: false, chosen_role: 'coach' },
+    { id: coach, is_admin: false, chosen_role: 'coach', club_id: club },
     { id: parent, is_admin: false, chosen_role: 'parent' },
   ];
-  fake.db.groups = [{ id: lesson.gid, name: lesson.name }];
+  fake.db.groups = [{ id: lesson.gid, name: lesson.name, club_id: club }];
   fake.db.coach_groups = [{ user_id: coach, groups: fake.db.groups[0] }];
   fake.db.player_guardians = [{ user_id: parent, players: { id: 'b-child', full_name: 'Ученик Б' } }];
-  fake.db.matches = [{ ...match, lifecycle_status: 'published', played_on: day, starts_at: '2099-03-11T15:00:00Z' }];
+  fake.db.matches = [{ ...match, club_id: club, lifecycle_status: 'published', played_on: day, starts_at: '2099-03-11T15:00:00Z' }];
   calls = [];
   fake.rpc.coach_today = ({ p_block }) => {
     calls.push(fake.user?.id ?? 'signed-out');
@@ -246,7 +248,7 @@ it('never renders a delayed club summary into the incoming parent account', asyn
   render(<App />);
   await screen.findByRole('button',{name:/Соперник А/});
   fireEvent.click(screen.getByRole('button', { name: 'Весь клуб' }));
-  await waitFor(() => expect(fake.rpcCalls('coach_today_club_match')).toHaveLength(1));
+  await waitFor(() => expect(fake.rpcCalls('coach_today_week_matches').filter(a => a.p_scope === 'club')).toHaveLength(1));
   await auth.change('SIGNED_IN', parent);
   await parentScreen();
   await act(async () => old.release(report([{team:'U12',opponent:'Поздний матч клуба',day,time:'17:00'}])));
@@ -300,11 +302,13 @@ it('shows a moved source without controls and keeps the club special and match a
   expect((await screen.findAllByText(/Перенесено на.*09:30/))[0]).toBeVisible();
   expect(screen.queryByRole('button', { name: /09:00 · Учебная А/ })).toBeNull();
   expect(screen.queryByText('Соседняя группа')).toBeNull();
+  await waitFor(() => expect(fake.rpcCalls('coach_today_week_matches')).toEqual([{ p_scope: 'mine' }]));
   fireEvent.click(screen.getByRole('button', { name: 'Весь клуб' }));
   expect(await screen.findByText('11:30 · Соседняя группа')).toBeVisible();
   expect(await screen.findByText(/Соперник клуба/)).toBeVisible();
   expect(screen.queryByRole('button', { name: /Соперник клуба|Соседняя группа/ })).toBeNull();
-  expect(fake.rpcCalls('coach_today')).toEqual([{p_block:'match'}]);
+  expect(fake.rpcCalls('coach_today')).toEqual([]);
+  expect(fake.rpcCalls('coach_today_week_matches').map(a => a.p_scope)).toEqual(['mine', 'club']);
 });
 
 it('does not recreate a moved session that was selected and then removed', async () => {
@@ -327,7 +331,8 @@ it('does not use an old report to mask a real schedule error', async () => {
     ? {error:{code:'42501',message:'forbidden'}} : report([]);
   render(<App />);
   expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить этот раздел');
-  expect(fake.rpcCalls('coach_today')).toEqual([{p_block:'match'}]);
+  expect(fake.rpcCalls('coach_today')).toEqual([]);
+  await waitFor(() => expect(fake.rpcCalls('coach_today_week_matches')).toEqual([{p_scope:'mine'}]));
 });
 
 it('drops a selected special journal when the coach signs out while the existing target is checked', async () => {

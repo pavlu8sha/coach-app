@@ -1,11 +1,16 @@
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import CoachToday from './CoachToday';
 
 const groups = [{ id: 'a', name: 'U10' }];
 const row = { gid: 'a', mine: true, day: '2026-03-03', name: 'U10', time: '15:00', original: '14:00', location: 'Park', missing: 1, total: 3 };
 const data = (items: unknown[]) => ({ day: row.day, assigned: true, items });
+// Test fixture delegates to the existing per-block data producers, not
+// production legacy RPC fallback. The weekly endpoint is the only caller.
+beforeEach(() => { fake.rpc.coach_today_week_matches = args =>
+  args.p_scope === 'club' ? fake.rpc.coach_today_club_match?.({}) ?? data([])
+    : fake.rpc.coach_today?.({ p_block: 'match' }) ?? data([]); });
 it('preserves the club filter through the journal without giving other groups actions', async () => {
   fake.rpc.coach_today_club_match = () => data([]);
   fake.rpc.coach_today = ({ p_block }) => data(p_block === 'day' ? [row, { ...row, name: 'U11', mine: false, gid: null }] : []);
@@ -14,12 +19,13 @@ it('preserves the club filter through the journal without giving other groups ac
   expect(screen.queryByText(/U11/)).toBeNull();
   fireEvent.click(screen.getByText('Весь клуб'));
   expect(screen.getByText(/U11/).closest('button')).toBeNull();
+  await screen.findByText('До конца недели матчей нет');
   fireEvent.click(screen.getByText(/U10/));
   await screen.findByText('Назад');
   fireEvent.click(screen.getByText('Назад'));
   await screen.findByText(/U11/);
-  expect(fake.rpcCalls('coach_today')).toHaveLength(5);
-  expect(fake.rpcCalls('coach_today_club_match')).toHaveLength(2);
+  expect(fake.rpcCalls('coach_today')).toHaveLength(4);
+  await waitFor(() => expect(fake.rpcCalls('coach_today_week_matches').filter(a => a.p_scope === 'club')).toHaveLength(2));
 });
 it('retries only the failed block without hiding the match or inventing attendance', async () => {
   let fail = true;
@@ -31,7 +37,7 @@ it('retries only the failed block without hiding the match or inventing attendan
   fail = false;
   fireEvent.click(screen.getByText('Повторить'));
   await screen.findByText('Нет незакрытых занятий');
-  expect(fake.rpcCalls('coach_today')).toHaveLength(4);
+  expect(fake.rpcCalls('coach_today')).toHaveLength(3);
 });
 it('shows loading before any results', () => {
   fake.hang = true;
@@ -128,9 +134,9 @@ it('discards a late club response, never shows a stale actionable match, and ret
   expect(screen.queryByText(/Club first/)).toBeNull();
   fake.rpc.coach_today_club_match = () => ({ error: { code: 'PGRST202', message: 'not found' } });
   fireEvent.click(screen.getByRole('button', { name: 'Весь клуб' }));
-  await screen.findByText('Просмотр матчей всего клуба пока недоступен');
+  await screen.findByText('Список матчей недели пока недоступен');
   expect(screen.queryByText(/Test FC/)).toBeNull();
-  expect(screen.queryByText('Нет предстоящих опубликованных матчей клуба')).toBeNull();
+  expect(screen.queryByText('До конца недели матчей нет')).toBeNull();
   fake.rpc.coach_today_club_match = () => data([club]);
   fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
   expect((await screen.findByText('U11 — Club first')).closest('button')).toBeNull();
@@ -138,14 +144,14 @@ it('discards a late club response, never shows a stale actionable match, and ret
   expect(fake.rpcCalls('coach_today').filter(a => a.p_block === 'pending')).toHaveLength(1);
 });
 
-it('has different truthful empty states in both modes', async () => {
+it('has a truthful weekly empty state in both modes', async () => {
   fake.rpc.coach_today = () => data([]);
   fake.rpc.coach_today_club_match = () => data([]);
   render(<CoachToday groups={groups} />);
-  await screen.findByText('Нет опубликованных матчей ваших групп');
+  await screen.findByText('До конца недели матчей нет');
   fireEvent.click(screen.getByRole('button', { name: 'Весь клуб' }));
-  await screen.findByText('Нет предстоящих опубликованных матчей клуба');
-  expect(screen.queryByText('Нет опубликованных матчей ваших групп')).toBeNull();
+  await screen.findByText('До конца недели матчей нет');
+  expect(screen.getAllByText('До конца недели матчей нет')).toHaveLength(1);
 });
 
 it('preserves club mode and keyboard focus when the club match is also the actionable personal match', async () => {
@@ -157,7 +163,7 @@ it('preserves club mode and keyboard focus when the club match is also the actio
   fireEvent.click(screen.getByRole('button', { name: 'Весь клуб' }));
   fireEvent.click(await screen.findByRole('button',{name:/Test FC/}));
   await screen.findByRole('heading',{name:/Test FC/});
-  expect(fake.rpcCalls('coach_today').filter(a => a.p_block === 'match')).toHaveLength(2);
+  expect(fake.rpcCalls('coach_today_week_matches').filter(a => a.p_scope === 'mine')).toHaveLength(3);
   fireEvent.click(screen.getByRole('button',{name:'Назад'}));
   expect(screen.getByRole('button', { name: 'Весь клуб' })).toHaveAttribute('aria-pressed', 'true');
   await waitFor(() => expect(screen.getByRole('button',{name:/Test FC/})).toHaveFocus());
@@ -167,7 +173,7 @@ it('#1399: «Мои / Весь клуб» — группа кнопок-филь
   fake.rpc.coach_today = () => data([]);
   fake.rpc.coach_today_club_match = () => data([]);
   render(<CoachToday groups={groups} />);
-  const group = await screen.findByRole('group', { name: 'Тренировки и ближайший матч' });
+  const group = await screen.findByRole('group', { name: 'Тренировки и матчи недели' });
   const pressed = () => within(group).getAllByRole('button').map(b => b.getAttribute('aria-pressed'));
   expect(screen.queryByRole('tablist')).toBeNull();
   expect(pressed()).toEqual(['true', 'false']);
