@@ -4662,7 +4662,6 @@ export const EN: Record<string, string> = {
   'Название площадки не длиннее 60 знаков.': 'Venue name: 60 characters at most.',
   'Найти человека': 'Find a person',
   'Например: U10': 'For example: U10',
-  'Не удалось загрузить группы': 'Could not load groups',
   'Не удалось загрузить доступ': 'Could not load access',
   'Не указана': 'Not set',
   'Площадка': 'Venue',
