@@ -481,6 +481,8 @@ preflight_partial "без 0400" '0400_subscription_month_player_lock' 0400_subsc
 preflight_partial "без 0354" '0354_camp_broadcast_recipient_children|0368_club_isolation_camps' 0354_camp_broadcast_recipient_children
 preflight_partial "без 0355 и 0411" '0355_parents_roster_links|0411_coach_squad_read' 0355_parents_roster_links 0411_coach_squad_read
 preflight_partial "без 0365" '0365_guardian_coverage' 0365_guardian_coverage
+# 0369 (#893, отмененные матчи вне сводки): на базе без нее строка 0369 дает NOT_APPLIED, preflight не падает.
+preflight_partial "без 0369" '0369_match_stats_not_cancelled' 0369_match_stats_not_cancelled
 # 0385 (цвет клуба): на базе без нее строка 0385 дает NOT_APPLIED, preflight не падает.
 preflight_partial "без 0385" '0385_club_brand_color' 0385_club_brand_color
 # 0394 (цвет публичной карточки): на базе без нее строка 0394 дает NOT_APPLIED, preflight не падает.
@@ -1728,6 +1730,25 @@ if [ "$(st359)" = APPLIED ] \
    && ! printf '%s\n' "$out359" | grep -q '^not ok' && printf '%s\n' "$out359" | grep -q '^ok'; then
   echo "ok - rollback 0359 убрал паспорт клуба, preflight NOT_APPLIED; повторное применение дает APPLIED и тест паспорта проходит"
 else echo "${out359:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0359 не отработал (0359=$(st359))"; fail=1; fi
+# Откат 0369 (#893): match_stats снова как в 0082 (без условия lifecycle_status), preflight NOT_APPLIED;
+# повторное применение возвращает APPLIED и тест 0369 проходит.
+echo "== rollback 0369 (db/ops/rollback-0369-match-stats-not-cancelled.sql)"
+rb369="${DB}_rb369"
+$PSQL -q -d postgres -c "drop database if exists $rb369" -c "create database $rb369"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb369" -f db/tests/setup_local.sql
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$rb369" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0369: миграция $f не применилась"; fail=1; }
+st369() { $PSQL -q -At -d "$rb369" -f db/ops/preflight.sql | awk -F'|' '$1 == "0369_match_stats_not_cancelled" {print $3}'; }
+if [ "$(st369)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb369" -f db/ops/rollback-0369-match-stats-not-cancelled.sql >/dev/null 2>&1 \
+   && [ "$(st369)" = NOT_APPLIED ] \
+   && [ "$($PSQL -q -At -d "$rb369" -c "select prosrc not like '%lifecycle_status%' from pg_proc where oid = to_regprocedure('public.match_stats(date,date,text)')")" = t ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb369" -f db/migrations/0369_match_stats_not_cancelled.sql >/dev/null 2>&1 \
+   && [ "$(st369)" = APPLIED ] \
+   && out369=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$rb369" -f db/tests/rls_match_stats_not_cancelled_test.sql 2>&1) \
+   && ! printf '%s\n' "$out369" | grep -q '^not ok' && printf '%s\n' "$out369" | grep -q '^ok'; then
+  echo "ok - rollback 0369 вернул match_stats из 0082, preflight NOT_APPLIED; повторное применение дает APPLIED и тест 0369 проходит"
+else echo "${out369:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0369 не отработал (0369=$(st369))"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb369"
 # Откат 0385 (цвет клуба): сохраненный цвет удален, 0321 остается APPLIED; повторное применение возвращает APPLIED и тест проходит.
 # 0420 (Д9): бэкап, откат и возобновление 0324 узнают обе версии camp_diary_write; откат 0420 возвращает тело 0324, повторное применение работает.
 echo "== rollback 0420 (db/ops/rollback-0420-camp-diary-parallel.sql)"
