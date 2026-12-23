@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fmtDate, groupInOrder, plural } from '../lib/coach';
 import {
-  CONSENT_VERSION, SKILLS, checkVideoFile, homeworkError, hwRpc, loadHomeworkState, sendVideo, skillLabel,
+  CONSENT_VERSION, SKILLS, checkVideoFile, cleanupVideos, homeworkError, hwRpc, loadHomeworkState, sendVideo, skillLabel,
   type FamilyTask, type FamilyView, type Submission, type SubmissionStatus, type UploadProgress,
 } from '../lib/homework';
 import { useDirtyGuard, useNav, useSubEntry } from '../nav';
@@ -63,7 +63,7 @@ export default function HomeworkFamily({ playerId, onBack }: { playerId: string;
   if (!view.enabled) return <main className="page hw-page">{back}<h1>{tr('Домашние задания')}</h1><EmptyState icon="calendar" title={tr('Раздел сейчас выключен')} text={tr('Клуб временно не выдает домашние задания.')} />
     {error && <p className="error" role="alert">{error}</p>}
     {view.can_consent && (view.consent || view.my_consent) && <Consent view={view} playerId={playerId} reload={load} />}
-    {view.history.length > 0 && <><h2>{tr('Мои видео')}</h2><div className="hw-list">{view.history.map(h => <Sent key={h.id} item={h} mayWithdraw={view.can_submit} reload={load} />)}</div></>}
+    {view.history.length > 0 && <><h2>{tr('Мои видео')}</h2><div className="hw-list">{view.history.map(h => <Sent key={h.id} item={h} playerId={playerId} mayWithdraw={view.can_submit} reload={load} />)}</div></>}
   </main>;
 
   const lastOf = (id: string) => view.history.find(h => h.task_id === id); // сервер отдает новые первыми
@@ -127,6 +127,7 @@ function Consent({ view, playerId, reload }: { view: FamilyView; playerId: strin
     setError(null);
     try {
       await hwRpc('homework_consent_set', { p: playerId, p_on: on, p_version: CONSENT_VERSION });
+      if (!on) void cleanupVideos(playerId);
       await reload();
     } catch (e) {
       setError(homeworkError(e));
@@ -191,7 +192,7 @@ function Task({ task, view, playerId, reload }: { task: FamilyTask; view: Family
       {!view.consent && canSend && <Consent view={view} playerId={playerId} reload={reload} />}
       {view.consent && canSend && <Send task={task} playerId={playerId} again={Boolean(last)} reload={reload} />}
       {history.length > 0 && <h2>{tr('Мои видео')}</h2>}
-      <div className="hw-list">{history.map(h => <Sent key={h.id} item={h} mayWithdraw={view.can_submit} reload={reload} />)}</div>
+      <div className="hw-list">{history.map(h => <Sent key={h.id} item={h} playerId={playerId} mayWithdraw={view.can_submit} reload={reload} />)}</div>
     </>
   );
 }
@@ -253,7 +254,7 @@ function Send({ task, playerId, again, reload }: { task: FamilyTask; playerId: s
   );
 }
 
-function Sent({ item, mayWithdraw, reload }: { item: Submission; mayWithdraw: boolean; reload: () => Promise<void> }) {
+function Sent({ item, playerId, mayWithdraw, reload }: { item: Submission; playerId: string; mayWithdraw: boolean; reload: () => Promise<void> }) {
   const { ask, dialog } = useConfirm();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -263,6 +264,7 @@ function Sent({ item, mayWithdraw, reload }: { item: Submission; mayWithdraw: bo
     setError(null);
     try {
       await hwRpc('homework_withdraw', { p_id: item.id });
+      void cleanupVideos(playerId);
     } catch (e) {
       setError(homeworkError(e));
     }

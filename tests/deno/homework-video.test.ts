@@ -8,12 +8,15 @@ const PATH = `${PLAYER}/${ID}.mp4`;
 const USER = "Bearer user-jwt";
 const SERVICE = "Bearer test-service-role-key";
 const MP4 = new Uint8Array(2000);
+// ftyp 24 + moov 976 + mdat 1000
 MP4.set([0, 0, 0, 24, ...new TextEncoder().encode("ftypisom")]);
+MP4.set([0, 0, 3, 208, ...new TextEncoder().encode("moov")], 24);
+MP4.set([0, 0, 3, 232, ...new TextEncoder().encode("mdat")], 1000);
 
 type Seen = { call: string; auth: string; body: unknown };
 Deno.test("homework-video: загрузка, проверка, просмотр и удаление", async (t) => {
   const rpc: Record<string, { data?: unknown; error?: { code: string; message: string } }> = {};
-  const st = { file: MP4 as Uint8Array | null, removeStatus: 200 };
+  const st = { file: MP4 as Uint8Array | null, removeStatus: 200, onSign: null as null | (() => void) };
   let seen = [] as Seen[];
   const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
   const fake = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
@@ -27,11 +30,13 @@ Deno.test("homework-video: загрузка, проверка, просмотр 
     const s = "/storage/v1/object/";
     if (req.method === "POST" && path === `${s}upload/sign/homework/${PATH}`) return json({ url: `/object/upload/sign/homework/${PATH}?token=up` });
     if (req.method === "POST" && path === `${s}sign/homework/${PATH}`) {
+      st.onSign?.();
       return st.file ? json({ signedURL: `/object/sign/homework/${PATH}?token=down` }) : json({ statusCode: "404", error: "not_found", message: "Object not found" }, 400);
     }
     if (req.method === "GET" && path === `${s}sign/homework/${PATH}`) {
-      const part = st.file!.slice(0, 32);
-      return new Response(part, { status: 206, headers: { "Content-Range": `bytes 0-${part.length - 1}/${st.file!.length}` } });
+      const [, a, b] = /bytes=(\d+)-(\d+)/.exec(req.headers.get("range")!)!;
+      const part = st.file!.slice(Number(a), Number(b) + 1);
+      return new Response(part, { status: 206, headers: { "Content-Range": `bytes ${a}-${Number(a) + part.length - 1}/${st.file!.length}` } });
     }
     if (req.method === "DELETE" && path === `${s}homework`) return st.removeStatus === 200 ? json([]) : json({ message: "down" }, st.removeStatus);
     return json({ message: "unexpected" }, 404);
@@ -84,6 +89,21 @@ Deno.test("homework-video: загрузка, проверка, просмотр 
       assert.equal(seen[0].auth, USER);
     });
 
+    await t.step("finish: оборванный файл не принят; отзыв за время загрузки останавливает отправку", async () => {
+      st.file = MP4.slice(0, 1500);
+      rpc.homework_submit_finish = { data: "failed" };
+      const cut = await call({ action: "finish", id: ID });
+      assert.deepEqual([cut.status, cut.data], [400, { error: "not_video" }]);
+      assert.deepEqual(seen.at(-1)!.body, { p_id: ID, p_ok: false, p_size: 1500 });
+      st.file = MP4;
+      const size = await call({ action: "finish", id: ID }); // файл цел, но база не приняла размер
+      assert.deepEqual([size.status, size.data], [409, { error: "not_uploaded" }]);
+      rpc.homework_submit_finish = { data: "withdrawn" };
+      const off = await call({ action: "finish", id: ID });
+      assert.deepEqual([off.status, off.data], [409, { error: "stopped" }]);
+      rpc.homework_submit_finish = { data: "failed" };
+    });
+
     await t.step("finish: не видео отклоняется, отсутствующий файл можно догрузить", async () => {
       st.file = new TextEncoder().encode("<html><script>alert(1)</script></html>");
       const r = await call({ action: "finish", id: ID });
@@ -107,6 +127,29 @@ Deno.test("homework-video: загрузка, проверка, просмотр 
       rpc.homework_video_path = { error: { code: "42501", message: "forbidden" } };
       assert.equal((await call({ action: "view", id: ID })).status, 403);
       assert.equal(seen.length, 1);
+    });
+
+    await t.step("view: согласие отозвали, пока подписывалась ссылка: ссылка не отдается", async () => {
+      rpc.homework_video_path = { data: PATH };
+      st.onSign = () => { rpc.homework_video_path = { error: { code: "42501", message: "forbidden" } }; };
+      const r = await call({ action: "view", id: ID });
+      st.onSign = null;
+      assert.deepEqual([r.status, r.data], [403, { error: "forbidden" }]);
+      assert.equal(seen.length, 3);
+    });
+
+    await t.step("cleanup: семья удаляет отозванное сразу; чужому отказ до хранилища", async () => {
+      rpc.homework_purge_list = { data: [{ id: ID, path: PATH }] };
+      rpc.homework_purge_done = { data: 1 };
+      rpc.homework_player = { data: {} };
+      const r = await call({ action: "cleanup", player: PLAYER });
+      assert.deepEqual([r.status, r.data], [200, { ok: true }]);
+      assert.equal(seen[0].auth, USER);
+      assert.ok(calls().some((c) => c.startsWith("DELETE ")));
+      rpc.homework_player = { error: { code: "42501", message: "forbidden" } };
+      assert.equal((await call({ action: "cleanup", player: PLAYER })).status, 403);
+      assert.equal(seen.length, 1);
+      assert.equal((await call({ action: "cleanup", player: PLAYER }, {})).status, 401);
     });
 
     await t.step("purge: только по секрету; сбой хранилища не отмечает файлы удаленными", async () => {

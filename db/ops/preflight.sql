@@ -1461,8 +1461,9 @@ with m(migration, applied) as (values
     (select count(*) from pg_class c where c.relnamespace = 'public'::regnamespace and c.relrowsecurity
        and c.relname in ('homework_tasks', 'homework_assignments', 'homework_video_consents', 'homework_submissions')
        and not has_table_privilege('anon', c.oid, 'select,insert,update,delete') and not has_table_privilege('authenticated', c.oid, 'select,insert,update,delete')) = 4
-    and (select count(*) = 29 and bool_and(p.prosecdef and p.proconfig = array['search_path=""'] and not has_function_privilege('anon', p.oid, 'execute'))
+    and (select count(*) = 31 and bool_and(p.prosecdef and p.proconfig = array['search_path=""'] and not has_function_privilege('anon', p.oid, 'execute'))
            from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'homework\_%')
+    and (select count(*) from pg_trigger t where t.tgrelid in (to_regclass('public.player_guardians'), to_regclass('public.parental_consents')) and t.tgname = 'homework_access_changed' and t.tgenabled = 'O') = 2
     and exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.homework_assignments') and t.tgname = 'homework_assignment_guard' and t.tgenabled = 'O')
     and (select count(*) from pg_constraint k where k.conrelid = to_regclass('public.homework_submissions') and k.contype = 'f' and cardinality(k.conkey) = 2) = 2
     and has_function_privilege('authenticated', to_regprocedure('public.homework_video_path(uuid)'), 'execute')

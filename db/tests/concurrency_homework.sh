@@ -90,6 +90,18 @@ twice a1 "homework_task_save('${P}15', '{\"title\":\"Правка\",\"skill\":\"
 check "одновременная правка задания не создаёт второе" "1 5" "select count(*) filter (where title='Правка') || ' ' || count(*) from homework_tasks where club_id='${P}c1'"
 twice a1 "homework_task_status('${P}15', 'archived')"; none "двойная архивация"
 check "двойная архивация" archived "select status from homework_tasks where id='${P}15'"
+# Д5/В10: отзыв общего согласия и завершение отправки одновременно, в обоих порядках: видео у тренера не остаётся, разрешение не оживает
+race() { # $1 что идёт первым, $2 номер строки
+  q -c "insert into homework_video_consents (player_id, parent_id, granted, text_version) values ('${P}f1','${P}d1',true,'v1') on conflict (player_id, parent_id) do update set granted = true;
+        insert into homework_submissions (id, club_id, task_id, player_id, storage_path, mime, size_bytes, submitted_by, purge_after) values ('${P}$2','${P}c1','${P}14','${P}f1','conc/$2','video/mp4',10,'${P}d1',now() + interval '3 hours')" >/dev/null
+  local revoke="begin; delete from player_guardians where player_id='${P}f1' and user_id='${P}d1'; select pg_sleep(0.6); commit;" finish; finish="$(srv) select homework_submit_finish('${P}$2', true, 10); select pg_sleep(0.6); commit;"
+  if [ "$1" = revoke ]; then (echo "$revoke" | $PSQL -At -d "$DB" >"$out/t1" 2>&1) & sleep 0.2; (echo "$finish" | $PSQL -At -d "$DB" >"$out/t2" 2>&1) &
+  else (echo "$finish" | $PSQL -At -d "$DB" >"$out/t1" 2>&1) & sleep 0.2; (echo "$revoke" | $PSQL -At -d "$DB" >"$out/t2" 2>&1) & fi; wait
+  q -c "insert into player_guardians (player_id, user_id, consent_version, consent_given_at) values ('${P}f1','${P}d1','hw-conc',now())" >/dev/null
+  check "отзыв доступа и завершение отправки, первым $1" "withdrawn false" "select status || ' ' || homework_consent_ok('${P}f1') from homework_submissions where id='${P}$2'"
+}
+race revoke 31; race finish 32
+q -c "insert into homework_video_consents (player_id, parent_id, granted, text_version) values ('${P}f1','${P}d1',true,'v1') on conflict do nothing" >/dev/null
 twice a1 "homework_set_enabled(false)"; none "двойное выключение раздела"
 check "двойное выключение раздела" "1 off" "select count(*) || ' ' || min(value) from club_settings where club_id='${P}c1' and key='homework.enabled'"
 twice d1 "homework_consent_set('${P}f1', false, 'v1')"; none "двойной отзыв согласия"

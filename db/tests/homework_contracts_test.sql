@@ -158,5 +158,12 @@ select pg_temp.act('d1');
 select throws_ok($$insert into points_ledger (club_id) values (null)$$, '42501', null, '[public.points_ledger] rls');
 reset role;
 
+-- ===== Триггеры на связях и согласиях: отзыв в клубе 1 не трогает клуб 2 =====
+reset role;
+create temp table before3 as select pg_temp.snap(2) as h;
+delete from player_guardians where player_id = pg_temp.id('f1');
+select is((select count(*)::int from homework_video_consents where player_id = pg_temp.id('f1')), 0, '[public.player_guardians] constraint: удаление связи снимает разрешение на видео');
+select is(pg_temp.snap(2), (select h from before3), 'отзыв в клубе 1 данные клуба 2 не меняет');
+
 select * from finish();
 rollback;

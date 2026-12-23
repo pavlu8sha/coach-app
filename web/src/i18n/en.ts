@@ -4583,6 +4583,8 @@ export const EN: Record<string, string> = {
   'Видео по этому заданию уже на проверке.': 'A video for this task is already being reviewed.',
   'Это задание пока закрыто.': 'This task is still locked.',
   'Слишком много видео на проверке или попыток за сутки. Подождите ответа тренера.': 'Too many videos in review or attempts today. Wait for the coach’s reply.',
+  'Отправка остановлена: разрешение на видео отозвано или раздел недоступен.': 'Sending stopped: the video permission was withdrawn or this section is unavailable.',
+  'Вы вошли под другим аккаунтом. Выберите видео и отправьте его еще раз.': 'You are signed in with a different account. Choose the video and send it again.',
   'Загрузка устарела. Отправьте видео еще раз.': 'The upload has expired. Send the video again.',
   'Это видео уже проверено.': 'This video has already been reviewed.',
   'Видео больше не ждет проверки.': 'This video is no longer waiting for review.',
