@@ -17,6 +17,8 @@ interface Saved { cancelled: number; skipped_marked: number; skipped_already: nu
 interface Cleared { cleared: number; queued: number }
 
 const fam = (n: number) => trn(n, ['семья', 'семьи', 'семей'], ['family', 'families']);
+// «оповестить 101 семью»: винительный падеж для кнопки
+const famAcc = (n: number) => trn(n, ['семью', 'семьи', 'семей'], ['family', 'families']);
 const rpcError = (e: { message: string }) => coachError(e.message);
 
 export default function ScheduleHoliday({ onBack, onSaved }: { onBack: () => void; onSaved: () => void }) {
@@ -202,7 +204,7 @@ export default function ScheduleHoliday({ onBack, onSaved }: { onBack: () => voi
           <div className="ks-btns" style={{ display: 'grid', gap: 8 }}>
             {notify && canNotify ? (
               <>
-                <button type="button" className="ks-btn" disabled={busy || total === 0} onClick={() => save(true)}>{tr('Отменить и оповестить {families} {x}', { families: preview.families, x: fam(preview.families) })}</button>
+                <button type="button" className="ks-btn" disabled={busy || total === 0} onClick={() => save(true)}>{tr('Отменить и оповестить {families} {x}', { families: preview.families, x: famAcc(preview.families) })}</button>
                 <button type="button" className="ks-btn secondary" disabled={busy || total === 0} onClick={() => save(false)}>{tr('Отменить без оповещения')}</button>
               </>
             ) : (

@@ -199,7 +199,7 @@ function ExtraBody() {
       <h1>{tr('Дополнительные')}</h1>
       <SectionTabs label={tr('Раздел')} value={tab} onChange={v => { setListing(null); setDebts(null); setTab(v); }} items={[{ value: 'next', label: tr('Предстоящие') }, { value: 'past', label: tr('Прошедшие') }, { value: 'debt', label: tr('Долги') }]}>
       <div style={{ height: 10 }} />
-      {tab !== 'debt' && <button type="button" className="ks-btn" onClick={() => nav.push('new')}>{tr('Новая тренировка')}</button>}
+      {tab !== 'debt' && <button type="button" className="ks-btn" style={{ marginBottom: 12 }} onClick={() => nav.push('new')}>{tr('Новая тренировка')}</button>}
       {tab === 'debt' ? (
         !debts ? <Loading /> : byPlayer.size === 0 ? (
           <EmptyState icon="users" title={tr('Долгов нет')} text={tr('По прошедшим тренировкам нет открытых долгов.')} />
