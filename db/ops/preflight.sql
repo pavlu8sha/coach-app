@@ -1191,15 +1191,15 @@ with m(migration, applied) as (values
       and z.proname in ('player_transfer_group','player_save_group_checked')) = 2
     and not exists (
       select 1 from (values
-        ('public.player_transfer_group(uuid,uuid,date,boolean,jsonb)', array['p','new_group','d','apply','p_expected'], 'jsonb'::pg_catalog.regtype, '661ec3200f97937d71cf3d0c4f8a6900e5869362f3f0c556673eff8a7cd5f817'),
-        ('public.player_save_group_checked(uuid,uuid,jsonb,jsonb,uuid,boolean)', array['p_id','p_club','p_row','p_profile','p_expected_group','p_keep_jersey'], 'uuid'::pg_catalog.regtype, 'f5aa36d3488066adf7fd3a3a892d2a3c7c9fbd1dd0d01f559d615f691589297a')
+        ('public.player_transfer_group(uuid,uuid,date,boolean,jsonb)', array['p','new_group','d','apply','p_expected'], 'jsonb'::pg_catalog.regtype, array['661ec3200f97937d71cf3d0c4f8a6900e5869362f3f0c556673eff8a7cd5f817', '25b2a9a93a29be6c75a30b242906357df563db22633df62cfeb2a2777b13d779']),
+        ('public.player_save_group_checked(uuid,uuid,jsonb,jsonb,uuid,boolean)', array['p_id','p_club','p_row','p_profile','p_expected_group','p_keep_jersey'], 'uuid'::pg_catalog.regtype, array['f5aa36d3488066adf7fd3a3a892d2a3c7c9fbd1dd0d01f559d615f691589297a'])
       ) spec(signature,args,result,digest)
       where not exists (
         select 1 from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure(spec.signature)
           and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='plpgsql')
           and not p.prosecdef and not p.proretset and not p.proisstrict and p.provolatile='v'
           and p.proretType=spec.result and p.proargnames=spec.args and p.proconfig=array['search_path=""']
-          and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')=spec.digest
+          and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')=any(spec.digest)
           and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
           and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
           and not pg_catalog.has_function_privilege('service_role',p.oid,'execute')
@@ -1576,6 +1576,35 @@ with m(migration, applied) as (values
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
       and not has_function_privilege('service_role', p.oid, 'execute')
     from pg_proc p where p.oid = to_regprocedure('public.coach_history(date)')
+  ), false)),
+  ('0395_cash_handover_notify', coalesce((
+    to_regprocedure('owner_private.cash_notify_event()') is not null
+    and to_regprocedure('owner_private.cash_notify_enabled(uuid)') is not null
+    and to_regprocedure('owner_private.cash_notify_amt(numeric)') is not null
+    and exists (select 1 from pg_proc where oid = to_regprocedure('owner_private.cash_notify_event()') and prosecdef and proconfig = array['search_path=""'])
+    and not has_function_privilege('authenticated', to_regprocedure('owner_private.cash_notify_event()'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('owner_private.cash_notify_event()'), 'execute')
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('owner_private.cash_handovers') and tgname = 'cash_handover_notify_ins' and tgdeferrable and tginitdeferred)
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('owner_private.cash_handovers') and tgname = 'cash_handover_notify_upd' and tgdeferrable and tginitdeferred)
+  ), false))
+,
+  ('0402_notify_switches_in_app', coalesce((
+    to_regprocedure('public.club_setting_history_key(text)') is not null
+    and (select position('equipment.notify_parent' in prosrc) > 0 and position('booking.notify' in prosrc) > 0 and position('schedule.notify' in prosrc) > 0
+                and position('equipment.digest' in prosrc) > 0 and position('equipment.notify_each' in prosrc) > 0 and position('camps.notify''' in prosrc) > 0
+                and position('cash.notify' in prosrc) > 0 and position('brand.color' in prosrc) > 0
+           from pg_proc where oid = to_regprocedure('public.club_setting_history_key(text)'))
+    and not has_function_privilege('authenticated', to_regprocedure('public.club_setting_history_key(text)'), 'execute')
+  ), false))
+,
+  ('0400_subscription_month_player_lock', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.create_subscription_month(date)'), to_regprocedure('public.subscription_month_auto(date)'))
+        and p.prosecdef and p.prosrc ~ 'into v_locked from \(select p\.id from public\.players p where p\.status = ''active'' order by p\.id for share\)'
+        and p.prosrc like '%pl.id = any(v_locked)%') = 2
+  ), false)),
+  ('0401_transfer_next_month_subscription', coalesce((
+    exists (select 1 from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure('public.player_transfer_group(uuid,uuid,date,boolean,jsonb)')
+      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex') = '25b2a9a93a29be6c75a30b242906357df563db22633df62cfeb2a2777b13d779')
   ), false)),
   ('0394_public_card_color', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.public_card_color(text)')
