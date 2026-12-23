@@ -1,27 +1,16 @@
 {
   "contracts": {
-    "public.club_tz()": {
-      "roles": [
-        "authenticated",
-        "service_role"
-      ],
-      "test": "rls_club_time_zone_test.sql"
-    },
-    "public.club_currency()": {
+    "public.club_access_cash(uuid)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_club_time_zone_test.sql"
+      "test": "rls_owner_access_fixes_test.sql"
     },
-    "public.club_time_zone_set(uuid,text)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_club_time_zone_test.sql",
-      "concurrency": "concurrency_club_time_zone.sh"
+    "public.groups": {
+      "test": "rls_owner_access_fixes_test.sql"
     },
-    "public.club_profile": {
-      "test": "rls_club_time_zone_test.sql"
+    "public.location_admins": {
+      "test": "rls_owner_access_fixes_test.sql"
     }
   },
   "exceptions": []

@@ -66,5 +66,7 @@ select pg_temp.login(21);
 select throws_ok($$select club_access_cash(pg_temp.uid(12))$$,'42501','forbidden','[public.club_access_cash(uuid)] cross-club');
 
 reset role;
+select throws_ok($$insert into groups(club_id,name) values (pg_temp.uid(1),null)$$,'23502',null,'[public.groups] constraint');
+select throws_ok($$insert into location_admins values (null,'Зал')$$,'23502',null,'[public.location_admins] constraint');
 select * from finish();
 rollback;
