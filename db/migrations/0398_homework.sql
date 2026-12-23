@@ -573,11 +573,8 @@ language sql stable security definer set search_path = '' as $$
        not exists (select 1 from public.player_guardians g where g.user_id = p_parent and g.player_id = p_player)
     or exists (select 1 from public.parental_consents pc where pc.parent_user_id = p_parent and pc.player_id = p_player
                  and pc.consent_type = 'data_processing' and pc.status = 'revoked')
-    -- старая отметка об отзыве не действует, если родитель потом принял согласие по новой модели
-    or (exists (select 1 from public.player_guardians g where g.user_id = p_parent and g.player_id = p_player and g.consent_revoked_at is not null)
-        and not (public.consent_new_model_for(p_parent, p_player)
-                 and exists (select 1 from public.parental_consents pc where pc.parent_user_id = p_parent and pc.player_id = p_player
-                               and pc.consent_type = 'data_processing' and pc.status = 'granted'))))
+    -- по прежним правилам доступ пропадает только из-за отзыва; по новым причиной может быть непринятая версия
+    or not public.consent_new_model_for(p_parent, p_player))
 $$;
 -- Ссылка на загрузку живёт 2 часа: файл, удалённый раньше, по ней можно положить снова. Поэтому такой файл удаляем ещё раз через 3 часа.
 create or replace function public.homework_file_due(p_created timestamptz, p_deleted timestamptz) returns boolean
