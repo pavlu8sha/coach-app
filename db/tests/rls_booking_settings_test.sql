@@ -41,7 +41,7 @@ select throws_ok($$select club_setting_write(pg_temp.uid(1), 'visit.fee', '', '1
 select throws_ok($$insert into club_settings (club_id, key, value) values (pg_temp.uid(1), 'own_visit.fee', '1')$$, '42501', null, '[public.club_settings] rls: родитель не пишет напрямую');
 select pg_temp.login(12);
 select throws_ok($$select club_setting_write(pg_temp.uid(1), 'booking.cancelHours', '', '1')$$, '42501', null, '[public.club_setting_history_key(text)] cross-club: администратор другого клуба не может');
-select is((select count(*)::int from club_settings), 0, '[public.club_settings] rls: чужой срок не виден');
+select is((select count(*)::int from club_settings), 0, '[public.club_settings] rls');
 reset role;
 select is((select count(*)::int from audit_log where entity = 'club_settings' and entity_id = pg_temp.uid(1)), 1, 'Н3: изменение есть в истории');
 
@@ -50,6 +50,7 @@ select pg_temp.login(11);
 select throws_ok(format('select club_setting_write(pg_temp.uid(1), %L, %L, %L)', k, '', v), '23514', null, '[public.club_settings] constraint: ' || k || ' = ' || v)
   from (values ('booking.cancelHours', '-1'), ('booking.cancelHours', '1.5'), ('booking.cancelHours', 'сутки'), ('booking.cancelHours', '169'), ('booking.cancelHours', '9999'),
                ('visit.fee', '-5'), ('visit.fee', 'NaN'), ('visit.fee', '10000001'), ('own_visit.fee', '-0.01'), ('own_visit.fee', 'много'), ('own_visit.fee', '1e3')) t(k, v);
+select throws_ok($$select club_setting_write(pg_temp.uid(1), 'visit.fee', '', '-1')$$, '23514', null, '[public.club_settings] constraint');
 select lives_ok(format('select club_setting_write(pg_temp.uid(1), %L, %L, %L)', k, '', v), 'Н4: подходит ' || k || ' = «' || v || '»')
   from (values ('booking.cancelHours', '0'), ('booking.cancelHours', '168'), ('booking.cancelHours', ''), ('visit.fee', '0'), ('visit.fee', '12,50'), ('visit.fee', '10000000'), ('visit.fee', ''), ('own_visit.fee', '22.5')) t(k, v);
 select club_setting_write(pg_temp.uid(1), 'own_visit.fee', '', null);
