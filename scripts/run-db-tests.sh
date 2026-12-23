@@ -444,7 +444,8 @@ if [ "$(st95 0395_cash_handover_notify)" = "APPLIED" ] \
 else echo "not ok - rollback 0395 не отработал (0395=$(st95 0395_cash_handover_notify))"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb95"
 # 0402 (все уведомления включаются переключателем в приложении): на базе без неё строка 0402 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0402" '0402_notify_switches_in_app' 0402_notify_switches_in_app
+# 0425 дополняет список ключей из 0402 и без нее отказывает.
+preflight_partial "без 0402" '0402_notify_switches_in_app|0425_owner_access_fixes' 0402_notify_switches_in_app 0425_owner_access_fixes
 # Откат 0402: список ключей возвращается к 0395 (шесть ключей уведомлений закрыты для club_setting_write), повторное применение даёт APPLIED.
 echo "== rollback 0402 (db/ops/rollback-0402-notify-switches-in-app.sql)"
 rb97="${DB}_rb97"
@@ -1413,6 +1414,8 @@ echo "== db/tests/concurrency_club_currency.sh"
 DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_club_currency.sh || fail=1
 echo "== db/tests/concurrency_club_time_zone.sh"
 DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_club_time_zone.sh || fail=1
+echo "== db/tests/concurrency_club_setting_write.sh"
+DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_club_setting_write.sh || fail=1
 echo "== db/tests/concurrency_club_owner_setup.sh"
 DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_club_owner_setup.sh || fail=1
 echo "== db/tests/concurrency_payment_add.sh"

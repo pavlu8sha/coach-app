@@ -11,6 +11,15 @@
     },
     "public.location_admins": {
       "test": "rls_owner_access_fixes_test.sql"
+    },
+    "public.club_setting_write(uuid,text,text,text)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_owner_access_fixes_test.sql",
+      "concurrency": "concurrency_club_setting_write.sh",
+      "idempotent": true,
+      "legacy": true
     }
   },
   "exceptions": []
