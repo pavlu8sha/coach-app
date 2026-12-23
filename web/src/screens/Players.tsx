@@ -16,7 +16,7 @@ import { Failure, Loading } from './Message';
 import { tariffFor } from './MonthPayments';
 import PlayerCard, { type CardPlayer } from './PlayerCard';
 import PlayerEdit, { type PlayerForm } from './PlayerEdit';
-import GuardianCoverage from './GuardianCoverage';
+import GuardianCoverage, { CoverageLoading } from './GuardianCoverage';
 import PlayersImport from './PlayersImport';
 import { tr } from '../i18n';
 
@@ -104,7 +104,7 @@ export function VerifiedPlayers({ coverageBack }: { coverageBack?: () => void } 
   if (access?.active()) return coverageBack
     ? <GuardianCoverage key={access.epoch} back={coverageBack} isScopeActive={access.active} fromRequests />
     : <Players key={access.epoch} memoScope={access} />;
-  if (coverageBack) return <main className="page">{coverageReturn}<h1>{tr('Игроки · Привязки родителей')}</h1><p role="status">{tr('Загрузка…')}</p></main>;
+  if (coverageBack) return <main className="page guardian-coverage">{coverageReturn}<h1>{tr('Игроки · Привязки родителей')}</h1><CoverageLoading /></main>;
   return <Loading title={tr('Игроки')} />;
 }
 

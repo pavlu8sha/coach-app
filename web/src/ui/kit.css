@@ -135,7 +135,7 @@ button.ks-row.selected { border-color: var(--ks-primary); box-shadow: 0 0 0 1px 
 
 /* Счет матча в строке списка */
 .ks-score { font-weight: 800; font-variant-numeric: tabular-nums; }
-.ks-row-sub .ks-pill { margin: 4px 0 2px; }
+.ks-row-sub .ks-pill { margin: 4px 0 2px; max-width: 100%; white-space: normal; } /* плашка не шире своей колонки: иначе наезжает на статус справа */
 @media (max-width: 420px) { .ks-bottomnav button { font-size: 11px; letter-spacing: -0.1px; padding-left: 0; padding-right: 0; } }
 @media (max-width: 360px) { .ks-bottomnav button { font-size: 10.5px; letter-spacing: -0.2px; } }
 
