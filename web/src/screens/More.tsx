@@ -16,7 +16,7 @@ import { tr } from '../i18n';
 
 // «Еще» у администратора: разделы, которых нет на нижней панели. Открытый подраздел хранится в стеке раздела «Еще» (src/nav):
 // «Назад» и системная кнопка возвращают в каталог на прежнее место, повторное нажатие «Еще» ничего не сбрасывает.
-export default function More({ groups, mine = [], bar, onMenuChanged, onGroupsChanged, onPreview, canOpenGuardianCoverage = false, clubEventActor }: { groups: CoachGroup[]; mine?: CoachGroup[]; bar: SectionId[]; onMenuChanged: () => void; onGroupsChanged?: () => void; onPreview?: (r: 'guest' | 'parent' | 'child') => void; canOpenGuardianCoverage?: boolean; clubEventActor?: TodayMutationActor }) {
+export default function More({ groups, mine = [], bar, onMenuChanged, onGroupsChanged, onPreview, canOpenGuardianCoverage = false, previewClubId = null, clubEventActor }: { groups: CoachGroup[]; mine?: CoachGroup[]; bar: SectionId[]; onMenuChanged: () => void; onGroupsChanged?: () => void; onPreview?: (r: 'guest' | 'parent' | 'child') => void; canOpenGuardianCoverage?: boolean; previewClubId?: string | null; clubEventActor?: TodayMutationActor }) {
   const nav = useNav();
   const store = useNavStore();
   // «Требует внимания» (#1004): раздел открывается в стеке «Еще», как из каталога, сразу на нужной вкладке
@@ -48,7 +48,7 @@ export default function More({ groups, mine = [], bar, onMenuChanged, onGroupsCh
             </button>
           </div>
         )}
-        <AdminSection id={sub} groups={groups} mine={mine} onMenuChanged={onMenuChanged} onGroupsChanged={onGroupsChanged} canOpenGuardianCoverage={canOpenGuardianCoverage} clubEventActor={clubEventActor} />
+        <AdminSection id={sub} groups={groups} mine={mine} onMenuChanged={onMenuChanged} onGroupsChanged={onGroupsChanged} canOpenGuardianCoverage={canOpenGuardianCoverage} previewClubId={previewClubId} clubEventActor={clubEventActor} />
       </NavEntry>
     );
   }
