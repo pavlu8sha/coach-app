@@ -66,7 +66,8 @@ describe('ввод кода ребенком', () => {
     fake.db.match_players = [{ player_id: 'p1', played: true, goals: 1 }];
     render(<ChildHome player={{ id: 'p1', name: 'Иван', group: 'U9' }} />);
     expect(await screen.findByText('Иван')).toBeInTheDocument();
-    expect(screen.getByText('Матчей сыграно: 1 · голов: 1')).toBeInTheDocument();
+    expect(screen.getByText('Сыгранные матчи').nextElementSibling).toHaveTextContent(/^1$/);
+    expect(screen.getByText('Голы').nextElementSibling).toHaveTextContent(/^1$/);
     expect(screen.queryByText(/Всего накоплено/)).toBeNull();
     expect(screen.queryByText(/балл/)).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Мои баллы' })).toBeNull();
