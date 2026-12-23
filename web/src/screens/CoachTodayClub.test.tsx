@@ -165,3 +165,20 @@ it('requires a fresh exact journal row before entering the journal', async () =>
   expect(screen.queryByLabelText('Дата')).toBeNull();
   expect(fake.rpcCalls('open_session')).toHaveLength(0);
 });
+
+it('К7: повторная сверка идет тихо: открытый журнал не прячется ни на время проверки, ни при сбое сети', async () => {
+  let answer: () => unknown = () => report([]);
+  fake.rpc.coach_today_club = () => answer();
+  renderScoped({ groups, clubId: 'club-a' });
+  await screen.findByText('До конца недели матчей нет');
+  fireEvent.click(screen.getByRole('button', { name: 'Все отметки' }));
+  expect(await screen.findByLabelText('Дата')).toBeVisible();
+  let release!: (v: unknown) => void;
+  answer = () => new Promise(r => { release = r; });
+  act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  await waitFor(() => expect(release).toBeDefined());
+  expect(screen.getByLabelText('Дата')).toBeVisible();
+  await act(async () => release({ error: { message: 'offline' } }));
+  expect(screen.getByLabelText('Дата')).toBeVisible();
+  expect(screen.queryByText('Не удалось загрузить этот раздел')).toBeNull();
+});

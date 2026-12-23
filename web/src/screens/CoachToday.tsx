@@ -69,17 +69,18 @@ function OpenGate({ children, readScope, clubId, onClubChanged, isActorCurrent, 
   const [opened, setOpened] = useState(false);
   useEffect(() => {
     if (detached) return;
-    let live = true, sequence = 0;
+    let live = true, sequence = 0, confirmed = false;
     const check = async () => {
       if (!isActorCurrent()) return;
       const own = ++sequence;
-      setState('checking'); onReady(false);
+      // Повторная сверка идет тихо: тренер в этот момент ставит отметки. Каждая запись сверяет клуб сама.
+      if (!confirmed) { setState('checking'); onReady(false); }
       const current = () => live && own === sequence && isActorCurrent();
       const response = await loadToday('context', clubId, current, readScope);
       if (!current()) return;
-      if (clubChanged(response.error)) { onClubChanged?.(); setState('error'); return; }
-      if (response.error || !response.data) { setState('error'); return; }
-      onReady(true); setOpened(true); setState('ready');
+      if (clubChanged(response.error)) { confirmed = false; onReady(false); onClubChanged?.(); setState('error'); return; }
+      if (response.error || !response.data) { if (!confirmed) setState('error'); return; }
+      confirmed = true; onReady(true); setOpened(true); setState('ready');
     };
     void check();
     const update = () => { if (!document.hidden) void check(); };
