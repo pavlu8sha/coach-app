@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0428 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0442 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1523,6 +1523,16 @@ with m(migration, applied) as (values
       and md5(replace(p.prosrc, chr(13)||chr(10), chr(10))) in ('528ca784d491c3ec48107d0b9f9b627f', '4822855120a9bd19e4fb3983cad180de')
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
       and not has_function_privilege('service_role', p.oid, 'execute'))
+  ), false)),
+  ('0442_payment_method_all', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.payment_method_change(text,uuid,text,text)') and p.prosecdef and p.proconfig = array['search_path=""']
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and (select count(*) = 3 from pg_proc p where p.oid in (to_regprocedure('public.payment_method_source(text,uuid)'), to_regprocedure('public.payment_reversal_method_guard()'), to_regprocedure('public.camp_payments_history_guard()'))
+      and p.proconfig = array['search_path=""'] and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and (select count(*) = 6 from pg_trigger t where not t.tgisinternal and t.tgenabled in ('O', 'A') and (
+      (t.tgfoid = to_regprocedure('public.payment_reversal_method_guard()') and t.tgname in ('camp_payments_reversal_method', 'match_payments_reversal_method', 'tournament_payments_reversal_method', 'service_payments_reversal_method'))
+      or (t.tgname = 'camp_payments_immutable' and t.tgfoid = to_regprocedure('public.camp_payments_history_guard()'))
+      or (t.tgname = 'camp_payments_history_audit' and t.tgfoid = to_regprocedure('public.payment_history_audit()'))))
   ), false)),
   ('0428_camp_diary_score_all', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.camp_diary_write(uuid,integer,uuid,text,jsonb)')

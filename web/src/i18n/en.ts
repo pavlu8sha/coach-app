@@ -2189,7 +2189,7 @@ export const EN: Record<string, string> = {
   'Действия: {name}': 'Actions: {name}',
   'Изменить способ оплаты': 'Change payment method',
   'В списке оплаты за день: абонементы, сборы, экипировка и занятия. Оплату абонемента можно отменить через «⋯»; остальные оплаты отменяются в своих разделах.': 'The list shows the day\'s payments: subscriptions, fees, equipment and sessions. A subscription payment can be cancelled via “⋯”; other payments are cancelled in their own sections.',
-  'В списке оплаты за день: абонементы, сборы, экипировка и занятия. У оплаты абонемента через «⋯» можно изменить способ или отменить ее; остальные оплаты отменяются в своих разделах.': 'The list shows the day\'s payments: subscriptions, fees, equipment and sessions. For a subscription payment, “⋯” lets you change the method or cancel it; other payments are cancelled in their own sections.',
+  'В списке оплаты за день: абонементы, сборы, экипировка и занятия. Через «⋯» можно изменить способ оплаты, а оплату абонемента еще и отменить. Остальные оплаты отменяются в своих разделах.': 'The list shows the day\'s payments: subscriptions, fees, equipment and sessions. Use “⋯” to change the payment method, or to cancel a subscription payment. Other payments are cancelled in their own sections.',
   'Не удалось загрузить долги игрока': 'Couldn\'t load the player\'s debts',
   'Перейти к оплате': 'Go to payment',
   'к оплате: {sum}': 'due: {sum}',
@@ -4738,4 +4738,7 @@ export const EN: Record<string, string> = {
   'без абонемента': 'no subscription',
   'игроков: {n}': 'players: {n}',
   'После сохранения отчеты и касса филиала считают эту группу по новой площадке.': 'After saving, reports and the branch cash desk count this group under the new venue.',
+  'по этой оплате был возврат. Способ оплаты менять нельзя.': 'this payment was refunded. Its payment method cannot be changed.',
+  'способ оплаты гостя пока не меняется.': 'a guest payment method cannot be changed yet.',
+  'правка способа для этого вида оплаты еще не установлена в базе (нужна миграция 0442).': 'changing the method for this kind of payment isn\'t installed in the database yet (migration 0442 is needed).',
 };
