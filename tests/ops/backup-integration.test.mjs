@@ -31,8 +31,9 @@ const DIARY_PARALLEL = 'db/migrations/0420_camp_diary_parallel.sql'; // меня
 const diarySkip = skip || (!fs.existsSync(path.join(ROOT, DIARY_MIGRATION)) && '0324 candidate not present');
 const MIGRATION = 'db/migrations/0351_service_waive.sql';
 // Пакет второго клуба (#1236) пересоздаёт функции, тела которых 0351 сверяет дословно: в проде он применяется после 0351.
-// 0388, 0406, 0421 и 0422 опираются на 0351 или на пакет, поэтому тоже идут после.
-const CLUB_STACK = /\/(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0388|0406|0421|0422)_/;
+const CLUB_STACK = /\/(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0388|0421|0422)_/; // 0388, 0421, 0422 опираются на пакет
+// 0406 переписывает parent_dues поверх тела 0351 и без 0351 не применяется.
+const AFTER_WAIVER = 'db/migrations/0406_guest_visit_waived_debt.sql';
 const canonical = /create function public\.service_waive_state\(/.test(fs.readFileSync(path.join(ROOT, MIGRATION), 'utf8'));
 const waiverSkip = skip || (!canonical && '0351 canonical migration pending; legacy refusal tested separately');
 const BYSTANDERS = ['kickstart_restore_check', `kickstart_restore_check_bystander_${rnd}`];
@@ -83,7 +84,7 @@ before(() => {
   };
   // Deployed database still has no 0351. Exercise the historical migration separately
   // and prove it is refused, never treat a publicly stored waiver as canonical.
-  for (const f of files.filter(f => f !== MIGRATION && f !== DIARY_MIGRATION && f !== DIARY_PARALLEL && !CLUB_STACK.test(f))) apply(PRE, f);
+  for (const f of files.filter(f => f !== MIGRATION && f !== DIARY_MIGRATION && f !== DIARY_PARALLEL && f !== AFTER_WAIVER && !CLUB_STACK.test(f))) apply(PRE, f);
   psql(PRE, 'create table public.t(id int); insert into public.t select generate_series(1, 3);');
   apply(PRE, 'db/tests/backup_owner_grants_fixture.sql');
   psql('postgres', `create database ${OWNER} template ${PRE}`);
@@ -92,7 +93,7 @@ before(() => {
   psql('postgres', `create database ${SRC} template ${PRE}`);
   if (canonical) {
     apply(SRC, MIGRATION);
-    for (const f of files.filter(f => CLUB_STACK.test(f))) apply(SRC, f); // копия и восстановление проверяются вместе с пакетом
+    for (const f of files.filter(f => CLUB_STACK.test(f) || f === AFTER_WAIVER)) apply(SRC, f); // копия и восстановление проверяются вместе с пакетом
     const fixture = fs.readFileSync(path.join(ROOT, 'db/tests/rls_service_waive_privacy_test.sql'), 'utf8');
     psql(SRC, fixture.slice(fixture.indexOf('insert into public.clubs'), fixture.indexOf('create function pg_temp.as_actor')));
     psql(SRC, `
