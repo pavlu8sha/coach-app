@@ -1,3 +1,4 @@
+import { currencySign } from '../lib/currency';
 import { CampDiary, DiaryLinks } from './CampDiary';
 import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { SectionTabs } from '../ui/SectionTabs';
@@ -32,7 +33,7 @@ interface Part {
   players: { full_name: string; groups: { name: string } | null; player_profiles?: JerseyRow | JerseyRow[] | null } | null; camp_tariffs: { name: string } | null; camp_payments: Pay[];
 }
 
-const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
+const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ${currencySign()}`;
 const num = (s: string) => Number(s.replace(',', '.'));
 const KIND: Record<Pay['kind'], string> = { booking: tr('Бронь'), payment: tr('Оплата'), refund: tr('Возврат') };
 const errText = (m: string) =>

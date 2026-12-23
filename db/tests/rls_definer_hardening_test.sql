@@ -265,7 +265,11 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         -- 0443 (#989): ссылка на чат сбора; читает записанный участник (camp_documents_can_read и camp_assert_club внутри), меняет администратор своего клуба
         'camp_chat_get', 'camp_chat_set',
         -- 0421: группы ведёт администратор своего клуба (is_admin() и my_club внутри), права выдаёт только активный Owner (is_owner внутри)
-        'group_admin_list', 'group_save', 'group_delete', 'club_access_list', 'club_access_set');
+        'group_admin_list', 'group_save', 'group_delete', 'club_access_list', 'club_access_set', 'club_access_cash',
+        -- 0423: валюту клуба читает любой вошедший (только код своего клуба), меняет администратор своего клуба (is_admin() и my_club внутри)
+        'club_currency', 'club_currency_set',
+        -- 0429: пояс клуба меняет администратор своего клуба (is_admin() и my_club внутри); club_tz отдает только пояс клуба вошедшего
+        'club_tz', 'club_time_zone_set');
 
 select is(
   (select coalesce(string_agg(proname, ', ' order by proname), '') from pg_temp.unexpected_authenticated_definers),
