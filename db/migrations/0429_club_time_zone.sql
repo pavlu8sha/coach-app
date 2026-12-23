@@ -1,11 +1,11 @@
--- 0428 (#1236, #1109): часовой пояс клуба. Условия: docs/CLUB_TIME_ZONE_ACCEPTANCE.md. Требует 0361 и 0423. Откат: db/ops/rollback-0428-club-time-zone.sql.
+-- 0429 (#1236, #1109): часовой пояс клуба. Условия: docs/CLUB_TIME_ZONE_ACCEPTANCE.md. Требует 0361 и 0423. Откат: db/ops/rollback-0429-club-time-zone.sql.
 -- Тела функций не переписываются: в текущих определениях заменяется только time zone 'Asia/Tbilisi'. Миграцию можно применить повторно:
 -- это нужно, если позже другая миграция вернула в функцию постоянный пояс (preflight покажет NOT_APPLIED).
 set check_function_bodies = off;
 
 do $m$
 begin
-  if to_regclass('public.club_profile') is not null and to_regprocedure('public.club_currency()') is null then raise exception '0428: сначала примените 0423'; end if;
+  if to_regclass('public.club_profile') is not null and to_regprocedure('public.club_currency()') is null then raise exception '0429: сначала примените 0423'; end if;
 end $m$;
 
 alter table if exists public.club_profile add column if not exists time_zone text not null default 'Asia/Tbilisi';
@@ -23,7 +23,7 @@ declare z text;
 begin
   select m[1] into z from pg_constraint k, regexp_matches(pg_get_constraintdef(k.oid), '''([A-Za-z]+/[A-Za-z_]+)''', 'g') m
    where k.conname = 'club_profile_time_zone_known' and not exists (select 1 from pg_timezone_names t where t.name = m[1]) limit 1;
-  if z is not null then raise exception '0428: база не знает пояс %', z; end if;
+  if z is not null then raise exception '0429: база не знает пояс %', z; end if;
 end $m$;
 
 create or replace function public.club_tz_of(c uuid) returns text
@@ -108,7 +108,7 @@ begin
     def := pg_get_functiondef(to_regprocedure(r.sig));
     if position(r.new_s in def) > 0 then continue; end if;
     n := (length(def) - length(replace(def, r.old_s, ''))) / length(r.old_s);
-    if n <> 1 then raise exception '0428: % изменена, место найдено % раз', r.sig, n; end if;
+    if n <> 1 then raise exception '0429: % изменена, место найдено % раз', r.sig, n; end if;
     execute replace(def, r.old_s, r.new_s);
   end loop;
   -- П6: все остальные функции. Подзапрос вычисляется один раз на запрос, а не на строку.

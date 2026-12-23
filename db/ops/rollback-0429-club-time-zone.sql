@@ -1,8 +1,8 @@
--- Откат 0428 (#1236, #1109): снова один пояс Asia/Tbilisi. Отказывает, пока есть клуб с другим поясом. После отката приложение показывает Тбилиси.
+-- Откат 0429 (#1236, #1109): снова один пояс Asia/Tbilisi. Отказывает, пока есть клуб с другим поясом. После отката приложение показывает Тбилиси.
 do $m$
 declare r record; def text;
 begin
-  if exists (select 1 from public.club_profile where time_zone <> 'Asia/Tbilisi') then raise exception 'rollback 0428: есть клуб с другим поясом'; end if;
+  if exists (select 1 from public.club_profile where time_zone <> 'Asia/Tbilisi') then raise exception 'rollback 0429: есть клуб с другим поясом'; end if;
   for r in select * from (values
     ('public.camp_public(text)', $q$ends_on >= (now() at time zone 'Asia/Tbilisi')::date$q$, $q$ends_on >= (now() at time zone public.club_tz_of(club_id))::date$q$),
     ('public.camp_notify_event()', $q$new.at at time zone 'Asia/Tbilisi'$q$, $q$new.at at time zone public.club_tz_of(c.club_id)$q$),
@@ -19,7 +19,7 @@ begin
   ) v(sig, old_s, new_s) loop
     if to_regprocedure(r.sig) is null then continue; end if;
     def := pg_get_functiondef(to_regprocedure(r.sig));
-    if position(r.new_s in def) = 0 then raise exception 'rollback 0428: % изменена после 0428', r.sig; end if;
+    if position(r.new_s in def) = 0 then raise exception 'rollback 0429: % изменена после 0429', r.sig; end if;
     execute replace(def, r.new_s, r.old_s);
   end loop;
   for r in select p.oid, p.proname from pg_catalog.pg_proc p join pg_catalog.pg_namespace s on s.oid = p.pronamespace

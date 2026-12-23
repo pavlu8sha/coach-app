@@ -10,7 +10,7 @@ const cents = (n: number) => Math.round(n * 100) / 100;
 export const netPaid = (p: Pick<PartLike, 'camp_payments'>) => cents(p.camp_payments.reduce((s, x) => s + Number(x.amount), 0));
 
 /** Сегодня по времени клуба (YYYY-MM-DD). */
-export const tbilisiToday = (now = new Date()) => clubDay(now); // сегодня по часам клуба (0428); имя прежнее
+export const tbilisiToday = (now = new Date()) => clubDay(now); // сегодня по часам клуба (0429); имя прежнее
 
 export function campAttention<P extends PartLike>(camp: CampLike, parts: P[], today = tbilisiToday()) {
   const fee = Number(camp.booking_fee ?? 0);
