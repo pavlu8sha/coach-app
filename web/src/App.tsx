@@ -23,6 +23,7 @@ import { attentionAuthEvent } from './screens/Attention';
 import { clubColorAuthEvent, restoreClubColor, restoreTelegramColor } from './lib/clubColor';
 import { ownerRequestKeysAuthEvent } from './lib/ownerRequestKey';
 import { clubProfileAuthEvent } from './lib/clubProfile';
+import { diaryLinksAuthEvent } from './lib/diaryLinksMemory';
 import { photosAuthEvent } from './lib/photos';
 import Payments from './screens/Payments';
 import Players from './screens/Players';
@@ -96,6 +97,7 @@ export function Shell({ onReenter = closeApp }: { onReenter?: () => void } = {})
       attentionAuthEvent(ev, session);
       ownerRequestKeysAuthEvent(ev, session);
       clubColorAuthEvent(ev, session);
+      diaryLinksAuthEvent(ev, session);
     });
     return () => sub?.data?.subscription?.unsubscribe();
   }, [actor]);
