@@ -1,20 +1,24 @@
 {
   "contracts": {
-    "public.schedule_holiday_set(uuid[],date,date,text,boolean)": {
+    "public.price_period_preview(uuid[],date,date,numeric)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_schedule_holiday_test.sql",
-      "concurrency": "concurrency_schedule_holiday.sh",
-      "legacy": true
+      "test": "rls_price_period_test.sql"
     },
-    "public.schedule_holiday_clear(uuid[],date,date,boolean)": {
+    "public.price_period_set(uuid[],date,date,numeric)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_schedule_holiday_test.sql",
-      "concurrency": "concurrency_schedule_holiday.sh",
-      "legacy": true
+      "test": "rls_price_period_test.sql",
+      "concurrency": "concurrency_price_period.sh"
+    },
+    "public.price_period_cancel(uuid[])": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_price_period_test.sql",
+      "concurrency": "concurrency_price_period.sh"
     }
   },
   "exceptions": []
