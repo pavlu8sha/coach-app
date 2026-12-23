@@ -1,8 +1,11 @@
+import { clubDay } from '../lib/clubTime';
+import { currencySign } from '../lib/currency';
 import { DiaryFamily } from './CampDiary';
 import { BackNav } from '../ui/nav';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fmtDate, errMsg } from '../lib/coach';
+import { registeredLabel } from '../lib/campRegistered';
 import { openCampDoc } from '../lib/campDocs';
 import { supabase } from '../lib/supabase';
 import { loadMyChildren } from '../lib/myChildren';
@@ -47,13 +50,13 @@ function actionLabel(action: CampAction) {
 interface Kid { id: string; name: string; club: string | null; active: boolean }
 interface Camp { id: string; club_id: string; slug: string | null; name: string; location: string | null; starts_on: string; ends_on: string; booking_fee: number | null; booking_deadline: string | null; full_payment_deadline: string | null; active: boolean }
 interface Pay { id: string; amount: number; paid_on: string | null; kind: string | null }
-interface Part { id: string; camp_id: string; player_id: string | null; guest_name: string | null; owner_user_id: string | null; tariff_id: string | null; amount: number; comment: string | null; status: 'registered' | 'cancelled' | 'declined'; camp_tariffs: { name: string } | null; camp_payments: Pay[] | null }
+interface Part { id: string; registered_on?: string | null; camp_id: string; player_id: string | null; guest_name: string | null; owner_user_id: string | null; tariff_id: string | null; amount: number; comment: string | null; status: 'registered' | 'cancelled' | 'declined'; camp_tariffs: { name: string } | null; camp_payments: Pay[] | null }
 interface Tariff { id: string; name: string; price: number; active: boolean }
 interface Period { from: string | null; to: string | null; text: string }
 interface Doc { id: string; title: string; version: number }
 
 const CAMP_COLS = 'id, club_id, slug, name, location, starts_on, ends_on, booking_fee, booking_deadline, full_payment_deadline, active';
-const PART_COLS = 'id, camp_id, player_id, guest_name, owner_user_id, tariff_id, amount, comment, status, camp_tariffs(name), camp_payments(id, amount, paid_on, kind)';
+const PART_COLS = 'id, registered_on, camp_id, player_id, guest_name, owner_user_id, tariff_id, amount, comment, status, camp_tariffs(name), camp_payments(id, amount, paid_on, kind)';
 const STATUS: Record<Part['status'] | 'none', { label: string; tone: 'success' | 'neutral' | 'danger' }> = {
   registered: { label: tr('Записан'), tone: 'success' },
   cancelled: { label: tr('Отменен'), tone: 'neutral' },
@@ -62,9 +65,9 @@ const STATUS: Record<Part['status'] | 'none', { label: string; tone: 'success' |
 };
 // Сбор с презентацией Surami: у него есть рекламные блоки из CAMP; у остальных сборов их нет (условия 92, 96)
 const SURAMI = 'surami-2027';
-const money = (n: number) => `${Math.round(n * 100) / 100} ₾`;
+const money = (n: number) => `${Math.round(n * 100) / 100} ${currencySign()}`;
 const paidOf = (p: Part) => (p.camp_payments ?? []).reduce((s, x) => s + Number(x.amount), 0);
-const tbilisiToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' });
+const tbilisiToday = () => clubDay();
 const periodText = (p: Period) => {
   const range = p.from && p.to ? tr('с {x} по {x2}', { x: fmtDate(p.from), x2: fmtDate(p.to) }) : p.from ? tr('с {x}', { x: fmtDate(p.from) }) : p.to ? tr('по {x}', { x: fmtDate(p.to) }) : tr('всегда');
   return `${range}: ${p.text}`;
@@ -385,6 +388,8 @@ function PartRow(props: { name: string; kid: Kid | null; part: Part | null; camp
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const status = part?.status ?? 'none';
+  // Parent reads only its existing participant record. Exact event time needs a dedicated server projection.
+  const registrationDate = registeredLabel(undefined, part?.registered_on);
   const paid = part ? paidOf(part) : 0;
   const canRegister = open && kid !== null && kid.active && kid.club === camp.club_id && (status === 'none' || status === 'cancelled') && active.length > 0;
   const canChange = open && status === 'registered';
@@ -474,6 +479,7 @@ function PartRow(props: { name: string; kid: Kid | null; part: Part | null; camp
       <h2 style={{ display: 'flex', gap: 8, alignItems: 'center' }}>{name} <Pill tone={STATUS[status].tone}>{STATUS[status].label}</Pill></h2>
       {part && (
         <>
+          {registrationDate && <p className="muted">{registrationDate}</p>}
           <p className="muted">{tr('Тариф:')} {part.camp_tariffs?.name ?? '—'}{part.comment ? ` · ${part.comment}` : ''}</p>
           {status === 'registered' && Number(part.amount) > 0 && (
             <div className="ks-camp-bar" role="progressbar" aria-label={tr('Внесено')} aria-valuemin={0} aria-valuemax={Number(part.amount)} aria-valuenow={Math.max(paid, 0)}>
