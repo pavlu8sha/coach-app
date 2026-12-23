@@ -6,7 +6,7 @@ import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useDirtyGuard } from '../nav';
 import { useEffect, useRef, useState } from 'react';
 import { useApplyGroupOrder, useRefreshGroupOrder } from '../lib/groupOrder';
-import { CAMPS_SIGNUP_NOTIFY_KEY, CHAMP_FEE_KEY, MATCH_DURATION_KEY, SETTINGS, campSignupNotifyOn, settingError, settingText, useClubSettings, type SettingDef, type SettingValues } from '../lib/clubSettings';
+import { CAMPS_SIGNUP_NOTIFY_KEY, CASH_NOTIFY_KEY, CHAMP_FEE_KEY, MATCH_DURATION_KEY, SETTINGS, campSignupNotifyOn, settingError, settingFlagOn, settingText, useClubSettings, type SettingDef, type SettingValues } from '../lib/clubSettings';
 import { writeSetting } from '../lib/settingWrite';
 import { Pill, SwitchRow } from '../ui/components';
 import { Loading } from './Message';
@@ -124,7 +124,7 @@ function FlagRow({ def, savedOn, inherited, clubId, onSaved }: { def: SettingDef
       </div>
       {def.hint && <p className="muted" style={{ margin: '4px 0 0' }}>{def.hint}</p>}
       <div style={{ marginTop: 10, opacity: busy ? 0.6 : 1 }}>
-        <SwitchRow id={inputId} label={tr('Включить уведомления')} checked={checked} disabled={busy} onChange={v => void toggle(v)} />
+        <SwitchRow id={inputId} label={def.flagLabel ?? tr('Включить уведомления')} checked={checked} disabled={busy} onChange={v => void toggle(v)} />
       </div>
       {inherited && <p className="muted" style={{ margin: '8px 0 0' }}>{tr('Пока действует общая настройка уведомлений по сборам.')}</p>}
       {msg && <p className={msg.ok ? 'muted' : 'error'} style={{ margin: '8px 0 0' }}>{msg.text}</p>}
@@ -193,9 +193,10 @@ export default function ClubSettings() {
     </main>
   );
   if (!s.clubId) return <main className="page"><p className="error">{tr('Клуб не найден.')}</p></main>;
-  const general = SETTINGS.filter(d => d.key !== CAMPS_SIGNUP_NOTIFY_KEY);
+  const general = SETTINGS.filter(d => d.key !== CAMPS_SIGNUP_NOTIFY_KEY && d.key !== CASH_NOTIFY_KEY);
   const groups = [...new Set(general.map(x => x.group))];
   const campSignup = SETTINGS.find(d => d.key === CAMPS_SIGNUP_NOTIFY_KEY)!;
+  const cashNotify = SETTINGS.find(d => d.key === CASH_NOTIFY_KEY)!;
   const values: SettingValues = s.values;
   return (
     <main className="page">
@@ -208,6 +209,8 @@ export default function ClubSettings() {
         <h2 id="club-notifications-title" className="ks-section-title">{tr('Уведомления')}</h2>
         <h3 className="muted">{tr('Кэмпы')}</h3>
         <FlagRow def={campSignup} savedOn={campSignupNotifyOn(values)} inherited={values[campSignup.key] === undefined} clubId={s.clubId} onSaved={saved} />
+        <h3 className="muted">{tr('Передача наличных')}</h3>
+        <FlagRow def={cashNotify} savedOn={settingFlagOn(values[CASH_NOTIFY_KEY])} inherited={false} clubId={s.clubId} onSaved={saved} />
       </section>
       {groups.map(g => (
         <section key={g}>

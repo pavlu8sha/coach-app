@@ -12,6 +12,7 @@ export const GUEST_FEE_KEY = 'matches.guestFee';
 export const MATCH_DURATION_KEY = 'matches.durationMin';
 export const CAMPS_NOTIFY_KEY = 'camps.notify';
 export const CAMPS_SIGNUP_NOTIFY_KEY = 'camps.notifySignup';
+export const CASH_NOTIFY_KEY = 'cash.notify';
 /** Длительность матча, если настройка не задана, не читается или недопустима. */
 export const MATCH_DURATION_DEFAULT = 90;
 
@@ -29,6 +30,8 @@ export interface SettingDef {
   max?: number;
   /** Только целое число (места, день месяца). */
   integer?: boolean;
+  /** Подпись переключателя у флажка; по умолчанию «Включить уведомления». */
+  flagLabel?: string;
 }
 
 // Ключи совпадают с теми, что пришли из листа «НАСТРОЙКИ» старого приложения (stats.lowPct, ind.capIndividual, ind.capGoalkeepers, equip.discNeedOwn/All, matches.champFee),
@@ -49,6 +52,7 @@ export const SETTINGS: SettingDef[] = [
   { key: CHAMP_FEE_KEY, title: tr('Взнос за чемпионат, ₾ — общий'), group: tr('Матчи'), kind: 'number', def: '', emptyLabel: tr('не задан'), min: 0, max: 100000, hint: tr('Подставляется в новый чемпионат, если у команды нет своего значения (ниже). Пусто — взнос вводится вручную.') },
   { key: GUEST_FEE_KEY, title: tr('Разовый взнос гостя за матч чемпионата, ₾'), group: tr('Матчи'), kind: 'number', def: '25', min: 0, max: 100000, hint: tr('Игроку, отмеченному в матче чемпионата или фестиваля, но не входящему в заявку события, при сохранении матча назначается этот взнос. По умолчанию 25.') },
   { key: MATCH_DURATION_KEY, title: tr('Длительность матча, минут — общая'), group: tr('Матчи'), kind: 'number', def: String(MATCH_DURATION_DEFAULT), min: 10, max: 600, integer: true, hint: tr('Столько минут после начала матч без счета показывается родителям как «Идет», потом как «Прошел, результат не внесен». Свои значения команд ниже.') },
+  { key: CASH_NOTIFY_KEY, title: tr('Уведомления о передаче наличных'), group: tr('Передача наличных'), kind: 'flag', def: 'off', flagLabel: tr('Включить уведомления о передаче наличных'), hint: tr('При включении получатель наличных получает сообщение в Telegram о новой передаче и просьбу подтвердить, а отправитель сообщение о подтверждении или отклонении.') },
   { key: CAMPS_SIGNUP_NOTIFY_KEY, title: tr('Уведомления о новых записях на кэмпы'), group: tr('Кэмпы'), kind: 'flag', def: 'off', hint: tr('При включении администраторы клуба получают сообщение в Telegram только о новой записи родителя. Отмены, гостевые заявки, документы и рассылки настраиваются отдельно.') },
 ];
 

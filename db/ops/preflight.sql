@@ -1544,6 +1544,17 @@ with m(migration, applied) as (values
       and not has_function_privilege('service_role', p.oid, 'execute')
     from pg_proc p where p.oid = to_regprocedure('public.coach_history(date)')
   ), false)),
+  ('0395_cash_handover_notify', coalesce((
+    to_regprocedure('owner_private.cash_notify_event()') is not null
+    and to_regprocedure('owner_private.cash_notify_enabled(uuid)') is not null
+    and to_regprocedure('owner_private.cash_notify_amt(numeric)') is not null
+    and exists (select 1 from pg_proc where oid = to_regprocedure('owner_private.cash_notify_event()') and prosecdef and proconfig = array['search_path=""'])
+    and not has_function_privilege('authenticated', to_regprocedure('owner_private.cash_notify_event()'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('owner_private.cash_notify_event()'), 'execute')
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('owner_private.cash_handovers') and tgname = 'cash_handover_notify_ins' and tgdeferrable and tginitdeferred)
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('owner_private.cash_handovers') and tgname = 'cash_handover_notify_upd' and tgdeferrable and tginitdeferred)
+  ), false))
+,
   ('0394_public_card_color', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.public_card_color(text)')
       and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
