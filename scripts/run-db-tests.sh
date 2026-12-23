@@ -63,7 +63,7 @@ DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0356_coach_today_club_match.sh || 
 # Пакет второго клуба (#1236: 0359-0363, 0367, 0368, 0376-0384, 0387) пересоздаёт функции многих старых миграций.
 # Откат идёт от новых миграций к старым, поэтому откат старой миграции проверяется на базе без этого пакета;
 # откаты самого пакета проверяются ниже своими блоками.
-club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|042[13])_ ]]; }
+club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|042[134])_ ]]; }
 preflight_partial() {  # $1 метка, $2 шаблон пропускаемых файлов (egrep), остальные аргументы: ожидаемые NOT_APPLIED строки
   local label=$1 skip=$2; shift 2
   local pdb="${DB}_pre"
@@ -434,7 +434,8 @@ preflight_partial "без 0349" '0349_group_has_subscription' 0349_group_has_sub
 # 0368 добавляет проверку клуба в camp_broadcast_recipients из 0354, поэтому без 0354 пропускается вместе с ней.
 preflight_partial "без 0354" '0354_camp_broadcast_recipient_children|0368_club_isolation_camps' 0354_camp_broadcast_recipient_children
 preflight_partial "без 0355 и 0411" '0355_parents_roster_links|0411_coach_squad_read' 0355_parents_roster_links 0411_coach_squad_read
-preflight_partial "без 0423" '0423_club_currency' 0423_club_currency
+preflight_partial "без 0423" '0423_club_currency' 0423_club_currency 0424_club_time_zone
+preflight_partial "без 0424" '0424_club_time_zone' 0424_club_time_zone
 preflight_partial "без 0421" '0421_club_owner_setup' 0421_club_owner_setup
 preflight_partial "без 0365" '0365_guardian_coverage' 0365_guardian_coverage
 # 0385 (цвет клуба): на базе без нее строка 0385 дает NOT_APPLIED, preflight не падает.
@@ -1322,6 +1323,8 @@ echo "== db/tests/concurrency_match_fee_sync_pay_1352.sh"
 DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_match_fee_sync_pay_1352.sh || fail=1
 echo "== db/tests/concurrency_club_currency.sh"
 DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_club_currency.sh || fail=1
+echo "== db/tests/concurrency_club_time_zone.sh"
+DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_club_time_zone.sh || fail=1
 echo "== db/tests/concurrency_club_owner_setup.sh"
 DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_club_owner_setup.sh || fail=1
 echo "== db/tests/concurrency_payment_add.sh"
@@ -1396,6 +1399,20 @@ echo "== rollback 0359 (db/ops/rollback-0359-club-profile.sql)"
 st359() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0359_club_profile" {print $3}'; }
 st360() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0360_club_profile_short_logo" {print $3}'; }
 st362() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0362_club_invite_login" {print $3}'; }
+# Откат 0424 (часовой пояс): остальные строки не меняются; повторное применение и тест проходят. Затем 0424 снимается перед откатом 0423.
+st424() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0424_club_time_zone" {print $3}'; }
+echo "== rollback 0424 (db/ops/rollback-0424-club-time-zone.sql)"
+$PSQL -q -d "$DB" -c "update public.club_profile set time_zone = 'Asia/Tbilisi' where time_zone <> 'Asia/Tbilisi'" >/dev/null
+if [ "$(st424)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0424-club-time-zone.sql >/dev/null 2>&1 \
+   && [ "$(st424)" = NOT_APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0424_club_time_zone.sql >/dev/null 2>&1 \
+   && [ "$(st424)" = APPLIED ] \
+   && out424=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_club_time_zone_test.sql 2>&1) \
+   && ! printf '%s\n' "$out424" | grep -q '^not ok' && printf '%s\n' "$out424" | grep -q '^ok'; then
+  echo "ok - rollback 0424 вернул прежние функции, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
+else echo "${out424:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0424 не отработал (0424=$(st424))"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0424-club-time-zone.sql >/dev/null 2>&1 || { echo "not ok - rollback 0424 перед откатом 0423"; fail=1; }
 # Откат 0423 (валюта клуба): остальные строки не меняются; повторное применение и тест проходят. Затем 0423 снимается перед откатом 0421.
 # Валюта клуба из concurrency_club_currency.sh возвращается в GEL: откат отказывает, пока есть клуб с другой валютой.
 st423() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0423_club_currency" {print $3}'; }
