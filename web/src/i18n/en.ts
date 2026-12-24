@@ -773,6 +773,7 @@ export const EN: Record<string, string> = {
   'Заказы оформлены': 'Orders placed',
   'Заказ оформлен': 'Order placed',
   'Не удалось загрузить каталог экипировки.': 'Could not load the equipment catalogue.',
+  'В каталоге экипировки пока нет товаров.': 'There are no items in the equipment catalogue yet.',
   'В каталоге больше нет выбранных вещей: {x}. Уберите их и проверьте состав и сумму заказа.': 'Selected items are no longer in the catalogue: {x}. Remove them and check the order items and amount.',
   'Убрать недоступные вещи': 'Remove unavailable items',
   'Выбранная вещь больше недоступна. Выберите другую вещь.': 'The selected item is no longer available. Choose another item.',
