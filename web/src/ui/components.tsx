@@ -112,6 +112,24 @@ const SEARCH_ICON = (
   </svg>
 );
 
+// Запас убирается после нажатия: на mousedown поле теряет фокус, и если страница станет короче раньше click,
+// список уедет из-под пальца и первое нажатие пропадет.
+let kbdTimer = 0;
+let pressed = false;
+const onPress = () => { pressed = true; };
+const onRelease = () => { pressed = false; };
+const watchPress = (on: boolean) => {
+  const act = on ? 'addEventListener' : 'removeEventListener';
+  window[act]('pointerdown', onPress, true);
+  window[act]('pointerup', onRelease, true);
+  window[act]('pointercancel', onRelease, true);
+  if (!on) pressed = false;
+};
+const dropKbdSpace = () => {
+  if (pressed) { kbdTimer = window.setTimeout(dropKbdSpace, 100); return; }
+  document.documentElement.classList.remove('ks-kbd');
+  watchPress(false);
+};
 /**
  * Поле поиска у верхнего края экрана, пока открыта клавиатура: результаты
  * (они ниже поля) остаются видимы над клавиатурой, без прокрутки вручную.
@@ -120,12 +138,17 @@ const SEARCH_ICON = (
 export const searchFocusProps = {
   onFocus(e: FocusEvent<HTMLInputElement>) {
     const el = e.currentTarget;
+    window.clearTimeout(kbdTimer);
+    watchPress(true);
     document.documentElement.classList.add('ks-kbd');
     const scroll = () => { if (document.activeElement === el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
     window.setTimeout(scroll, 50);
     window.setTimeout(scroll, 350); // клавиатура уже открылась и размер экрана изменился
   },
-  onBlur() { document.documentElement.classList.remove('ks-kbd'); },
+  onBlur() {
+    window.clearTimeout(kbdTimer);
+    kbdTimer = window.setTimeout(dropKbdSpace, 350);
+  },
 };
 
 /** Подсказки имен: на iPhone показываются в полосе над клавиатурой, как в старом приложении. */

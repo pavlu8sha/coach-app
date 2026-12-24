@@ -656,7 +656,9 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
   const [invitedIds, setInvitedIds] = useState<string[]>([]); // приглашенные матча с подтверждением: остаются в составе и после сохранения
   const [showAll, setShowAll] = useState(false);
   // правки считаются от загруженного состояния; после сохранения на месте принимаются за исходные
-  const sig = JSON.stringify([gid, date, opp, gf, ga, lines, bestId, technical]);
+  // состав сравнивается по смыслу: после сохранения он перечитывается, и база отдает строки в своем порядке, вместе с неигравшими
+  const lineup = Object.entries(lines).filter(([, l]) => l.played).map(([id, l]) => [id, l.goals, l.rating]).sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : 1));
+  const sig = JSON.stringify([gid, date, opp, gf, ga, lineup, bestId, technical]);
   const markCleanGuard = useDirtySignature(sig, players !== null);
   // то же «исходное состояние», что у useDirtySignature, чтобы сообщать о правках единому экрану
   const baseSig = useRef<string | null>(null);

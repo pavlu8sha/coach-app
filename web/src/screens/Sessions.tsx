@@ -1,5 +1,5 @@
 import { SectionTabs } from '../ui/SectionTabs';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { coachError, DAYS, fmtDate, fmtShort, isoDow, today, type CoachGroup, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { clubDay } from '../lib/clubTime';
@@ -63,14 +63,14 @@ const isIndGroup = (name: string) => /^(Индивидуальные|Врата�
 type SpecialLink = { gid: string; day: string; key: string };
 type ResolveExisting = () => Promise<{ data: string | null; error: { message: string; reason: 'changed' | 'offline' } | null }>;
 
-export default function Sessions({ groups, admin = false, existing }: { groups: CoachGroup[]; admin?: boolean; existing?: SpecialLink }) {
+export default function Sessions({ groups, admin = false, existing, intro }: { groups: CoachGroup[]; admin?: boolean; intro?: ReactNode; existing?: SpecialLink }) {
   if (existing) {
     const group = groups.find(g => g.id === existing.gid);
     return group
       ? <LinkedSpecial key={existing.gid + '|' + existing.key} group={group} link={existing} />
       : <main className="page"><p role="alert">{tr('Занятие изменилось или больше недоступно')}</p></main>;
   }
-  return <SessionsJournal groups={groups} admin={admin} />;
+  return <SessionsJournal groups={groups} admin={admin} intro={intro} />;
 }
 
 function LinkedSpecial({ group, link }: { group: CoachGroup; link: SpecialLink }) {
@@ -125,7 +125,7 @@ function LinkedSpecial({ group, link }: { group: CoachGroup; link: SpecialLink }
   </main>;
 }
 
-function SessionsJournal({ groups, admin }: { groups: CoachGroup[]; admin: boolean }) {
+function SessionsJournal({ groups, admin, intro }: { groups: CoachGroup[]; admin: boolean; intro?: ReactNode }) {
   // Выбор вкладки, даты и группы живет в записи списка (entry: 0): возвращается при «Назад» из индивидуальной отметки и при смене вкладок.
   // После перезагрузки возвращаются вкладка, группа и «Все группы»; дата — только в тот же день (kind: 'day')
   const { isCurrent, mutate } = useTodayMutations();
@@ -204,6 +204,7 @@ function SessionsJournal({ groups, admin }: { groups: CoachGroup[]; admin: boole
   return (
     <main className="page">
       <h1>{tr('Отметки')}</h1>
+      {intro}
       <SectionTabs label={tr('Тип занятий')} value={tab} onChange={changeTab} items={[{ value: 'grp', label: tr('Группы') }, { value: 'ind', label: tr('Индивидуальные') }]}>
       <div className={tab === 'grp' && shown.length > 0 ? 'ks-pair' : undefined} style={{ marginBottom: 12 }}>
         {tab === 'grp' && shown.length > 0 && <GroupPicker groups={shown} value={gid} onChange={changeGroup} />}
