@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import { supabase } from '../lib/supabase';
@@ -86,5 +86,100 @@ describe('Запросы → Родители', () => {
     await act(async () => resolve(fixture()));
     expect(screen.queryByText('Анна')).toBeNull();
     expect(screen.getByText('Привязали ребенка (0)')).toBeInTheDocument();
+  });
+});
+
+// docs/LINK_REMINDER_ACCEPTANCE.md, Н1–Н7
+describe('напоминание о привязке', () => {
+  const TEXT = 'Привяжите профиль ребенка в KicksApp.';
+  const list = (block: string | null = null, last_state: string | null = null) => () => ({ text: TEXT, parents: [{ user_id: 'u2', block, last_at: null, last_state }, { user_id: 'u3', block: 'pending', last_at: null, last_state: null }] });
+  const open = async () => {
+    fake.rpc.parents_roster_snapshot = fixture;
+    render(<ParentsRoster />);
+    fireEvent.click(await screen.findByText('Вошли, но ребенка не привязали'));
+  };
+  const btn = () => screen.findByRole('button', { name: 'Напомнить: Борис' });
+
+  it('Н1: предпросмотр с получателем и текстом; отмена ничего не отправляет', async () => {
+    fake.rpc.link_reminder_list = list();
+    await open();
+    fireEvent.click(await btn());
+    const d = within(await screen.findByRole('dialog'));
+    expect(d.getByText('Напомнить: Борис?')).toBeInTheDocument();
+    expect(d.getByText(TEXT)).toBeInTheDocument();
+    fireEvent.click(d.getByRole('button', { name: /Отмена|Назад|Не сейчас/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(fake.rpcCalls('link_reminder_send')).toHaveLength(0);
+    // Н3: у ожидающей заявки кнопки нет
+    expect(screen.queryByRole('button', { name: 'Напомнить: Вера' })).toBeNull();
+    expect(screen.getAllByRole('button', { name: /^Напомнить/ })).toHaveLength(1);
+  });
+
+  it('Н7: после отправки видно «в очереди», кнопка исчезает', async () => {
+    fake.rpc.link_reminder_list = list();
+    fake.rpc.link_reminder_send = () => { fake.rpc.link_reminder_list = list('recent', 'pending'); return { sent: true, block: null }; };
+    await open();
+    fireEvent.click(await btn());
+    fireEvent.click(await screen.findByRole('button', { name: 'Отправить' }));
+    expect(await screen.findByText('Напоминание поставлено в очередь: Борис')).toBeInTheDocument();
+    expect(await screen.findByText(/Напоминание в очереди\. Напоминать можно раз в сутки\./)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Напомнить: Борис' })).toBeNull();
+    expect(screen.queryByText(/доставлено/i)).toBeNull();
+  });
+
+  it('Н5: родитель успел отправить заявку: причина и свежий список', async () => {
+    fake.rpc.link_reminder_list = list();
+    fake.rpc.link_reminder_send = () => ({ sent: false, block: 'pending' });
+    await open();
+    fireEvent.click(await btn());
+    fireEvent.click(await screen.findByRole('button', { name: 'Отправить' }));
+    expect(await screen.findByText('Не отправлено: Борис. Заявка уже пришла и ждет подтверждения.')).toBeInTheDocument();
+    await waitFor(() => expect(fake.rpcCalls('parents_roster_snapshot')).toHaveLength(2));
+  });
+
+  it('Н6: сбой сети: повтор идет с тем же ключом', async () => {
+    fake.rpc.link_reminder_list = list();
+    fake.rpc.link_reminder_send = () => ({ error: { message: 'Failed to fetch' } });
+    await open();
+    for (let i = 1; i <= 2; i++) {
+      fireEvent.click(await btn());
+      fireEvent.click(await screen.findByRole('button', { name: 'Отправить' }));
+      await waitFor(() => expect(fake.rpcCalls('link_reminder_send')).toHaveLength(i));
+      expect(await screen.findByText(/второе сообщение не уйдет/)).toBeInTheDocument();
+    }
+    const keys = fake.rpcCalls('link_reminder_send').map((c: any) => (c.args ?? c).p_request);
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+  });
+
+  it.each([
+    ['notifications_off', 'Уведомления бота отключены: напишите лично.'], ['bot_closed', 'Бот не может написать этому человеку: напишите лично.'],
+    ['no_consent', 'Ребенок привязан, но согласие родителя не действует.'],
+  ])('Н3, Н4: %s: причина вместо кнопки', async (b, text) => {
+    fake.rpc.link_reminder_list = list(b);
+    await open();
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Напомнить/ })).toBeNull();
+  });
+
+  it('не отправлено: видно и можно повторить', async () => {
+    fake.rpc.link_reminder_list = list(null, 'failed');
+    await open();
+    expect(await screen.findByText('Напоминание не отправлено')).toBeInTheDocument();
+    expect(await btn()).toBeEnabled();
+  });
+
+  it('функций в базе нет: экран как раньше; ошибка списка: родители видны, есть повтор', async () => {
+    fake.rpc.link_reminder_list = () => ({ error: { code: 'PGRST202', message: 'Could not find the function' } });
+    await open();
+    expect(screen.getByText('Не привязан')).toBeInTheDocument();
+    expect(screen.queryByText('Напоминания не загрузились.')).toBeNull();
+    cleanup();
+    fake.rpc.link_reminder_list = () => ({ error: { message: 'boom' } });
+    await open();
+    expect(await screen.findByText('Напоминания не загрузились.')).toBeInTheDocument();
+    fake.rpc.link_reminder_list = list();
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await btn()).toBeInTheDocument();
   });
 });

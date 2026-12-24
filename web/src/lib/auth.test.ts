@@ -69,67 +69,60 @@ describe('вход через Edge Functions', () => {
   });
 });
 
-// docs/SESSION_RELOGIN_ACCEPTANCE.md: сессия пропала в WebView, экран не должен застревать на «Нет сессии»
-describe('текущий пользователь (повторный вход)', () => {
+// docs/SESSION_RELOGIN_ACCEPTANCE.md: в открытом приложении скрытого повторного входа нет (решение Павла 18.12.2026, #1286)
+describe('текущий пользователь и потеря сессии', () => {
   const tg = (data: string) => { (window as unknown as { Telegram?: unknown }).Telegram = { WebApp: { initData: data } }; };
   afterEach(() => { delete (window as unknown as { Telegram?: unknown }).Telegram; });
-  // вход «открывает» сессию: после verifyOtp getUser возвращает пользователя
-  const loginOpensSession = (id: string) => vi.spyOn(supabase.auth, 'verifyOtp').mockImplementation(async () => { fake.user = { id }; return { data: {}, error: null } as never; });
-  const tgAuthCalls = (f: ReturnType<typeof vi.fn>) => f.mock.calls.filter(c => String(c[0]).endsWith('/functions/v1/tg-auth')).length;
-
-  it('условие 1: сессия есть — id без повторного входа', async () => {
+  const LOST = { error: 'Сессия закончилась. Закройте приложение и откройте снова.' };
+  const answer = (error: unknown) => vi.spyOn(supabase.auth, 'getUser').mockResolvedValue({ data: { user: null }, error } as never);
+  const start = () => {
     const f = reply(200, { token_hash: 'th' });
     vi.stubGlobal('fetch', f);
-    tg('q=1&hash=x');
-    expect(await currentUserId()).toEqual({ id: 'u' });
-    expect(tgAuthCalls(f)).toBe(0);
-  });
-
-  it('условие 2: сессии нет, есть initData — тихий вход через tg-auth и id новой сессии', async () => {
-    fake.user = null;
-    const f = reply(200, { token_hash: 'th' });
-    vi.stubGlobal('fetch', f);
-    loginOpensSession('u2');
-    tg('q=1&hash=x');
-    expect(await currentUserId()).toEqual({ id: 'u2' });
-    expect(tgAuthCalls(f)).toBe(1);
-  });
-
-  it('условие 3: одновременные вызовы ждут один вход', async () => {
-    fake.user = null;
-    const f = reply(200, { token_hash: 'th' });
-    vi.stubGlobal('fetch', f);
-    loginOpensSession('u2');
-    tg('q=1&hash=x');
-    const all = await Promise.all([currentUserId(), currentUserId(), currentUserId()]);
-    expect(all).toEqual([{ id: 'u2' }, { id: 'u2' }, { id: 'u2' }]);
-    expect(tgAuthCalls(f)).toBe(1);
-  });
-
-  it('условие 4: вход не удался — понятный текст, а не «Нет сессии»', async () => {
-    fake.user = null;
-    vi.stubGlobal('fetch', reply(401, { error: 'unauthorized', reason: 'bad_hash' }));
     vi.spyOn(console, 'error').mockImplementation(() => {});
     tg('q=1&hash=x');
-    expect(await currentUserId()).toEqual({ error: 'Сессия закончилась. Закройте приложение и откройте снова.' });
-  });
+    return { f, out: vi.spyOn(supabase.auth, 'signOut') };
+  };
 
-  it('условие 4: вне Telegram входа нет — тот же понятный текст', async () => {
-    fake.user = null;
-    const f = reply(200, { token_hash: 'th' });
-    vi.stubGlobal('fetch', f);
-    expect(await currentUserId()).toEqual({ error: 'Сессия закончилась. Закройте приложение и откройте снова.' });
+  it('условие 1: сессия есть — id, ничего не сбрасывается', async () => {
+    const { f, out } = start();
+    expect(await currentUserId()).toEqual({ id: 'u' });
     expect(f).not.toHaveBeenCalled();
+    expect(out).not.toHaveBeenCalled();
   });
 
-  it('условие 5: сетевой сбой — «Нет связи», повторного входа нет', async () => {
-    const f = reply(200, { token_hash: 'th' });
-    vi.stubGlobal('fetch', f);
-    tg('q=1&hash=x');
-    vi.spyOn(supabase.auth, 'getUser').mockResolvedValue({ data: { user: null }, error: { name: 'AuthRetryableFetchError', status: 503, message: 'Service Unavailable' } } as never);
-    const r = await currentUserId();
-    expect(r.error).toMatch(/^Нет связи/);
-    expect(tgAuthCalls(f)).toBe(0);
+  it.each([
+    ['ответа нет, пользователя нет', null],
+    ['AuthSessionMissingError', { name: 'AuthSessionMissingError', status: 400, message: 'Auth session missing!' }],
+    ['401', { name: 'AuthApiError', status: 401, message: 'invalid JWT' }],
+    ['403', { name: 'AuthApiError', status: 403, message: 'User from sub claim in JWT does not exist' }],
+  ])('условия 2 и 4: сессия потеряна (%s) — входа нет, сессия этого устройства снята', async (_n, error) => {
+    const { f, out } = start();
+    answer(error);
+    expect(await currentUserId()).toEqual(LOST);
+    expect(f).not.toHaveBeenCalled(); // tg-auth не вызывается, хотя initData есть
+    expect(out).toHaveBeenCalledWith({ scope: 'local' }); // только это устройство: SIGNED_OUT показывает «Войти снова»
+  });
+
+  it('условие 3: одновременные вызовы снимают сессию один раз', async () => {
+    const { out } = start();
+    answer(null);
+    expect(await Promise.all([currentUserId(), currentUserId(), currentUserId()])).toEqual([LOST, LOST, LOST]);
+    expect(out).toHaveBeenCalledTimes(1);
+  });
+
+  it('условие 5: сетевой сбой — «Нет связи», сессия остается', async () => {
+    const { f, out } = start();
+    answer({ name: 'AuthRetryableFetchError', status: 503, message: 'Service Unavailable' });
+    expect((await currentUserId()).error).toMatch(/^Нет связи/);
+    expect(f).not.toHaveBeenCalled();
+    expect(out).not.toHaveBeenCalled();
+  });
+
+  it('условие 5: ответ без подтверждения потери (429) — «Попробуйте еще раз», сессия остается', async () => {
+    const { out } = start();
+    answer({ name: 'AuthApiError', status: 429, message: 'rate limit' });
+    expect(await currentUserId()).toEqual({ error: 'Не удалось выполнить действие. Попробуйте еще раз.' });
+    expect(out).not.toHaveBeenCalled();
   });
 });
 

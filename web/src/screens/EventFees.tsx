@@ -1,7 +1,7 @@
 import { currencySign } from '../lib/currency';
 import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { useEffect, useRef, useState } from 'react';
-import { feeText, parseFee, rsvpError } from '../lib/matchRsvp';
+import { feeText, moneyTyping, parseFee, rsvpError } from '../lib/matchRsvp';
 import { coachError, fmtDate, today, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { useServerTimeReached } from '../lib/serverClock';
@@ -330,7 +330,7 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
         <>
           <label className="ks-label" htmlFor="ef-fee">{tr('Взнос с игрока, ₾')}</label>
           <div className="ks-line">
-            <input id="ef-fee" className="ks-input" inputMode="decimal" value={feeInput} onChange={e => setFeeInput(e.target.value.replace(/[^\d.]/g, '').slice(0, 7))} placeholder={tr('Сумма')} />
+            <input id="ef-fee" className="ks-input" inputMode="decimal" value={feeInput} onChange={e => setFeeInput(moneyTyping(e.target.value))} placeholder={tr('Сумма')} />
             <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} disabled={busy || unverified || feeInput === ''} onClick={saveFee}>{tr('Сохранить')}</button>
           </div>
         </>
@@ -375,7 +375,7 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
             </div>}
             {!coach && discountFor === f.player_id && (
               <div className="ks-line" style={{ marginBottom: 8 }}>
-                <input className="ks-input" inputMode="decimal" aria-label={tr('Сумма к оплате')} value={discount} onChange={e => setDiscount(e.target.value.replace(/[^\d.]/g, '').slice(0, 7))} />
+                <input className="ks-input" inputMode="decimal" aria-label={tr('Сумма к оплате')} value={discount} onChange={e => setDiscount(moneyTyping(e.target.value))} />
                 <button type="button" className="ks-btn" style={{ width: 'auto' }} disabled={busy || discount === ''} onClick={() => void applyDiscount(f)}>{tr('Применить')}</button>
               </div>
             )}
@@ -389,7 +389,7 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
       </div>
       <p className="muted" style={{ fontSize: 13, marginBottom: 8 }}>{tr('Отметьте «Платит» у нужных игроков. Если сумму не указать, запишется остаток каждого.')}</p>
       <label className="ks-label" htmlFor="ef-amt">{tr('Сумма с каждого, ₾ (необязательно)')}</label>
-      <input id="ef-amt" className="ks-input" inputMode="decimal" value={amt} onChange={e => setAmt(e.target.value.replace(/[^\d.]/g, '').slice(0, 7))} placeholder={tr('Остаток')} />
+      <input id="ef-amt" className="ks-input" inputMode="decimal" value={amt} onChange={e => setAmt(moneyTyping(e.target.value))} placeholder={tr('Остаток')} />
       <label className="ks-label" htmlFor="ef-method">{tr('Способ')}</label>
       <select id="ef-method" className="ks-select" value={method} onChange={e => setMethod(e.target.value)}>
         <option value="">{tr('Выберите способ')}</option>
