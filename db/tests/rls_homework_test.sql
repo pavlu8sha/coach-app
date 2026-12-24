@@ -501,5 +501,15 @@ select pg_temp.act('a1');
 select homework_review(pg_temp.v('lim4'), true, 3, null);
 reset role;
 select is((select purge_after - reviewed_at from homework_submissions where id = pg_temp.v('lim4')), interval '30 days', 'проверенное хранится 30 дней');
+-- В12: плохая связь: повторы одной отправки держат место один раз, иначе одна семья остановила бы загрузку всему клубу
+delete from homework_submissions where player_id = pg_temp.id('f3');
+delete from storage.objects;
+select pg_temp.act('d3');
+select lives_ok($$select pg_temp.begin_as('85', 52428800) from generate_series(1, 10)$$, 'десять попыток одного видео');
+reset role;
+select is((select count(*)::int from homework_submissions where player_id = pg_temp.id('f3') and status = 'failed'), 9, 'девять прежних попыток уступили последней');
+select is(homework_storage_free(), 734003200 - 52428800::bigint, 'В12: повторы одного задания занимают место один раз');
+insert into storage.objects select 'homework', storage_path, '{"size": 1000}' from homework_submissions where player_id = pg_temp.id('f3') and status = 'failed' limit 1;
+select is(homework_storage_free(), 734003200 - 52428800 - 1000::bigint, 'В12: файл, дошедший по прежней ссылке, считается');
 select * from finish();
 rollback;
