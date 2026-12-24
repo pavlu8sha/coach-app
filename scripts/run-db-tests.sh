@@ -68,6 +68,8 @@ echo "== db/tests/migration_0318_coach_today.sh"
 DB_NAME="$db429" PSQL="$PSQL" db/tests/migration_0318_coach_today.sh || fail=1
 echo "== db/tests/migration_0410_payment_method_cash_guard.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0410_payment_method_cash_guard.sh || fail=1
+echo "== db/tests/migration_0347_club_event_cancelled_debt.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0347_club_event_cancelled_debt.sh || fail=1
 echo "== db/tests/migration_0356_coach_today_club_match.sh"
 DB_NAME="$db429" PSQL="$PSQL" db/tests/migration_0356_coach_today_club_match.sh || fail=1
 echo "== db/tests/migration_0422_session_moved_unscheduled.sh"
@@ -96,7 +98,13 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     [ "$f" = db/migrations/0324_camp_diary.sql ] && continue
     # 0420 and 0428 replace only the 0324 writer and refuse without it.
     [ "$f" = db/migrations/0420_camp_diary_parallel.sql ] && continue
+    # 0347 правит функции из 0204, 0210 и 0211 и без них отказывает.
+    if [ "$f" = db/migrations/0347_club_event_cancelled_debt.sql ] &&
+       [[ "$skip" =~ (0202_club_events|0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft) ]]; then continue; fi
     [ "$f" = db/migrations/0428_camp_diary_score_all.sql ] && continue
+    # 0435 дополняет функции 0280 и 0396 и требует sessions.moved_from из 0422.
+    if [ "$f" = db/migrations/0435_schedule_holiday_manual_resume.sql ] &&
+       [[ "$skip" =~ (0280_schedule_day_change|0396_schedule_holiday|0422_session_moved_unscheduled) ]]; then continue; fi
     # 0410 intentionally refuses an incomplete cash/ACL predecessor.
     if [ "$f" = db/migrations/0410_payment_method_cash_guard.sql ] &&
        [[ "$skip" =~ (0202_club_events|0216_payment_set_method|0240_owner_foundation|0247_definer_batch1|0284_cash_handover|0313_payment_intake_snapshot|0325_cash_refund_issue|0326_cash_settlement) ]]; then continue; fi
@@ -158,10 +166,10 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
 eval "$(declare -f club_stack | sed 's/0422/0422|0435|0436/')"
 # 0210 (платежи мероприятий) зависит от 0204 и 0202, 0211 (скрытие черновика) от 0210: при пропуске зависимости пропускается и зависимая миграция.
 # 0317 использует клубную идентификацию из 0202 и проверяет ее наличие до создания RPC.
-preflight_partial "без 0202, 0204, 0210 и 0211" '0202_club_events|0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft|0317_coach_workspace|0356_coach_today_club_match|0318_coach_today|0393_coach_history|0432_coach_today_club' 0202_club_events 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft 0317_coach_workspace 0318_coach_today 0356_coach_today_club_match 0432_coach_today_club
-preflight_partial "без 0204, 0210 и 0211" '0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft' 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft
-preflight_partial "без 0210 и 0211" '0210_club_event_payments|0211_club_event_delete_draft' 0210_club_event_payments 0211_club_event_delete_draft
-preflight_partial "без 0211" '0211_club_event_delete_draft' 0211_club_event_delete_draft
+preflight_partial "без 0202, 0204, 0210 и 0211" '0202_club_events|0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft|0317_coach_workspace|0356_coach_today_club_match|0318_coach_today|0393_coach_history|0432_coach_today_club' 0202_club_events 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft 0317_coach_workspace 0318_coach_today 0356_coach_today_club_match 0432_coach_today_club 0347_club_event_cancelled_debt
+preflight_partial "без 0204, 0210 и 0211" '0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft' 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft 0347_club_event_cancelled_debt
+preflight_partial "без 0210 и 0211" '0210_club_event_payments|0211_club_event_delete_draft' 0210_club_event_payments 0211_club_event_delete_draft 0347_club_event_cancelled_debt
+preflight_partial "без 0211" '0211_club_event_delete_draft' 0211_club_event_delete_draft 0347_club_event_cancelled_debt
 # 0212 (set_my_role подтверждает сохранение) заменяет функцию из 0022: на базе без неё preflight не падает, строка NOT_APPLIED.
 preflight_partial "без 0422" '0422_session_moved_unscheduled|0432_coach_today_club' 0422_session_moved_unscheduled 0432_coach_today_club
 preflight_partial "без 0212" '0212_set_my_role_confirm' 0212_set_my_role_confirm
@@ -188,6 +196,8 @@ preflight_partial "без 0254" '0254_eq_parent_orders' 0254_eq_parent_orders
 preflight_partial "без 0237 и 0238" '0237_eq_sizes_location|0238_eq_parent_order' 0237_eq_sizes_location 0238_eq_parent_order
 # 0214 (идемпотентность платежей, #724) самостоятельна: на базе без неё preflight не должен падать, строка 0214 даёт NOT_APPLIED.
 preflight_partial "без 0214" '0214_payment_idempotency' 0214_payment_idempotency
+# 0435 (#1436: ручная отмена поверх каникул и дата возобновления): на базе без нее строка NOT_APPLIED.
+preflight_partial "без 0435" '0435_schedule_holiday_manual_resume' 0435_schedule_holiday_manual_resume
 # 0215 (my_children, серверный список детей) самостоятельна: на базе без неё preflight не падает (to_regprocedure), строка 0215 даёт NOT_APPLIED.
 # 0262 зависит от my_children(), поэтому на базе без 0215 её тоже не применяем и ждём NOT_APPLIED.
 preflight_partial "без 0215, 0262 и 0340" '0215_my_children|0262_parent_match_totals|0340_player_lifecycle' 0215_my_children 0262_parent_match_totals 0340_player_lifecycle  # 0340 пересоздает my_children (поверх 0215)

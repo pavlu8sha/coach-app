@@ -119,6 +119,63 @@ describe('профиль игрока: обзор и матчи', () => {
     expect(await screen.findByText('За 90 дней посещений не отмечено')).toBeInTheDocument();
   });
 
+  it('П1.8а: строки обзора открывают «Матчи» (сыгранные), «Баллы» и «Тренировки», фокус на открытой вкладке', async () => {
+    fake.db.players = [anya];
+    fake.db.match_players = [mp('m1', 'p1', true, 2, { played_on: '2026-10-10', opponent: 'Динамо' }), mp('m2', 'p1', false, 0, { played_on: '2026-10-14', opponent: 'Сабуртало' })];
+    fake.db.points_ledger = [led('p1', 3)];
+    fake.rpc.player_training_history = () => [tr('2026-11-03', 'present')];
+    await open();
+    const row = (name: RegExp) => within(screen.getByRole('region', { name: 'Обзор' })).getByRole('button', { name });
+    const tab = (name: string) => screen.getByRole('tab', { name });
+    await screen.findByText('03.11.2026');
+
+    fireEvent.click(row(/^Сыграно матчей/));
+    expect(tab('Матчи')).toHaveAttribute('aria-selected', 'true');
+    expect(tab('Матчи')).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Играл' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Динамо')).toBeInTheDocument();
+    expect(screen.queryByText('Сабуртало')).toBeNull();
+
+    fireEvent.click(tab('Обзор'));
+    fireEvent.click(row(/^Баллы/));
+    expect(tab('Баллы')).toHaveAttribute('aria-selected', 'true');
+    expect(tab('Баллы')).toHaveFocus();
+
+    fireEvent.click(tab('Обзор'));
+    fireEvent.click(row(/^Последняя тренировка/));
+    expect(tab('Тренировки')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Был')).toBeInTheDocument();
+  });
+
+  it('П1.8а: переход из обзора снимает прежний фильтр турнира, а вкладка «Матчи» сама фильтр не меняет', async () => {
+    fake.db.players = [anya];
+    fake.db.match_players = [mp('m1', 'p1', true, 1, { played_on: '2026-10-10', opponent: 'Динамо' }), mp('m2', 'p1', true, 0, { played_on: '2026-10-12', opponent: 'Локомотив' }), mp('m3', 'p1', false, 0, { played_on: '2026-10-14', opponent: 'Сабуртало' })];
+    fake.rpc.match_tournaments = () => [{ match_id: 'm1', tournament_name: 'Кубок', tournament_kind: 'cup', match_kind: 'game' }, { match_id: 'm2', tournament_name: 'Лига', tournament_kind: 'championship', match_kind: 'game' }];
+    await open('Матчи');
+    expect(screen.getByText('Сабуртало')).toBeInTheDocument();
+    const select = await screen.findByRole('combobox', { name: 'Турнир' });
+    fireEvent.change(select, { target: { value: (select as HTMLSelectElement).options[1].value } });
+    fireEvent.click(screen.getByRole('tab', { name: 'Обзор' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Сыграно матчей/ }));
+    expect(screen.getByText('Динамо')).toBeInTheDocument();
+    expect(screen.getByText('Локомотив')).toBeInTheDocument();
+    expect(screen.queryByText('Сабуртало')).toBeNull();
+  });
+
+  it('П1.8а: без матчей, при загрузке и при ошибке тренировок строка не кнопка', async () => {
+    fake.db.players = [anya];
+    let finish!: (r: unknown) => void;
+    fake.rpc.player_training_history = () => new Promise(resolve => { finish = resolve; }) as never;
+    await open();
+    const overview = screen.getByRole('region', { name: 'Обзор' });
+    expect(within(overview).getByText('Пока нет отмеченных матчей').closest('button')).toBeNull();
+    expect(within(overview).getByText('…').closest('button')).toBeNull();
+    await waitFor(() => expect(finish).toBeTypeOf('function'));
+    finish({ error: { message: 'offline' } });
+    expect((await within(overview).findByText('Не удалось загрузить')).closest('button')).toBeNull();
+    expect(within(overview).getAllByRole('button').map(b => b.textContent)).toEqual(['Баллы0 баллов', 'Повторить']);
+  });
+
   it('К1, К3, О2: матчи команды с пометками «Играл / Не играл», голами и счетом; новые сверху', async () => {
     fake.db.players = [anya];
     fake.db.match_players = [
