@@ -23,6 +23,8 @@ select is(
       'public_card_color',
       -- 0389: фото ребенка по действующей ссылке, только если родитель включил его
       'public_card_photo',
+      -- 0449: контур игрока к этому фото; только вместе с самим фото по той же ссылке
+      'public_card_photo_mask',
       -- 0388: да/нет, показывать ли гостю фото этого клуба (нужна политике club_photos_guest_read)
       'club_photos_guest_ok')),
   '', 'гостю (anon) доступны только проверочные функции без данных');
@@ -57,6 +59,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         ('public.public_card_color(text)'),
         -- 0389: фото по действующему токену публичной карточки, только с согласия родителя в настройке ссылки.
         ('public.public_card_photo(text)'),
+        -- 0449: контур игрока на фото; get проверяет права через player_photo_get, set только для родителя, гостю только вместе с фото.
+        ('public.player_photo_mask_get(uuid)'), ('public.player_photo_mask_set(uuid,text,text)'), ('public.public_card_photo_mask(text)'),
         ('public.trainer_list(boolean)'), ('public.trainer_save(uuid,integer,text,uuid[])'),
         ('public.trainer_set_status(uuid,integer,text)'), ('public.trainer_account(text)'),
         ('public.trainer_link_user(uuid,integer,uuid)'),

@@ -1,7 +1,7 @@
 -- pgTAP: #652 этап 1 (0203), идемпотентный eq_create_order. Условия: docs/acceptance/eq-652-stage1-create-order-2026-11-16.md (Ч1–Ч9, Ч12 в файле отката).
 begin;
 create extension if not exists pgtap;
-select plan(32);
+select plan(36);
 
 -- Права проверяются на базе с привилегиями по умолчанию Supabase: функция создаётся заново и получает их автоматически.
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
@@ -66,6 +66,14 @@ select as_user('00000000-0000-0000-0000-0000006521a2');
 insert into ids select 'o2', eq_create_order('00000000-0000-0000-0000-0000006521d1', '[{"kit":"Форма","size":"M","quantity":2}]'::jsonb, null, null, false, null, null, '00000000-0000-0000-0000-000000652a01');
 select isnt((select id from ids where k = 'o2'), (select id from ids where k = 'o1'), 'Ч4: другой администратор с тем же ключом создаёт свой заказ');
 select as_user('00000000-0000-0000-0000-0000006521a1');
+
+-- Р7 (docs/acceptance/eq-order-several-sizes-2026-12-24.md): одна вещь в четырёх размерах одним заказом
+insert into ids select 'o4s', eq_create_order('00000000-0000-0000-0000-0000006521d2', '[{"kit":"Дождевик","size":"128","quantity":1},{"kit":"Дождевик","size":"140","quantity":1},{"kit":"Дождевик","size":"152","quantity":1},{"kit":"Дождевик","size":"164","quantity":1}]'::jsonb, null, null, false, null, null, '00000000-0000-0000-0000-000000652a07');
+select is((select string_agg(size, ',' order by size) from equipment_order_lines where order_id = (select id from ids where k = 'o4s') and kit = 'Дождевик' and quantity = 1), '128,140,152,164', 'Р7: четыре размера одной вещи, четыре строки');
+select is((select total from equipment_orders where id = (select id from ids where k = 'o4s')), 440::numeric, 'Р7: сумма 4 × 110');
+select is(eq_create_order('00000000-0000-0000-0000-0000006521d2', '[{"kit":"Дождевик","size":"164","quantity":1},{"kit":"Дождевик","size":"152","quantity":1},{"kit":"Дождевик","size":"140","quantity":1},{"kit":"Дождевик","size":"128","quantity":1}]'::jsonb, null, null, false, null, null, '00000000-0000-0000-0000-000000652a07'),
+  (select id from ids where k = 'o4s'), 'Р7: повтор с тем же ключом возвращает тот же заказ');
+select throws_ok($$select eq_create_order('00000000-0000-0000-0000-0000006521d2', '[{"kit":"Дождевик","size":"128","quantity":4}]'::jsonb, null, null, false, null, null, '00000000-0000-0000-0000-000000652a07')$$, '22023', 'request id reused', 'Р7: четыре штуки одного размера это другой заказ');
 
 -- Ч5: без ключа
 insert into ids select 'o3', eq_create_order('00000000-0000-0000-0000-0000006521d2', '[{"kit":"Форма"}]'::jsonb, null, null, false, null);
