@@ -57,7 +57,7 @@ language sql stable security definer set search_path = '' as $$
            coalesce(pt.status = 'cancelled', false) and not coalesce(public.parent_access_ok(pt.updated_by, k.id), false) as by_club,
            public.parent_event_block(e, 'join') as jb, public.parent_event_block(e, 'leave') as lb
       from kids k
-      join public.club_events e on e.club_id = k.club_id and e.parent_signup and e.status in ('active', 'cancelled') and e.starts_on >= public.tbilisi_day(now())
+      join public.club_events e on e.club_id = k.club_id and e.parent_signup and e.status in ('active', 'cancelled') and e.starts_on >= public.tbilisi_day((select public.club_tz()), now())
       left join public.club_event_participants pt on pt.event_id = e.id and pt.player_id = k.id
      where pt.status = 'active'
         or (e.status = 'active' and k.status = 'active'
