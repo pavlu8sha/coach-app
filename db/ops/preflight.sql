@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0451 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0452 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -685,8 +685,8 @@ with m(migration, applied) as (values
                 and conname = 'debt_reminder_recipients_reason_check' and pg_get_constraintdef(oid) like '%no_access%')
   ), false)),
   ('0437_subscription_thanks', coalesce((
-    to_regclass('owner_private.subscription_thanks') is not null
-    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('owner_private.subscription_thanks_event()') and p.prosecdef and p.proconfig = array['search_path=""']
+    to_regclass('public.subscription_thanks') is not null
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.subscription_thanks_event()') and p.prosecdef and p.proconfig = array['search_path=""']
       and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
     and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.payments') and tgname = 'subscription_thanks_ins' and tgdeferrable and tginitdeferred)
     and (select count(*) from pg_trigger where tgrelid = to_regclass('public.club_settings') and tgname in ('subscription_thanks_off_set', 'subscription_thanks_off_del')) = 2
@@ -1678,6 +1678,12 @@ with m(migration, applied) as (values
         and position('src.named' in p.prosrc) > 0 -- первая версия файла не показывала тренеру замены перенесенное занятие
         and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
         and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute'))
+  ), false)),
+  ('0452_coach_notify', coalesce((
+    to_regclass('public.coach_notice_events') is not null
+    and (select count(*) from pg_trigger t where t.tgname in ('coach_notify_slot', 'coach_notify_move', 'coach_notify_match', 'coach_notify_flush') and not t.tgisinternal and t.tgenabled = 'O') = 4
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.coach_marks_remind(timestamptz)') and p.prosecdef and not has_function_privilege('authenticated', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_setting_history_key(text)') and position('coach.notify_changes' in p.prosrc) > 0 and position('coach.notify_marks' in p.prosrc) > 0)
   ), false)),
   ('0411_coach_squad_read', coalesce((
     exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.coach_squad(uuid,uuid)')

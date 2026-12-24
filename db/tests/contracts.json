@@ -1,12 +1,25 @@
 {
   "contracts": {
-    "public.club_setting_history_key(text)": {
-      "roles": [],
-      "test": "rls_booking_settings_test.sql",
-      "legacy": true
-    },
     "public.club_settings": {
-      "test": "rls_booking_settings_test.sql"
+      "test": "rls_subscription_thanks_test.sql"
+    },
+    "public.coach_notice_events": {
+      "test": "rls_coach_notify_test.sql"
+    },
+    "public.matches": {
+      "test": "rls_coach_notify_test.sql"
+    },
+    "public.payments": {
+      "test": "rls_subscription_thanks_test.sql"
+    },
+    "public.schedule_day_changes": {
+      "test": "rls_coach_notify_test.sql"
+    },
+    "public.sessions": {
+      "test": "rls_coach_notify_test.sql"
+    },
+    "public.subscription_thanks": {
+      "test": "rls_subscription_thanks_test.sql"
     }
   },
   "exceptions": []
