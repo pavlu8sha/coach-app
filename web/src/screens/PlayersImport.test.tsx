@@ -202,15 +202,25 @@ describe('«Загрузить из таблицы»', () => {
     const p = props();
     const { unmount } = render(<PlayersImport {...p} />);
     const base = backStack().size();
+    const register = vi.spyOn(backStack(), 'register');
     paste('Зайцев Лука');
+    expect(register).toHaveBeenCalledTimes(1);
     check();
     await screen.findByRole('button', { name: 'Добавить игроков: 1' });
     expect(backStack().size()).toBe(base + 1);
-    act(() => { backStack().invoke(); });
+    // Переход между шагами сохраняет одну запись стека, а не запускает
+    // лишний асинхронный history.go при смене обработчика.
+    expect(register).toHaveBeenCalledTimes(1);
+    act(() => { expect(backStack().invoke()).toBe(true); });
     expect(screen.getByRole('button', { name: 'Проверить список' })).toBeInTheDocument();
-    act(() => { backStack().invoke(); });
+    expect(backStack().size()).toBe(base + 1);
+    expect(register).toHaveBeenCalledTimes(1);
+    act(() => { expect(backStack().invoke()).toBe(true); });
     expect(screen.getByRole('button', { name: 'Продолжить' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Или вставьте строки из Excel или Google Таблиц')).toHaveValue('Зайцев Лука');
     expect(backStack().size()).toBe(base);
+    expect(p.onBack).not.toHaveBeenCalled();
+    expect(calls().map(c => c.p_commit)).toEqual([false]);
     unmount();
     expect(backStack().size()).toBe(base);
   });

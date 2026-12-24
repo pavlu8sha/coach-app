@@ -172,7 +172,7 @@ function ChildMatchesList({ list, tours, sex = null }: { list: ChildMatch[]; tou
   );
 }
 
-export default function PlayerProfile({ playerId, onBack, onPhotoChange }: { playerId: string; onBack: () => void; onPhotoChange?: (photo: string | null) => void }) {
+export default function PlayerProfile({ playerId, onBack, onPhotoChange }: { playerId: string; onBack: () => void; onPhotoChange?: (photo: string | null, cut: string | null) => void }) {
   const [player, setPlayer] = useState<Player | null | undefined>(undefined); // undefined — загрузка, null — нет доступа
   const [matches, setMatches] = useState<MatchRow[]>([]); // матчи, где ребенок играл
   const [tours, setTours] = useState<Map<string, string>>(new Map()); // матч → подпись турнира (для фильтра)

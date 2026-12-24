@@ -23,6 +23,8 @@ select is(
       'public_card_color',
       -- 0389: фото ребенка по действующей ссылке, только если родитель включил его
       'public_card_photo',
+      -- 0449: контур игрока к этому фото; только вместе с самим фото по той же ссылке
+      'public_card_photo_mask',
       -- 0388: да/нет, показывать ли гостю фото этого клуба (нужна политике club_photos_guest_read)
       'club_photos_guest_ok')),
   '', 'гостю (anon) доступны только проверочные функции без данных');
@@ -55,6 +57,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         ('public.public_card_color(text)'),
         -- 0389: фото по действующему токену публичной карточки, только с согласия родителя в настройке ссылки.
         ('public.public_card_photo(text)'),
+        -- 0449: контур игрока на фото; get проверяет права через player_photo_get, set только для родителя, гостю только вместе с фото.
+        ('public.player_photo_mask_get(uuid)'), ('public.player_photo_mask_set(uuid,text,text)'), ('public.public_card_photo_mask(text)'),
         ('public.trainer_list(boolean)'), ('public.trainer_save(uuid,integer,text,uuid[])'),
         ('public.trainer_set_status(uuid,integer,text)'), ('public.trainer_account(text)'),
         ('public.trainer_link_user(uuid,integer,uuid)'),
@@ -273,8 +277,12 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'club_currency', 'club_currency_set',
         -- 0429: пояс клуба меняет администратор своего клуба (is_admin() и my_club внутри); club_tz отдает только пояс клуба вошедшего
         'club_tz', 'club_time_zone_set',
+        -- 0446: ссылки на создание клуба выдает, видит и отзывает только владелец клуба Kickstart (owner_private.is_app_owner внутри, отказ 42501)
+        'club_invite_create', 'club_invite_list', 'club_invite_revoke',
         -- 0426: загрузка игроков из таблицы, её отмена и список; только администратор своего клуба (is_admin() и my_club внутри)
         'players_import', 'players_import_undo', 'players_import_list',
+        -- 0447: выгрузка данных клуба; только владелец своего клуба (is_owner и my_club внутри)
+        'club_export_begin', 'club_export_section',
         -- 0398 (#265): домашние видеозадания. Библиотека, назначение и проверка: администратор или тренер (homework_staff_club, homework_can_review внутри), включение раздела: только is_admin()
         'homework_set_enabled', 'homework_library', 'homework_task_save', 'homework_task_status', 'homework_assign', 'homework_unassign', 'homework_queue', 'homework_review', 'homework_review_cancel',
         -- 0398: семья видит и отправляет только за своего игрока (homework_is_family), согласие дает только родитель (is_guardian_of), путь к видео после homework_can_review или homework_is_family; чужим и без пользователя отказ 42501
