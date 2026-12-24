@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0450 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0451 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1821,6 +1821,13 @@ with m(migration, applied) as (values
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
   )),
+  ('0451_new_club_fixes', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.guest_visit_fee(uuid)'), to_regprocedure('public.own_visit_fee(uuid)'))
+        and position('visit price not set' in p.prosrc) > 0) = 2
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.notify_link_request()'), to_regprocedure('public.notify_data_request()'))
+        and position('«Еще → Запросы»' in p.prosrc) > 0) = 2
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.notify_coach_group()') and position('«Отметки»' in p.prosrc) > 0)
+  ), false)),
   ('0447_club_export', coalesce((
     (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.club_export_begin()'), to_regprocedure('public.club_export_section(uuid,text,integer)'))
         and p.prosecdef and p.proconfig = array['search_path=""']

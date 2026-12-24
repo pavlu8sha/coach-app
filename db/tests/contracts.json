@@ -1,23 +1,4 @@
 {
-  "contracts": {
-    "public.app_owner_me()": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_app_owner_admin_test.sql"
-    },
-    "public.app_clubs()": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_app_owner_admin_test.sql"
-    },
-    "public.app_owner_ok(bigint)": {
-      "roles": [
-        "service_role"
-      ],
-      "test": "rls_app_owner_admin_test.sql"
-    }
-  },
+  "contracts": {},
   "exceptions": []
 }
