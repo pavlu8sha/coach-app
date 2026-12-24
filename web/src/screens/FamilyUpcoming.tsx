@@ -54,7 +54,7 @@ async function upcoming(player: string, today: string, child = false) {
   })).sort((a, b) => a.event_date.localeCompare(b.event_date) || (a.time ?? '99').localeCompare(b.time ?? '99'));
 }
 
-function Agenda({ player, today, child = false }: { player: string; today: string; child?: boolean }) {
+function Agenda({ player, today, child = false, onOpenDay }: { player: string; today: string; child?: boolean; onOpenDay?: (day: string) => void }) {
   const [attempt, retry] = useState(0);
   const [events, setEvents] = useState<Awaited<ReturnType<typeof upcoming>> | null>(null);
   const [failed, setFailed] = useState(false);
@@ -78,15 +78,20 @@ function Agenda({ player, today, child = false }: { player: string; today: strin
       return <div key={String(isToday)} className="family-period">
         <h3>{isToday ? tr('Сегодня') : tr('В ближайшие 7 дней')}</h3>
         {!rows.length && <p>{tr('Нет запланированных событий')}</p>}
-        {rows.map(e => <div key={e.event_date + e.event_id}>
-          <strong>{e.title}</strong>
-          <p>{[
+        {rows.map(e => {
+          const detail = [
             !isToday && eventDate(e.event_date),
             e.time,
             (e.event_type === 'competition' || !e.location) && labels[e.event_type],
             e.location && canonicalLocation(e.location),
-          ].filter(Boolean).join(' · ')}</p>
-        </div>)}
+          ].filter(Boolean).join(' · ');
+          return onOpenDay ? <button key={e.event_date + e.event_id} type="button" className="family-event-link" onClick={() => onOpenDay(e.event_date)}>
+            <span><strong>{e.title}</strong><span className="family-event-detail">{detail}</span></span>
+            <span aria-hidden="true" className="family-event-chevron">›</span>
+          </button> : <div key={e.event_date + e.event_id}>
+            <strong>{e.title}</strong><p>{detail}</p>
+          </div>;
+        })}
       </div>;
     })}
   </>;
@@ -146,15 +151,15 @@ export function ChildUpcoming({ player }: { player: string }) {
     document.addEventListener('visibilitychange', update);
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', update); };
   }, []);
-  const open = () => dirtyGuard.leave(() => {
+  const open = (day: string) => dirtyGuard.leave(() => {
     store.backToRoot('schedule');
     store.setUi('schedule', 0, 'childcal.tab', 'calendar');
-    store.setUi('schedule', 0, 'childcal.month', today.slice(0, 7) + '-01');
-    store.setUi('schedule', 0, 'childcal.day', today);
+    store.setUi('schedule', 0, 'childcal.month', day.slice(0, 7) + '-01');
+    store.setUi('schedule', 0, 'childcal.day', day);
     store.selectRoot('schedule');
   });
   return <section className="ks-card family-upcoming" aria-label={tr('Ближайшие события')}>
-    <h2>{tr('Ближайшие события')}</h2><Agenda key={player + today} player={player} today={today} child/>
-    <button type="button" className="ks-btn secondary" style={{ marginTop:16 }} onClick={open}>{tr('Календарь')}</button>
+    <h2>{tr('Ближайшие события')}</h2><Agenda key={player + today} player={player} today={today} child onOpenDay={open}/>
+    <button type="button" className="ks-btn secondary" style={{ marginTop:16 }} onClick={() => open(today)}>{tr('Календарь')}</button>
   </section>;
 }

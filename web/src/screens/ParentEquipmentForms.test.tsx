@@ -102,6 +102,56 @@ it('родитель при сбое загрузки размеров не мо
   expect(screen.queryByRole('button', { name: 'Оформить заказ' })).toBeNull();
 });
 
+it('новый заказ с пустым каталогом: без формы и отправки, повторная загрузка возвращает выбор товара', async () => {
+  setup();
+  fake.db.equipment_catalog = [];
+  render(<ParentEquipment onBack={() => {}} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Заказать экипировку' }));
+  expect(await screen.findByText('В каталоге экипировки пока нет товаров.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Оформить заказ' })).toBeNull();
+  expect(screen.queryByLabelText('Позиция 1')).toBeNull();
+  expect(screen.queryByText('Не удалось загрузить каталог экипировки.')).toBeNull();
+  fake.db.equipment_catalog = [{ kit: 'Дождевик', price: 110, valid_from: '2026-01-01' }];
+  fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+  await screen.findByRole('form', { name: 'Новый заказ' });
+  fireEvent.click(screen.getByRole('button', { name: /Дождевик.*110/ }));
+  pick('Размер 1', 'L');
+  pick('Количество 1', '2');
+  expect(screen.getByRole('form')).toHaveTextContent('220 ₾');
+  expect(screen.getByRole('button', { name: 'Оформить заказ' })).toBeEnabled();
+  expect(fake.rpcCalls('eq_parent_create_order')).toHaveLength(0);
+  expect(fake.rpcCalls('eq_parent_create_batch')).toHaveLength(0);
+});
+
+it('пустой каталог: можно закрыть новый заказ, история сохраняется; существующая форма не заменяется пустым экраном', async () => {
+  setup({ orders: [order()] });
+  fake.db.equipment_catalog = [];
+  render(<ParentEquipment onBack={() => {}} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Заказать экипировку' }));
+  await screen.findByText('В каталоге экипировки пока нет товаров.');
+  fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Изменить' }));
+  const form = await screen.findByRole('form', { name: 'Изменить заказ' });
+  expect(form).toHaveTextContent('260 ₾');
+  expect(screen.queryByText('В каталоге экипировки пока нет товаров.')).toBeNull();
+  expect(fake.rpcCalls('eq_parent_edit_order')).toHaveLength(0);
+});
+
+it('ошибка чтения пустого каталога отличается от пустого успешного ответа и допускает повтор', async () => {
+  setup();
+  fake.db.equipment_catalog = [];
+  fake.errors.equipment_catalog = 'offline';
+  render(<ParentEquipment onBack={() => {}} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Заказать экипировку' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить каталог экипировки.');
+  expect(screen.queryByText('В каталоге экипировки пока нет товаров.')).toBeNull();
+  delete fake.errors.equipment_catalog;
+  fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+  expect(await screen.findByText('В каталоге экипировки пока нет товаров.')).toBeVisible();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(fake.rpcCalls('eq_parent_create_order')).toHaveLength(0);
+});
+
 it('официальные формы и комплекты используют фото, произвольный похожий товар не подменяется', async () => {
   setup();
   const rows = [

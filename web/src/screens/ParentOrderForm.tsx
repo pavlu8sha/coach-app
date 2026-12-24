@@ -99,10 +99,12 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
     onDone(order ? tr('Заказ изменен') : extra.length ? tr('Заказы оформлены') : tr('Заказ оформлен'));
   };
 
-  if (loadError) {
+  if (loadError || (!order && kits?.length === 0)) {
     return (
       <section className="ks-card" style={{ padding: 14, display: 'grid', gap: 8 }}>
-        <div role="alert">{tr('Не удалось загрузить каталог экипировки.')}</div>
+        {loadError
+          ? <div role="alert">{tr('Не удалось загрузить каталог экипировки.')}</div>
+          : <b role="status">{tr('В каталоге экипировки пока нет товаров.')}</b>}
         <div className="ks-shop-actions">
           <button type="button" className="ks-btn" onClick={refresh}>{tr('Повторить')}</button>
           <button type="button" className="ks-btn secondary" onClick={onClose}>{tr('Закрыть')}</button>
