@@ -54,6 +54,8 @@ export const safeInviteCode = (v: unknown): string | null => {
   const s = v.trim().toLowerCase();
   return INVITE_RE.test(s) ? s : null;
 };
+/** Общий бот всех клубов, кроме Kickstart: в него ведет одноразовая ссылка на создание клуба (0446). */
+export const SHARED_BOT = 'myfcapp_bot';
 /** Ссылка-приглашение клуба в бота: без бота или кода null. */
 export const inviteLink = (bot: string | null | undefined, code: string | null | undefined): string | null => {
   const c = safeInviteCode(code);

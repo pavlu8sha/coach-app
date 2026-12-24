@@ -5,6 +5,9 @@ import { tgApp } from '../lib/telegram';
 
 type Parent = { player_id: string; parent_name: string | null; telegram_id: number };
 
+/** Высота карточки одного родителя: место занято с первого кадра, блок под ней не прыгает. */
+const LOADING_HEIGHT = 136;
+
 /** Родители игрока и переход в чат Telegram. Кого и когда показывать, решает база (group_parents: своя группа и согласие). */
 export default function ParentContacts({ gid, playerId }: { gid: string; playerId: string }) {
   const key = gid + ':' + playerId;
@@ -17,13 +20,15 @@ export default function ParentContacts({ gid, playerId }: { gid: string; playerI
       if (!active) return;
       if (r.error) return setLoaded({ key, parents: 'na' }); // функции нет или нет прав: контакты просто не показываем
       const parents = ((r.data ?? []) as Parent[]).filter(x => x.player_id === playerId);
+      if (parents.length) {
+        // ники для ссылки на чат: любая ошибка (функции еще нет в базе, сеть) = ников нет, список родителей остается.
+        // Карточка показывается сразу с кнопкой: иначе «Ника нет» мелькает и двигает экран под ней.
+        const u = await Promise.resolve(supabase.rpc('group_parent_usernames', { g: gid })).catch(() => null);
+        if (!active) return;
+        const rows = u && !u.error && Array.isArray(u.data) ? (u.data as { telegram_id: number; username: string | null }[]) : [];
+        setNicks(Object.fromEntries(rows.filter(x => x.username).map(x => [String(x.telegram_id), x.username as string])));
+      }
       setLoaded({ key, parents });
-      if (!parents.length) return;
-      // ники для ссылки на чат: любая ошибка (функции еще нет в базе, сеть) = ников нет, список родителей остается
-      const u = await supabase.rpc('group_parent_usernames', { g: gid });
-      if (!active) return;
-      const rows = !u.error && Array.isArray(u.data) ? (u.data as { telegram_id: number; username: string | null }[]) : [];
-      setNicks(Object.fromEntries(rows.filter(x => x.username).map(x => [String(x.telegram_id), x.username as string])));
     })().catch(() => { if (active) setLoaded(old => old?.key === key ? old : { key, parents: 'na' }); });
     return () => { active = false; };
   }, [gid, playerId, key]);
@@ -33,7 +38,7 @@ export default function ParentContacts({ gid, playerId }: { gid: string; playerI
     <>
       <h2 className="ks-sub">{tr('Родители')}</h2>
       {parents === null ? (
-        <p className="muted">{tr('Загрузка…')}</p>
+        <div className="ks-card" style={{ minHeight: LOADING_HEIGHT }}><p className="muted" style={{ margin: 0 }}>{tr('Загрузка…')}</p></div>
       ) : parents === 'na' ? (
         <p className="muted">{tr('Контакты недоступны.')}</p>
       ) : parents.length === 0 ? (

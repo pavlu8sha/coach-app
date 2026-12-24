@@ -64,6 +64,9 @@ export interface SupabaseState {
   exportRpc: Record<string, (body: Json | null) => unknown>;
   exportUploadStatus: number;
   exportFile: Uint8Array | null;
+  // tg-auth, ссылка new_<код> (rpc/club_invite_ok и rpc/club_self_create, 0446); inviteOk null — миграции нет
+  inviteOk: boolean | null;
+  selfCreateError: { code: string; message: string } | null;
   // tg-notify: бот клуба получателя (rpc/notify_bots, 0362); null — всем «kicksapp»
   notifyBots: Record<string, string | null> | null;
   notifyBotsError: string | null;
@@ -123,6 +126,8 @@ function freshState(): SupabaseState {
     exportRpc: {},
     exportUploadStatus: 200,
     exportFile: null,
+    inviteOk: true,
+    selfCreateError: null,
     notifyBots: null,
     notifyBotsError: null,
     botClub: [],
@@ -302,6 +307,15 @@ export function createSupabaseFake() {
     if (url.pathname === "/rest/v1/rpc/auth_login_club" || url.pathname === "/rest/v1/rpc/auth_shared_login_club") {
       if (state.loginClubError) return postgrestError(state.loginClubError);
       return json(state.loginClub);
+    }
+
+    if (url.pathname === "/rest/v1/rpc/club_invite_ok") {
+      return state.inviteOk === null ? json({ code: "PGRST202", message: "no function" }, 404) : json(state.inviteOk);
+    }
+    if (url.pathname === "/rest/v1/rpc/club_self_create") {
+      if (state.selfCreateError) return json(state.selfCreateError, 400);
+      state.users.push({ id: String(body?.p_user), telegram_id: Number(body?.p_telegram_id), club_id: "club-new" });
+      return json("club-new");
     }
 
     if (url.pathname === "/rest/v1/users" && req.method === "PATCH") {

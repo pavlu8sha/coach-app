@@ -4,7 +4,19 @@ import { loadCardOpts, type CardInput } from './playerCard';
 import { CARD_PLAYER_SELECT, playerCardInput, type CardPlayer } from './playerCardInput';
 
 export type HomeCardData = { input: CardInput; photo: string | null; photoReady: boolean };
-type Load = { key: string; cards: Record<string, HomeCardData> };
+type Load = { key: string; reload: number; cards: Record<string, HomeCardData> };
+
+// Card fields and photos are optional home decorations: a slow request must
+// not leave the placeholder up forever or block access to the linked profile.
+const CARD_READ_TIMEOUT_MS = 3000;
+async function cardRead<T>(query: PromiseLike<T>): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([Promise.resolve(query), new Promise<null>(resolve => {
+      timer = setTimeout(() => resolve(null), CARD_READ_TIMEOUT_MS);
+    })]);
+  } finally { clearTimeout(timer); }
+}
 
 // The caller supplies only its already loaded linked children. One modest profile
 // projection for the list; one existing photo read per confirmed, photo-enabled card.
@@ -22,23 +34,24 @@ export function useHomeCards(ids: string[], reload: number) {
     if (!selected.length) return;
     void (async () => {
       try {
-        const r = await supabase.from('players').select(CARD_PLAYER_SELECT).in('id', selected);
-        if (!live || r.error || !Array.isArray(r.data)) return;
+        const r = await cardRead(supabase.from('players').select(CARD_PLAYER_SELECT).in('id', selected));
+        if (!live) return;
+        if (!r || r.error || !Array.isArray(r.data)) { setLoad({ key, reload, cards: {} }); return; }
         const cards: Record<string, HomeCardData> = {};
         for (const row of r.data as unknown as CardPlayer[]) {
           if (!selectedSet.has(row.id) || typeof row.full_name !== 'string') continue;
           cards[row.id] = { input: playerCardInput(row), photo: null, photoReady: !loadCardOpts(row.id).photo };
         }
-        setLoad({ key, cards });
+        setLoad({ key, reload, cards });
         await Promise.all(Object.keys(cards).filter(id => !cards[id].photoReady).map(async id => {
           let photo: string | null = null;
           try {
-            const r = await supabase.rpc('player_photo_get', { p: id });
-            if (!r.error && typeof r.data?.photo === 'string' && r.data.photo) photo = r.data.photo;
+            const r = await cardRead(supabase.rpc('player_photo_get', { p: id }));
+            if (r && !r.error && typeof r.data?.photo === 'string' && r.data.photo) photo = r.data.photo;
           } catch { /* the standard silhouette is a visual fallback */ }
-          if (live && !photoOverrides.current.has(id)) setLoad(old => old?.key === key && old.cards[id] ? { key, cards: { ...old.cards, [id]: { ...old.cards[id], photo, photoReady: true } } } : old);
+          if (live && !photoOverrides.current.has(id)) setLoad(old => old?.key === key && old.reload === reload && old.cards[id] ? { key, reload, cards: { ...old.cards, [id]: { ...old.cards[id], photo, photoReady: true } } } : old);
         }));
-      } catch { /* an optional card-detail read must not block the home */ }
+      } catch { if (live) setLoad({ key, reload, cards: {} }); }
     })();
     return () => { live = false; };
   }, [key, reload]);
@@ -47,7 +60,10 @@ export function useHomeCards(ids: string[], reload: number) {
   // result refreshes the in-memory home preview without another round trip.
   const updatePhoto = useCallback((id: string, photo: string | null) => {
     photoOverrides.current.add(id);
-    setLoad(old => old?.key === key && old.cards[id] ? { key, cards: { ...old.cards, [id]: { ...old.cards[id], photo, photoReady: true } } } : old);
-  }, [key]);
-  return { cards: load?.key === key ? load.cards : {}, updatePhoto };
+    setLoad(old => old?.key === key && old.reload === reload && old.cards[id] ? { key, reload, cards: { ...old.cards, [id]: { ...old.cards[id], photo, photoReady: true } } } : old);
+  }, [key, reload]);
+  const current = load?.key === key && load.reload === reload ? load : null;
+  const cards = current?.cards ?? {};
+  const isLoading = (id: string) => !current || (Boolean(cards[id]) && !cards[id].photoReady);
+  return { cards, isLoading, updatePhoto };
 }
