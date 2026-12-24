@@ -17,6 +17,7 @@ import ChildQuarter, { loadChildQuarter } from './ChildQuarter';
 import { endedQuarters, quarterLabel, todayTbilisi } from '../lib/quarter';
 import { hasQuarterData } from '../lib/quarterCard';
 import ParentCamps from './ParentCamps';
+import ParentEvents from './ParentEvents';
 import PlayerProfile from './PlayerProfile';
 import PlayerCardImage from './PlayerCardImage';
 import HomePlayerHero, { FamilyHomeSkeleton, HomePlayerHeroSkeleton } from './HomePlayerHero';
@@ -71,6 +72,7 @@ export default function Home({ isAdmin = false, onKids, onGuest, onChangeRole }:
   const statusOpen = Boolean(useSubEntry('hm.status')); // статусы запросов — запись стека
   const campsEntry = useSubEntry('hm.camps'); // сборы родителя (#470, условие 49)
   const campsOpen = Boolean(campsEntry);
+  const eventsOpen = Boolean(useSubEntry('hm.events')); // мероприятия клуба с записью (#1353)
   const profileEntry = useSubEntry('hm.profile'); // профиль выбранного ребенка (#266, П1.1)
   const cardEntry = useSubEntry('hm.card');
   const { cards, isLoading, updatePhoto } = useHomeCards((children ?? []).map(c => c.id), reload);
@@ -172,6 +174,7 @@ export default function Home({ isAdmin = false, onKids, onGuest, onChangeRole }:
   }
   if (profileEntry?.params.pid) return <PlayerProfile key={profileEntry.params.pid} playerId={profileEntry.params.pid} onBack={() => nav.back()} onPhotoChange={(photo, cut) => updatePhoto(profileEntry.params.pid!, photo, cut)} />;
   if (quarterEntry?.params.pid) return <ChildQuarter key={quarterEntry.params.pid} playerId={quarterEntry.params.pid} onBack={() => nav.back()} />;
+  if (eventsOpen) return <ParentEvents onBack={() => nav.back()} />;
   if (campsOpen) return <ParentCamps onBack={() => nav.back()} openSlug={campsEntry?.params.open ?? null} />;
 
   const waiting = reqs.filter(r => r.status === 'pending').length;
@@ -229,6 +232,7 @@ export default function Home({ isAdmin = false, onKids, onGuest, onChangeRole }:
           )}
           {statusRow}
           <ListRow title={tr('Сборы')} sub={[tr('Лагеря и сборы клуба')]} onClick={() => nav.push('hm.camps')} />
+          <ListRow title={tr('Мероприятия')} sub={[tr('Праздники, занятия и выезды клуба')]} onClick={() => nav.push('hm.events')} />
           <button className="ks-btn secondary" onClick={() => nav.push('hm.link')}>
             {tr('+ Добавить еще одного ребенка')}
           </button>
