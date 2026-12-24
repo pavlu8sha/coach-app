@@ -24,7 +24,8 @@ update users set club_id = pg_temp.uid(1) where club_id is null;
 insert into users(id,telegram_id,club_id,is_admin,display_name) values
   (pg_temp.uid(11),44611,pg_temp.uid(1),true,'Владелец К'),(pg_temp.uid(12),44612,pg_temp.uid(1),true,'Админ К'),
   (pg_temp.uid(13),44613,pg_temp.uid(1),false,'Родитель К'),(pg_temp.uid(14),44614,pg_temp.uid(2),true,'Владелец Б');
-insert into owner_private.grants(user_id,role,club_id) values (pg_temp.uid(11),'owner',pg_temp.uid(1)),(pg_temp.uid(14),'owner',pg_temp.uid(2));
+-- super_admin: с 0450 ссылки выдает владелец приложения, до нее владелец клуба Kickstart; тест верен в обоих состояниях
+insert into owner_private.grants(user_id,role,club_id) values (pg_temp.uid(11),'owner',pg_temp.uid(1)),(pg_temp.uid(14),'owner',pg_temp.uid(2)),(pg_temp.uid(11),'super_admin',null);
 insert into rules(club_id,code,version,points,explanation,active_from) values (pg_temp.uid(1),'attendance_present',1,1,'Тренировка',date '2026-01-01');
 insert into points_rule_versions(club_id,effective_from,params) select pg_temp.uid(1), date '2026-12-01', '{"training":{"group":1}}'::jsonb;
 

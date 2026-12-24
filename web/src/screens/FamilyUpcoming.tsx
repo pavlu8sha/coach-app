@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { dirtyGuard, useNavState, useNavStore } from '../nav';
 import { supabase } from '../lib/supabase';
 import { canonicalLocation } from '../lib/branches';
-import { tbilisiNow } from '../lib/extraSessionPhase';
+import { tbilisiNow, trainingStarted } from '../lib/extraSessionPhase';
 import { locale, tr } from '../i18n';
 import { Loading } from './Message';
 import './FamilyUpcoming.css';
@@ -33,7 +33,7 @@ async function upcoming(player: string, today: string, child = false) {
   const events = sources.flatMap(result => {
     if (result.error || !Array.isArray(result.data)) throw new Error('calendar unavailable');
     return result.data as Entry[];
-  }).filter(e => (e.event_status === 'upcoming' || (child && ['invited', 'confirmed'].includes(e.event_status))) && e.event_date >= today && e.event_date <= end);
+  }).filter(e => (e.event_status === 'upcoming' || (child && ['invited', 'confirmed'].includes(e.event_status))) && e.event_date >= today && e.event_date <= end && !trainingStarted(e));
   // В календаре время матча приходит отдельно в starts_at.
   const ids = [...new Set(events.filter(e => e.event_type === 'match' && !e.event_time && e.event_id.startsWith('match:')).map(e => e.event_id.slice(6)))];
   const times = new Map<string, string>();
