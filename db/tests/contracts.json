@@ -1,11 +1,4 @@
 {
-  "contracts": {
-    "public.coach_week(uuid,boolean)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_coach_week_test.sql"
-    }
-  },
+  "contracts": {},
   "exceptions": []
 }

@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0449 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0451 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1519,6 +1519,14 @@ with m(migration, applied) as (values
     and not has_table_privilege('authenticated', to_regclass('public.groups'), 'insert') and not has_table_privilege('authenticated', to_regclass('public.groups'), 'delete')
     and not has_table_privilege('authenticated', to_regclass('public.location_admins'), 'insert') and not has_table_privilege('authenticated', to_regclass('public.location_admins'), 'delete')
   ), false)),
+  ('0450_app_owner_admin', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.app_owner_me()'), to_regprocedure('public.app_clubs()'))
+        and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 2
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.app_owner_ok(bigint)') and p.prosecdef
+        and has_function_privilege('service_role', p.oid, 'execute') and not has_function_privilege('authenticated', p.oid, 'execute'))
+    -- Повтор 0446 возвращает приглашения владельцу Kickstart: применить 0450 еще раз (она повторяемая)
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('owner_private.is_app_owner()') and position('super_admin' in p.prosrc) > 0)
+  ), false)),
   ('0446_club_self_create', coalesce((
     (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.club_invite_create(text)'), to_regprocedure('public.club_invite_list()'), to_regprocedure('public.club_invite_revoke(uuid)'))
         and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 3
@@ -1814,6 +1822,13 @@ with m(migration, applied) as (values
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
   )),
+  ('0451_new_club_fixes', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.guest_visit_fee(uuid)'), to_regprocedure('public.own_visit_fee(uuid)'))
+        and position('visit price not set' in p.prosrc) > 0) = 2
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.notify_link_request()'), to_regprocedure('public.notify_data_request()'))
+        and position('«Еще → Запросы»' in p.prosrc) > 0) = 2
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.notify_coach_group()') and position('«Отметки»' in p.prosrc) > 0)
+  ), false)),
   ('0447_club_export', coalesce((
     (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.club_export_begin()'), to_regprocedure('public.club_export_section(uuid,text,integer)'))
         and p.prosecdef and p.proconfig = array['search_path=""']

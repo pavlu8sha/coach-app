@@ -128,6 +128,44 @@ Deno.test("tg-auth 1236 этап 2: клуб при входе через два
       assert.deepEqual(rpcBody("auth_shared_login_club"), { p_bot: "shared_bot", p_start: "club_club-b", p_user_club: "club-k" });
       assert.equal(supa.state.users[0].club_id, "club-k");
     });
+    const other = () => {
+      supa.reset();
+      supa.state.users = [{ id: AUTH_ID, telegram_id: 42, club_id: "club-k" }];
+      supa.state.loginClub = { error: "other_club" };
+    };
+    await t.step("0450 В1: владелец приложения входит в общий бот, клуб не меняется", async () => {
+      other();
+      supa.state.appOwnerOk = true;
+      const r = await send(await payload({ start_param: "new_" + "a".repeat(32) }, SHARED));
+      assert.equal(r.res.status, 200);
+      assert.ok((r.data as { token_hash: string }).token_hash);
+      assert.deepEqual(rpcBody("app_owner_ok"), { p_telegram_id: 42 });
+      assert.equal(supa.state.users[0].club_id, "club-k");
+      assert.equal(rpcBody("club_invite_ok"), undefined); // своя ссылка не расходуется
+    });
+    for (const [name, value] of [["В2: без права", false], ["В6: миграции 0450 нет", null]] as const) {
+      await t.step(`0450 ${name} — прежний 403 other_club`, async () => {
+        other();
+        supa.state.appOwnerOk = value;
+        const r = await send(await payload({}, SHARED));
+        assert.equal(r.res.status, 403);
+        assert.deepEqual(r.data, { error: "other_club" });
+        assert.equal(authCalls(), 0);
+      });
+    }
+    await t.step("0450 В2: в боте Kickstart и при no_club_invite право не спрашивается", async () => {
+      other();
+      supa.state.appOwnerOk = true;
+      assert.equal((await send(await payload())).res.status, 403);
+      supa.state.loginClub = { error: "no_club_invite" };
+      assert.equal((await send(await payload({}, SHARED))).res.status, 403);
+      assert.equal(rpcBody("app_owner_ok"), undefined);
+    });
+    await t.step("0450 В4: username_only сообщает, какой бот открыт", async () => {
+      other();
+      assert.equal(((await send({ ...(await payload({}, SHARED)), username_only: true })).data as { shared: boolean }).shared, true);
+      assert.equal(((await send({ ...(await payload()), username_only: true })).data as { shared: boolean }).shared, false);
+    });
     await t.step("С1: известный человек без клуба получает клуб", async () => {
       supa.reset();
       supa.state.users = [{ id: AUTH_ID, telegram_id: 42, club_id: null }];

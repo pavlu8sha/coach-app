@@ -8,6 +8,8 @@ import { CashMutationScope } from './lib/cashMutationScope';
 import { DiaryActorScope } from './lib/diaryAuthorization';
 import { saveMyRole } from './lib/role';
 import CreateClub from './screens/CreateClub';
+import AppOwner from './screens/AppOwner';
+import { showAppOwnerAdmin } from './lib/appOwner';
 import { AuthError, hasSession, signInWithTelegram, signInWithWidget } from './lib/auth';
 import { syncTelegramUsername } from './lib/tgUsername';
 import { configured } from './lib/supabase';
@@ -153,6 +155,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
   const [available, setAllGroups] = useState<CoachGroup[]>([]); // все группы: администратору и тренеру (тренеры ведут все группы, миграция 0042)
   const [bar, setBar] = useState<SectionId[]>(DEFAULT_BAR); // разделы администратора на нижней панели (настройка «Меню»)
   const [menuKey, setMenuKey] = useState(0);
+  const [appOwner, setAppOwner] = useState(false); // владелец приложения открыл общий бот клубов (0450)
   const [hasKidsReal, setHasKids] = useState(true); // пока не знаем — не прячем вкладку
   const [kidsLinked, setKidsLinked] = useState(false); // главная увидела детей, привязанных уже после загрузки профиля
   const onKids = useCallback(() => setKidsLinked(true), []);
@@ -302,8 +305,14 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
       const isAdm = Boolean(r.data.is_admin);
       // у администратора вкладка «Ребенок» нужна, только если он сам родитель
       // дети по серверному списку (my_children, 0215): тот же предикат доступа, что в RLS; ошибка не открывает вкладку «Ребенок»
-      const [mine, currencyError] = await Promise.all([loadMyChildren(), loadClubCurrency(userId)]);
+      const [mine, currencyError, ownerAdmin] = await Promise.all([loadMyChildren(), loadClubCurrency(userId), showAppOwnerAdmin()]);
       if (!current()) return;
+      if (ownerAdmin) { // админке данные клуба не нужны
+        setHasKids(false); // ссылки родителя здесь не открываются
+        setAppOwner(true);
+        setLoaded(true);
+        return;
+      }
       if (currencyError) return failSections('валюта клуба', currencyError); // суммы без верной валюты не показываем (0423)
       // #1360: ошибка чтения детей, групп тренера или локаций не равна «ничего нет»: иначе родитель или тренер молча попадает в чужой набор разделов
       if (mine.error) return failSections('список детей', mine.error);
@@ -469,6 +478,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
         action={{ label: tr('Повторить'), run: retryProfile }} />
     : <Failure title={tr('Профиль недоступен')} text={profileError} onRetry={retryProfile} />;
   if (!navReady) return <Splash />;
+  if (appOwner) return <AppOwner />;
   // Separate owner-only entry. Never grant the existing admin role or tabs.
   const diaryTop = navStore.top(tabRaw);
   const ownerDiaryMode = !preview && !asParent && role !== 'child';

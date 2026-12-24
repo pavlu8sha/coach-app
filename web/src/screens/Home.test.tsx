@@ -368,7 +368,7 @@ describe('главная родителя: сессия пропала', () => {
 it('события загружаются только для детей из my_children, не из чужих строк связей (#1262)', async () => {
   fake.db.player_guardians = [kid('foreign', 'Другой ребенок', 'U11')];
   fake.rpc.my_children = () => [{ player_id: 'p1', full_name: 'Мой ребенок', group_id: 'g1', group_name: 'U10-A' }];
-  fake.rpc.parent_calendar = ({ p_player, p_from }) => [{ event_id: 'schedule:' + p_player, event_type: 'training', event_date: p_from, event_time: '15:00', event_status: 'upcoming', title: 'Личное событие', location: null }];
+  fake.rpc.parent_calendar = ({ p_player, p_from }) => [{ event_id: 'schedule:' + p_player, event_type: 'training', event_date: p_from, event_time: '23:59:59', event_status: 'upcoming', title: 'Личное событие', location: null }];
   render(<Home />);
   expect(await screen.findByText('Личное событие')).toBeVisible();
   expect(screen.queryByText('Другой ребенок')).toBeNull();

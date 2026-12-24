@@ -3,7 +3,6 @@ import type { TodayMutationActor } from '../lib/todayMutationScope';
 import type { CoachGroup } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { SECTIONS, isSection, type SectionId } from '../lib/adminMenu';
-import { isOwnContentBot, useClubProfile } from '../lib/clubProfile';
 import { useIsOwner } from '../lib/ownerAccess';
 import { NavEntry, dirtyGuard, useNav, useNavStore } from '../nav';
 import { ListRow } from '../ui/components';
@@ -28,8 +27,6 @@ export default function More({ groups, mine = [], bar, onMenuChanged, onGroupsCh
   };
   const owner = useIsOwner(); // пункт «Поступления» (#269): только если сервер подтвердил роль владельца
   // «Прием наличных» только у назначенного получателя: тот же серверный признак, что выбирает вид экрана (cash_handover_role, #719)
-  const club = useClubProfile();
-  const appOwner = owner && club.status === 'ready' && isOwnContentBot(club.profile.botUsername); // 0446: клубы приглашает владелец Kickstart, решает сервер
   const [cashReceiver, setCashReceiver] = useState(false);
   useEffect(() => {
     let live = true;
@@ -39,7 +36,7 @@ export default function More({ groups, mine = [], bar, onMenuChanged, onGroupsCh
   // раздел — вторая запись стека; вложенные экраны раздела (карточка, форма) лежат выше и каталогом не подменяются
   const base = nav.entries[1];
   const subId = base?.screen === 'section' ? base.params.id : null;
-  const sub: SectionId | 'owner' | 'owner-access' | 'owner-export' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | 'owner-directions' | 'owner-other-income' | 'owner-clubs' | 'cash-handover' | null = (subId === 'owner' || subId === 'owner-access' || subId === 'owner-export' || subId === 'owner-expenses' || subId === 'owner-salaries' || subId === 'owner-pay-rates' || subId === 'owner-report' || subId === 'owner-directions' || subId === 'owner-other-income' || subId === 'owner-clubs') && owner ? subId : subId === 'cash-handover' ? subId : subId && isSection(subId) ? subId : null;
+  const sub: SectionId | 'owner' | 'owner-access' | 'owner-export' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | 'owner-directions' | 'owner-other-income' | 'cash-handover' | null = (subId === 'owner' || subId === 'owner-access' || subId === 'owner-export' || subId === 'owner-expenses' || subId === 'owner-salaries' || subId === 'owner-pay-rates' || subId === 'owner-report' || subId === 'owner-directions' || subId === 'owner-other-income') && owner ? subId : subId === 'cash-handover' ? subId : subId && isSection(subId) ? subId : null;
   if (sub) {
     return (
       <NavEntry index={nav.depth - 1}>
@@ -80,7 +77,6 @@ export default function More({ groups, mine = [], bar, onMenuChanged, onGroupsCh
         <div>
           <p className="ks-label">{tr('Владелец')}</p>
           <ListRow icon="user-round-cog" title={tr('Доступ')} sub={[tr('Администраторы и касса филиалов')]} onClick={() => nav.push('section', { id: 'owner-access' })} />
-          {appOwner && <ListRow icon="user-round-cog" title={tr('Новые клубы')} sub={[tr('Ссылка, по которой тренер сам создает свой клуб')]} onClick={() => nav.push('section', { id: 'owner-clubs' })} />}
           <ListRow icon="wallet-cards" title={tr('Поступления')} sub={[tr('Подтвержденные поступления клуба за период')]} onClick={() => nav.push('section', { id: 'owner' })} />
           <ListRow icon="wallet-cards" title={tr('Расходы')} sub={[tr('Оплаченные расходы клуба за месяц')]} onClick={() => nav.push('section', { id: 'owner-expenses' })} />
           <ListRow icon="wallet-cards" title={tr('Зарплаты')} sub={[tr('Начислено, выплачено и остаток по тренерам')]} onClick={() => nav.push('section', { id: 'owner-salaries' })} />
