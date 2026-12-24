@@ -21,10 +21,11 @@ describe('Т2: согласие', () => {
   it('Kickstart: прежний текст и версии', () => {
     expect(consentFor(KICKSTART_PROFILE, 'ru')).toBe(CONSENT.ru);
     expect(consentFor(KICKSTART_PROFILE, 'en')).toBe(CONSENT.en);
+    expect(consentFor(KICKSTART_PROFILE, 'ka')).toBe(CONSENT.ka);
   });
-  it.each(['ru', 'en'] as const)('другой клуб (%s): свое название, свой контакт, своя версия', l => {
+  it.each(['ru', 'en', 'ka'] as const)('другой клуб (%s): свое название, свой контакт, своя версия', l => {
     const c = consentFor(B, l)!;
-    expect(c.version).toBe(l === 'ru' ? 'club-2026-12-v1' : 'club-2026-12-v1-en');
+    expect(c.version).toBe(l === 'ru' ? 'club-2026-12-v1' : `club-2026-12-v1-${l}`);
     expect(text(c)).not.toMatch(FOREIGN);
     expect(text(c)).toContain('Академия Б');
     expect(text(c)).toContain('Telegram: @club_b_admin');
@@ -34,7 +35,7 @@ describe('Т2: согласие', () => {
     expect(consentFor({ ...B, title: 'A $& B' }, 'ru')!.title).toContain('A $& B');
   });
   it('без чата администратора контактов Kickstart нет', () => {
-    expect(text(consentFor({ ...B, adminChatUrl: null }, 'ru')!)).not.toMatch(FOREIGN);
+    for (const l of ['ru', 'en', 'ka'] as const) expect(text(consentFor({ ...B, adminChatUrl: null }, l)!)).not.toMatch(FOREIGN);
   });
   it('паспорт не загружен: текста нет', () => { expect(consentFor(null, 'ru')).toBeNull(); });
   it('экран правил: до загрузки паспорта чужого текста нет', async () => {

@@ -21,9 +21,9 @@ interface IndPreview { prevent: number; already: number; cancel: IndSession[]; k
 interface IndSaved { prevented: number; cancelled: number; kept: number; queued: number }
 const indTitle = (s: IndSession) => `${s.goalkeepers ? tr('Вратарская') : tr('Индивидуальная')}, ${fmtShort(s.starts.slice(0, 10))} ${s.starts.slice(11, 16)}`;
 
-const fam = (n: number) => trn(n, ['семья', 'семьи', 'семей'], ['family', 'families']);
+const fam = (n: number) => trn(n, ['семья', 'семьи', 'семей'], ['family', 'families'], 'ოჯახი');
 // «оповестить 101 семью»: винительный падеж для кнопки
-const famAcc = (n: number) => trn(n, ['семью', 'семьи', 'семей'], ['family', 'families']);
+const famAcc = (n: number) => trn(n, ['семью', 'семьи', 'семей'], ['family', 'families'], 'ოჯახი');
 const rpcError = (e: { message: string }) => coachError(e.message);
 
 export default function ScheduleHoliday({ onBack, onSaved }: { onBack: () => void; onSaved: () => void }) {

@@ -46,12 +46,12 @@ describe('НК1: вводная фраза тренера без групп', ()
 });
 
 describe('НК2: политика другого клуба', () => {
-  it.each(['ru', 'en'] as const)('%s: без закона Грузии, право отзыва осталось', l => {
+  it.each(['ru', 'en', 'ka'] as const)('%s: без закона Грузии, право отзыва осталось', l => {
     const all = consentFor(B, l)!.sections.flatMap(s => s.blocks.flat()).join('\n');
-    expect(all).not.toMatch(/Грузи|Georgia/);
-    expect(all).toMatch(l === 'ru' ? /Субъект данных имеет право отозвать согласие в любое время/ : /The data subject has the right to withdraw consent at any time/);
+    expect(all).not.toMatch(/Грузи|Georgia|საქართველო/);
+    expect(all).toMatch({ ru: /Субъект данных имеет право отозвать согласие в любое время/, en: /The data subject has the right to withdraw consent at any time/, ka: /(^|\n)მონაცემთა სუბიექტს უფლება აქვს ნებისმიერ დროს გამოიხმოს თანხმობა/ }[l]);
     expect(consentFor(KICKSTART_PROFILE, l)).toBe(CONSENT[l]);
-    expect(CONSENT[l].sections.flatMap(s => s.blocks.flat()).join('\n')).toMatch(/По закону Грузии субъект|Under the law of Georgia, the data subject/);
+    expect(CONSENT[l].sections.flatMap(s => s.blocks.flat()).join('\n')).toMatch(/По закону Грузии субъект|Under the law of Georgia, the data subject|საქართველოს კანონის თანახმად, მონაცემთა სუბიექტს/);
   });
 });
 
