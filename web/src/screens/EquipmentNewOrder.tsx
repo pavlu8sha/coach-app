@@ -9,14 +9,16 @@ import { Loading } from './Message';
 import { settingNumberError, useClubSettings } from '../lib/clubSettings';
 import { tr } from '../i18n';
 import { gel, num, errText, useNumberNote, knownNumbers } from './equipmentOrder';
-import { useCatalog } from './EquipmentCatalog';
+import { useOrderCatalog } from './useOrderCatalog';
+import { ParentEquipmentCatalog } from './ParentEquipmentCatalog';
+import { EquipmentSizeSuggestions } from './EquipmentSizeSuggestions';
 
 // Ключ запроса для идемпотентных вызовов: UUID (сервер принимает только его).
 const newReqKey = () => globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.floor(Math.random() * 16); return (c === 'x' ? r : (r & 3) | 8).toString(16); });
 interface JerseyRow { jersey_number: number | null; jersey_team: string | null; jersey_season_start: string | null }
 
 export function NewOrder({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
-  const { kits } = useCatalog();
+  const { kits, sizes, catalogError: loadError, sizesError, sizesLoading, refresh } = useOrderCatalog();
   const [q, setQ] = useState('');
   const [found, setFound] = useState<{ id: string; full_name: string; groups?: { location: string | null; name?: string | null } | null }[]>([]);
   const [player, setPlayer] = useState<{ id: string; full_name: string; groups?: { name?: string | null } | null } | null>(null);
@@ -60,10 +62,18 @@ export function NewOrder({ onBack, onDone }: { onBack: () => void; onDone: () =>
     const n = knownNumbers(((r.data ?? []) as { number: string | null; ordered_on: string | null }[]).map(x => ({ ...x, player_id: id }))).get(id);
     if (n) setNumber(cur => (cur.trim() ? cur : n));
   };
+  const unavailable = kits ? Object.keys(pick).filter(kit => !kits.some(k => k.kit === kit)) : [];
+  const removeUnavailable = () => setPick(p => Object.fromEntries(Object.entries(p).filter(([kit]) => kits?.some(k => k.kit === kit))));
   const total = (kits ?? []).reduce((s, k) => s + (pick[k.kit] ? k.price * pick[k.kit].quantity : 0), 0);
   const discError = settingNumberError(settings.values, 'equip.discPct') ?? settingNumberError(settings.values, 'equip.discRound');
+  const toggle = (kit: string, checked?: boolean) => setPick(p => {
+    const n = { ...p };
+    if (checked ?? !p[kit]) n[kit] = p[kit] ?? { size: '', quantity: 1 };
+    else delete n[kit];
+    return n;
+  });
   const save = async () => {
-    if (!player) return;
+    if (!player || loadError || !kits || unavailable.length || !Object.keys(pick).length) return;
     setBusy(true);
     setErr(null);
     const lines = Object.entries(pick).map(([kit, v]) => ({ kit, size: v.size, quantity: v.quantity }));
@@ -85,23 +95,28 @@ export function NewOrder({ onBack, onDone }: { onBack: () => void; onDone: () =>
         </>
       )}
       <h3>{tr('Что заказываем')}</h3>
-      {!kits ? <Loading /> : kits.map(k => {
+      {loadError ? <div className="ks-card"><p role="alert">{tr('Не удалось загрузить каталог экипировки.')}</p><button type="button" className="ks-btn secondary" onClick={refresh}>{tr('Повторить')}</button></div> : !kits ? <Loading /> : <>
+      {sizesError && <div className="ks-card"><p role="alert">{tr('Не удалось загрузить размеры. Введите размер вручную или повторите.')}</p><button type="button" className="ks-btn secondary" onClick={refresh}>{tr('Повторить')}</button></div>}
+      {sizesLoading && <p role="status">{tr('Загрузка…')}</p>}
+      {unavailable.length > 0 && <div className="ks-card"><p role="alert">{tr('В каталоге больше нет выбранных вещей: {x}. Уберите их и проверьте состав и сумму заказа.', { x: unavailable.join(', ') })}</p><button type="button" className="ks-btn secondary" onClick={removeUnavailable}>{tr('Убрать недоступные вещи')}</button></div>}
+      <ParentEquipmentCatalog kits={kits.map(k => ({ kit: k.kit, priceText: gel(k.price) }))} sizes={sizes} value="" selected={Object.keys(pick)} onPick={kit => toggle(kit)} label={tr('Что заказываем')} initiallyOpen allowMissingSizes sizesUnknown={sizesLoading || sizesError} />
+      {kits.map(k => {
         const v = pick[k.kit];
         return (
           <div className="ks-card" key={k.kit}>
             <label className="ks-line" style={{ cursor: 'pointer' }}>
-              <span><input type="checkbox" checked={!!v} onChange={e => setPick(p => { const n = { ...p }; if (e.target.checked) n[k.kit] = { size: '', quantity: 1 }; else delete n[k.kit]; return n; })} /> {k.kit}</span>
+              <span><input type="checkbox" checked={!!v} onChange={e => toggle(k.kit, e.target.checked)} /> {k.kit}</span>
               <b>{gel(k.price)}</b>
             </label>
             {v && (
               <div className="two" style={{ marginTop: 8 }}>
-                <input aria-label={tr('Размер: {kit}', { kit: k.kit })} placeholder={tr('Размер')} value={v.size} onChange={e => setPick(p => ({ ...p, [k.kit]: { ...v, size: e.target.value } }))} />
+                <EquipmentSizeSuggestions label={tr('Размер: {kit}', { kit: k.kit })} sizes={sizes[k.kit] ?? []} value={v.size} onChange={size => setPick(p => ({ ...p, [k.kit]: { ...v, size } }))} />
                 <input aria-label={tr('Количество: {kit}', { kit: k.kit })} type="number" min={1} max={10} value={v.quantity} onChange={e => setPick(p => ({ ...p, [k.kit]: { ...v, quantity: Math.max(1, Math.min(10, Number(e.target.value) || 1)) } }))} />
               </div>
             )}
           </div>
         );
-      })}
+      })}</>}
       <label className="field">{tr('Надпись')}<input value={insc} maxLength={40} onChange={e => setInsc(e.target.value)} /></label>
       <label className="field">{tr('Номер')}<input value={number} maxLength={10} onChange={e => setNumber(e.target.value)} /></label>
       {numberNote && <p className="ks-callout" role="status">{numberNote}</p>}
@@ -112,7 +127,7 @@ export function NewOrder({ onBack, onDone }: { onBack: () => void; onDone: () =>
       <p className="muted">{tr('По каталогу: {x}', { x: gel(total) })}</p>
       {custom.trim() === '' && <p className="muted">{tr('Скидку на комплект, если она положена, система посчитает сама после создания заказа.')}</p>}
       {err && <p className="error" style={{ marginBottom: 12 }}>{err}</p>}
-      <button type="button" className="ks-btn" style={{ marginTop: 16 }} disabled={busy || !player || Object.keys(pick).length === 0 || (custom.trim() !== '' && Number.isNaN(num(custom)))} onClick={() => void save()}>{tr('Создать заказ')}</button>
+      <button type="button" className="ks-btn" style={{ marginTop: 16 }} disabled={busy || !player || loadError || !kits || unavailable.length > 0 || Object.keys(pick).length === 0 || (custom.trim() !== '' && Number.isNaN(num(custom)))} onClick={() => void save()}>{tr('Создать заказ')}</button>
     </main>
   );
 }
