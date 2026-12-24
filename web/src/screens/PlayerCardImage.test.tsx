@@ -581,7 +581,7 @@ describe('«Убрать фон» (Ф3)', () => {
   it('Ф3.4: фото заменили на другом устройстве: показано действующее фото и просьба повторить', async () => {
     open();
     await toggle();
-    fake.rpc.player_photo_mask_set = () => ({ error: { message: 'photo changed', code: '40001' } });
+    fake.rpc.player_photo_mask_set = () => ({ error: { message: 'photo changed', code: '55000' } });
     fake.rpc.player_photo_get = () => ({ photo: '/9j/other', can_edit: true });
     fireEvent.click(await toggle());
     expect(await screen.findByRole('alert')).toHaveTextContent('Фото уже заменили');

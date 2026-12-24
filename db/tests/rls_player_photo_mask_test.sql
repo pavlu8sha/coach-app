@@ -48,7 +48,7 @@ select is(has_function_privilege('authenticated', 'public.player_photo_mask_clea
 -- фото еще нет
 select as_user(tx(21));
 select is(player_photo_mask_get(tx(31)), '{"mask": null, "rev": null}'::jsonb, 'Ф3.2: без фото нет ни контура, ни версии');
-select throws_ok($$select player_photo_mask_set(tx(31), jpg(50), rev(100))$$, '40001', 'photo changed', 'Ф3.4: без фото контур не сохранить');
+select throws_ok($$select player_photo_mask_set(tx(31), jpg(50), rev(100))$$, '55000', 'photo changed', 'Ф3.4: без фото контур не сохранить');
 select player_photo_set(tx(31), jpg(100));
 select is(player_photo_mask_get(tx(31)), jsonb_build_object('mask', null, 'rev', rev(100)), 'Ф3.2: у фото есть версия, контура нет');
 
@@ -62,8 +62,8 @@ select denied(u, $$select player_photo_mask_set(tx(31), null, null)$$, '42501', 
 select as_user(tx(21));
 select throws_ok(format('select player_photo_mask_set(tx(31), %L, rev(100))', v), '22023', 'bad mask', 'Ф3.4: негодный файл отклонен')
   from unnest(array['', '!!!', encode('GIF89a123456'::bytea, 'base64'), jpg(102401), encode(decode('ffd8ffe1001045786966000000000000', 'hex'), 'base64')]) v;
-select throws_ok($$select player_photo_mask_set(tx(31), jpg(50), rev(99))$$, '40001', 'photo changed', 'Ф3.4: контур от другого фото отклонен');
-select throws_ok($$select player_photo_mask_set(tx(31), jpg(50), null)$$, '40001', 'photo changed', 'Ф3.4: без версии отклонен');
+select throws_ok($$select player_photo_mask_set(tx(31), jpg(50), rev(99))$$, '55000', 'photo changed', 'Ф3.4: контур от другого фото отклонен');
+select throws_ok($$select player_photo_mask_set(tx(31), jpg(50), null)$$, '55000', 'photo changed', 'Ф3.4: без версии отклонен');
 select lives_ok($$select player_photo_mask_set(tx(31), jpg(50), rev(100))$$, 'Ф3.3: родитель сохраняет контур');
 select is(player_photo_mask_get(tx(31)) ->> 'mask', jpg(50), 'Ф3.2: родитель получает те же байты');
 select is(player_photo_get(tx(31)) ->> 'photo', jpg(100), 'Ф3.1: само фото не изменилось');

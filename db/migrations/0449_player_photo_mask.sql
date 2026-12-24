@@ -67,7 +67,7 @@ begin
   end if;
   -- фото держим до конца записи: замена фото вторым родителем не проскочит между проверкой и сохранением
   select encode(sha256(f.image), 'hex') into r from public.player_photos f where f.player_id = p for update;
-  if r is null or r is distinct from player_photo_mask_set.rev then raise exception 'photo changed' using errcode = '40001'; end if;
+  if r is null or r is distinct from player_photo_mask_set.rev then raise exception 'photo changed' using errcode = '55000'; end if;
   insert into public.player_photo_masks as k (player_id, mask, photo_sha, updated_by, updated_at) values (p, b, r, u, now())
   on conflict (player_id) do update set mask = excluded.mask, photo_sha = excluded.photo_sha, updated_by = excluded.updated_by, updated_at = excluded.updated_at;
   insert into public.audit_log (actor_id, action, entity, entity_id, after)

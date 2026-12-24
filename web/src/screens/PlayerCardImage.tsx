@@ -161,7 +161,7 @@ export default function PlayerCardImage({ playerId, input, onBack, managedBack =
       if (!cut) throw new CutError('run');
       const r = await supabase.rpc('player_photo_mask_set', { p: forId, mask, rev });
       if (stale()) return;
-      if (r.error?.message === 'photo changed') {
+      if (r.error?.code === '55000') {
         await loadPhoto(); // фото заменили на другом устройстве: показываем действующее
         if (!stale()) setPhError(tr('Фото уже заменили. Проверьте его и включите «Убрать фон» еще раз.'));
         return;
