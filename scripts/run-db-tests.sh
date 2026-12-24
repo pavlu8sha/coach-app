@@ -79,7 +79,7 @@ $PSQL -q -d postgres -c "drop database if exists $db429"
 # Пакет второго клуба (#1236: 0359-0363, 0367, 0368, 0376-0384, 0387) пересоздаёт функции многих старых миграций.
 # Откат идёт от новых миграций к старым, поэтому откат старой миграции проверяется на базе без этого пакета;
 # откаты самого пакета проверяются ниже своими блоками.
-club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421|0423|0429|0425|0431|0432|0426|0439|0440|0446|0447)_ ]]; }
+club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421|0423|0429|0425|0430|0431|0432|0426|0439|0440|0446|0447)_ ]]; }
 preflight_partial() {  # $1 метка, $2 шаблон пропускаемых файлов (egrep), остальные аргументы: ожидаемые NOT_APPLIED строки
   local label=$1 skip=$2; shift 2
   local pdb="${DB}_pre"
@@ -98,6 +98,8 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     # 0410 intentionally refuses an incomplete cash/ACL predecessor.
     if [ "$f" = db/migrations/0410_payment_method_cash_guard.sql ] &&
        [[ "$skip" =~ (0202_club_events|0216_payment_set_method|0240_owner_foundation|0247_definer_batch1|0284_cash_handover|0313_payment_intake_snapshot|0325_cash_refund_issue|0326_cash_settlement) ]]; then continue; fi
+    # 0430 правит действующие функции кассы и требует оплаты мероприятий 0210 и пояс клуба 0429: без них она отказывается применяться.
+    [ "$f" = db/migrations/0430_remote_coach.sql ] && [[ "$skip" =~ (0210_club_event_payments|0429_club_time_zone) ]] && continue
     if echo "$f" | grep -Eq "$skip"; then continue; fi
     $PSQL -q -v ON_ERROR_STOP=1 -d "$pdb" -f "$f" >/dev/null 2>&1 || { echo "not ok - preflight ($label): миграция $f не применилась"; fail=1; }
   done
@@ -1083,7 +1085,7 @@ rb386="${DB}_rb386"
 $PSQL -q -d postgres -c "drop database if exists $rb386" -c "create database $rb386"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb386" -f db/tests/setup_local.sql
 for f in db/migrations/*.sql; do
-  [[ "$f" == */0386_* || "$f" == */0429_* || "$f" == */0439_* || "$f" == */0440_* ]] && continue # 0439 и 0440 требуют 0429; 0429 меняет пояс в tl_add и tl_confirm, откат возвращает точные прежние тела
+  [[ "$f" == */0386_* || "$f" == */0429_* || "$f" == */0430_* || "$f" == */0439_* || "$f" == */0440_* ]] && continue # 0430, 0439 и 0440 требуют 0429; 0429 меняет пояс в tl_add и tl_confirm, откат возвращает точные прежние тела
   [ "$f" = db/migrations/0393_coach_history.sql ] && continue  # зависит от 0386
   $PSQL -q -v ON_ERROR_STOP=1 -d "$rb386" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0386: миграция $f не применилась"; fail=1; }
 done
@@ -1146,7 +1148,7 @@ rb353="${DB}_rb353"
 $PSQL -q -d postgres -c "drop database if exists $rb353" -c "create database $rb353"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f db/tests/setup_local.sql
 # без 0429: она меняет пояс в parent_calendar, и сверка точного тела не сойдется
-for f in db/migrations/*.sql; do [[ "$f" == */0422_* || "$f" == */0429_* || "$f" == */0432_* || "$f" == */0439_* || "$f" == */0440_* ]] && continue; $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0353: миграция $f не применилась"; fail=1; }; done
+for f in db/migrations/*.sql; do [[ "$f" == */0422_* || "$f" == */0429_* || "$f" == */0432_* || "$f" == */0430_* || "$f" == */0439_* || "$f" == */0440_* ]] && continue; $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0353: миграция $f не применилась"; fail=1; }; done
 st353() { $PSQL -q -At -d "$rb353" -f db/ops/preflight.sql | awk -F'|' '$1 == "0353_parent_calendar_invited_matches" {print $3}'; }
 if [ "$(st353)" = "APPLIED" ] \
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f db/ops/rollback-0353-parent-calendar-invited-matches.sql >/dev/null 2>&1 \
@@ -1331,12 +1333,14 @@ ACLCASES
 [ "$(acl_status)" = "APPLIED" ] && [ "$(acl_post)" = "t" ] && echo "ok - 0240: после отката всех выдач снова APPLIED / ok" || { echo "not ok - 0240: после отката выдач не APPLIED ($(acl_status)/$(acl_post))"; fail=1; }
 $PSQL -q -d postgres -c "drop database if exists $acldb"
 # 0398 (домашние видеозадания, #265): без неё строка NOT_APPLIED; откат сохраняет начисленные баллы; повторное применение проходит.
-preflight_partial "без 0398 и 0413" '0398_homework|0413_homework' 0398_homework 0413_homework_pilot_groups
+preflight_partial "без 0398, 0413 и 0430" '0398_homework|0413_homework|0430_remote_coach' 0398_homework 0413_homework_pilot_groups 0430_remote_coach
 echo "== rollback 0398 (db/ops/rollback-0398-homework.sql)"
 rb398="${DB}_rb398"
 $PSQL -q -d postgres -c "drop database if exists $rb398" -c "create database $rb398 template $DB"
 st398() { $PSQL -q -At -d "$rb398" -f db/ops/preflight.sql | awk -F'|' '$1 == "0398_homework" {print $3}'; }
+# 0430 стоит на 0398: сначала откатывается она
 if [ "$(st398)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb398" -f db/ops/rollback-0430-remote-coach.sql >/dev/null 2>&1 \
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb398" -f db/ops/rollback-0398-homework.sql >/dev/null 2>&1 \
    && [ "$(st398)" = "NOT_APPLIED" ] \
    && [ "$($PSQL -q -At -d "$rb398" -c "select not exists (select 1 from pg_proc where proname like 'homework\_%') and not exists (select 1 from pg_class where relname like 'homework\_%') and exists (select 1 from pg_constraint where conname = 'points_ledger_source_type_check' and pg_get_constraintdef(oid) not like '%homework%')")" = "t" ] \
@@ -1346,8 +1350,32 @@ if [ "$(st398)" = "APPLIED" ] \
   echo "ok - rollback 0398 убрал таблицы и функции, повторное применение проходит, preflight APPLIED/NOT_APPLIED/APPLIED"
 else echo "not ok - rollback 0398 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb398"
+# 0430 (дистанционный тренер, #265): без неё строка NOT_APPLIED; откат возвращает схему и отказывает при оплатах.
+preflight_partial "без 0430" '0430_remote_coach' 0430_remote_coach
+echo "== rollback 0430 (db/ops/rollback-0430-remote-coach.sql)"
+rb430="${DB}_rb430"
+$PSQL -q -d postgres -c "drop database if exists $rb430" -c "create database $rb430 template $DB"
+st430() { $PSQL -q -At -d "$rb430" -f db/ops/preflight.sql | awk -F'|' '$1 == "0430_remote_coach" {print $3}'; }
+if [ "$(st430)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb430" -f db/ops/rollback-0430-remote-coach.sql >/dev/null 2>&1 \
+   && [ "$(st430)" = "NOT_APPLIED" ] \
+   && [ "$($PSQL -q -At -d "$rb430" -c "select not exists (select 1 from pg_proc where prosrc ~ 'remote_|''remote''' and pronamespace = 'public'::regnamespace) and not exists (select 1 from pg_class where relname like 'remote\_%') and not exists (select 1 from pg_constraint where conname in ('players_status_check', 'service_payments_kind_check') and pg_get_constraintdef(oid) like '%remote%')")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb430" -f db/migrations/0430_remote_coach.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb430" -f db/migrations/0430_remote_coach.sql >/dev/null 2>&1 \
+   && [ "$(st430)" = "APPLIED" ]; then
+  echo "ok - rollback 0430 убрал таблицы, функции и правки, повторное применение проходит, preflight APPLIED/NOT_APPLIED/APPLIED"
+else echo "not ok - rollback 0430 не отработал"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb430" >/dev/null <<'SQL' || fail=1
+insert into clubs (id, name) values ('00000000-0000-0000-0430-000000000ff1', 'Откат');
+insert into players (id, club_id, full_name, status) values ('00000000-0000-0000-0430-000000000ff2', '00000000-0000-0000-0430-000000000ff1', 'Ученик', 'remote');
+insert into service_payments (kind, ref_id, player_id, amount, paid_on, method, op) values ('remote', gen_random_uuid(), '00000000-0000-0000-0430-000000000ff2', 1, current_date, 'Перевод', 'payment');
+SQL
+if ! $PSQL -q -v ON_ERROR_STOP=1 -d "$rb430" -f db/ops/rollback-0430-remote-coach.sql >/dev/null 2>&1 && [ "$(st430)" = "APPLIED" ]; then
+  echo "ok - rollback 0430 отказывает, если были оплаты"
+else echo "not ok - rollback 0430 прошёл при наличии оплат"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb430"
 # 0413 (пробный запуск для групп): без неё только её строка NOT_APPLIED; откат выключает раздел и возвращает функции 0398 без изменений.
-preflight_partial "без 0413" '0413_homework' 0413_homework_pilot_groups
+preflight_partial "без 0413 и 0430" '0413_homework|0430_remote_coach' 0413_homework_pilot_groups 0430_remote_coach
 echo "== db/tests/migration_homework_pilot.sh"
 DB_NAME="$DB" PSQL="$PSQL" bash db/tests/migration_homework_pilot.sh || fail=1
 for t in db/tests/*_test.sql; do
@@ -1360,6 +1388,8 @@ echo "== db/tests/concurrency_homework_pilot.sh"
 DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_homework_pilot.sh || fail=1
 echo "== db/tests/concurrency_homework.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_homework.sh || fail=1
+echo "== db/tests/concurrency_remote_coach.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_remote_coach.sh || fail=1
 echo "== db/tests/concurrency_match_rsvp.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_match_rsvp.sh || fail=1
 echo "== db/tests/concurrency_match_lifecycle_delete_846.sh"
@@ -1624,7 +1654,7 @@ rb422="${DB}_rb422"
 $PSQL -q -d postgres -c "drop database if exists $rb422" -c "create database $rb422"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb422" -f db/tests/setup_local.sql
 for f in db/migrations/*.sql; do
-  [[ "$f" == */0429_* || "$f" == */0439_* || "$f" == */0440_* ]] && continue # 0439 и 0440 требуют 0429; откат 0422 сверяет точные тела, а 0429 меняет в них пояс
+  [[ "$f" == */0429_* || "$f" == */0430_* || "$f" == */0439_* || "$f" == */0440_* ]] && continue # 0430, 0439 и 0440 требуют 0429; откат 0422 сверяет точные тела, а 0429 меняет в них пояс
   $PSQL -q -v ON_ERROR_STOP=1 -d "$rb422" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0422: миграция $f не применилась"; fail=1; }
 done
 if [ "$(st422)" = APPLIED ] \

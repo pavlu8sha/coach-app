@@ -243,7 +243,8 @@ select throws_ok($$update service_payments set ref_id = t_ev('Цены') where k
 select throws_ok($$update service_payments set kind = 'extra' where kind = 'event'$$, 'P0001', 'payment history is immutable', 'HIST1 вид платежа не правится');
 select throws_ok($$update service_payments set request_id = gen_random_uuid() where kind = 'event'$$, 'P0001', 'payment history is immutable', 'HIST1 request_id не правится');
 select throws_ok($$delete from service_payments where kind = 'event'$$, 'P0001', 'payment history is immutable', 'HIST1 платёж мероприятия не удаляется');
-select throws_ok($$truncate service_payments$$, 'P0001', 'payment history is immutable', 'HIST1 TRUNCATE журнала отклонён');
+-- cascade: на журнал ссылаются оплаченные месяцы подписки (0430), и без него отказ дал бы внешний ключ, а не проверяемый триггер
+select throws_ok($$truncate service_payments cascade$$, 'P0001', 'payment history is immutable', 'HIST1 TRUNCATE журнала отклонён');
 select as_user('00000000-0000-0000-0000-0000000000a1');
 select throws_ok($$update service_payments set method = 'Перевод' where kind = 'event'$$, '42501', null, 'HIST1 у админа приложения права UPDATE нет');
 reset role;

@@ -66,7 +66,7 @@ export const same = (a, b) => {
 };
 
 // Ошибка функции базы -> ответ. Тексты базы наружу отдаются только из известного списка.
-const KNOWN = new Set(['homework is off', 'consent required', 'bad video', 'video too large', 'already accepted', 'already pending', 'task is locked', 'too many videos', 'storage full', 'not uploading']);
+const KNOWN = new Set(['homework is off', 'consent required', 'bad video', 'video too large', 'already accepted', 'already pending', 'task is locked', 'too many videos', 'storage full', 'not uploading', 'subscription ended', 'video limit reached']);
 export function rpcFailure(error) {
   const code = error?.code ?? '';
   const message = String(error?.message ?? '');

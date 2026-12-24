@@ -8,6 +8,8 @@ st() { q -f db/ops/preflight.sql | awk -F'|' -v n="$1" '$1 == n {print $3}'; }
 bodies() { q -c "select md5(string_agg(pg_get_functiondef(p.oid), '' order by p.oid::regprocedure::text)) from pg_proc p where p.proname like 'homework\_%' and p.proname not in ('homework_set_groups', 'homework_on_for', 'homework_pilot_groups')"; }
 check() { if [ "$1" = 0 ]; then echo "ok - 0413: $2"; else echo "not ok - 0413: $2"; fail=1; fi; }
 $PSQL -q -d postgres -c "drop database if exists $T" -c "create database $T template $DB"
+# 0430 стоит на 0413: её откат идёт первым, иначе откат 0413 отказывает
+if [ "$(st 0430_remote_coach)" = APPLIED ]; then ! f db/ops/rollback-0413-homework-pilot-groups.sql && f db/ops/rollback-0430-remote-coach.sql; check $? "сначала откатывается 0430"; fi
 now=$(bodies); f db/migrations/0413_homework_pilot_groups.sql && [ "$(bodies)" = "$now" ]; check $? "повторное применение ничего не меняет"
 f db/migrations/0398_homework.sql && [ "$(st 0413_homework_pilot_groups)" = NOT_APPLIED ]; check $? "после повтора 0398 preflight просит применить 0413"
 base=$(bodies); f db/migrations/0413_homework_pilot_groups.sql && [ "$(st 0413_homework_pilot_groups) $(st 0398_homework)" = "APPLIED APPLIED" ]; check $? "0413 снова применена"

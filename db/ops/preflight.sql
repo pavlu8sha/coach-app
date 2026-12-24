@@ -1673,6 +1673,20 @@ with m(migration, applied) as (values
         false, true, '')))[1]::text = 'true', false)
       else false end
   ), false)),
+  ('0430_remote_coach', coalesce((
+    (select count(*) from pg_class c where c.relnamespace = 'public'::regnamespace and c.relrowsecurity
+       and c.relname in ('remote_settings', 'remote_members', 'remote_periods')
+       and not has_table_privilege('anon', c.oid, 'select,insert,update,delete') and not has_table_privilege('authenticated', c.oid, 'select,insert,update,delete')) = 3
+    and (select count(*) = 25 and bool_and(p.prosecdef and p.proconfig = array['search_path=""'] and not has_function_privilege('anon', p.oid, 'execute'))
+                and count(*) filter (where has_function_privilege('authenticated', p.oid, 'execute')) = 9
+           from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'remote\_%')
+    and exists (select 1 from pg_policy k where k.polrelid = to_regclass('public.players') and k.polname = 'players_remote_hidden' and not k.polpermissive)
+    and (select count(*) from pg_constraint k where k.conname in ('players_status_check', 'service_payments_kind_check') and pg_get_constraintdef(k.oid) like '%''remote''%') = 2
+    -- правки функций 0398 и кассы на месте: более поздняя миграция со старым телом стёрла бы их
+    and (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosrc ~ 'remote_|''remote'''
+           and p.proname in ('homework_is_family', 'homework_can_review', 'homework_consent_ok', 'homework_consent_set', 'homework_player', 'homework_submit_begin',
+                             'homework_submit_finish', 'homework_queue', 'homework_review', 'homework_assign', 'homework_drop_lost_consents', 'cash_find_players', 'cash_report', 'cash_day_service', 'erase_parent')) = 15
+  ), false)),
   -- 0431: «Оплачено» с суммой 0 не закрывает гостевой визит (#1437)
   ('0431_guest_visit_zero_amount', coalesce((
     select p.prosrc like '%zero amount%'

@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { clubDay } from '../lib/clubTime';
 import { fmtDate, groupInOrder, plural } from '../lib/coach';
 import {
-  CONSENT_VERSION, SKILLS, checkVideoFile, cleanupVideos, homeworkError, hwRpc, loadHomeworkState, sendVideo, skillLabel,
+  CONSENT_VERSION, REMOTE_CONSENT_VERSION, SKILLS, checkVideoFile, cleanupVideos, homeworkError, hwRpc, loadHomeworkState, sendVideo, skillLabel,
   type FamilyTask, type FamilyView, type HomeworkState, type Submission, type SubmissionStatus, type UploadProgress,
 } from '../lib/homework';
+import { remoteCanSend, videosLeft, type RemoteView } from '../lib/remoteCoach';
 import { useDirtyGuard, useNav, useSubEntry } from '../nav';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { EmptyState, ListRow, Pill, type Tone } from '../ui/components';
@@ -115,6 +116,7 @@ export default function HomeworkFamily({ playerId, onBack }: { playerId: string;
       <p className="muted">{view.name}</p>
       {refresh}
       {error && <p className="error" role="alert">{error}</p>}
+      {view.remote && <Subscription r={view.remote} />}
       <Consent view={view} playerId={playerId} reload={load} />
       <VideoLimits />
       {(view.consent || !view.can_consent) && <VideoRetention />}
@@ -128,10 +130,22 @@ export default function HomeworkFamily({ playerId, onBack }: { playerId: string;
   );
 }
 
+/** Остаток видео и срок ответа по оплаченному месяцу; после его конца — почему отправка закрыта. */
+function Subscription({ r }: { r: RemoteView }) {
+  if (r.state !== 'active') return <p className="ks-card" style={{ marginBottom: 12 }}>{tr('Подписка закончилась. Ответы тренера сохранились, а новые уроки и отправка видео откроются после оплаты.')}</p>;
+  return (
+    <section className="ks-card" style={{ marginBottom: 12 }}>
+      <p><b>{tr('Осталось видео: {n} из {total}', { n: videosLeft(r), total: r.video_limit ?? 0 })}</b>{r.ends_at && <> · {tr('до {date}', { date: dayOf(r.ends_at) })}</>}</p>
+      <p className="muted" style={{ marginBottom: 0 }}>{tr('Тренер отвечает на видео в течение {n} ч', { n: r.reply_hours ?? 0 })}</p>
+    </section>
+  );
+}
+
 function Consent({ view, playerId, reload }: { view: FamilyView; playerId: string; reload: () => Promise<void> }) {
   const { ask, dialog } = useConfirm();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const who = view.remote ? tr('Видео видят только вы, тренер, которого назначил клуб, и администратор клуба.') : tr('Видео видят только вы, ребенок, тренер его группы и администратор клуба.');
   const set = async (on: boolean) => {
     if (!on && !(await ask({
       title: tr('Отозвать разрешение?'), note: tr('Все видео ребенка будут удалены, даже если другой родитель их разрешил. Непроверенные снимутся с проверки. Оценки и баллы останутся.'),
@@ -140,7 +154,7 @@ function Consent({ view, playerId, reload }: { view: FamilyView; playerId: strin
     setBusy(true);
     setError(null);
     try {
-      await hwRpc('homework_consent_set', { p: playerId, p_on: on, p_version: CONSENT_VERSION });
+      await hwRpc('homework_consent_set', { p: playerId, p_on: on, p_version: view.remote ? REMOTE_CONSENT_VERSION : CONSENT_VERSION });
       if (!on) void cleanupVideos(playerId);
       await reload();
     } catch (e) {
@@ -153,7 +167,7 @@ function Consent({ view, playerId, reload }: { view: FamilyView; playerId: strin
     return (
       <details className="ks-details" style={{ marginBottom: 12 }}>
         <summary>{tr('Видео разрешены')}</summary>
-        <p className="muted">{tr('Видео видят только вы, ребенок, тренер его группы и администратор клуба. Через 30 дней после проверки оно удаляется.')}</p>
+        <p className="muted">{who}</p>
         <button type="button" className="ks-btn sm danger" disabled={busy} onClick={() => void set(false)}>{tr('Отозвать разрешение')}</button>
         {error && <p className="error" role="alert">{error}</p>}
         {dialog}
@@ -176,7 +190,7 @@ function Consent({ view, playerId, reload }: { view: FamilyView; playerId: strin
       <h2>{tr('Разрешение на видео')}</h2>
       <p>{tr('Ребенок выполняет упражнение дома, вы снимаете короткое видео, тренер проверяет его и отвечает.')}</p>
       <ul className="ks-checks">
-        <li>{tr('Видео видят только вы, ребенок, тренер его группы и администратор клуба.')}</li>
+        <li>{who}</li>
         <li>{tr('Через 30 дней после проверки видео удаляется. Непроверенное удаляется через 60 дней.')}</li>
         <li>{tr('Клуб нигде не публикует эти видео.')}</li>
         <li>{tr('Разрешение можно отозвать в любой момент: удалятся все видео ребенка, даже если другой родитель их разрешил.')}</li>
@@ -200,7 +214,7 @@ function VideoRetention() {
 function Task({ task, view, playerId, reload }: { task: FamilyTask; view: FamilyView; playerId: string; reload: () => Promise<void> }) {
   const history = view.history.filter(h => h.task_id === task.id);
   const last = history[0];
-  const canSend = view.can_submit && view.active && !task.archived && last?.status !== 'pending' && last?.status !== 'accepted';
+  const canSend = view.can_submit && view.active && !task.archived && last?.status !== 'pending' && last?.status !== 'accepted' && remoteCanSend(view.remote);
   return (
     <>
       <h1>{task.title}</h1>
@@ -214,6 +228,9 @@ function Task({ task, view, playerId, reload }: { task: FamilyTask; view: Family
       {task.criteria && <section className="ks-card"><h2>{tr('На что смотрит тренер')}</h2><p className="hw-text">{task.criteria}</p></section>}
       {!view.consent && canSend && <Consent view={view} playerId={playerId} reload={reload} />}
       {view.consent && canSend && <Send task={task} playerId={playerId} again={Boolean(last)} reload={reload} />}
+      {view.remote && !remoteCanSend(view.remote) && last?.status !== 'pending' && last?.status !== 'accepted' && (
+        <p className="ks-card">{view.remote.state === 'active' ? tr('Лимит видео за этот месяц исчерпан.') : tr('Подписка закончилась. Чтобы отправлять видео, оплатите следующий месяц.')}</p>
+      )}
       {history.length > 0 && <><h2>{tr('Мои видео')}</h2>{(view.consent || !canSend || !view.can_consent || view.my_consent) && <VideoRetention />}</>}
       <div className="hw-list">{history.map(h => <Sent key={h.id} item={h} playerId={playerId} mayWithdraw={view.can_submit} reload={reload} />)}</div>
     </>
