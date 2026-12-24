@@ -62,7 +62,9 @@ insert into g_direct values
   ('debt_reminder_send(date,text,text,uuid[],uuid)');   -- 0288 (#988): напоминание должникам, адресное, с детьми в player_ids
 -- Прямой INSERT без player_ids допустим (общий путь: администраторы, тренеры, link_decided, data_request_done, гости, camp_document):
 create temp table g_direct_exempt (sig regprocedure primary key) on commit drop;
-insert into g_direct_exempt values ('enqueue_notification(uuid,text,text)');
+insert into g_direct_exempt values
+  ('enqueue_notification(uuid,text,text)'),
+  ('link_reminder_send(uuid,uuid)');                    -- 0441 (#1339): общий текст «привяжите ребенка», ребенок еще не привязан и в тексте не назван
 -- Адресные через посредника: каждый вызов enqueue_notification обязан иметь 4 аргумента, enqueue_direction_notification 5:
 create temp table g_indirect (sig regprocedure primary key) on commit drop;
 insert into g_indirect values

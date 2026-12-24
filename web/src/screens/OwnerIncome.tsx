@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase';
 import { useNavState } from '../nav';
 import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
 import { Loading } from './Message';
+import OwnerSubsGroups from './OwnerSubsGroups';
 import { gel, monthIso, monthName } from './MonthPayments';
 import { tr } from '../i18n';
 
@@ -215,6 +216,7 @@ function SubsBlock({ month }: { month: string }) {
       <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>
         {tr('Платеж считается за тот месяц, за который его внесли (родители платят за следующий месяц с 22 числа). Внесено в этом месяце за другие месяцы: {x}; за этот месяц внесено в другие месяцы: {x2}.{x3}', { x: gel(Number(info.paid_in_month_for_other_sum)), x2: gel(Number(info.paid_for_month_outside_sum)), x3: Number(info.other_paid_sum) !== 0 ? tr(' Игроки без абонемента этого месяца: {x}.', { x: gel(Number(info.other_paid_sum)) }) : '' })}
       </p>
+      {info.count + info.closed_count > 0 && <OwnerSubsGroups key={month} month={month} />}
     </>
   );
 }

@@ -26,6 +26,9 @@ import { loadPlayerSex, playedLabel, playedWord, type Sex } from '../lib/playerS
 // «Прогресс» (этап 3) — вкладка PlayerProgress. Аватар использует сохраненное фото; без него — инициалы.
 
 type PartFilter = 'all' | 'played' | 'not';
+// Фильтры вкладки «Матчи» живут в состоянии навигации: их читает список и ставит переход из обзора.
+const usePartFilter = () => useNavState<PartFilter>('pc.part', 'all', { persist: { kind: 'enum', values: ['all', 'played', 'not'] } });
+const useTourFilter = () => useNavState('pc.tour', ''); // название турнира на диск не пишем
 type Section = 'overview' | 'matches' | 'trainings' | 'points' | 'progress';
 
 type Player = CardPlayer;
@@ -49,7 +52,16 @@ const shiftDay = (iso: string, d: number) => {
 export const STATUS_LABEL: Record<TrainingRow['status'], string> = { present: tr('Был'), absent: tr('Не был'), excused: tr('Уважительная причина'), unmarked: tr('Нет отметки') };
 const STATUS_TONE: Record<TrainingRow['status'], Tone> = { present: 'success', absent: 'danger', excused: 'warning', unmarked: 'neutral' };
 
-function Line({ label, value, action }: { label: string; value: string; action?: ReactNode }) {
+/** Строка обзора. С onOpen вся строка открывает раздел профиля (#1533); без него остается простым текстом. */
+function Line({ label, value, action, onOpen }: { label: string; value: string; action?: ReactNode; onOpen?: () => void }) {
+  if (onOpen) {
+    return (
+      <button type="button" className="ks-slot ks-slot-open" onClick={onOpen}>
+        <span className="ks-slot-main">{label}</span>
+        <span className="ks-slot-open-end"><b>{value}</b><span className="ks-chev" aria-hidden="true" /></span>
+      </button>
+    );
+  }
   return (
     <div className="ks-slot">
       <span className="ks-slot-main">{label}</span>
@@ -103,8 +115,8 @@ function Trainings(props: { rows: TrainingRow[] | null; error: string | null; bu
 
 /** Вкладка «Матчи» ребенка: матчи команды с пометкой «Играл / Не играл» (у девочек «Играла / Не играла», #864), светофором результата и оценкой (условия К1-К4). */
 function ChildMatchesList({ list, tours, sex = null }: { list: ChildMatch[]; tours: Map<string, string>; sex?: Sex | null }) {
-  const [partF, setPartF] = useNavState<PartFilter>('pc.part', 'all', { persist: { kind: 'enum', values: ['all', 'played', 'not'] } });
-  const [tourF, setTourF] = useNavState('pc.tour', ''); // название турнира на диск не пишем
+  const [partF, setPartF] = usePartFilter();
+  const [tourF, setTourF] = useTourFilter();
   const firstOn = firstRecordDate(list.filter(x => x.part).map(x => x.m.played_on));
   // матчи раньше первой записи ребенка (его еще не было в команде) не показываем; будущие матчи без счета здесь не нужны
   const today = tbilisiToday();
@@ -202,6 +214,25 @@ export default function PlayerProfile({ playerId, onBack, onPhotoChange }: { pla
     setSection(s);
   };
   useEffect(() => () => window.clearTimeout(holdTimer.current), []);
+  // Переход из строки обзора: сама строка исчезает, поэтому фокус переводим на открытую вкладку.
+  const [, setPartF] = usePartFilter();
+  const [, setTourF] = useTourFilter();
+  const focusTab = useRef(false);
+  const openFromOverview = (s: Section) => {
+    focusTab.current = true;
+    pick(s);
+  };
+  const openPlayed = () => {
+    setPartF('played');
+    setTourF('');
+    openFromOverview('matches');
+  };
+  useEffect(() => {
+    if (!focusTab.current) return;
+    focusTab.current = false;
+    const tab = bodyRef.current?.getAttribute('aria-labelledby');
+    if (tab) document.getElementById(tab)?.focus({ preventScroll: true });
+  }, [section]);
   // лента тренировок: загружено от from до сегодня; догружается порциями назад
   const [train, setTrain] = useState<TrainingRow[] | null>(null);
   const [trainFrom, setTrainFrom] = useState<string | null>(null);
@@ -350,13 +381,14 @@ export default function PlayerProfile({ playerId, onBack, onPhotoChange }: { pla
         panelProps={{ ref: bodyRef, className: 'ks-prof-body', style: hold !== null ? { minHeight: hold } : undefined }}
       >
       {section === 'overview' && (
-        <section className="ks-card" aria-label={tr('Обзор')}>
-          {matches.length ? <Line label={tr('Сыграно матчей')} value={tr('{matchesN} · голов: {goals}', { matchesN: matches.length, goals })} /> : <Line label={tr('Матчи')} value={tr('Пока нет отмеченных матчей')} />}
-          <Line label={tr('Баллы')} value={`${points} ${plural(points)}`} />
+        <section className="ks-card ks-prof-overview" aria-label={tr('Обзор')}>
+          {matches.length ? <Line label={tr('Сыграно матчей')} value={tr('{matchesN} · голов: {goals}', { matchesN: matches.length, goals })} onOpen={openPlayed} /> : <Line label={tr('Матчи')} value={tr('Пока нет отмеченных матчей')} />}
+          <Line label={tr('Баллы')} value={`${points} ${plural(points)}`} onOpen={() => openFromOverview('points')} />
           <Line
             label={tr('Последняя тренировка')}
             value={trainErr ? tr('Не удалось загрузить') : trainBusy || !train ? '…' : lastPresent ? fmtDate(lastPresent.day) : tr('За {WINDOW} дней посещений не отмечено', { WINDOW })}
             action={trainErr && <button type="button" className="ks-btn secondary sm" onClick={retryTrain}>{tr('Повторить')}</button>}
+            onOpen={trainErr || trainBusy || !train ? undefined : () => openFromOverview('trainings')}
           />
         </section>
       )}

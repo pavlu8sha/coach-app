@@ -4,6 +4,7 @@ export type ShellSession = { user?: { id?: string } } | null;
 export function createShellActor() {
   let expected: string | null | undefined;
   let version = 0;
+  let opened = false;
   let controller = new AbortController();
   const listeners = new Set<() => void>();
   return {
@@ -14,6 +15,8 @@ export function createShellActor() {
       return () => { listeners.delete(fn); };
     },
     expected: () => expected,
+    /** Профиль этого открытия хотя бы раз подтвержден: дальше приложение считается открытым. */
+    opened: () => opened,
     isCurrent: (key: number) => version === key,
     /** Тот же аккаунт, другой клуб: экран и незавершенные запросы прежнего клуба больше не действуют. */
     renew(key: number) {
@@ -27,6 +30,7 @@ export function createShellActor() {
     confirm(id: string, key: number) {
       if (key !== version || (expected !== undefined && expected !== id)) return false;
       expected = id;
+      opened = true;
       return true;
     },
     observe(event: string, session: ShellSession) {

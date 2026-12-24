@@ -70,6 +70,8 @@ select as_service();
 select throws_ok($$delete from tournament_payments where id = '00000000-0000-0000-0000-0000000000e2'$$, 'P0001', null, 'У1: service_role не удаляет платёж турнира');
 reset role;
 select throws_ok($$delete from service_payments where player_id = '00000000-0000-0000-0000-0000000000f1'$$, 'P0001', null, 'У1: платёж сбора/услуги не удаляется');
+-- Отложенный триггер «Спасибо» (0437) иначе остановит TRUNCATE раньше защиты.
+set constraints all immediate;
 select throws_ok($$truncate payments$$, 'P0001', null, 'У3: TRUNCATE payments отклоняется');
 select throws_ok($$truncate match_payments$$, 'P0001', null, 'У3: TRUNCATE match_payments отклоняется');
 select throws_ok($$update payments set amount = 1 where id = '00000000-0000-0000-0000-0000000000b1'$$, 'P0001', null, 'У4: сумма платежа не меняется');

@@ -16,6 +16,7 @@ export const MATCH_DURATION_KEY = 'matches.durationMin';
 export const CAMPS_NOTIFY_KEY = 'camps.notify';
 export const CAMPS_SIGNUP_NOTIFY_KEY = 'camps.notifySignup';
 export const CASH_NOTIFY_KEY = 'cash.notify';
+export const PAYMENTS_THANKS_KEY = 'payments.thanks';
 export const BOOKING_NOTIFY_KEY = 'booking.notify';
 export const SCHEDULE_NOTIFY_KEY = 'schedule.notify';
 export const EQUIPMENT_DIGEST_KEY = 'equipment.digest';
@@ -71,6 +72,7 @@ export const SETTINGS: SettingDef[] = [
   { key: 'own_visit.fee', get title() { return tr('Визит игрока без абонемента, ₾'); }, group: tr('Цены'), kind: 'number', get def() { return inLari() ? '20' : ''; }, emptyLabel: tr('не задана'), min: 0, get max() { return maxAmount(); }, hint: tr('Действует для новых визитов.') },
   { key: 'booking.cancelHours', title: tr('За сколько часов до занятия родитель может отменить запись'), group: tr('Занятия'), kind: 'number', def: '0', min: 0, max: 168, integer: true, hint: tr('Целое число часов. 0 — в любое время до начала. Действует для индивидуальных, вратарских и дополнительных занятий. Администратор может отменить запись всегда.') },
   { key: MATCH_DURATION_KEY, title: tr('Длительность матча, минут — общая'), group: tr('Матчи'), kind: 'number', def: String(MATCH_DURATION_DEFAULT), min: 10, max: 600, integer: true, hint: tr('Столько минут после начала матч без счета показывается родителям как «Идет», потом как «Прошел, результат не внесен». Свои значения команд ниже.') },
+  { key: PAYMENTS_THANKS_KEY, title: tr('Спасибо за оплату абонемента'), group: tr('Оплаты'), kind: 'flag', def: 'off', flagLabel: tr('Включить «Спасибо» за оплату'), hint: tr('При включении родители получают одно сообщение, когда абонемент за месяц оплачен полностью. Частичная оплата сообщения не отправляет. При выключении неотправленные сообщения снимаются.') },
   { key: CASH_NOTIFY_KEY, title: tr('Уведомления о передаче наличных'), group: tr('Передача наличных'), kind: 'flag', def: 'off', flagLabel: tr('Включить уведомления о передаче наличных'), hint: tr('При включении получатель наличных получает сообщение в Telegram о новой передаче и просьбу подтвердить, а отправитель сообщение о подтверждении или отклонении.') },
   { key: CAMPS_SIGNUP_NOTIFY_KEY, title: tr('Уведомления о новых записях на кэмпы'), group: tr('Кэмпы'), kind: 'flag', def: 'off', hint: tr('При включении администраторы клуба получают сообщение в Telegram только о новой записи родителя. Отмены, гостевые заявки, документы и рассылки настраиваются отдельно.') },
   { key: CAMPS_NOTIFY_KEY, title: tr('Прочие уведомления по кэмпам'), group: tr('Кэмпы'), kind: 'flag', def: 'off', flagLabel: tr('Включить прочие уведомления по кэмпам'), hint: tr('При включении администраторы получают сообщения об отмене записи родителем, гостевых заявках и документах, а рассылки по кэмпу можно отправлять. Если уведомления о новых записях не заданы отдельно, они тоже следуют этой настройке.') },
