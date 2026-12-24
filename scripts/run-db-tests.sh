@@ -68,6 +68,8 @@ echo "== db/tests/migration_0318_coach_today.sh"
 DB_NAME="$db429" PSQL="$PSQL" db/tests/migration_0318_coach_today.sh || fail=1
 echo "== db/tests/migration_0410_payment_method_cash_guard.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0410_payment_method_cash_guard.sh || fail=1
+echo "== db/tests/migration_0347_club_event_cancelled_debt.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0347_club_event_cancelled_debt.sh || fail=1
 echo "== db/tests/migration_0356_coach_today_club_match.sh"
 DB_NAME="$db429" PSQL="$PSQL" db/tests/migration_0356_coach_today_club_match.sh || fail=1
 echo "== db/tests/migration_0422_session_moved_unscheduled.sh"
@@ -89,6 +91,8 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     # 0351 validates its exact full predecessor; deliberately incomplete fixtures stop before it.
     # 0406 требует тела parent_dues из 0351, поэтому пропускается вместе с ней.
     [ "$f" = db/migrations/0406_guest_visit_waived_debt.sql ] && continue
+    # 0436 вызывает функции 0422 и без нее отказывается.
+    if [ "$f" = db/migrations/0436_session_move_expected.sql ] && [[ "$skip" =~ 0422_session_moved_unscheduled ]]; then continue; fi
     [ "$f" = db/migrations/0351_service_waive.sql ] && continue
     # 0437 дополняет список ключей из 0402 и хранит отметки в owner_private (0240).
     if [ "$f" = db/migrations/0437_subscription_thanks.sql ] && [[ "$skip" =~ (0240_owner_foundation|0402_notify_switches_in_app) ]]; then continue; fi
@@ -96,7 +100,13 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     [ "$f" = db/migrations/0324_camp_diary.sql ] && continue
     # 0420 and 0428 replace only the 0324 writer and refuse without it.
     [ "$f" = db/migrations/0420_camp_diary_parallel.sql ] && continue
+    # 0347 правит функции из 0204, 0210 и 0211 и без них отказывает.
+    if [ "$f" = db/migrations/0347_club_event_cancelled_debt.sql ] &&
+       [[ "$skip" =~ (0202_club_events|0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft) ]]; then continue; fi
     [ "$f" = db/migrations/0428_camp_diary_score_all.sql ] && continue
+    # 0435 дополняет функции 0280 и 0396 и требует sessions.moved_from из 0422.
+    if [ "$f" = db/migrations/0435_schedule_holiday_manual_resume.sql ] &&
+       [[ "$skip" =~ (0280_schedule_day_change|0396_schedule_holiday|0422_session_moved_unscheduled) ]]; then continue; fi
     # 0410 intentionally refuses an incomplete cash/ACL predecessor.
     if [ "$f" = db/migrations/0410_payment_method_cash_guard.sql ] &&
        [[ "$skip" =~ (0202_club_events|0216_payment_set_method|0240_owner_foundation|0247_definer_batch1|0284_cash_handover|0313_payment_intake_snapshot|0325_cash_refund_issue|0326_cash_settlement) ]]; then continue; fi
@@ -154,12 +164,14 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
   fi
   $PSQL -q -d postgres -c "drop database if exists $pdb"
 }
+# 0435 и 0436 требуют 0422: пропускаются вместе с пакетом второго клуба.
+eval "$(declare -f club_stack | sed 's/0422/0422|0435|0436/')"
 # 0210 (платежи мероприятий) зависит от 0204 и 0202, 0211 (скрытие черновика) от 0210: при пропуске зависимости пропускается и зависимая миграция.
 # 0317 использует клубную идентификацию из 0202 и проверяет ее наличие до создания RPC.
-preflight_partial "без 0202, 0204, 0210 и 0211" '0202_club_events|0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft|0317_coach_workspace|0356_coach_today_club_match|0318_coach_today|0393_coach_history|0432_coach_today_club' 0202_club_events 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft 0317_coach_workspace 0318_coach_today 0356_coach_today_club_match 0432_coach_today_club
-preflight_partial "без 0204, 0210 и 0211" '0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft' 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft
-preflight_partial "без 0210 и 0211" '0210_club_event_payments|0211_club_event_delete_draft' 0210_club_event_payments 0211_club_event_delete_draft
-preflight_partial "без 0211" '0211_club_event_delete_draft' 0211_club_event_delete_draft
+preflight_partial "без 0202, 0204, 0210 и 0211" '0202_club_events|0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft|0317_coach_workspace|0356_coach_today_club_match|0318_coach_today|0393_coach_history|0432_coach_today_club' 0202_club_events 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft 0317_coach_workspace 0318_coach_today 0356_coach_today_club_match 0432_coach_today_club 0347_club_event_cancelled_debt
+preflight_partial "без 0204, 0210 и 0211" '0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft' 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft 0347_club_event_cancelled_debt
+preflight_partial "без 0210 и 0211" '0210_club_event_payments|0211_club_event_delete_draft' 0210_club_event_payments 0211_club_event_delete_draft 0347_club_event_cancelled_debt
+preflight_partial "без 0211" '0211_club_event_delete_draft' 0211_club_event_delete_draft 0347_club_event_cancelled_debt
 # 0212 (set_my_role подтверждает сохранение) заменяет функцию из 0022: на базе без неё preflight не падает, строка NOT_APPLIED.
 preflight_partial "без 0422" '0422_session_moved_unscheduled|0432_coach_today_club' 0422_session_moved_unscheduled 0432_coach_today_club
 preflight_partial "без 0212" '0212_set_my_role_confirm' 0212_set_my_role_confirm
@@ -186,6 +198,8 @@ preflight_partial "без 0254" '0254_eq_parent_orders' 0254_eq_parent_orders
 preflight_partial "без 0237 и 0238" '0237_eq_sizes_location|0238_eq_parent_order' 0237_eq_sizes_location 0238_eq_parent_order
 # 0214 (идемпотентность платежей, #724) самостоятельна: на базе без неё preflight не должен падать, строка 0214 даёт NOT_APPLIED.
 preflight_partial "без 0214" '0214_payment_idempotency' 0214_payment_idempotency
+# 0435 (#1436: ручная отмена поверх каникул и дата возобновления): на базе без нее строка NOT_APPLIED.
+preflight_partial "без 0435" '0435_schedule_holiday_manual_resume' 0435_schedule_holiday_manual_resume
 # 0215 (my_children, серверный список детей) самостоятельна: на базе без неё preflight не падает (to_regprocedure), строка 0215 даёт NOT_APPLIED.
 # 0262 зависит от my_children(), поэтому на базе без 0215 её тоже не применяем и ждём NOT_APPLIED.
 preflight_partial "без 0215, 0262 и 0340" '0215_my_children|0262_parent_match_totals|0340_player_lifecycle' 0215_my_children 0262_parent_match_totals 0340_player_lifecycle  # 0340 пересоздает my_children (поверх 0215)
@@ -194,6 +208,8 @@ preflight_partial "без 0215, 0262 и 0340" '0215_my_children|0262_parent_matc
 preflight_partial "без 0231 и 0331" '0231_camp_refund_idempotency|0331_camp_refund_method' 0231_camp_refund_idempotency 0331_camp_refund_method
 # без одной 0331 (0231 применена): строка 0331 NOT_APPLIED, строка 0231 остаётся APPLIED (проверяется ниже в test).
 preflight_partial "без 0331" '0331_camp_refund_method' 0331_camp_refund_method
+# 0436 (#1444: действия из устаревшего окна переноса): на базе без нее строка NOT_APPLIED.
+preflight_partial "без 0436" '0436_session_move_expected' 0436_session_move_expected
 # 0216 (payment_set_method) самостоятельна: на базе без неё preflight не падает, строка 0216 даёт NOT_APPLIED.
 preflight_partial "без 0216" '0216_payment_set_method' 0216_payment_set_method
 # 0217 (my_link_requests, my_pending_consents) самостоятельна: на базе без неё preflight не падает, строка 0217 даёт NOT_APPLIED.
@@ -1160,7 +1176,7 @@ rb353="${DB}_rb353"
 $PSQL -q -d postgres -c "drop database if exists $rb353" -c "create database $rb353"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f db/tests/setup_local.sql
 # без 0429: она меняет пояс в parent_calendar, и сверка точного тела не сойдется
-for f in db/migrations/*.sql; do [[ "$f" == */0422_* || "$f" == */0429_* || "$f" == */0432_* || "$f" == */0439_* || "$f" == */0440_* ]] && continue; $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0353: миграция $f не применилась"; fail=1; }; done
+for f in db/migrations/*.sql; do [[ "$f" == */0422_* || "$f" == */0429_* || "$f" == */0432_* || "$f" == */0439_* || "$f" == */0440_* || "$f" == */0435_* || "$f" == */0436_* ]] && continue; $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0353: миграция $f не применилась"; fail=1; }; done
 st353() { $PSQL -q -At -d "$rb353" -f db/ops/preflight.sql | awk -F'|' '$1 == "0353_parent_calendar_invited_matches" {print $3}'; }
 if [ "$(st353)" = "APPLIED" ] \
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f db/ops/rollback-0353-parent-calendar-invited-matches.sql >/dev/null 2>&1 \
@@ -1177,7 +1193,7 @@ echo "== rollback 0280 (db/ops/rollback-0280-schedule-day-change.sql)"
 rb80="${DB}_rb80"
 $PSQL -q -d postgres -c "drop database if exists $rb80" -c "create database $rb80"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb80" -f db/tests/setup_local.sql
-for f in db/migrations/*.sql; do [[ "$f" == */0422_* || "$f" == */0432_* ]] && continue; $PSQL -q -v ON_ERROR_STOP=1 -d "$rb80" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0280: миграция $f не применилась"; fail=1; }; done
+for f in db/migrations/*.sql; do [[ "$f" == */0422_* || "$f" == */0432_* || "$f" == */0435_* || "$f" == */0436_* ]] && continue; $PSQL -q -v ON_ERROR_STOP=1 -d "$rb80" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0280: миграция $f не применилась"; fail=1; }; done
 if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb80" -f db/ops/rollback-0280-schedule-day-change.sql >/dev/null 2>&1 \
    && [ "$($PSQL -At -d "$rb80" -c "select to_regclass('public.schedule_day_changes') is null and to_regprocedure('public.schedule_day_change_set(uuid,date,uuid,time,time,text,boolean,text,boolean)') is null and pg_get_functiondef(to_regprocedure('public.open_session(uuid,date)')) not like '%schedule_day_changes%' and pg_get_functiondef(to_regprocedure('public.parent_calendar(uuid,date,date)')) not like '%schedule_day_changes%' and pg_get_functiondef(to_regprocedure('public.parent_calendar(uuid,date,date)')) like '%parent_access_ok%'")" = "t" ] \
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb80" -f db/migrations/0280_schedule_day_change.sql >/dev/null 2>&1 \
@@ -1398,6 +1414,8 @@ echo "== db/tests/concurrency_consent_claim.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_consent_claim.sh || fail=1
 echo "== db/tests/concurrency_revoke_consent_889.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_revoke_consent_889.sh || fail=1
+echo "== db/tests/concurrency_session_move_expected.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_session_move_expected.sh || fail=1
 echo "== db/tests/concurrency_link_pending_limit_762.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_link_pending_limit_762.sh || fail=1
 # Цикл 2c проверяет откат 0207 «до пересчётов»: идёт до скриптов, создающих заказы (с 0208 их создание оставляет запуски расчёта).

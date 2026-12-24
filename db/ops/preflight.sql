@@ -251,6 +251,14 @@ with m(migration, applied) as (values
                          else not has_function_privilege('authenticated', to_regprocedure('public.' || s), 'execute') end)
     from unnest(array['apply_match_points(uuid)', 'debt_start()', 'points_rules_for(uuid,date)', 'rule_for(uuid,text,date)', 'tariff_for(uuid,uuid,date)']) s
   ), false)),
+  ('0435_schedule_holiday_manual_resume', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.schedule_day_change_set(uuid,date,uuid,time without time zone,time without time zone,text,boolean,text,boolean)')
+      and position('holiday = false' in p.prosrc) > 0 and p.prosecdef
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.sdc_holiday_resume(uuid,date)')
+      and position('moved_from' in p.prosrc) > 0 and p.prosecdef and p.proconfig = array['search_path=""']
+      and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+  ), false)),
   ('0181_roster_on_date', coalesce((to_regprocedure('public.points_player_on_roster(uuid,date)') is not null and position('points_player_on_roster' in pg_get_functiondef(to_regprocedure('public.mark_attendance(uuid,jsonb)'))) > 0), false)),
   ('0184_notifications_queue_stall', coalesce((to_regprocedure('public.release_notifications(uuid[],uuid)') is not null and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'notifications' and column_name = 'claim_token') and exists (select 1 from pg_proc where oid = to_regprocedure('public.claim_notifications(integer)') and position('stalled' in prosrc) > 0 and position('parent_access_ok' in prosrc) > 0)), false)),
   ('0185_equipment_order_foundation', coalesce((to_regclass('public.equipment_order_events') is not null and to_regprocedure('public.eq_cancel_order(uuid,text)') is not null and to_regprocedure('public.eq_restore_order(uuid,text)') is not null and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'equipment_orders' and column_name = 'status_before_cancel') and (select count(*) = 5 from pg_trigger where not tgisinternal and tgenabled = 'O' and tgname in ('equipment_orders_guard', 'equipment_lines_cancelled_freeze', 'equipment_issues_cancelled_freeze', 'equipment_order_events_immutable', 'equipment_order_events_no_truncate'))), false)),
@@ -580,6 +588,13 @@ with m(migration, applied) as (values
     and not has_function_privilege('anon', to_regprocedure('owner_private.income_rows(uuid[],date,date)'), 'execute')
     and not has_function_privilege('service_role', to_regprocedure('owner_private.income_rows(uuid[],date,date)'), 'execute')
     and not has_function_privilege('public', to_regprocedure('owner_private.income_rows(uuid[],date,date)'), 'execute')
+  ), false)),
+  ('0436_session_move_expected', coalesce((
+    (select count(*) = 2 from pg_proc p where p.oid in (to_regprocedure('public.session_special_delete(uuid,boolean,uuid,text)'), to_regprocedure('public.session_move_relink(uuid,date,boolean,uuid,text)'))
+      and position('smv_expect' in p.prosrc) > 0 and p.prosecdef and p.proconfig = array['search_path=""']
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.smv_expect(uuid,uuid,text,date)')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and not has_function_privilege('authenticated', p.oid, 'execute'))
   ), false)),
   ('0283_player_card_link_theme', coalesce((
     to_regclass('public.player_card_links') is not null and to_regprocedure('public.player_card_link_theme(uuid,text)') is not null
@@ -965,6 +980,17 @@ with m(migration, applied) as (values
       to_regprocedure('public.training_attendance_save_batch(text,uuid,jsonb)'))
       and p.prosecdef and not has_function_privilege('anon', p.oid, 'execute')
       and has_function_privilege('authenticated', p.oid, 'execute'))
+  ), false)),
+  ('0347_club_event_cancelled_debt', coalesce((
+    (select count(*) from pg_proc p join (values
+        (to_regprocedure('public.club_event_participants_list(uuid,text)'), 'authenticated', '''obligation_cancelled'', (ev.status = ''cancelled'' or pt.status = ''cancelled'')'),
+        (to_regprocedure('public.club_event_get(uuid)'), 'authenticated', 'filter (where e.status <> ''cancelled'' and b.participant_status <> ''cancelled'')'),
+        (to_regprocedure('public.club_event_pay(uuid,uuid,numeric,text,date,uuid)'), 'authenticated', '''debt'', case when ev.status = ''cancelled'' or pt.status = ''cancelled'' then 0 else'),
+        (to_regprocedure('public.service_payments_event_guard()'), null, 'public.club_event_participants')
+      ) v(f, client, part) on v.f = p.oid
+      where position(v.part in p.prosrc) > 0 and p.prosecdef and p.proconfig = array['search_path=""']
+        and not has_function_privilege('anon', p.oid, 'execute')
+        and has_function_privilege('authenticated', p.oid, 'execute') = (v.client is not null)) = 4
   ), false)),
   ('0309_training_log_external_id_immutable', coalesce((
     exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.training_log')

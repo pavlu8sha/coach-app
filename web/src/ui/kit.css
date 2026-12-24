@@ -202,6 +202,12 @@ h2.ks-sub, h2.ks-list-head { font-size: 0.8rem; letter-spacing: 0.06em; text-tra
 .ks-slot:first-of-type { border-top: 0; }
 .ks-slot-main { min-width: 0; line-height: 1.35; }
 .ks-slot-main .ks-muted { display: block; font-size: 13px; }
+/* Строка обзора профиля, которая открывает раздел (#1533). Разделитель задан явно: кнопки и div чередуются, :first-of-type их путает. */
+.ks-slot-open { appearance: none; width: 100%; min-height: var(--ks-tap); padding-left: 0; padding-right: 0; border: 0; border-radius: 0; background: transparent; font: inherit; color: inherit; text-align: start; cursor: pointer; }
+.ks-slot-open:focus-visible { outline: 3px solid var(--ks-primary); outline-offset: 1px; }
+.ks-slot-open > .ks-slot-open-end { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; text-align: right; }
+.ks-slot-open-end > b { white-space: normal; }
+.ks-prof-overview > .ks-slot:not(:first-child) { border-top: 1px solid var(--ks-border); }
 .ks-slot-end { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--ks-text-muted); }
 .ks-slot > span:last-child:not(:only-child) { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
