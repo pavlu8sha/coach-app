@@ -1,5 +1,5 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import { VerifiedPlayers } from './Players';
 
@@ -8,26 +8,52 @@ const row = (n: number) => screen.getByText(name(n)).closest('.ks-row')!;
 const avatar = (n: number) => row(n).querySelector('.ks-family-avatar')!;
 const photo = (n: number) => row(n).querySelector('img.ks-family-avatar-image');
 const observers = new Map<Element, IntersectionObserverCallback>();
+// The synthetic observer already knows the row element. Avoid a full DOM
+// search per notification (quadratic work for the 100-player fixture).
+const observedByName = new Map<string, Element>();
+const rowName = (el: Element) => el.closest('.ks-row')?.querySelector('.ks-row-title')?.textContent ?? '';
+const forgetObserved = (el: Element) => {
+  observers.delete(el);
+  const title = rowName(el);
+  if (observedByName.get(title) === el) observedByName.delete(title);
+};
 let countObservers = 0;
 class Observer {
   private nodes = new Set<Element>();
   constructor(private cb: IntersectionObserverCallback) { countObservers++; }
-  observe(el: Element) { this.nodes.add(el); observers.set(el, this.cb); }
-  unobserve(el: Element) { this.nodes.delete(el); observers.delete(el); }
-  disconnect() { for (const el of this.nodes) observers.delete(el); this.nodes.clear(); }
+  observe(el: Element) {
+    this.nodes.add(el);
+    observers.set(el, this.cb);
+    observedByName.set(rowName(el), el);
+  }
+  unobserve(el: Element) { this.nodes.delete(el); forgetObserved(el); }
+  disconnect() { for (const el of this.nodes) forgetObserved(el); this.nodes.clear(); }
 }
 const inView = new Set<Element>();
 const report = (n: number, visible: boolean) => {
-  const el = avatar(n);
+  const el = observedByName.get(name(n));
+  if (!el) throw new Error(`Unregistered synthetic observer: ${name(n)}`);
   if (visible) inView.add(el); else inView.delete(el);
-  observers.get(el)?.([{ target: el, isIntersecting: visible, intersectionRatio: visible ? 1 : 0 } as IntersectionObserverEntry], {} as IntersectionObserver);
+  observers.get(el)!([{ target: el, isIntersecting: visible, intersectionRatio: visible ? 1 : 0 } as IntersectionObserverEntry], {} as IntersectionObserver);
 };
 const deferred = () => {
   let resolve!: (result: unknown) => void;
   const promise = new Promise(r => { resolve = r; });
   return { promise, resolve };
 };
-const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+// All RPC fixtures resolve synchronously or via a deferred controlled below.
+// Flush React's promises explicitly and drive the real 150ms viewport delay
+// with a synthetic clock; no network or wall-clock polling is needed.
+const advance = async (ms = 200) => {
+  await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+};
+const click = async (el: Element) => {
+  await act(async () => { fireEvent.click(el); });
+};
+const renderList = async () => {
+  await act(async () => { render(<VerifiedPlayers />); });
+  expect(row(0)).toBeInTheDocument();
+};
 const thumbnail = 'data:image/jpeg;base64,tiny-synthetic';
 const seed = (n = 15) => {
   fake.db.users = [{ id: 'u', is_admin: true, club_id: 'c1' }];
@@ -37,16 +63,16 @@ const seed = (n = 15) => {
   }));
 };
 const open = async () => {
-  render(<VerifiedPlayers />);
-  await screen.findByText(name(0));
+  await renderList();
   const details = row(0).closest('details')!;
   expect(details.open).toBe(false);
-  fireEvent.click(details.querySelector('summary')!);
-  await waitFor(() => expect(details.open).toBe(true));
+  await click(details.querySelector('summary')!);
+  expect(details.open).toBe(true);
   return details;
 };
 beforeEach(() => {
-  observers.clear(); inView.clear(); countObservers = 0;
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  observers.clear(); observedByName.clear(); inView.clear(); countObservers = 0;
   vi.stubGlobal('IntersectionObserver', Observer);
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     const visible = inView.has(this);
@@ -63,17 +89,18 @@ beforeEach(() => {
     return thumbnail;
   });
 });
+afterEach(() => { vi.useRealTimers(); });
 
 describe('#1513 миниатюры только видимых строк', () => {
   it.each([15, 50, 100])('закрытая группа (%s игроков) не загружает фото, один наблюдатель', async count => {
     seed(count);
-    render(<VerifiedPlayers />);
-    await screen.findByText(name(0));
+    await renderList();
     expect(row(0).closest('details')!.open).toBe(false);
     act(() => { for (let n = 0; n < count; n++) report(n, false); });
-    await act(async () => sleep(200));
+    await advance();
     expect(fake.rpcCalls('player_photo_get')).toHaveLength(0);
     expect(observers.size).toBe(count);
+    expect(observedByName.size).toBe(count);
     expect(countObservers).toBe(1);
   });
 
@@ -83,16 +110,19 @@ describe('#1513 миниатюры только видимых строк', () =
     fake.rpc.player_photo_get = ({ p }) => p === 'p0' ? first.promise : p === 'p1' ? second.promise : { photo: 'synthetic' };
     await open();
     act(() => { for (let n = 0; n < 6; n++) report(n, true); });
-    await waitFor(() => expect(fake.rpcCalls('player_photo_get')).toEqual([{ p: 'p0' }, { p: 'p1' }]));
+    await advance(149);
+    expect(fake.rpcCalls('player_photo_get')).toHaveLength(0);
+    await advance(1);
+    expect(fake.rpcCalls('player_photo_get')).toEqual([{ p: 'p0' }, { p: 'p1' }]);
     act(() => { for (let n = 0; n < 6; n++) report(n, false); });
     // Rows briefly passing through the viewport never request a JPEG.
     act(() => { for (let n = 6; n < 40; n++) { report(n, true); report(n, false); } report(40, true); });
-    await act(async () => sleep(200));
+    await advance();
     expect(fake.rpcCalls('player_photo_get')).toHaveLength(2);
     await act(async () => first.resolve({ photo: 'synthetic' }));
-    await waitFor(() => expect(fake.rpcCalls('player_photo_get')).toEqual([{ p: 'p0' }, { p: 'p1' }, { p: 'p40' }]));
+    expect(fake.rpcCalls('player_photo_get')).toEqual([{ p: 'p0' }, { p: 'p1' }, { p: 'p40' }]);
     await act(async () => second.resolve({ photo: null }));
-    await waitFor(() => expect(photo(40)).toHaveAttribute('src', thumbnail));
+    expect(photo(40)).toHaveAttribute('src', thumbnail);
     expect(photo(1)).toBeNull(); expect(photo(20)).toBeNull();
   });
 
@@ -101,8 +131,9 @@ describe('#1513 миниатюры только видимых строк', () =
     fake.rpc.player_photo_get = ({ p }) => p === 'p0' ? { photo: 'synthetic' } : p === 'p1' ? { photo: null } : p === 'p2' ? { error: { message: 'offline' } } : { photo: 'broken' };
     await open();
     act(() => [0, 1, 2, 3].forEach(n => report(n, true)));
-    await waitFor(() => expect(fake.rpcCalls('player_photo_get')).toHaveLength(4));
-    await waitFor(() => expect(photo(0)).toHaveAttribute('src', thumbnail));
+    await advance();
+    expect(fake.rpcCalls('player_photo_get')).toHaveLength(4);
+    expect(photo(0)).toHaveAttribute('src', thumbnail);
     fireEvent.load(photo(0)!);
     expect(photo(0)).toHaveAttribute('data-ready', 'true');
     expect(photo(1)).toBeNull(); expect(photo(2)).toBeNull(); expect(photo(3)).toBeNull();
@@ -116,29 +147,32 @@ describe('#1513 миниатюры только видимых строк', () =
     fake.rpc.player_photo_get = () => ({ photo: current });
     const group = await open();
     act(() => report(0, true));
-    await waitFor(() => expect(photo(0)).toHaveAttribute('src', thumbnail));
-    fireEvent.click(group.querySelector('summary')!);
-    await waitFor(() => expect(group.open).toBe(false));
+    await advance();
+    expect(photo(0)).toHaveAttribute('src', thumbnail);
+    await click(group.querySelector('summary')!);
+    expect(group.open).toBe(false);
     fireEvent(group, new Event('toggle'));
     expect(photo(0)).toBeNull();
     current = null;
-    fireEvent.click(group.querySelector('summary')!);
-    await waitFor(() => expect(group.open).toBe(true));
+    await click(group.querySelector('summary')!);
+    expect(group.open).toBe(true);
     act(() => report(0, true));
-    await waitFor(() => expect(fake.rpcCalls('player_photo_get')).toHaveLength(2));
+    await advance();
+    expect(fake.rpcCalls('player_photo_get')).toHaveLength(2);
     expect(photo(0)).toBeNull();
     current = 'synthetic-new';
-    fireEvent.click(row(0));
-    await screen.findByRole('heading', { name: name(0) });
-    await waitFor(() => expect(fake.rpcCalls('player_photo_get')).toHaveLength(3));
+    await click(row(0));
+    expect(screen.getByRole('heading', { name: name(0) })).toBeInTheDocument();
+    expect(fake.rpcCalls('player_photo_get')).toHaveLength(3);
     current = null;
-    fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
-    await screen.findByText(name(0));
+    await click(screen.getByRole('button', { name: 'Назад' }));
+    expect(row(0)).toBeInTheDocument();
     const fresh = row(0).closest('details')!;
-    fireEvent.click(fresh.querySelector('summary')!);
-    await waitFor(() => expect(fresh.open).toBe(true));
+    await click(fresh.querySelector('summary')!);
+    expect(fresh.open).toBe(true);
     act(() => report(0, true));
-    await waitFor(() => expect(fake.rpcCalls('player_photo_get')).toHaveLength(4));
+    await advance();
+    expect(fake.rpcCalls('player_photo_get')).toHaveLength(4);
     expect(photo(0)).toBeNull();
     expect(avatar(0)).toHaveTextContent('SP');
   });
@@ -149,13 +183,14 @@ describe('#1513 миниатюры только видимых строк', () =
     fake.rpc.player_photo_get = ({ p }) => p === 'p0' ? first.promise : p === 'p1' ? second.promise : { photo: null };
     await open();
     act(() => [0, 1, 2, 3].forEach(n => report(n, true)));
-    await waitFor(() => expect(fake.rpcCalls('player_photo_get')).toHaveLength(2));
-    fireEvent.change(screen.getByLabelText('Поиск игроков'), { target: { value: name(14) } });
+    await advance();
+    expect(fake.rpcCalls('player_photo_get')).toHaveLength(2);
+    await act(async () => { fireEvent.change(screen.getByLabelText('Поиск игроков'), { target: { value: name(14) } }); });
     expect(screen.queryByText(name(0))).toBeNull();
     act(() => report(14, true));
-    await act(async () => sleep(200));
+    await advance();
     await act(async () => { first.resolve({ photo: 'synthetic' }); second.resolve({ photo: 'synthetic' }); });
-    await waitFor(() => expect(fake.rpcCalls('player_photo_get')).toEqual([{ p: 'p0' }, { p: 'p1' }, { p: 'p14' }]));
+    expect(fake.rpcCalls('player_photo_get')).toEqual([{ p: 'p0' }, { p: 'p1' }, { p: 'p14' }]);
     expect(photo(14)).toBeNull();
   });
 });

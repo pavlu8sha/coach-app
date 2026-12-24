@@ -3,7 +3,7 @@ import './ParentCalendar.css';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavState } from '../nav';
 import { canonicalLocation } from '../lib/branches';
-import { tbilisiNow } from '../lib/extraSessionPhase';
+import { tbilisiNow, trainingStarted } from '../lib/extraSessionPhase';
 import { loadMyChildren } from '../lib/myChildren';
 import { supabase } from '../lib/supabase';
 import { ChevronSvg, EmptyState } from '../ui/components';
@@ -67,11 +67,12 @@ const formatTime = (time: string | null) => time ? time.slice(0, 5) : null;
 function statusLabel(event: CalendarEvent) {
   if (event.event_status === 'cancelled') return event.event_type === 'club_event' ? tr('Отменено') : tr('Отменена');
   if (event.event_type === 'match' && event.event_status === 'completed') return tr('Завершен');
-  if (event.event_status === 'past') {
+  const started = trainingStarted(event);
+  if (event.event_status === 'past' || started) {
     if (event.attendance_status === 'present') return tr('Был');
     if (event.attendance_status === 'absent') return tr('Не был');
     if (event.attendance_status === 'excused') return tr('Уважительная причина');
-    return tr('Прошло');
+    return started ? tr('Уже началась') : tr('Прошло');
   }
   if (event.event_type === 'match') return tr('Матч');
   if (event.event_type === 'club_event' || event.event_type === 'camp') return tr('Предстоит');
