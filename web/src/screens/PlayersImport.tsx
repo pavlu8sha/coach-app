@@ -229,7 +229,9 @@ export default function PlayersImport({ groups, onBack, onChanged, onDone }: { g
 
   return (
     <main className="page">
-      {back ? <BackNav key={step} onBack={back} /> : <BackNav key="root" managed onBack={step === 'done' ? onDone : onBack} />}
+      {/* Один обработчик на промежуточные шаги; BackNav обновляет callback через ref.
+          Перерегистрация между шагами запускает лишний асинхронный откат history. */}
+      {back ? <BackNav key="step" onBack={back} /> : <BackNav key="root" managed onBack={step === 'done' ? onDone : onBack} />}
       <h1>{tr('Загрузить из таблицы')}</h1>
 
       {step === 'source' && <>

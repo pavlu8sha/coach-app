@@ -2,7 +2,7 @@ import { clubDay, fromClubLocal } from '../lib/clubTime';
 import { currencySign } from '../lib/currency';
 import { useCallback, useEffect, useState } from 'react';
 import { BackNav } from '../ui/nav';
-import { EmptyState, Pill, type Tone } from '../ui/components';
+import { EmptyState, NavSvg, Pill, type Tone } from '../ui/components';
 import { supabase } from '../lib/supabase';
 import { errMsg, fmtDate } from '../lib/coach';
 import { canonicalLocation } from '../lib/branches';
@@ -10,6 +10,9 @@ import { orderStatusLabel } from '../lib/equipment';
 import { Failure, Loading } from './Message';
 import ParentOrderForm, { ONE_SIZE, parentOrderError } from './ParentOrderForm';
 import { tr } from '../i18n';
+import { useClubContent } from '../lib/clubProfile';
+import { defaultPhoto } from '../lib/photos';
+import { equipmentPhotoKey } from './ParentEquipmentCatalog';
 import { isFormerChild, loadMyChildren } from '../lib/myChildren';
 
 // Экран родителя «Экипировка» (#652, этап 7, AC-20; docs/acceptance/eq-652-stage7-parent-orders-history-2026-12-05.md, Р11–Р12).
@@ -72,7 +75,18 @@ export function orderTimeline(o: ParentOrder): Item[] {
   return items.filter(i => Number.isFinite(i.ts)).sort((a, b) => a.ts - b.ts || a.key.localeCompare(b.key));
 }
 
+// Use only bundled product assets for the confirmed Kickstart club. An imported/custom
+// product or an unreadable photo keeps a neutral, fixed-size slot without a new request.
+function OrderLinePhoto({ photoKey }: { photoKey?: string }) {
+  const [failed, setFailed] = useState(false);
+  return <span className="ks-shop-photo" aria-hidden="true">
+    {photoKey && !failed ? <img src={defaultPhoto(photoKey)} alt="" width={56} height={56} loading="lazy" onError={() => setFailed(true)} />
+      : <NavSvg icon="package" size={24} />}
+  </span>;
+}
+
 function OrderCard({ o, enabled, onEdit, onDone, onStale }: { o: ParentOrder; enabled: boolean; onEdit: (o: ParentOrder) => void; onDone: (notice: string) => void; onStale: () => void }) {
+  const ownProducts = useClubContent() === 'own';
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState('');
@@ -97,10 +111,14 @@ function OrderCard({ o, enabled, onEdit, onDone, onStale }: { o: ParentOrder; en
         <Pill tone={TONE[o.status] ?? 'neutral'}>{orderStatusLabel(o.status)}</Pill>
       </div>
       {cancelled && o.cancel_reason && <div className="ks-muted">{tr('Причина отмены: {cancel_reason}', { cancel_reason: o.cancel_reason })}</div>}
-      <ul style={{ margin: 0, paddingLeft: 18 }}>
-        {o.lines.map((l, i) => (
-          <li key={i}>{l.kit}{l.size && l.size !== ONE_SIZE ? tr(', размер{NBSP}{size}', { NBSP, size: l.size }) : ''}{l.quantity > 1 ? tr(', {quantity}{NBSP}шт.', { quantity: l.quantity, NBSP }) : ''} — {money(Number(l.unit_price) * l.quantity)}</li>
-        ))}
+      <ul className="ks-order-history-lines" role="list">
+        {o.lines.map((l, i) => {
+          const photoKey = ownProducts ? equipmentPhotoKey(l.kit) : undefined;
+          return <li key={i}>
+            <OrderLinePhoto key={photoKey ?? ''} photoKey={photoKey} />
+            <span><b>{tr(l.kit)}</b>{l.size && l.size !== ONE_SIZE ? tr(', размер{NBSP}{size}', { NBSP, size: l.size }) : ''}{l.quantity > 1 ? tr(', {quantity}{NBSP}шт.', { quantity: l.quantity, NBSP }) : ''} — {money(Number(l.unit_price) * l.quantity)}</span>
+          </li>;
+        })}
       </ul>
       {(o.inscription || o.number) && <div className="ks-muted">{[o.inscription && tr('Надпись: {inscription}', { inscription: o.inscription }), o.number && tr('Номер: {number}', { number: o.number })].filter(Boolean).join(' · ')}</div>}
       {loc && <div className="ks-muted">{tr('Площадка: {loc}', { loc })}</div>}
