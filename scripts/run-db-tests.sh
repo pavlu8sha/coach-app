@@ -94,6 +94,8 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     # 0436 вызывает функции 0422 и без нее отказывается.
     if [ "$f" = db/migrations/0436_session_move_expected.sql ] && [[ "$skip" =~ 0422_session_moved_unscheduled ]]; then continue; fi
     [ "$f" = db/migrations/0351_service_waive.sql ] && continue
+    # 0437 дополняет список ключей из 0402 и хранит отметки в owner_private (0240).
+    if [ "$f" = db/migrations/0437_subscription_thanks.sql ] && [[ "$skip" =~ (0240_owner_foundation|0402_notify_switches_in_app) ]]; then continue; fi
     # 0324 requires the exact complete diary prerequisites and canonical lease; unrelated partial fixtures omit it.
     [ "$f" = db/migrations/0324_camp_diary.sql ] && continue
     # 0420 and 0428 replace only the 0324 writer and refuse without it.
@@ -227,6 +229,8 @@ preflight_partial "без 0222 и 0247" '0222_is_admin_pg_temp_hardening|0247_de
 # 0223 (оценка тренера за матч) самостоятельна: на базе без неё preflight не падает (information_schema, to_regprocedure), строка 0223 даёт NOT_APPLIED.
 # Строка 0224 (версия правил от 2026-12-01): на пустой базе без клуба версии нет, статус NOT_APPLIED; её проверяет db/tests/migration_match_rating.sh (нет версии, старая, новая).
 preflight_partial "без 0223" '0223_match_rating_points' 0223_match_rating_points
+# 0437 (#1120, «Спасибо» за оплату абонемента): на базе без нее строка NOT_APPLIED.
+preflight_partial "без 0437" '0437_subscription_thanks' 0437_subscription_thanks
 # 0225 (remove_match_player с проверкой клуба) пересоздаёт функцию 0192/0223: на базе без 0225 функция есть со старым телом, строка 0225 даёт NOT_APPLIED, preflight не падает.
 preflight_partial "без 0225" '0225_remove_match_player_club' 0225_remove_match_player_club
 # 0225 меняет семь функций (четыре RPC, save_match_team и два helper-а): частичные состояния (ревью #830, P2) не должны показываться как APPLIED.
@@ -1423,6 +1427,8 @@ echo "== db/tests/concurrency_eq_payments.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_payments.sh || fail=1
 echo "== db/tests/concurrency_eq_create_order.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_create_order.sh || fail=1
+echo "== db/tests/concurrency_subscription_thanks.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_subscription_thanks.sh || fail=1
 echo "== db/tests/concurrency_eq_sizes_save.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_sizes_save.sh || fail=1
 echo "== db/tests/concurrency_eq_parent_order.sh"

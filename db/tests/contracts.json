@@ -1,18 +1,10 @@
 {
   "contracts": {
-    "public.session_special_delete(uuid,boolean,uuid,text)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_session_move_expected_test.sql",
-      "concurrency": "concurrency_session_move_expected.sh"
+    "public.payments": {
+      "test": "rls_subscription_thanks_test.sql"
     },
-    "public.session_move_relink(uuid,date,boolean,uuid,text)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_session_move_expected_test.sql",
-      "concurrency": "concurrency_session_move_expected.sh"
+    "public.club_settings": {
+      "test": "rls_subscription_thanks_test.sql"
     }
   },
   "exceptions": []

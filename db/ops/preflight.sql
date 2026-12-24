@@ -683,6 +683,14 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_constraint where conrelid = to_regclass('public.debt_reminder_recipients')
                 and conname = 'debt_reminder_recipients_reason_check' and pg_get_constraintdef(oid) like '%no_access%')
   ), false)),
+  ('0437_subscription_thanks', coalesce((
+    to_regclass('owner_private.subscription_thanks') is not null
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('owner_private.subscription_thanks_event()') and p.prosecdef and p.proconfig = array['search_path=""']
+      and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.payments') and tgname = 'subscription_thanks_ins' and tgdeferrable and tginitdeferred)
+    and (select count(*) from pg_trigger where tgrelid = to_regclass('public.club_settings') and tgname in ('subscription_thanks_off_set', 'subscription_thanks_off_del')) = 2
+    and exists (select 1 from pg_proc where oid = to_regprocedure('public.club_setting_history_key(text)') and position('payments.thanks' in prosrc) > 0)
+  ), false)),
   ('0292_parent_all_dues', coalesce((
     to_regprocedure('public.parent_dues()') is not null
     and has_function_privilege('authenticated', to_regprocedure('public.parent_dues()'), 'execute')
