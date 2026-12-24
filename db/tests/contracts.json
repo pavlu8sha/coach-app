@@ -1,10 +1,27 @@
 {
   "contracts": {
-    "public.coach_today_club(uuid,text)": {
+    "public.players_import(uuid,jsonb,boolean)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_coach_today_club_test.sql"
+      "test": "rls_players_import_test.sql",
+      "concurrency": "concurrency_players_import.sh"
+    },
+    "public.players_import_undo(uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_players_import_test.sql",
+      "concurrency": "concurrency_players_import.sh"
+    },
+    "public.players_import_list()": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_players_import_test.sql"
+    },
+    "public.player_imports": {
+      "test": "rls_players_import_test.sql"
     }
   },
   "exceptions": []
