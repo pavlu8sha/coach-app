@@ -44,7 +44,11 @@ create or replace function public.parent_events() returns table (
   event_id uuid, name text, description text, starts_on date, starts_time time, place text, event_status text, price numeric,
   signup_deadline timestamp, cancel_deadline timestamp, free_places int, player_id uuid, player_name text,
   state text, can_join boolean, can_leave boolean, block text)
-language sql stable security definer set search_path = '' as $$
+-- plpgsql: тело проверяется при вызове, поэтому откаты старых миграций на базе без 0429 не ломаются
+language plpgsql stable security definer set search_path = '' as $$
+#variable_conflict use_column
+begin
+  return query
   with kids as (
     select pl.id, pl.full_name, pl.group_id, pl.club_id, pl.status
       from public.player_guardians g join public.players pl on pl.id = g.player_id
@@ -71,8 +75,8 @@ language sql stable security definer set search_path = '' as $$
          coalesce(r.pt_status = 'active' and r.lb is null, false),
          case when r.pt_status = 'active' then r.lb when r.by_club then 'cancelled by club' else coalesce(r.jb, case when r.free = 0 then 'event full' end) end
     from rows_ r
-   order by (r.e).starts_on, (r.e).starts_time nulls first, (r.e).name, (r.e).id, r.full_name
-$$;
+   order by (r.e).starts_on, (r.e).starts_time nulls first, (r.e).name, (r.e).id, r.full_name;
+end $$;
 
 create or replace function public.parent_event_join(p_event uuid, p_player uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
