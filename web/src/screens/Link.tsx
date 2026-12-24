@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { consentFor } from '../lib/consent';
-import { useClub } from '../lib/clubProfile';
+import { useClub, useClubContent } from '../lib/clubProfile';
 import ClubTextPending from '../ui/ClubTextPending';
 import { useNav, useNavState, useSubEntry } from '../nav';
 import Privacy from './Privacy';
@@ -54,6 +54,7 @@ export default function Link({ onApproved, onOpenStatus }: { onApproved?: () => 
   const policy = Boolean(useSubEntry('policy')); // политика — запись стека: список и согласие остаются
   const [selected, setSelected] = useState<string | null>(null);
   const notified = useRef(false); // «подтверждено» сообщаем родителю экрана один раз, иначе обновление зацикливается
+  const other = useClubContent() === 'other';
   const c = consentFor(useClub(), lang()); // null, пока паспорт клуба не загружен: согласие взять нельзя
 
   // true: список запросов обновлен. report=false: после отправки сбой не выдается за ошибку самой отправки (#761), его показывает вызывающий
@@ -142,7 +143,7 @@ export default function Link({ onApproved, onOpenStatus }: { onApproved?: () => 
   return (
     <section className="ks-card">
       <h2>{tr('Добавить ребенка')}</h2>
-      <p className="muted">{tr('Введите фамилию и имя ребенка латиницей, как в заявке клуба (например, Ivanov Max). Порядок слов не важен. Администратор клуба подтвердит, что это ваш ребенок.')}</p>
+      <p className="muted">{other ? tr('Введите фамилию и имя ребенка, как в списке клуба. Порядок слов не важен. Администратор клуба подтвердит, что это ваш ребенок.') : tr('Введите фамилию и имя ребенка латиницей, как в заявке клуба (например, Ivanov Max). Порядок слов не важен. Администратор клуба подтвердит, что это ваш ребенок.')}</p>
       <form
         className="search"
         onSubmit={e => {
@@ -150,7 +151,7 @@ export default function Link({ onApproved, onOpenStatus }: { onApproved?: () => 
           void search();
         }}
       >
-        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Ivanov Max" autoComplete="off" {...searchFocusProps} aria-label={tr('Фамилия или имя ребенка')} aria-describedby="link-hint" />
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder={other ? tr('Фамилия и имя') : 'Ivanov Max'} autoComplete="off" {...searchFocusProps} aria-label={tr('Фамилия или имя ребенка')} aria-describedby="link-hint" />
         <button className="ks-btn sm" disabled={busy || short}>
           {tr('Найти')}
         </button>
@@ -171,7 +172,7 @@ export default function Link({ onApproved, onOpenStatus }: { onApproved?: () => 
         </button>
       )}
       {found && found.length === 0 && (
-        <EmptyState icon="search" title={tr('Ничего не найдено')} text={tr('Проверьте написание: имя и фамилию лучше вводить латиницей, порядок слов не важен. Ребенка, на которого уже отправлен запрос, в поиске нет: смотрите «Статус запросов». Если не получается, напишите администратору клуба.')} />
+        <EmptyState icon="search" title={tr('Ничего не найдено')} text={other ? tr('Проверьте написание: порядок слов не важен. Ребенка, на которого уже отправлен запрос, в поиске нет: смотрите «Статус запросов». Если не получается, напишите администратору клуба.') : tr('Проверьте написание: имя и фамилию лучше вводить латиницей, порядок слов не важен. Ребенка, на которого уже отправлен запрос, в поиске нет: смотрите «Статус запросов». Если не получается, напишите администратору клуба.')} />
       )}
       {found && found.length === 0 && (
         <p className="note">

@@ -7,6 +7,8 @@ import { fake } from '../test/fakeSupabase';
 import { backStack } from '../nav/backStack';
 import * as card from '../lib/playerCard';
 import { setClubColor } from '../ui/telegram-theme';
+import * as photoCut from '../lib/photoCut';
+import * as cutoutMask from '../lib/cutoutMask';
 import PlayerCardImage from './PlayerCardImage';
 
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tbilisi' }).format(new Date());
@@ -29,6 +31,7 @@ beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => ctx) as never);
   vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(((cb: (b: Blob | null) => void) => toBlobImpl(cb)) as never);
   vi.stubGlobal('Image', class { onload: () => void = () => {}; onerror: () => void = () => {}; src = ''; constructor() { Object.defineProperty(this, 'src', { set: (v: string) => { Object.defineProperty(this, 'src', { value: v, writable: true }); queueMicrotask(() => (v.startsWith('data:') ? this.onload() : this.onerror())); }, configurable: true }); } });
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   URL.createObjectURL = vi.fn(() => 'blob:card');
   URL.revokeObjectURL = vi.fn();
   clicks.length = 0;
@@ -365,6 +368,7 @@ describe('фото в карточке', () => {
     open();
     await screen.findByRole('button', { name: 'Добавить фото' });
     pick(pngFile());
+    fireEvent.click(await screen.findByRole('button', { name: 'Сохранить фото' }));
     await waitFor(() => expect(screen.getByRole('img', { name: /с фото$/ })).toBeInTheDocument());
     expect(calls).toHaveLength(1);
     expect((calls[0] as { p: string }).p).toBe('p1');
@@ -387,9 +391,71 @@ describe('фото в карточке', () => {
     open();
     await screen.findByRole('button', { name: 'Добавить фото' });
     pick(pngFile());
+    fireEvent.click(await screen.findByRole('button', { name: 'Сохранить фото' }));
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).not.toMatch(/duplicate key|23505/);
     expect(screen.queryByRole('img', { name: /с фото$/ })).toBeNull();
+  });
+
+  it('Ф2.11а/е: выбор файла открывает кадр, без «Сохранить» ничего не уходит; системная «Назад» возвращает прежнее фото', async () => {
+    fake.rpc.player_photo_get = () => ({ photo: b64, can_edit: true });
+    open();
+    await screen.findByRole('button', { name: 'Заменить фото' });
+    pick(pngFile());
+    expect(await screen.findByRole('group', { name: 'Рамка карточки' })).toBeInTheDocument();
+    await act(async () => {}); // рамка уже нарисована, но ее «Назад» регистрирует эффект: без ожидания изредка срабатывал обработчик прежнего экрана
+    act(() => { backStack().invoke(); });
+    expect(await screen.findByRole('button', { name: 'Заменить фото' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Рамка карточки' })).toBeNull();
+    await waitFor(() => expect(screen.getByRole('img', { name: /с фото$/ })).toBeInTheDocument());
+    expect(fake.rpcCalls('player_photo_set')).toHaveLength(0);
+  });
+
+  it('Ф2.11ж: после ошибки сервера кадр остается, повтор сохраняет', async () => {
+    fake.rpc.player_photo_set = () => ({ error: { message: 'bad photo' } });
+    open();
+    await screen.findByRole('button', { name: 'Добавить фото' });
+    pick(pngFile());
+    const zoom = await screen.findByRole('slider', { name: 'Масштаб' });
+    fireEvent.change(zoom, { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить фото' }));
+    await screen.findByRole('alert');
+    expect(Number((screen.getByRole('slider', { name: 'Масштаб' }) as HTMLInputElement).value)).toBeCloseTo(2, 1);
+    fake.rpc.player_photo_set = () => ({ size_bytes: 1 });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить фото' }));
+    expect(await screen.findByRole('button', { name: 'Заменить фото' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('Ф2.11ж: «Назад» во время медленного сохранения не закрывает кадр; после ошибки сети повтор с тем же кадром', async () => {
+    let fail!: () => void;
+    fake.rpc.player_photo_set = () => new Promise((_ok, no) => { fail = () => no(new TypeError('Failed to fetch')); });
+    open();
+    await screen.findByRole('button', { name: 'Добавить фото' });
+    pick(pngFile());
+    fireEvent.change(await screen.findByRole('slider', { name: 'Масштаб' }), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить фото' }));
+    await waitFor(() => expect(fake.rpcCalls('player_photo_set')).toHaveLength(1));
+    act(() => { backStack().invoke(); }); // кнопка «Назад» Telegram
+    expect(screen.getByRole('button', { name: 'Сохраняю фото…' })).toBeDisabled();
+    await act(async () => fail());
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(Number((screen.getByRole('slider', { name: 'Масштаб' }) as HTMLInputElement).value)).toBeCloseTo(2, 1);
+    fake.rpc.player_photo_set = () => ({ size_bytes: 1 });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить фото' }));
+    expect(await screen.findByRole('button', { name: 'Заменить фото' })).toBeInTheDocument();
+    const [first, second] = fake.rpcCalls('player_photo_set');
+    expect(second).toEqual(first);
+  });
+
+  it('Ф2.11з: смена игрока закрывает кадр', async () => {
+    const { rerender } = open();
+    await screen.findByRole('button', { name: 'Добавить фото' });
+    pick(pngFile());
+    await screen.findByRole('group', { name: 'Рамка карточки' });
+    rerender(<PlayerCardImage playerId="p2" input={input} onBack={() => {}} />);
+    expect(screen.queryByRole('group', { name: 'Рамка карточки' })).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Добавить фото' })).toBeEnabled();
   });
 
   it('Ф2.4: «Удалить фото» убирает фото', async () => {
@@ -442,6 +508,7 @@ describe('фото в карточке', () => {
     const { rerender } = open();
     await screen.findByRole('button', { name: 'Добавить фото' });
     pick(pngFile());
+    fireEvent.click(await screen.findByRole('button', { name: 'Сохранить фото' }));
     await waitFor(() => expect(fake.rpcCalls('player_photo_set')).toHaveLength(1));
     rerender(<PlayerCardImage playerId="p2" input={input} onBack={() => {}} />);
     await screen.findByRole('button', { name: 'Добавить фото' });
@@ -476,5 +543,138 @@ describe('фото в карточке', () => {
   it('К3: у родителя блок «Публичная ссылка» есть', async () => {
     open();
     expect(await screen.findByRole('region', { name: 'Публичная ссылка' })).toBeInTheDocument();
+  });
+});
+
+describe('«Убрать фон» (Ф3)', () => {
+  const PHOTO = '/9j/photo';
+  const CUT = 'data:image/png;base64,cut';
+  let mask: string | null;
+  const toggle = () => screen.findByRole('checkbox', { name: 'Убрать фон' });
+  beforeEach(() => {
+    mask = null;
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 800, height: 1000, close: () => undefined }));
+    fake.rpc.player_photo_get = () => ({ photo: PHOTO, can_edit: true });
+    fake.rpc.player_photo_mask_get = () => ({ mask, rev: 'rev-1' });
+    fake.rpc.player_photo_mask_set = (a: { mask: string | null }) => { mask = a.mask; return null; };
+    vi.spyOn(photoCut, 'cutPhoto').mockImplementation(async (_p, m) => (m ? CUT : null));
+    vi.spyOn(cutoutMask, 'buildMask').mockResolvedValue('MASK');
+  });
+
+  it('Ф3.8, Ф3.11: по умолчанию выключен и ничего не считает; включение сохраняет контур к этой версии фото и меняет карточку', async () => {
+    const onPhoto = vi.fn();
+    render(<PlayerCardImage playerId="p1" input={input} onBack={() => {}} onPhotoChange={onPhoto} />);
+    expect(await toggle()).not.toBeChecked();
+    expect(cutoutMask.buildMask).not.toHaveBeenCalled();
+    fireEvent.click(await toggle());
+    await waitFor(() => expect(drawn).toContain(CUT));
+    expect(cutoutMask.buildMask).toHaveBeenCalledWith(PHOTO);
+    expect(fake.rpcCalls('player_photo_mask_set')).toEqual([{ p: 'p1', mask: 'MASK', rev: 'rev-1' }]);
+    await waitFor(async () => expect(await toggle()).toBeEnabled());
+    expect(await toggle()).toBeChecked();
+    expect(onPhoto).toHaveBeenLastCalledWith(PHOTO, CUT); // главная получает того же игрока без фона
+  });
+
+  it('Ф3.9: пока идет вырезание, кнопки заблокированы и показано, что происходит', async () => {
+    let done!: (v: string) => void;
+    vi.mocked(cutoutMask.buildMask).mockReturnValue(new Promise(r => { done = r; }));
+    open();
+    fireEvent.click(await toggle());
+    expect(await screen.findByText(/Убираю фон…/)).toBeInTheDocument();
+    expect(await toggle()).toBeChecked();
+    expect(await toggle()).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Заменить фото' })).toBeDisabled();
+    await act(async () => done('MASK'));
+    await waitFor(async () => expect(await toggle()).toBeEnabled());
+  });
+
+  it.each([['net', /Проверьте связь/], ['run', /На этом устройстве не получилось/], ['empty', /Не удалось отделить игрока/]] as const)('Ф3.9: ошибка %s понятна, фото прежнее, на сервер ничего не ушло, можно повторить', async (kind, text) => {
+    vi.mocked(cutoutMask.buildMask).mockRejectedValueOnce(new cutoutMask.CutError(kind));
+    open();
+    fireEvent.click(await toggle());
+    expect(await screen.findByRole('alert')).toHaveTextContent(text);
+    expect(await toggle()).not.toBeChecked();
+    expect(fake.rpcCalls('player_photo_mask_set')).toHaveLength(0);
+    fireEvent.click(await toggle());
+    await waitFor(() => expect(drawn).toContain(CUT));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('Ф3.4: фото заменили на другом устройстве: показано действующее фото и просьба повторить', async () => {
+    open();
+    await toggle();
+    fake.rpc.player_photo_mask_set = () => ({ error: { message: 'photo changed', code: '55000' } });
+    fake.rpc.player_photo_get = () => ({ photo: '/9j/other', can_edit: true });
+    fireEvent.click(await toggle());
+    expect(await screen.findByRole('alert')).toHaveTextContent('Фото уже заменили');
+    await waitFor(() => expect(drawn).toContain('data:image/jpeg;base64,/9j/other'));
+    expect(await toggle()).not.toBeChecked();
+    expect(await toggle()).toBeEnabled();
+  });
+
+  it('Ф3.12: выключение возвращает прежнее фото без нового вырезания', async () => {
+    mask = 'MASK';
+    open();
+    expect(await toggle()).toBeChecked();
+    await waitFor(() => expect(drawn).toContain(CUT));
+    drawn.length = 0;
+    fireEvent.click(await toggle());
+    await waitFor(() => expect(drawn).toContain(`data:image/jpeg;base64,${PHOTO}`));
+    expect(drawn).not.toContain(CUT);
+    expect(await toggle()).not.toBeChecked();
+    expect(fake.rpcCalls('player_photo_mask_set')).toEqual([{ p: 'p1', mask: null, rev: null }]);
+    expect(cutoutMask.buildMask).not.toHaveBeenCalled();
+  });
+
+  it('Ф3.12: фон был убран: на новом фото он убирается сам, контур привязан к новой версии', async () => {
+    mask = 'MASK';
+    fake.rpc.player_photo_set = () => { fake.rpc.player_photo_mask_get = () => ({ mask: null, rev: 'rev-2' }); return { size_bytes: 1 }; };
+    open();
+    expect(await toggle()).toBeChecked();
+    fireEvent.change(screen.getByLabelText('Выбрать фото'), { target: { files: [new File(['x'], 'a.png', { type: 'image/png' })] } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Сохранить фото' }));
+    await waitFor(() => expect(fake.rpcCalls('player_photo_mask_set')).toEqual([{ p: 'p1', mask: 'MASK', rev: 'rev-2' }]));
+    await waitFor(async () => expect(await toggle()).toBeEnabled());
+    expect(await toggle()).toBeChecked();
+  });
+
+  it('Ф3.13: сервер без 0449: переключателя нет, карточка с фото работает', async () => {
+    delete fake.rpc.player_photo_mask_get;
+    open();
+    expect(await screen.findByRole('button', { name: 'Заменить фото' })).toBeEnabled();
+    expect(await screen.findByRole('img', { name: /с фото$/ })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Убрать фон' })).toBeNull();
+  });
+
+  it('Ф3.13: другой сбой чтения контура: «Повторить», а не карточка со старым фоном', async () => {
+    fake.rpc.player_photo_mask_get = () => ({ error: { message: 'сбой' } });
+    open();
+    await screen.findByText(/Не удалось загрузить фото/);
+    expect(screen.queryByRole('img', { name: /с фото$/ })).toBeNull();
+    fake.rpc.player_photo_mask_get = () => ({ mask: 'MASK', rev: 'rev-1' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }));
+    expect(await toggle()).toBeChecked();
+  });
+
+  it('Ф3.3: ребенок видит игрока без фона, переключателя у него нет', async () => {
+    mask = 'MASK';
+    fake.rpc.player_photo_get = () => ({ photo: PHOTO, can_edit: false });
+    open();
+    await waitFor(() => expect(drawn).toContain(CUT));
+    expect(screen.queryByRole('checkbox', { name: 'Убрать фон' })).toBeNull();
+  });
+
+  it('Ф3.14: игрока сменили во время вырезания: контур прежнего не сохраняется и не показывается', async () => {
+    let done!: (v: string) => void;
+    vi.mocked(cutoutMask.buildMask).mockReturnValue(new Promise(r => { done = r; }));
+    const { rerender } = open();
+    fireEvent.click(await toggle());
+    await waitFor(() => expect(cutoutMask.buildMask).toHaveBeenCalled());
+    rerender(<PlayerCardImage playerId="p2" input={input} onBack={() => {}} />);
+    await act(async () => done('MASK'));
+    expect(await toggle()).toBeEnabled();
+    expect(await toggle()).not.toBeChecked();
+    expect(fake.rpcCalls('player_photo_mask_set')).toHaveLength(0);
+    expect(drawn).not.toContain(CUT);
   });
 });

@@ -214,7 +214,7 @@ describe('«Экипировка»', () => {
     expect(thermal.querySelector('img')).toHaveAttribute('src', '/img/kit-thermal.jpg');
     fireEvent.click(thermal);
     expect(thermal).toHaveAttribute('aria-pressed', 'true');
-    const size = screen.getByRole('combobox', { name: 'Размер: Термобелье — Выберите' });
+    const size = screen.getByRole('combobox', { name: 'Размер: Термобелье' });
     fireEvent.change(size, { target: { value: '140' } });
     expect(screen.getByLabelText('Размер: Термобелье')).toHaveValue('140');
     expect(screen.getByText('По каталогу: 90 ₾')).toBeInTheDocument();
@@ -222,7 +222,7 @@ describe('«Экипировка»', () => {
     expect(hat.querySelector('img')).toHaveAttribute('src', '/img/kit-beanie.jpg');
     fireEvent.click(hat);
     expect(screen.getByLabelText('Размер: Шапка')).toHaveValue('');
-    expect(within(screen.getByRole('combobox', { name: 'Размер: Шапка — Выберите' })).getByRole('option', { name: 'Единый' })).toBeInTheDocument();
+    expect(within(screen.getByRole('combobox', { name: 'Размер: Шапка' })).getByRole('option', { name: 'Единый' })).toBeInTheDocument();
     const custom = grid.getByRole('button', { name: /Новая позиция.*Размеры не заданы/ });
     expect(custom).toBeEnabled();
     fireEvent.click(custom);
@@ -232,6 +232,55 @@ describe('«Экипировка»', () => {
     expect(manual).toHaveValue('архивный');
     expect(screen.getByText('По каталогу: 140 ₾')).toBeInTheDocument();
     expect(fake.rpcCalls('eq_create_order')).toHaveLength(0);
+  });
+
+  it('Р1, Р4–Р6: одна вещь в четырех размерах одним заказом; лишний размер убирается, галочка снимает все', async () => {
+    seed();
+    fake.db.equipment_catalog = [{ kit: 'Термобелье', price: 90, valid_from: '2026-01-01' }, { kit: 'Шапка', price: 20, valid_from: '2026-01-01' }];
+    fake.rpc.eq_kit_sizes = () => [...['128', '140', '152', '164'].map((size, sort) => ({ kit: 'Термобелье', size, sort })), { kit: 'Шапка', size: 'Единый', sort: 1 }];
+    fake.rpc.eq_create_order = () => 'new-order';
+    render(<Equipment />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Новый заказ' }));
+    fireEvent.change(screen.getByLabelText('Найти игрока'), { target: { value: 'Иванов' } });
+    fireEvent.click(await screen.findByText('Иванов Петр'));
+    const box = await screen.findByRole('checkbox', { name: /Термобелье/ });
+    fireEvent.click(box);
+    const first = await screen.findByRole('combobox', { name: 'Размер: Термобелье' });
+    expect(first.closest('.field')).not.toBeNull(); // общий стиль полей
+    expect(screen.queryByRole('button', { name: /^Убрать размер/ })).toBeNull();
+    fireEvent.change(first, { target: { value: '128' } });
+    const add = () => fireEvent.click(screen.getByRole('button', { name: 'Добавить размер: Термобелье' }));
+    ['140', 'лишний', '152', '164'].forEach((size, i) => {
+      add();
+      if (size !== 'лишний') fireEvent.change(screen.getByLabelText(`Размер: Термобелье, ${i + 2}`), { target: { value: size } });
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Убрать размер: Термобелье, 3' }));
+    expect(screen.getByLabelText('Размер: Термобелье, 3')).toHaveValue('152');
+    fireEvent.change(screen.getByLabelText('Количество: Термобелье, 2'), { target: { value: '2' } });
+    expect(screen.getByText('По каталогу: 450 ₾')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Шапка/ }));
+    expect(screen.queryByRole('button', { name: 'Добавить размер: Шапка' })).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Шапка/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Создать заказ' }));
+    await waitFor(() => expect(fake.rpcCalls('eq_create_order')).toHaveLength(1));
+    expect(fake.rpcCalls('eq_create_order')[0].lines).toEqual([
+      { kit: 'Термобелье', size: '128', quantity: 1 }, { kit: 'Термобелье', size: '140', quantity: 2 },
+      { kit: 'Термобелье', size: '152', quantity: 1 }, { kit: 'Термобелье', size: '164', quantity: 1 },
+    ]);
+  });
+
+  it('Р6: снятая галочка убирает все размеры вещи', async () => {
+    seed();
+    render(<Equipment />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Новый заказ' }));
+    const box = await screen.findByRole('checkbox', { name: /Форма/ });
+    fireEvent.click(box);
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить размер: Форма' }));
+    expect(screen.getByText('По каталогу: 200 ₾')).toBeInTheDocument();
+    fireEvent.click(box);
+    expect(screen.getByText('По каталогу: 0 ₾')).toBeInTheDocument();
+    fireEvent.click(box);
+    expect(screen.getByText('По каталогу: 100 ₾')).toBeInTheDocument();
   });
 
   it('при добавлении вещи смена товара очищает только новый размер, не меняя историческую строку и оплату', async () => {
@@ -244,7 +293,7 @@ describe('«Экипировка»', () => {
     fireEvent.click(screen.getByText('Каталог с фото'));
     const grid = within(await screen.findByRole('group', { name: 'Каталог: Вещь' }));
     fireEvent.click(grid.getByRole('button', { name: /Термобелье/ }));
-    fireEvent.change(screen.getByRole('combobox', { name: 'Размер новой вещи — Выберите' }), { target: { value: '140' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Размер новой вещи' }), { target: { value: '140' } });
     expect(screen.getByLabelText('Размер новой вещи')).toHaveValue('140');
     fireEvent.click(grid.getByRole('button', { name: /Шапка/ }));
     expect(screen.getByLabelText('Размер новой вещи')).toHaveValue('');
@@ -291,7 +340,7 @@ describe('«Экипировка»', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
     expect(await screen.findByText(/В каталоге больше нет выбранных вещей: Форма/)).toBeInTheDocument();
     expect(group().queryByRole('button', { name: /Форма/ })).toBeNull();
-    expect(screen.getByLabelText('Размер: Куртка')).toHaveValue('ручной-128');
+    expect(screen.getByLabelText('Размер: Куртка — Другой')).toHaveValue('ручной-128');
     expect(screen.getByText('По каталогу: 70 ₾')).toBeInTheDocument();
     const save = screen.getByRole('button', { name: 'Создать заказ' });
     expect(save).toBeDisabled();
@@ -299,7 +348,7 @@ describe('«Экипировка»', () => {
     expect(fake.rpcCalls('eq_create_order')).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'Убрать недоступные вещи' }));
     expect(save).toBeEnabled();
-    expect(screen.getByLabelText('Размер: Куртка')).toHaveValue('ручной-128');
+    expect(screen.getByLabelText('Размер: Куртка — Другой')).toHaveValue('ручной-128');
     fake.rpc.eq_create_order = () => 'new-order';
     fireEvent.click(save);
     await waitFor(() => expect(fake.rpcCalls('eq_create_order')).toHaveLength(1));
