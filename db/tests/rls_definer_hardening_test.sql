@@ -244,6 +244,10 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'schedule_day_change_preview', 'schedule_day_change_set', 'schedule_day_change_clear', 'schedule_day_changes_list',
         -- 0396: каникулы, отмена тренировок нескольких групп за период; только администратор клуба (is_admin(), roster_access_ok внутри), без пользователя отказ 42501
         'schedule_holiday_preview', 'schedule_holiday_set', 'schedule_holiday_clear',
+        -- 0439: цена абонемента на период; только администратор клуба групп (is_admin(), my_club() внутри), без пользователя отказ 42501
+        'price_period_preview', 'price_period_set', 'price_period_cancel',
+        -- 0440: каникулы индивидуальных и вратарских; только администратор своего клуба (is_admin(), my_club() внутри), без пользователя отказ 42501
+        'ind_holiday_preview', 'ind_holiday_set', 'ind_holiday_clear',
         -- 0340 (#707): будущие записи игрока для формы ухода; только администратор (is_admin() внутри), без пользователя отказ 42501
         'player_exit_preview',
         -- 0359 (#1236): паспорт клуба; чтение только своего клуба (club_event_current_club), запись только администратор своего клуба (is_admin(), expected_club), anon закрыт
