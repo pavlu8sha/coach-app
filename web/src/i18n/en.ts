@@ -4931,6 +4931,5 @@ export const EN: Record<string, string> = {
   'Фамилия и имя': 'Full name',
   'Иванов': 'Ivanov',
   'Петр': 'Petr',
-  'Вратарь': 'Goalkeeper',
   'м': 'm',
 };
