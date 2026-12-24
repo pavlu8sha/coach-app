@@ -197,6 +197,8 @@ export const supabase: any = {
         ? () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.service_waive_state(p_include_details, p_kind, p_session_ids) in the schema cache' } })
         : name === 'coach_today_club'
         ? () => ({ error: { code: 'PGRST202', message: 'coach_today_club is not in the schema cache' } }) // по умолчанию «0432 не применена»
+        : name === 'coach_week'
+        ? () => ({ error: { code: 'PGRST202', message: 'coach_week is not in the schema cache' } }) // по умолчанию «0448 не применена»
         : name === 'coach_today_schedule'
         ? () => ({ error: { code: 'PGRST202', message: 'coach_today_schedule is not in the schema cache' } })
         : name === 'trainer_options' || name === 'trainer_names'
