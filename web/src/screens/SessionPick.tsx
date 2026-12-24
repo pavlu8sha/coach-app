@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { coachError, DAYS, fmtShort, isoDow } from '../lib/coach';
 import { tbilisiToday } from '../lib/campAttention';
 import { useTodayMutations } from '../lib/todayMutationScope';
@@ -32,6 +32,8 @@ const hm = (t: string) => t.slice(0, 5);
 // время занятия по Тбилиси из ключа (ATT|дата|класс|ЧЧММ…): не зависит от часового пояса телефона
 const keyTime = (k: string) => { const m = /^ATT\|[^|]+\|[a-z]+\|(\d\d)(\d\d)/.exec(k); return m ? `${m[1]}:${m[2]}` : ''; };
 
+const asTarget = (s: Special): SessionTarget => ({ cls: s.class, from: s.moved_from, time: keyTime(s.source_key) });
+
 function candidateLabel(c: MoveCandidate): string {
   const base = `${dayLabel(c.day)} · ${hm(c.starts)}`;
   if (c.state === 'cancelled') return tr('{base} (отменена)', { base });
@@ -59,6 +61,7 @@ export default function SessionPick({ gid, date, scheduled, children }: { gid: s
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [relinkTo, setRelinkTo] = useState<string | null>(null); // выбор другого исходного дня для уже созданного переноса
   const { ask, dialog } = useConfirm();
+  const follow = useRef<string | null>(null); // #1444: занятие, которое изменили в другом окне: после загрузки показываем его текущую версию
 
   useEffect(() => {
     let off = false;
@@ -74,12 +77,19 @@ export default function SessionPick({ gid, date, scheduled, children }: { gid: s
       if (failed) return setError(coachError(failed.message));
       const list = (c.data ?? []) as MoveCandidate[];
       setCands(list);
-      setSpecials(((s.data ?? []) as Special[]).filter(x => x.source_key?.startsWith(`ATT|${date}|`)));
+      const made = ((s.data ?? []) as Special[]).filter(x => x.source_key?.startsWith(`ATT|${date}|`));
+      setSpecials(made);
+      if (follow.current) {
+        const now = made.find(x => x.id === follow.current);
+        follow.current = null;
+        // несохраненные отметки спрашивают подтверждение, как при выборе другого занятия
+        return dirtyGuard.leave(() => { if (isCurrent()) setT(p => ({ ...(now ? asTarget(now) : { cls: scheduled ? 'regular' : p.cls, time: '', from: null }), rev: (p.rev ?? 0) + 1 })); });
+      }
       // исходный день по умолчанию: ближайший свободный, время — время его слота
       setT(p => (p.cls === 'moved' && !p.from ? (d => (d ? { ...p, from: d.day, time: p.time || hm(d.starts) } : p))(defaultFrom(list, date)) : p));
     })().catch(() => { if (!off && isCurrent()) setError(coachError('')); });
     return () => { off = true; };
-  }, [gid, date, reload, isCurrent]);
+  }, [gid, date, reload, isCurrent, scheduled]);
 
   // смена типа или выбор созданного занятия при несохраненных отметках спрашивает подтверждение, как смена группы и даты
   const change = (next: SessionTarget) => dirtyGuard.leave(() => { if (isCurrent()) { setNotify(false); setT(p => ({ ...next, rev: (p.rev ?? 0) + 1 })); } });
@@ -95,7 +105,7 @@ export default function SessionPick({ gid, date, scheduled, children }: { gid: s
     const c = cands?.find(x => x.day === day);
     edit({ ...t, from: day || null, time: t.time || (c ? hm(c.starts) : '') });
   };
-  const openSpecial = (s: Special) => change({ cls: s.class, from: s.moved_from, time: keyTime(s.source_key) });
+  const openSpecial = (s: Special) => change(asTarget(s));
 
   const items = [
     ...(scheduled ? [{ value: 'regular' as const, label: tr('По расписанию') }] : []),
@@ -119,7 +129,16 @@ export default function SessionPick({ gid, date, scheduled, children }: { gid: s
     const r = await Promise.resolve().then(call).catch(() => ({ data: null, error: { message: '' } }));
     if (!isCurrent()) return;
     setBusy(false);
-    if (r.error) return setNote({ ok: false, text: coachError(r.error.message) });
+    if (r.error) {
+      setNote({ ok: false, text: coachError(r.error.message) });
+      if (r.error.message.includes('session changed')) {
+        follow.current = current?.id ?? null;
+        setRelinkTo(null);
+        setNotify(false);
+        setReload(n => n + 1);
+      }
+      return;
+    }
     setNote({ ok: true, text: ok((r.data ?? {}) as Record<string, unknown>) });
     after?.();
     setNotify(false);
@@ -135,13 +154,13 @@ export default function SessionPick({ gid, date, scheduled, children }: { gid: s
       ? tr('Перенос вместо {day} · {time}', { day: current.moved_from ? fmtShort(current.moved_from) : '?', time: keyTime(current.source_key) })
       : tr('Внеплановая · {time}', { time: keyTime(current.source_key) });
     if (!(await ask({ title: tr('Удалить занятие?'), lines: [[tr('Занятие'), what], [tr('Дата'), dayLabel(date)]], note: current.class === 'moved' ? tr('Исходная тренировка снова будет по расписанию.') : undefined, confirmLabel: tr('Удалить'), danger: true }))) return;
-    await act(() => mutate('session_special_delete', { s: current.id, notify: ahead && notify }), d => sentText(d, tr('Занятие удалено.')),
+    await act(() => mutate('session_special_delete', { s: current.id, notify: ahead && notify, g: gid, expected_key: current.source_key }), d => sentText(d, tr('Занятие удалено.')),
       () => setT(p => ({ cls: scheduled ? 'regular' : p.cls, time: '', from: null, rev: (p.rev ?? 0) + 1 })));
   };
   const relink = () => {
     if (!current || !relinkTo) return;
     const to = relinkTo;
-    return act(() => mutate('session_move_relink', { s: current.id, from_day: to, notify: ahead && notify }), d => sentText(d, tr('Перенос привязан к другой тренировке.')),
+    return act(() => mutate('session_move_relink', { s: current.id, from_day: to, notify: ahead && notify, g: gid, expected_key: current.source_key }), d => sentText(d, tr('Перенос привязан к другой тренировке.')),
       () => { setRelinkTo(null); setT(p => ({ ...p, from: to })); });
   };
   const hint = t.cls === 'moved' && !t.from ? tr('Выберите, вместо какой тренировки перенос.') : t.cls !== 'regular' && !key ? tr('Укажите время начала занятия.') : null;

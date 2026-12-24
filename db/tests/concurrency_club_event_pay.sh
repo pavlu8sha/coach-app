@@ -33,12 +33,16 @@ sum=$(q -c "select coalesce(sum(amount), 0) from service_payments where kind = '
 
 # IDEM2: шесть параллельных вызовов с одним ключом дают одну строку
 REQ=00000000-0000-0000-0000-0000ce00f001
+SAMELOG=$(mktemp)
 pay_same() {
-  { as "$AD"; echo "select club_event_pay('$EV1', '$P2', 25, 'Перевод', null, '$REQ');"; } | $PSQL -q -d "$DB" >/dev/null 2>&1 || true
+  { as "$AD"; echo "select case when (r->>'counted')::numeric=25 and (r->>'debt')::numeric=975 then 'PAY_SAME:'||(r->>'applied') else 'PAY_BAD' end from (select club_event_pay('$EV1', '$P2', 25, 'Перевод', null, '$REQ') r) x;"; } | $PSQL -q -t -A -v ON_ERROR_STOP=1 -d "$DB" >> "$SAMELOG" 2>&1 || true
 }
 for i in 1 2 3 4 5 6; do pay_same & done; wait
 rows=$(q -c "select count(*) from service_payments where kind = 'event' and request_id = '$REQ'")
-[ "$rows" = 1 ] && ok "платежи мероприятий: шесть параллельных повторов с одним ключом дают одну строку" || bad "платежи мероприятий: строк с одним ключом $rows"
+sum=$(q -c "select coalesce(sum(amount),0) from service_payments where kind = 'event' and request_id = '$REQ'")
+one=$(grep -c '^PAY_SAME:true$' "$SAMELOG" || true); five=$(grep -c '^PAY_SAME:false$' "$SAMELOG" || true)
+[ "$rows" = 1 ] && [ "$sum" = 25.00 ] && [ "$one" = 1 ] && [ "$five" = 5 ] && ok "платежи мероприятий: один прием, пять повторов, одна строка 25.00 и одинаковый остаток" || { cat "$SAMELOG"; bad "платежи мероприятий: строк $rows, сумма $sum, приемов $one, повторов $five"; }
+rm -f "$SAMELOG"
 
 # PAY16: платёж против отмены записи и против отмены мероприятия; ошибок гонки (deadlock) нет, принятые платежи = строки журнала
 LOG=$(mktemp)
