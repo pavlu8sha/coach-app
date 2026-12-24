@@ -161,7 +161,7 @@ describe('#1478 полноширинная карточка главной', () 
     await waitFor(()=>expect(fake.rpcCalls('player_photo_get')).toEqual([{p:'p1'}]));
     expect(one.querySelector('.ks-home-hero-photo')).toBeNull();
     expect(within(one).queryByText('17')).toBeNull();
-    expect(await within(one).findByText('осталось 2')).toBeVisible();
+    expect(await within(one).findByText('Еще 2 до бонуса')).toBeVisible();
   });
 
   it('нажатие открывает существующую портретную карточку и Назад возвращает к главным карточкам без повторного фонового запроса', async () => {
