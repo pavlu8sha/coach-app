@@ -1,47 +1,37 @@
 {
   "contracts": {
-    "public.price_period_preview(uuid[],date,date,numeric)": {
+    "public.club_invite_create(text)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_price_period_test.sql"
+      "test": "rls_club_self_create_test.sql",
+      "concurrency": "concurrency_club_self_create.sh"
     },
-    "public.price_period_set(uuid[],date,date,numeric)": {
+    "public.club_invite_list()": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_price_period_test.sql",
-      "concurrency": "concurrency_price_period.sh"
+      "test": "rls_club_self_create_test.sql"
     },
-    "public.price_period_cancel(uuid[])": {
+    "public.club_invite_revoke(uuid)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_price_period_test.sql",
-      "concurrency": "concurrency_price_period.sh"
+      "test": "rls_club_self_create_test.sql",
+      "concurrency": "concurrency_club_self_create.sh"
     },
-    "public.ind_holiday_preview(date,date)": {
+    "public.club_invite_ok(text)": {
       "roles": [
-        "authenticated"
+        "service_role"
       ],
-      "test": "rls_individual_holiday_test.sql"
+      "test": "rls_club_self_create_test.sql"
     },
-    "public.ind_holiday_set(date,date,text,boolean)": {
+    "public.club_self_create(text,text,uuid,bigint,text,jsonb)": {
       "roles": [
-        "authenticated"
+        "service_role"
       ],
-      "test": "rls_individual_holiday_test.sql",
-      "concurrency": "concurrency_individual_holiday.sh"
-    },
-    "public.ind_holiday_clear(date,date)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_individual_holiday_test.sql",
-      "concurrency": "concurrency_individual_holiday.sh"
-    },
-    "public.individual_skips": {
-      "test": "rls_individual_holiday_test.sql"
+      "test": "rls_club_self_create_test.sql",
+      "concurrency": "concurrency_club_self_create.sh"
     }
   },
   "exceptions": []
