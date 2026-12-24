@@ -958,6 +958,17 @@ with m(migration, applied) as (values
       and p.prosecdef and not has_function_privilege('anon', p.oid, 'execute')
       and has_function_privilege('authenticated', p.oid, 'execute'))
   ), false)),
+  ('0347_club_event_cancelled_debt', coalesce((
+    (select count(*) from pg_proc p join (values
+        (to_regprocedure('public.club_event_participants_list(uuid,text)'), 'authenticated', '''obligation_cancelled'', (ev.status = ''cancelled'' or pt.status = ''cancelled'')'),
+        (to_regprocedure('public.club_event_get(uuid)'), 'authenticated', 'filter (where e.status <> ''cancelled'' and b.participant_status <> ''cancelled'')'),
+        (to_regprocedure('public.club_event_pay(uuid,uuid,numeric,text,date,uuid)'), 'authenticated', '''debt'', case when ev.status = ''cancelled'' or pt.status = ''cancelled'' then 0 else'),
+        (to_regprocedure('public.service_payments_event_guard()'), null, 'public.club_event_participants')
+      ) v(f, client, part) on v.f = p.oid
+      where position(v.part in p.prosrc) > 0 and p.prosecdef and p.proconfig = array['search_path=""']
+        and not has_function_privilege('anon', p.oid, 'execute')
+        and has_function_privilege('authenticated', p.oid, 'execute') = (v.client is not null)) = 4
+  ), false)),
   ('0309_training_log_external_id_immutable', coalesce((
     exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.training_log')
       and t.tgname = 'training_log_guard_external_id' and t.tgenabled in ('O', 'A')
