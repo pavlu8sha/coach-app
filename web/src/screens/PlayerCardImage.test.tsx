@@ -318,7 +318,7 @@ describe('фото в карточке', () => {
   it('Ф2.1/Ф2.2: родителю без фото: «Добавить фото» и подсказка, чекбокса согласия нет', async () => {
     open();
     expect(await screen.findByRole('button', { name: 'Добавить фото' })).toBeInTheDocument();
-    expect(screen.getByText(/Фото видите только вы и ребенок/)).toBeInTheDocument();
+    expect(screen.getByText(/родители с доступом к его профилю, администратор клуба и тренер его группы/)).toHaveTextContent('По публичной ссылке фото видно, только если для нее включено поле «Фото».');
     expect(screen.queryByRole('checkbox', { name: /огласи/i })).toBeNull();
   });
 

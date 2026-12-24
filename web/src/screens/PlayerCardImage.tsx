@@ -26,7 +26,7 @@ const canShareFiles = () => {
 
 type PhotoState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; photo: string | null; canEdit: boolean };
 
-export default function PlayerCardImage({ playerId, input, onBack }: { playerId: string; input: CardInput; onBack: () => void }) {
+export default function PlayerCardImage({ playerId, input, onBack, managedBack = false, onPhotoChange }: { playerId: string; input: CardInput; onBack: () => void; managedBack?: boolean; onPhotoChange?: (photo: string | null) => void }) {
   const [opts, setOpts] = useState<CardOpts>(() => loadCardOpts(playerId));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -76,6 +76,9 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
     })();
     return () => { live = false; };
   }, [playerId]);
+  const notifyPhoto = useRef(onPhotoChange);
+  notifyPhoto.current = onPhotoChange;
+  useEffect(() => { if (ph.status === 'ready' && loadedFor === playerId) notifyPhoto.current?.(ph.photo); }, [ph, loadedFor, playerId]);
   const photoUrl = ph.status === 'ready' && ph.photo && opts.photo ? `data:image/jpeg;base64,${ph.photo}` : null;
   const brand = useCardBrand(); // null, пока паспорт клуба грузится: чужое название на карточку не ставим (#1236 Т4)
   const cardKey = JSON.stringify([m, photoUrl, brand]);
@@ -198,7 +201,7 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
     <>
     <main className="page">
       <div style={{ marginBottom: 8 }}>
-        <BackNav onBack={onBack} />
+        <BackNav onBack={onBack} managed={managedBack} />
       </div>
       {preview ? (
         <img className="ks-pcard" src={preview} alt={cardAlt(m, photoUrl !== null)} />
@@ -243,7 +246,7 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
         )}
         {ph.status === 'ready' && ph.canEdit && (
           <>
-            <p className="muted">{tr('Фото видите только вы и ребенок. Оно нужно для личной карточки и нигде не публикуется.')}</p>
+            <p className="muted">{tr('В приложении фото видят ребенок, родители с доступом к его профилю, администратор клуба и тренер его группы. По публичной ссылке фото видно, только если для нее включено поле «Фото».')}</p>
             <input ref={fileRef} type="file" accept="image/*" aria-label={tr('Выбрать фото')} hidden onChange={e => void upload(e.target.files?.[0])} />
             <div className="ks-pcard-actions">
               <button type="button" className="ks-btn secondary" disabled={phBusy} onClick={() => fileRef.current?.click()}>{ph.photo ? tr('Заменить фото') : tr('Добавить фото')}</button>
