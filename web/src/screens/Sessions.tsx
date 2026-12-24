@@ -2,6 +2,7 @@ import { SectionTabs } from '../ui/SectionTabs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { coachError, DAYS, fmtDate, fmtShort, isoDow, today, type CoachGroup, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
+import { clubDay } from '../lib/clubTime';
 import { useTodayMutations } from '../lib/todayMutationScope';
 import { EmptyState, ListRow } from '../ui/components';
 import { GroupPicker } from '../ui/coach';
@@ -130,7 +131,7 @@ function SessionsJournal({ groups, admin }: { groups: CoachGroup[]; admin: boole
   const { isCurrent, mutate } = useTodayMutations();
   const nav = useNav();
   const [tab, setTab] = useNavState<'grp' | 'ind'>('tab', 'grp', { entry: 0, persist: { kind: 'enum', values: ['grp', 'ind'] } });
-  const [date, setDate] = useNavState('date', today(), { entry: 0, persist: { kind: 'day' } });
+  const [date, setDate] = useNavState('date', clubDay(), { entry: 0, persist: { kind: 'day' } });
   const [gidPick, setGidPick] = useNavState('gid', '', { entry: 0, persist: { kind: 'uuid' } });
   const [all, setAll] = useNavState('all', false, { entry: 0, persist: { kind: 'bool' } });
   const [slots, setSlots] = useState<Slot[] | null>(null);

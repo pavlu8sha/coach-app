@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
-import { today } from '../lib/coach';
+import { clubDay as today } from '../lib/clubTime';
 import { setLangForTests } from '../i18n';
 import Sessions, { groupExtraRoster, groupRoster } from './Sessions';
 import { DirtyGuardHost, dirtyGuard } from '../nav';
