@@ -24,6 +24,12 @@ export function tbilisiNow(now: Date = new Date()): { day: string; time: string 
 // «18:00» и «18:00:00» из базы приводим к «18:00:00», чтобы сравнивать строками.
 const hms = (t: string) => (t.length === 5 ? `${t}:00` : t.slice(0, 8));
 
+/** НК10: тренировка сегодня, время начала которой уже наступило. Когда она закончится, календарь не знает, поэтому «прошла» не говорим. */
+export function trainingStarted(e: { event_type: string; event_date: string; event_time: string | null; event_status: string }, now: Date = new Date()): boolean {
+  const { day, time } = tbilisiNow(now);
+  return e.event_type === 'training' && e.event_status === 'upcoming' && e.event_date === day && !!e.event_time && time >= hms(e.event_time);
+}
+
 export function extraPhase(s: ExtraTimes, now: Date = new Date()): ExtraPhase {
   const { day, time } = tbilisiNow(now);
   if (s.starts_on < day) return 'past';
