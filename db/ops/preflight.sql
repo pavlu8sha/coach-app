@@ -1575,6 +1575,21 @@ with m(migration, applied) as (values
         and position('with rc as materialized' in p.prosrc) > 0 and p.prosecdef and p.proconfig = array['search_path=""']
         and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 2
   ), false)),
+  ('0439_price_period', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.price_period_preview(uuid[],date,date,numeric)'), to_regprocedure('public.price_period_set(uuid[],date,date,numeric)'), to_regprocedure('public.price_period_cancel(uuid[])'))
+        and p.prosecdef and p.proconfig = array['search_path=""']
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 3
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.price_period_check(uuid[],date,date,numeric)'), to_regprocedure('public.price_period_rows(uuid,uuid[],date,date)'))
+        and p.prosecdef and p.proconfig = array['search_path=""'] and not has_function_privilege('authenticated', p.oid, 'execute')) = 2
+  ), false)),
+  ('0440_individual_holiday', coalesce((
+    exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'individual_skips' and column_name = 'holiday')
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.ind_holiday_preview(date,date)'), to_regprocedure('public.ind_holiday_set(date,date,text,boolean)'), to_regprocedure('public.ind_holiday_clear(date,date)'))
+        and p.prosecdef and p.proconfig = array['search_path=""']
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 3
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.ind_holiday_check(date,date)'), to_regprocedure('public.ind_holiday_rows(uuid,date,date)'))
+        and p.prosecdef and not has_function_privilege('authenticated', p.oid, 'execute')) = 2
+  ), false)),
   ('0411_coach_squad_read', coalesce((
     exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.coach_squad(uuid,uuid)')
       and (select pg_catalog.count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='coach_squad')=1
@@ -1782,6 +1797,15 @@ with m(migration, applied) as (values
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
   )),
+  ('0426_players_import', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.players_import(uuid,jsonb,boolean)'), to_regprocedure('public.players_import_undo(uuid)'), to_regprocedure('public.players_import_list()'))
+        and p.prosecdef and p.proconfig = array['search_path=""']
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 3
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.player_name_key(text)'), to_regprocedure('public.players_import_date(text)'), to_regprocedure('public.players_import_used(uuid[])'))
+        and not has_function_privilege('authenticated', p.oid, 'execute')) = 3
+    and exists (select 1 from pg_class t where t.oid = to_regclass('public.player_imports') and t.relrowsecurity
+        and not has_table_privilege('authenticated', t.oid, 'select,insert,update,delete'))
+  ), false)),
   ('0421_club_owner_setup', coalesce((
     (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.group_admin_list()'), to_regprocedure('public.group_save(uuid,text,text,boolean)'),
           to_regprocedure('public.group_delete(uuid)'), to_regprocedure('public.club_access_list(text)'), to_regprocedure('public.club_access_set(uuid,boolean,text[])'))
