@@ -332,37 +332,19 @@ describe('главная родителя: синхронизация привя
   });
 });
 
-// docs/SESSION_RELOGIN_ACCEPTANCE.md, условия 6 и 7
-describe('главная родителя: сессия пропала', () => {
-  const tg = () => { (window as unknown as { Telegram?: unknown }).Telegram = { WebApp: { initData: 'q=1&hash=x' } }; };
-  afterEach(() => { delete (window as unknown as { Telegram?: unknown }).Telegram; });
-  const tgAuth = (status: number) => vi.fn(async () => ({ ok: status < 300, status, json: async () => (status < 300 ? { token_hash: 'th' } : { error: 'unauthorized' }) }) as Response);
-
-  it('условие 7: сессии нет, initData есть — тихий вход, ребенок виден, «Нет сессии» не показывается', async () => {
-    fake.db.player_guardians = [kid('p1', 'Алексей Петров', 'U10-A')];
-    fake.user = null;
-    vi.stubGlobal('fetch', tgAuth(200));
-    vi.spyOn(supabase.auth, 'verifyOtp').mockImplementation(async () => { fake.user = { id: 'u' }; return { data: {}, error: null } as never; });
-    tg();
-    render(<Home />);
-    expect(await screen.findByText('Алексей Петров', { selector: '.ks-kid *' })).toBeInTheDocument();
-    expect(screen.queryByText('Нет сессии')).toBeNull();
-  });
-
-  it('условие 7: вход не удался — понятный текст; «Повторить» входит еще раз и загружает экран', async () => {
-    fake.db.player_guardians = [kid('p1', 'Алексей Петров', 'U10-A')];
-    fake.user = null;
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    const f = tgAuth(401);
-    vi.stubGlobal('fetch', f);
-    tg();
-    render(<Home />);
-    expect(await screen.findByText('Сессия закончилась. Закройте приложение и откройте снова.')).toBeInTheDocument();
-    vi.stubGlobal('fetch', tgAuth(200));
-    vi.spyOn(supabase.auth, 'verifyOtp').mockImplementation(async () => { fake.user = { id: 'u' }; return { data: {}, error: null } as never; });
-    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
-    expect(await screen.findByText('Алексей Петров', { selector: '.ks-kid *' })).toBeInTheDocument();
-  });
+// docs/SESSION_RELOGIN_ACCEPTANCE.md, условие 7
+it('главная родителя: сессия пропала — понятный текст, «Повторить» только читает, входа нет', async () => {
+  fake.db.player_guardians = [kid('p1', 'Алексей Петров', 'U10-A')];
+  fake.user = null;
+  const f = vi.fn();
+  vi.stubGlobal('fetch', f);
+  vi.stubGlobal('Telegram', { WebApp: { initData: 'q=1&hash=x' } });
+  render(<Home />);
+  expect(await screen.findByText('Сессия закончилась. Закройте приложение и откройте снова.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+  expect(await screen.findByText('Сессия закончилась. Закройте приложение и откройте снова.')).toBeInTheDocument();
+  expect(fake.rpcCalls('auth.verifyOtp')).toHaveLength(0);
+  expect(f.mock.calls.filter(c => String(c[0]).includes('tg-auth'))).toHaveLength(0);
 });
 
 it('события загружаются только для детей из my_children, не из чужих строк связей (#1262)', async () => {

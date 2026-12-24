@@ -1,3 +1,4 @@
+import { CampChatButton } from './CampChat';
 import { clubDay } from '../lib/clubTime';
 import { currencySign } from '../lib/currency';
 import { DiaryFamily } from './CampDiary';
@@ -371,6 +372,7 @@ function CampCard({ camp: sourceCamp, onBack, calendarTarget }: { camp: Camp; on
         </section>
       )}
       {!docsFailed && docs && docs.length > 0 && <Docs docs={docs} />}
+      {registered.length > 0 && <CampChatButton key={camp.id} campId={camp.id} />}
     </main></>
   );
 }

@@ -132,6 +132,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'cash_day_service',
         -- 0154: поиск игрока в кассе (админ — всех, локальный админ — только свои локации; проверка внутри)
         'cash_find_players',
+        -- 0438: настройку записи меняет администратор своего клуба, список и запись — родитель с действующим доступом к ребёнку (parent_access_ok внутри)
+        'club_event_signup_set', 'parent_events', 'parent_event_join', 'parent_event_leave',
         -- 0106: товарищеский матч команды без группы (только админ; проверка внутри)
         'save_match_team',
         -- 0109: причина и автор скидки на взносы (только админ; проверка внутри)
@@ -179,6 +181,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         -- 0204 (#677, этап 2): участники мероприятия (только администратор своего клуба, проверка внутри)
         'club_event_participant_add', 'club_event_group_preview', 'club_event_group_add', 'club_event_participant_cancel', 'club_event_participant_restore',
         'club_event_participant_set_price', 'club_event_participants_list', 'club_event_participant_history',
+        -- 0441 (#1339): напоминание о привязке; только администратор своего клуба (is_admin() и club_event_current_club внутри), без пользователя отказ 42501
+        'link_reminder_list', 'link_reminder_send',
         -- 0210 (#677, этап 3): приём платежа мероприятия (только администратор своего клуба, проверка внутри); функция триггера authenticated недоступна
         'club_event_pay',
         -- 0286 (#269, реестр долгов): сводка «Все долги», только чтение; только администратор (is_admin() внутри), без пользователя отказ 42501
@@ -202,6 +206,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'my_pending_consents',
         -- 0218: ники родителей группы для тренера (набор из group_parents, проверка внутри); запись ника только Edge Function tg-auth
         'group_parent_usernames',
+        -- 0442 (#1322): способ оплаты у любой проводки; только администратор своего клуба (is_admin() и club_event_current_club внутри), без пользователя отказ 42501
+        'payment_method_change',
         -- 0219: перенос начала группы задним числом и пересчёт баллов; только администратор (is_admin() внутри), без пользователя forbidden
         'player_group_since',
         -- 0216: исправление способа оплаты абонемента; только администратор (is_admin() внутри), меняется только method, журнал пишет триггер 0179
@@ -222,6 +228,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'owner_expense_categories', 'owner_expense_category_save', 'owner_expense_category_archive', 'owner_expense_add', 'owner_expense_update', 'owner_expense_void', 'owner_expense_list', 'owner_expense_summary', 'owner_expense_templates', 'owner_expense_template_save', 'owner_expense_template_archive', 'owner_expense_template_delete', 'owner_expense_add_from_template',
         -- 0257 (#269, шаг 2, этап 2а): учёт зарплат; только активный Owner (проверка по реестру внутри), клуб из реестра, прямой доступ к таблицам закрыт.
         'owner_salary_staff', 'owner_salary_accrual_add', 'owner_salary_accrual_void', 'owner_salary_payment_add', 'owner_salary_payment_void', 'owner_salary_summary', 'owner_salary_detail',
+        -- 0443 (#989): ссылка на чат сбора; читает записанный участник (camp_documents_can_read и camp_assert_club внутри), меняет администратор своего клуба
+        'camp_chat_get', 'camp_chat_set',
         -- 0258 (#269, шаг 2, этап 2б-1): ставки оплаты; только активный Owner (проверка по реестру внутри), клуб из реестра, прямой доступ к таблице закрыт.
         'owner_pay_rate_add', 'owner_pay_rate_void', 'owner_pay_rates',
         -- 0290: RPC доступны authenticated для входа; внутренний expense_club() ограничивает их активным Owner.
@@ -309,7 +317,9 @@ select is(
         -- 0289: число мест на индивидуальном или вратарском занятии
         'ind_session_cap', 'ind_set_capacity',
         -- 0334 (#951): RLS-помощники на пустом search_path
-        'has_location_admin', 'my_locations', 'my_children', 'my_tournaments', 'parents_roster_snapshot', 'coach_squad')
+        'has_location_admin', 'my_locations', 'my_children', 'my_tournaments', 'parents_roster_snapshot', 'coach_squad',
+        -- 0347 (#1234): долг мероприятия без отмененных записей
+        'club_event_get', 'club_event_participants_list', 'club_event_pay', 'service_payments_event_guard')
       and not (p.prosecdef and p.proconfig = array['search_path=""'])),
   '', 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272, 0275, 0277, 0284, 0287, 0289, 0312, 0334, 0336) объявлены SECURITY DEFINER с search_path = пусто');
 select is(
@@ -322,8 +332,10 @@ select is(
         -- 0289: число мест на индивидуальном или вратарском занятии
         'ind_session_cap', 'ind_set_capacity',
         -- 0334 (#951): RLS-помощники на пустом search_path
-        'has_location_admin', 'my_locations', 'my_children', 'my_tournaments', 'parents_roster_snapshot', 'coach_squad')),
-  126, 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272, 0275, 0277, 0284, 0287, 0289, 0312, 0323, 0325, 0326, 0334, 0336) на месте');
+        'has_location_admin', 'my_locations', 'my_children', 'my_tournaments', 'parents_roster_snapshot', 'coach_squad',
+        -- 0347 (#1234): долг мероприятия без отмененных записей
+        'club_event_get', 'club_event_participants_list', 'club_event_pay', 'service_payments_event_guard')),
+  130, 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272, 0275, 0277, 0284, 0287, 0289, 0312, 0323, 0325, 0326, 0334, 0336) на месте');
 
 -- Синтетическая функция не читает данные и исчезает при откате теста.
 create function public.service_waive_state(text) returns jsonb
