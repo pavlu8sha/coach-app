@@ -852,6 +852,7 @@ else echo "not ok - 0241 после отката или повторно не п
 $PSQL -q -d postgres -c "drop database if exists $rb41"
 # 0244 (рассылка «не записанным на сбор», #602) пересоздаёт функции рассылок 0187/0190: на базе без неё функции есть со старыми телами, строка 0244 даёт NOT_APPLIED.
 preflight_partial "без 0244" '0244_camp_broadcast_unregistered' 0244_camp_broadcast_unregistered
+preflight_partial "без 0443" '0443_camp_chat_link' 0443_camp_chat_link
 # 0244: права EXECUTE у service_role и anon на функции рассылок (ревью #955): выдача права портит состояние, REVOKE возвращает APPLIED.
 preflight_0244_state() {  # $1 метка, $2 sql порчи, $3 sql возврата
   local label=$1 bad=$2 fix=$3 pdb="${DB}_pre" out st
@@ -1478,6 +1479,8 @@ echo "== db/tests/concurrency_club_event_pay.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_club_event_pay.sh || fail=1
 echo "== db/tests/concurrency_event_cancel.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_event_cancel.sh || fail=1
+echo "== db/tests/concurrency_camp_chat_link.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_camp_chat_link.sh || fail=1
 echo "== db/tests/concurrency_fee_pay.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_fee_pay.sh || fail=1
 echo "== db/tests/concurrency_fee_mutations_878.sh"

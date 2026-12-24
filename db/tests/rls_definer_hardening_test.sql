@@ -228,6 +228,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'owner_expense_categories', 'owner_expense_category_save', 'owner_expense_category_archive', 'owner_expense_add', 'owner_expense_update', 'owner_expense_void', 'owner_expense_list', 'owner_expense_summary', 'owner_expense_templates', 'owner_expense_template_save', 'owner_expense_template_archive', 'owner_expense_template_delete', 'owner_expense_add_from_template',
         -- 0257 (#269, шаг 2, этап 2а): учёт зарплат; только активный Owner (проверка по реестру внутри), клуб из реестра, прямой доступ к таблицам закрыт.
         'owner_salary_staff', 'owner_salary_accrual_add', 'owner_salary_accrual_void', 'owner_salary_payment_add', 'owner_salary_payment_void', 'owner_salary_summary', 'owner_salary_detail',
+        -- 0443 (#989): ссылка на чат сбора; читает записанный участник (camp_documents_can_read и camp_assert_club внутри), меняет администратор своего клуба
+        'camp_chat_get', 'camp_chat_set',
         -- 0258 (#269, шаг 2, этап 2б-1): ставки оплаты; только активный Owner (проверка по реестру внутри), клуб из реестра, прямой доступ к таблице закрыт.
         'owner_pay_rate_add', 'owner_pay_rate_void', 'owner_pay_rates',
         -- 0290: RPC доступны authenticated для входа; внутренний expense_club() ограничивает их активным Owner.

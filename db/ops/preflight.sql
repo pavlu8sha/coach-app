@@ -1457,6 +1457,12 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.search_players_for_link(text)')
       and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs c order by c.id%')
   ), false)),
+  ('0443_camp_chat_link', coalesce((
+    exists (select 1 from pg_class c where c.oid = to_regclass('public.camp_chats') and c.relrowsecurity)
+    and not has_table_privilege('authenticated', to_regclass('public.camp_chats'), 'select')
+    and (select count(*) = 2 from pg_proc p where p.oid in (to_regprocedure('public.camp_chat_get(uuid)'), to_regprocedure('public.camp_chat_set(uuid,text)'))
+      and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+  ), false)),
   ('0382_club_isolation_points', coalesce((
     to_regprocedure('public.points_start_of(uuid)') is not null
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.points_start()') and p.prosrc like '%points_start_of%')
