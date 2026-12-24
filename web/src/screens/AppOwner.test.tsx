@@ -47,13 +47,13 @@ describe('список клубов', () => {
 
   it('С1: созданная ссылка не пропадает при переходе между вкладками', async () => {
     show();
-    fireEvent.click(screen.getByRole('tab', { name: 'Приглашения' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Приглашения' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Создать ссылку' }));
     const link = `https://t.me/myfcapp_bot?startapp=new_${'a'.repeat(32)}`;
     expect(await screen.findByText(link)).toBeVisible();
-    fireEvent.click(screen.getByRole('tab', { name: 'Клубы' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Клубы' }));
     expect(screen.getByText(link)).not.toBeVisible();
-    fireEvent.click(screen.getByRole('tab', { name: 'Приглашения' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Приглашения' }));
     expect(screen.getByText(link)).toBeVisible();
   });
 });

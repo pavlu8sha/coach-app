@@ -67,7 +67,7 @@ export default function AppOwner() {
   return (
     <>
       <div style={{ padding: '12px 16px 0' }}>
-        <Segmented label={tr('Разделы')} value={tab} onChange={v => { setTab(v); if (v === 'invites') setInvites(true); }} items={[{ value: 'clubs', label: tr('Клубы') }, { value: 'invites', label: tr('Приглашения') }]} />
+        <Segmented mode="filter" label={tr('Разделы')} value={tab} onChange={v => { setTab(v); if (v === 'invites') setInvites(true); }} items={[{ value: 'clubs', label: tr('Клубы') }, { value: 'invites', label: tr('Приглашения') }]} />
       </div>
       {tab === 'clubs' && <Clubs />}
       {invites && <div hidden={tab !== 'invites'}><NewClubs /></div>}
