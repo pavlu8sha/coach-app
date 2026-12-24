@@ -5051,4 +5051,8 @@ export const EN: Record<string, string> = {
   'Скачать файл': 'Download file',
   'Подготовить файл': 'Prepare file',
   'Все данные клуба одним файлом Excel': 'All club data in one Excel file',
+  'Другой': 'Other',
+  'Добавить размер': 'Add a size',
+  'Добавить размер: {kit}': 'Add a size: {kit}',
+  'Убрать размер: {kit}': 'Remove size: {kit}',
 };
