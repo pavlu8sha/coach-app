@@ -83,8 +83,8 @@ export default function ChildHome({ player }: { player: ChildPlayer }) {
   if (error) return <Failure title={tr('Не удалось загрузить данные')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   if (!t || t.playerId !== player.id) return <FamilyHomeSkeleton title={tr('Главная')} />;
   if (cardEntry && cards[player.id]) return <PlayerCardImage key={player.id} playerId={player.id} input={cards[player.id].input}
-    managedBack onBack={() => nav.back()} onPhotoChange={photo => updatePhoto(player.id, photo)} />;
-  if (profileEntry || cardEntry) return <PlayerProfile key={player.id} playerId={player.id} onBack={() => nav.back()} onPhotoChange={photo => updatePhoto(player.id, photo)} />;
+    managedBack onBack={() => nav.back()} onPhotoChange={(photo, cut) => updatePhoto(player.id, photo, cut)} />;
+  if (profileEntry || cardEntry) return <PlayerProfile key={player.id} playerId={player.id} onBack={() => nav.back()} onPhotoChange={(photo, cut) => updatePhoto(player.id, photo, cut)} />;
   return (
     <main className="page">
       <h1>{tr('Главная')}</h1>

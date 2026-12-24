@@ -51,11 +51,11 @@ describe('«Должники» (администратор)', () => {
     expect(await screen.findByText('Показ долга родителям: включен')).toBeInTheDocument();
   });
 
-  it('подсказка о показе долга просит проверить данные в Coach App и не ссылается на старое приложение', async () => {
+  it('подсказка о показе долга просит проверить данные и не ссылается на старое приложение', async () => {
     seed();
     render(<Debtors />);
     await screen.findByText('Показ долга родителям: выключен');
-    expect(screen.getByText(/проверьте в Coach App скидки, суммы и этот список должников/)).toBeInTheDocument();
+    expect(screen.getByText(/проверьте скидки, суммы и этот список должников/)).toBeInTheDocument();
     expect(screen.getByText(/откроет родителям рассчитанные долги/)).toBeInTheDocument();
     expect(screen.queryByText(/старым приложением/)).toBeNull();
   });
