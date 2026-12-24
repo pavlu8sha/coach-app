@@ -51,6 +51,13 @@
       ],
       "test": "homework_contracts_test.sql"
     },
+    "public.homework_set_groups(uuid[])": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_homework_pilot_test.sql",
+      "concurrency": "concurrency_homework_pilot.sh"
+    },
     "public.homework_set_enabled(boolean)": {
       "roles": [
         "authenticated"

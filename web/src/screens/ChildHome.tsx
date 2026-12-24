@@ -98,7 +98,7 @@ export default function ChildHome({ player }: { player: ChildPlayer }) {
         <section className="ks-card">
           <dl className="ks-home-kid-stats"><div><dt>{tr('Сыгранные матчи')}</dt><dd>{t.played}</dd></div><div><dt>{tr('Голы')}</dt><dd>{t.goals}</dd></div></dl>
         <AttendanceSeriesCard playerId={player.id} embedded />
-          {homework && <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} onClick={() => nav.push('hm.homework')}>{tr('Домашние задания')}</button>}
+          {homework(player.id) && <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} onClick={() => nav.push('hm.homework')}>{tr('Домашние задания')}</button>}
         </section>
       </div>
       <ChildUpcoming player={player.id}/>

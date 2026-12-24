@@ -17,7 +17,9 @@ export const skillLabel = (s: string) => SKILL_LABEL[s as Skill] ?? s;
 /** Версия текста разрешения на экране семьи. Меняется вместе с текстом, homework_consent_set и docs/HOMEWORK_ACCEPTANCE.md. */
 export const CONSENT_VERSION = 'v1';
 
-export interface HomeworkState { enabled: boolean; keep?: boolean; staff: boolean; admin: boolean; pending: number | null }
+export interface HomeworkState { enabled: boolean; keep?: boolean; staff: boolean; admin: boolean; pending: number | null;
+  /** 0413: группы пробного запуска для сотрудников (null: весь клуб); дети этой семьи, у которых есть вход. До миграции полей нет. */
+  groups?: string[] | null; players?: string[] }
 export interface FamilyTask {
   id: string; skill: string; level: number; title: string; difficulty: number; points: number; assigned: boolean; due_on: string | null;
   open: boolean; archived: boolean; description?: string | null; criteria?: string | null; video_url?: string | null;
@@ -71,6 +73,7 @@ const known = (m: string): string | null => {
     ['bad task', tr('Проверьте поля задания: ссылка должна вести на YouTube.')],
     ['task not published', tr('Сначала опубликуйте задание.')],
     ['due in the past', tr('Срок уже прошел. Выберите другую дату.')],
+    ['choose groups', tr('Выберите хотя бы одну группу.')],
     ['nobody to assign', tr('Выберите группу или игрока.')],
     ['forbidden', tr('Нет доступа.')],
     ['unauthorized', tr('Вход устарел. Закройте приложение и откройте его снова.')],
