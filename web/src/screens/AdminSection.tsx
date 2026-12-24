@@ -19,7 +19,6 @@ import Leads from './Leads';
 import MenuSettings from './MenuSettings';
 import MissedTrainings from './MissedTrainings';
 import Money from './Money';
-import NewClubs from './NewClubs';
 import OwnerAccess from './OwnerAccess';
 import OwnerExpenses from './OwnerExpenses';
 import OwnerPayRates from './OwnerPayRates';
@@ -40,7 +39,7 @@ import Stats from './Stats';
 import TrainerLog from './TrainerLog';
 
 // Экран раздела администратора: одинаков, лежит ли раздел на нижней панели или в «Еще»
-export default function AdminSection({ id, groups, mine, onMenuChanged, onGroupsChanged, canOpenGuardianCoverage = false, clubEventActor }: { id: SectionId | 'owner' | 'owner-access' | 'owner-export' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | 'owner-directions' | 'owner-other-income' | 'owner-clubs' | 'cash-handover'; groups: CoachGroup[]; mine?: CoachGroup[]; onMenuChanged: () => void; onGroupsChanged?: () => void; canOpenGuardianCoverage?: boolean; clubEventActor?: TodayMutationActor }) {
+export default function AdminSection({ id, groups, mine, onMenuChanged, onGroupsChanged, canOpenGuardianCoverage = false, clubEventActor }: { id: SectionId | 'owner' | 'owner-access' | 'owner-export' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | 'owner-directions' | 'owner-other-income' | 'cash-handover'; groups: CoachGroup[]; mine?: CoachGroup[]; onMenuChanged: () => void; onGroupsChanged?: () => void; canOpenGuardianCoverage?: boolean; clubEventActor?: TodayMutationActor }) {
   switch (id) {
     case 'sessions': return <Sessions groups={groups} admin />;
     case 'players': return <VerifiedPlayers />;
@@ -68,7 +67,6 @@ export default function AdminSection({ id, groups, mine, onMenuChanged, onGroups
     case 'pstart': return <PointsStart />;
     case 'pcheck': return <PointsCheck />;
     case 'menu': return <MenuSettings onChanged={onMenuChanged} />;
-    case 'owner-clubs': return <NewClubs />; // право проверяет сервер (0446)
     case 'owner-access': return <OwnerAccess />; // право проверяет сервер (0421)
     case 'owner-export': return <ClubExport />; // право проверяет сервер (0447)
     case 'owner-expenses': return <OwnerExpenses />; // право проверяет сервер (0250)
