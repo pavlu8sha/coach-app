@@ -14,6 +14,7 @@ import { playerMemoSlot, usePlayerMemoViewActive, type PlayerCardMemoScope } fro
 import { Failure, Loading } from './Message';
 import { EquipmentTab, MatchesTab, PointsTab, SessionsTab } from './PlayerCardTabs';
 import PlayerAttendanceTab from './PlayerAttendanceTab';
+import PlayerProgress from './PlayerProgress';
 import { prefetchPoints } from './PointsLedger';
 import { DEBT_START } from '../lib/debtSeason';
 import { isMissingColumn, loadPayMode, perVisitMonth, type PayMode } from '../lib/payMode';
@@ -22,6 +23,7 @@ import { nextMonthDueFor } from '../lib/nextMonth';
 import { monthIso, monthName, nextMonth, Row, tariffFor, type Sub } from './MonthPayments';
 import type { PlayerForm } from './PlayerEdit';
 import { tr } from '../i18n';
+import './PlayerCard.css';
 
 interface Price { group_id: string | null; amount: number; valid_from: string; valid_to: string | null }
 interface Pay { amount: number; paid_on: string; pay_month?: string | null }
@@ -91,7 +93,7 @@ function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope,
   const [photo, setPhoto] = useState<string | null>(memo?.photo ?? null); // фото для просмотра (К2): украшение, ошибка чтения оставляет кружок с инициалами
   const [statusLog, setStatusLog] = useState<StatusLogPoint[]>(memo?.statusLog ?? []); // журнал статусов: месяцы паузы без платежей не рисуем
   const [openMonth, setOpenMonth] = useNavState<string | null>('openMonth', null); // раскрытый месяц возвращается при «Назад» из правки
-  const [tab, setTab] = useNavState<'sub' | 'dues' | 'sessions' | 'attend' | 'equip' | 'matches' | 'points'>('tab', 'sub', { persist: { kind: 'enum', values: ['sub', 'dues', 'sessions', 'attend', 'equip', 'matches', 'points'] } });
+  const [tab, setTab] = useNavState<'sub' | 'dues' | 'sessions' | 'attend' | 'equip' | 'matches' | 'points' | 'progress'>('tab', 'sub', { persist: { kind: 'enum', values: ['sub', 'dues', 'sessions', 'attend', 'equip', 'matches', 'points', 'progress'] } });
 
   useEffect(() => {
     let live = true;
@@ -191,9 +193,10 @@ function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope,
       <PlayerPayMode playerId={player.id} memoScope={memoScope} playerClubId={playerClubId} />
       <button type="button" className="ks-btn secondary" onClick={onEdit}>{tr('Изменить данные')}</button>
 
-      <SectionTabs label={tr('Раздел карточки')} value={tab} onChange={setTab} items={[
-        { value: 'sub', label: tr('Абонемент') }, { value: 'dues', label: tr('К оплате') }, { value: 'sessions', label: tr('Занятия') }, { value: 'attend', label: tr('Посещаемость') },
-        { value: 'equip', label: tr('Экипировка') }, { value: 'matches', label: tr('Матчи') }, { value: 'points', label: tr('Баллы') },
+      <SectionTabs label={tr('Раздел карточки')} value={tab} onChange={setTab}
+        header={tabs => <div className="ks-player-card-tabs">{tabs}</div>} items={[
+        { value: 'sub', label: tr('Абонемент') }, { value: 'dues', label: tr('К оплате') }, { value: 'sessions', label: tr('Занятия') }, { value: 'attend', label: tr('Посещения') },
+        { value: 'equip', label: tr('Экипировка') }, { value: 'matches', label: tr('Матчи') }, { value: 'points', label: tr('Баллы') }, { value: 'progress', label: tr('Прогресс') },
       ]}>
       <div style={{ height: 12 }} />
       {tab === 'dues' && <PlayerDues embedded player={{ id: player.id, full_name: player.full_name, group_id: player.group_id, groups: player.group_name ? { name: player.group_name } : null, status }} />}
@@ -202,6 +205,7 @@ function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope,
       {tab === 'equip' && <EquipmentTab playerId={player.id} staff />}
       {tab === 'matches' && <MatchesTab playerId={player.id} />}
       {tab === 'points' && <PointsTab playerId={player.id} />}
+      {tab === 'progress' && <PlayerProgress playerId={player.id} />}
       {tab === 'sub' && !hasSubscription(player.group_name) && (
         <div className="ks-card">
           <p>{tr('У этой группы нет абонемента: оплата идет за занятия.')}</p>

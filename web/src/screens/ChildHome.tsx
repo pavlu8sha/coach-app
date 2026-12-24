@@ -1,12 +1,19 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { Failure, Loading } from './Message';
+import AttendanceSeriesCard from './AttendanceSeriesCard';
+import HomePlayerHero from './HomePlayerHero';
+import { ChildUpcoming } from './FamilyUpcoming';
+import { useNav, useSubEntry } from '../nav';
+import { useHomeCards } from '../lib/homeCards';
+import PlayerCardImage from './PlayerCardImage';
+import PlayerProfile from './PlayerProfile';
 import { errMsg } from '../lib/coach';
 import { tr } from '../i18n';
 
 export interface ChildPlayer { id: string; name: string; group: string | null }
 
-interface Totals { played: number; goals: number }
+interface Totals { playerId: string; played: number; goals: number }
 
 // Ввод кода от родителя: связывает аккаунт ребенка с игроком.
 export function ChildCode({ onLinked }: { onLinked: () => void }) {
@@ -53,30 +60,43 @@ export default function ChildHome({ player }: { player: ChildPlayer }) {
   const [t, setT] = useState<Totals | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const nav = useNav();
+  const profileEntry = useSubEntry('ch.home.profile');
+  const cardEntry = useSubEntry('ch.home.card');
+  const { cards, updatePhoto } = useHomeCards([player.id], reload);
 
   useEffect(() => {
+    let live = true;
+    setError(null);
     void (async () => {
-      const mp = await supabase.from('match_players').select('played, goals').eq('player_id', player.id);
-      if (mp.error) return setError(errMsg(mp.error));
-      const parts = (mp.data ?? []) as { played: boolean; goals: number }[];
-      setT({ played: parts.filter(p => p.played).length, goals: parts.reduce((s, p) => s + (p.goals ?? 0), 0) });
+      try {
+        const mp = await supabase.from('match_players').select('played, goals').eq('player_id', player.id);
+        if (!live) return;
+        if (mp.error) return setError(errMsg(mp.error));
+        const parts = (mp.data ?? []) as { played: boolean; goals: number }[];
+        setT({ playerId: player.id, played: parts.filter(p => p.played).length, goals: parts.reduce((s, p) => s + (p.goals ?? 0), 0) });
+      } catch (e) { if (live) setError(errMsg(e)); }
     })();
+    return () => { live = false; };
   }, [player.id, reload]);
 
   if (error) return <Failure title={tr('Не удалось загрузить данные')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
-  if (!t) return <Loading />;
+  if (!t || t.playerId !== player.id) return <Loading />;
+  if (cardEntry && cards[player.id]) return <PlayerCardImage key={player.id} playerId={player.id} input={cards[player.id].input}
+    managedBack onBack={() => nav.back()} onPhotoChange={photo => updatePhoto(player.id, photo)} />;
+  if (profileEntry || cardEntry) return <PlayerProfile key={player.id} playerId={player.id} onBack={() => nav.back()} onPhotoChange={photo => updatePhoto(player.id, photo)} />;
   return (
     <main className="page">
       <h1>{tr('Главная')}</h1>
-      <section className="ks-card">
-        <div className="row">
-          <div>
-            <h2>{player.name}</h2>
-            {player.group && <p className="muted">{player.group}</p>}
-          </div>
-        </div>
-        <p className="muted">{tr('Матчей сыграно: {played} · голов: {goals}', { played: t.played, goals: t.goals })}</p>
-      </section>
+      <div className="ks-home-hero-stack">
+        <HomePlayerHero playerId={player.id} name={player.name} group={player.group} data={cards[player.id]}
+          onCard={() => nav.push(cards[player.id] ? 'ch.home.card' : 'ch.home.profile')} onProfile={() => nav.push('ch.home.profile')}/>
+        <section className="ks-card">
+          <dl className="ks-home-kid-stats"><div><dt>{tr('Сыгранные матчи')}</dt><dd>{t.played}</dd></div><div><dt>{tr('Голы')}</dt><dd>{t.goals}</dd></div></dl>
+        <AttendanceSeriesCard playerId={player.id} embedded />
+        </section>
+      </div>
+      <ChildUpcoming player={player.id}/>
     </main>
   );
 }

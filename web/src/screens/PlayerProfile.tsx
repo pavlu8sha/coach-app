@@ -16,6 +16,7 @@ import { Failure, Loading } from './Message';
 import PointsLedger, { prefetchPoints } from './PointsLedger';
 import PlayerProgress from './PlayerProgress';
 import PlayerCardImage from './PlayerCardImage';
+import { CARD_PLAYER_SELECT, playerCardInput, type CardPlayer } from '../lib/playerCardInput';
 import { tr } from '../i18n';
 import { loadPlayerSex, playedLabel, playedWord, type Sex } from '../lib/playerSex';
 
@@ -26,8 +27,7 @@ import { loadPlayerSex, playedLabel, playedWord, type Sex } from '../lib/playerS
 type PartFilter = 'all' | 'played' | 'not';
 type Section = 'overview' | 'matches' | 'trainings' | 'points' | 'progress';
 
-interface Profile { first_name: string | null; last_name: string | null; primary_position: string | null; jersey_number: number | null; jersey_team: string | null; jersey_season_start: string | null }
-interface Player { id: string; full_name: string; birth_date: string | null; groups: { name: string } | null; player_profiles: Profile | null }
+type Player = CardPlayer;
 interface MatchInfo { played_on: string; team: string; opponent: string | null; goals_for: number | null; goals_against: number | null }
 interface MatchRow { match_id: string; played: boolean; goals: number; best?: boolean; performance_rating?: number | null; matches: MatchInfo | null }
 /** Строка списка матчей ребенка: матч и его участие (если запись есть) */
@@ -172,7 +172,7 @@ function ChildMatchesList({ list, tours, sex = null }: { list: ChildMatch[]; tou
   );
 }
 
-export default function PlayerProfile({ playerId, onBack }: { playerId: string; onBack: () => void }) {
+export default function PlayerProfile({ playerId, onBack, onPhotoChange }: { playerId: string; onBack: () => void; onPhotoChange?: (photo: string | null) => void }) {
   const [player, setPlayer] = useState<Player | null | undefined>(undefined); // undefined — загрузка, null — нет доступа
   const [matches, setMatches] = useState<MatchRow[]>([]); // матчи, где ребенок играл
   const [tours, setTours] = useState<Map<string, string>>(new Map()); // матч → подпись турнира (для фильтра)
@@ -242,7 +242,7 @@ export default function PlayerProfile({ playerId, onBack }: { playerId: string; 
     setTrainErr(null);
     setTrainBusy(false);
     void (async () => {
-      const pl = await supabase.from('players').select('id, full_name, birth_date, groups(name), player_profiles(first_name, last_name, primary_position, jersey_number, jersey_team, jersey_season_start)').eq('id', playerId).maybeSingle();
+      const pl = await supabase.from('players').select(CARD_PLAYER_SELECT).eq('id', playerId).maybeSingle();
       if (!live) return;
       if (pl.error) return setError(errMsg(pl.error));
       if (!pl.data) return setPlayer(null);
@@ -312,11 +312,8 @@ export default function PlayerProfile({ playerId, onBack }: { playerId: string; 
       <PlayerCardImage
         playerId={player.id}
         onBack={() => setShowCard(false)}
-        input={{
-          fullName: player.full_name, firstName: profile?.first_name ?? null, lastName: profile?.last_name ?? null, birthDate: player.birth_date,
-          groupName: player.groups?.name ?? null, position: profile?.primary_position ?? null, jerseyNumber: profile?.jersey_number ?? null,
-          jerseyTeam: profile?.jersey_team ?? null, jerseySeasonStart: profile?.jersey_season_start ?? null,
-        }}
+        onPhotoChange={onPhotoChange}
+        input={playerCardInput(player)}
       />
     );
   }

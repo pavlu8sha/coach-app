@@ -1,7 +1,7 @@
 import { currencySign } from '../lib/currency';
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { today } from '../lib/coach';
+import { useOrderCatalog } from './useOrderCatalog';
 import { tr } from '../i18n';
 import { ParentEquipmentCatalog } from './ParentEquipmentCatalog';
 
@@ -15,7 +15,6 @@ export const isOneSize = (list: string[] | undefined) => !!list && list.length =
 export interface ExtraKid { player: string; lines: FormLine[]; insc: string; num: string }
 export interface FormLine { kit: string; size: string; quantity: number }
 export interface FormOrder { id: string; player_id: string; inscription: string | null; number: string | null; lines: { kit: string; size: string | null; quantity: number; unit_price: number }[] }
-interface Kit { kit: string; price: number }
 const NBSP = ' ';
 const money = (n: number) => `${Math.round(n * 100) / 100}${NBSP}${currencySign()}`;
 const newReq = () => globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.floor(Math.random() * 16); return (c === 'x' ? r : (r & 3) | 8).toString(16); });
@@ -45,10 +44,8 @@ export function parentOrderError(message: string | undefined, code?: string): { 
 export default function ParentOrderForm({ kids, order, onClose, onDone, onStale }: {
   kids: { id: string; name: string }[]; order?: FormOrder; onClose: () => void; onDone: (notice: string) => void; onStale: () => void;
 }) {
-  const [kits, setKits] = useState<Kit[] | null>(null);
-  const [sizes, setSizes] = useState<Record<string, string[]>>({});
-  const [loadError, setLoadError] = useState(false);
-  const [reload, setReload] = useState(0);
+  const { kits: catalog, sizes, loadError, sizesLoading, refresh } = useOrderCatalog();
+  const kits = sizesLoading ? null : catalog;
   const [player, setPlayer] = useState(order?.player_id ?? kids[0]?.id ?? '');
   const [lines, setLines] = useState<FormLine[]>(order ? order.lines.map(l => ({ kit: l.kit, size: l.size ?? '', quantity: l.quantity })) : [{ kit: '', size: '', quantity: 1 }]);
   const [insc, setInsc] = useState(order?.inscription ?? '');
@@ -61,24 +58,6 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
 
-  useEffect(() => {
-    let live = true;
-    setLoadError(false);
-    void Promise.all([
-      supabase.from('equipment_catalog').select('kit, price, valid_from').lte('valid_from', today()).order('valid_from', { ascending: false }),
-      supabase.rpc('eq_kit_sizes'),
-    ]).then(([c, s]: any[]) => {
-      if (!live) return;
-      if (c.error || s.error) return setLoadError(true);
-      const seen = new Map<string, Kit>();
-      ((c.data ?? []) as { kit: string; price: number }[]).forEach(k => { if (!seen.has(k.kit)) seen.set(k.kit, { kit: k.kit, price: Number(k.price) }); });
-      const by: Record<string, string[]> = {};
-      ((s.data ?? []) as { kit: string; size: string; sort: number }[]).forEach(r => { (by[r.kit] ??= []).push(r.size); });
-      setSizes(by);
-      setKits([...seen.values()].sort((a, b) => a.kit.localeCompare(b.kit, 'ru')));
-    }).catch(() => { if (live) setLoadError(true); });
-    return () => { live = false; };
-  }, [reload]);
 
   const price = (kit: string) => order?.lines.find(l => l.kit === kit)?.unit_price ?? kits?.find(k => k.kit === kit)?.price ?? 0;
   const sumLines = (ls: FormLine[]) => ls.reduce((s, l) => s + (l.kit ? price(l.kit) * l.quantity : 0), 0);
@@ -125,7 +104,7 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
       <section className="ks-card" style={{ padding: 14, display: 'grid', gap: 8 }}>
         <div role="alert">{tr('Не удалось загрузить каталог экипировки.')}</div>
         <div className="ks-shop-actions">
-          <button type="button" className="ks-btn" onClick={() => setReload(n => n + 1)}>{tr('Повторить')}</button>
+          <button type="button" className="ks-btn" onClick={refresh}>{tr('Повторить')}</button>
           <button type="button" className="ks-btn secondary" onClick={onClose}>{tr('Закрыть')}</button>
         </div>
       </section>
