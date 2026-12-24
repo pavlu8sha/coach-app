@@ -136,7 +136,11 @@ describe('#1478 полноширинная карточка главной', () 
     await waitFor(()=>expect(one.querySelector('img.ks-home-hero-photo')).toBeInTheDocument());
     expect(two.querySelector('img.ks-home-hero-photo')).toBeNull();
     expect(two.querySelector('.ks-home-hero')).toHaveAttribute('data-card-theme','premium');
+    // Ф2.12: номер уходит вниз только на карточке с фото
+    expect(one.querySelector('[data-photo]') ?? one.closest('[data-photo]')).not.toBeNull();
+    expect(two.querySelector('[data-photo]') ?? two.closest('[data-photo]')).toBeNull();
     fireEvent.error(one.querySelector('img.ks-home-hero-photo')!);
+    expect(one.querySelector('[data-photo]') ?? one.closest('[data-photo]')).toBeNull();
     expect(one.querySelector('img.ks-home-hero-photo')).toBeNull();
     rerender(<Home/>);
     expect(fake.rpcCalls('player_photo_get')).toEqual([{p:'p1'}]);
