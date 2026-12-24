@@ -5,6 +5,7 @@ import { cashRequest, requireCashAuthorization, assertCashCurrent, type CashAuth
 import { addPayment, hasDiscountPayment, recoverDiscountPayment } from './paymentAdd';
 import { newFeeKey, payFee } from './feePay';
 import { campPay } from './campPay';
+import type { PaymentSource } from './cashDay';
 import type { PaymentMethod } from './paymentMethods';
 
 export const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -56,8 +57,11 @@ export function reversePayment(auth: CashAuthorization, x: { id: string; player_
   return cashRequest(auth, () => supabase.from('payments').insert({ player_id: x.player_id, amount: -Number(x.amount), paid_on: day, cancels: x.id, ...(x.pay_month ? { for_month: x.pay_month } : {}), method: x.method ?? 'Исправление' }));
 }
 
-export function changePaymentMethod(auth: CashAuthorization, id: string, from: PaymentMethod, to: PaymentMethod) {
-  return cashRequest(auth, () => supabase.rpc('payment_set_method', { pid: id, new_method: to, old_method: from }));
+// Абонемент — прежней функцией (0216, 0410), остальные виды — payment_method_change (0442)
+export function changePaymentMethod(auth: CashAuthorization, id: string, from: PaymentMethod, to: PaymentMethod, source: PaymentSource = 'payments') {
+  return cashRequest(auth, () => source === 'payments'
+    ? supabase.rpc('payment_set_method', { pid: id, new_method: to, old_method: from })
+    : supabase.rpc('payment_method_change', { p_source: source, p_id: id, p_new: to, p_old: from }));
 }
 
 // A confirmed payment is not sent again even when the second response is lost.

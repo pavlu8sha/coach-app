@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { fmtWhen } from '../lib/matchRsvp';
+import { fmtWhen, moneyTyping } from '../lib/matchRsvp';
 import { coachError, fmtDate, matchTeam, today, type CoachGroup, errMsg } from '../lib/coach';
 import { champFeeFor, useClubSettings } from '../lib/clubSettings';
 import { supabase } from '../lib/supabase';
@@ -64,7 +64,7 @@ export function EventForm({ teams, events, admin, onBack, onCreated }: { teams: 
       {admin && (
         <>
           <label className="ks-label" htmlFor="e-fee">{tr('Взнос с игрока, ₾')}</label>
-          <input id="e-fee" className="ks-input" inputMode="decimal" value={fee} onChange={e => setFee(e.target.value.replace(/[^\d.]/g, '').slice(0, 7))} placeholder={defaultFee !== null ? String(defaultFee) : '0'} />
+          <input id="e-fee" className="ks-input" inputMode="decimal" value={fee} onChange={e => setFee(moneyTyping(e.target.value))} placeholder={defaultFee !== null ? String(defaultFee) : '0'} />
         </>
       )}
       {sameTeam.length > 0 && (

@@ -1,4 +1,13 @@
 {
-  "contracts": {},
+  "contracts": {
+    "public.club_setting_history_key(text)": {
+      "roles": [],
+      "test": "rls_booking_settings_test.sql",
+      "legacy": true
+    },
+    "public.club_settings": {
+      "test": "rls_booking_settings_test.sql"
+    }
+  },
   "exceptions": []
 }
