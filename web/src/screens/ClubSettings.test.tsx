@@ -53,6 +53,16 @@ describe('Настройки клуба (#339)', () => {
     await waitFor(() => expect(fake.rpcCalls('club_setting_write')).toEqual([{ expected_club: 'c1', setting_key: 'booking.cancelHours', setting_scope: '', setting_value: '24' }]));
   });
 
+  it.each([['24,0', '24'], ['24.0', '24'], ['024', '24'], ['0,0', '0']])('#1494: целый срок отмены %s уходит цифрами', async (typed, sent) => {
+    render(<ClubSettings />);
+    await screen.findByText(/За сколько часов до занятия/);
+    const c = () => within(card(/За сколько часов до занятия/));
+    fireEvent.change(c().getByRole('textbox'), { target: { value: typed } });
+    fireEvent.click(c().getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(fake.rpcCalls('club_setting_write')).toEqual([{ expected_club: 'c1', setting_key: 'booking.cancelHours', setting_scope: '', setting_value: sent }]));
+    await waitFor(() => expect(c().getByRole('textbox')).toHaveValue(sent));
+  });
+
   it('показывает предупреждение о сохраненном значении вне границ', async () => {
     fake.db.club_settings = [{ club_id: 'c1', key: 'payments.nextMonthDay', scope: '', value: '40' }];
     render(<ClubSettings />);

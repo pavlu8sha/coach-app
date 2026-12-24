@@ -139,6 +139,12 @@ export function settingError(def: SettingDef, raw: string): string | null {
   return null;
 }
 
+/** Значение для записи: целое число уходит цифрами («24,0» → «24»), как его ждет база (0445). Вызывать после settingError. */
+export function settingToSave(def: SettingDef, raw: string): string {
+  const v = raw.trim();
+  return def.integer && v !== '' ? String(Number(v.replace(',', '.'))) : v;
+}
+
 /** Значения по командам: ключ → (команда → значение). Так хранятся взнос за чемпионат (matches.champFee) и длительность матча (matches.durationMin). */
 export type ScopedValues = Record<string, Record<string, string>>;
 
