@@ -70,7 +70,9 @@ export default function AttendanceSeriesCard({ playerId, embedded = false }: { p
   return (
     <section aria-label={title} className={embedded ? undefined : 'ks-card'} style={embedded ? { marginTop: 12, minWidth: 0 } : { minWidth: 0 }}>
       <h3 style={{ margin: '0 0 8px' }}>{title}</h3>
-      {!current ? <p className="muted" role="status">{tr('Загрузка…')}</p> : !s ? (
+      {!current ? embedded ? <div className="ks-home-series-skeleton" role="status" aria-label={tr('Загрузка')}>
+        <i aria-hidden="true"/><i aria-hidden="true"/><i aria-hidden="true"/><i aria-hidden="true"/>
+      </div> : <p className="muted" role="status">{tr('Загрузка…')}</p> : !s ? (
         <>
           <p className="error" role="status">{tr('Не удалось загрузить серию посещений.')}</p>
           <button type="button" className="ks-btn secondary sm" aria-label={tr('Повторить загрузку серии')} onClick={() => setAttempt(a => a + 1)}>{tr('Повторить загрузку серии')}</button>

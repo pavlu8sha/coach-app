@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0440 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0449 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1532,6 +1532,13 @@ with m(migration, applied) as (values
     and not has_table_privilege('authenticated', to_regclass('public.groups'), 'insert') and not has_table_privilege('authenticated', to_regclass('public.groups'), 'delete')
     and not has_table_privilege('authenticated', to_regclass('public.location_admins'), 'insert') and not has_table_privilege('authenticated', to_regclass('public.location_admins'), 'delete')
   ), false)),
+  ('0446_club_self_create', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.club_invite_create(text)'), to_regprocedure('public.club_invite_list()'), to_regprocedure('public.club_invite_revoke(uuid)'))
+        and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 3
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.club_invite_ok(text)'), to_regprocedure('public.club_self_create(text,text,uuid,bigint,text,jsonb)'))
+        and p.prosecdef and has_function_privilege('service_role', p.oid, 'execute') and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 2
+    and to_regclass('owner_private.club_invites') is not null
+  ), false)),
   ('0429_club_time_zone', coalesce((
     (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.club_currency()'), to_regprocedure('public.club_time_zone_set(uuid,text)'))
         and p.prosecdef and p.proconfig = array['search_path=""'] and position('time_zone' in p.prosrc) > 0
@@ -1786,6 +1793,16 @@ with m(migration, applied) as (values
     and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.player_card_link_create(uuid,jsonb)') and prosrc like '%show_photo%')
     and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.player_card_link_get(uuid)') and prosrc like '%show_photo%')
   )),
+  ('0449_player_photo_mask', (
+    to_regclass('public.player_photo_masks') is not null
+    and exists (select from pg_catalog.pg_trigger where tgrelid = to_regclass('public.player_photos') and tgname = 'player_photo_mask_clear' and tgenabled = 'O')
+    and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.player_photo_mask_get(uuid)') and prosecdef and proconfig = array['search_path=""']
+      and prosrc like '%public.player_photo_get(p)%' and has_function_privilege('authenticated', oid, 'execute') and not has_function_privilege('anon', oid, 'execute'))
+    and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.player_photo_mask_set(uuid,text,text)') and prosecdef and proconfig = array['search_path=""']
+      and prosrc like '%parent_access_ok(u, p)%' and has_function_privilege('authenticated', oid, 'execute') and not has_function_privilege('anon', oid, 'execute'))
+    and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.public_card_photo_mask(text)') and prosecdef and proconfig = array['search_path=""']
+      and prosrc like '%public.public_card_photo(tok) is null%' and has_function_privilege('anon', oid, 'execute') and not has_function_privilege('service_role', oid, 'execute'))
+  )),
   ('0369_match_stats_not_cancelled', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_stats(date,date,text)')
       and not p.prosecdef and p.proconfig = array['search_path=public']
@@ -1818,6 +1835,15 @@ with m(migration, applied) as (values
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
   )),
+  ('0447_club_export', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.club_export_begin()'), to_regprocedure('public.club_export_section(uuid,text,integer)'))
+        and p.prosecdef and p.proconfig = array['search_path=""']
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 2
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.club_export_finish(uuid,boolean)'), to_regprocedure('public.club_export_stale()'), to_regprocedure('public.club_export_removed(uuid[])'))
+        and has_function_privilege('service_role', p.oid, 'execute') and not has_function_privilege('authenticated', p.oid, 'execute')) = 3
+    and exists (select 1 from pg_class t where t.oid = to_regclass('public.club_exports') and t.relrowsecurity
+        and not has_table_privilege('authenticated', t.oid, 'select,insert,update,delete'))
+  ), false)),
   ('0426_players_import', coalesce((
     (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.players_import(uuid,jsonb,boolean)'), to_regprocedure('public.players_import_undo(uuid)'), to_regprocedure('public.players_import_list()'))
         and p.prosecdef and p.proconfig = array['search_path=""']
@@ -1961,6 +1987,10 @@ overrides(migration, status) as (
   union all select '0389_player_card_link_photo', case
     when coalesce((select applied from m where migration='0389_player_card_link_photo'),false) then 'APPLIED'
     when exists (select from pg_catalog.pg_attribute where attrelid = to_regclass('public.player_card_links') and attname = 'show_photo' and not attisdropped) then 'UNKNOWN'
+    else 'NOT_APPLIED' end
+  union all select '0449_player_photo_mask', case
+    when coalesce((select applied from m where migration='0449_player_photo_mask'),false) then 'APPLIED'
+    when to_regclass('public.player_photo_masks') is not null then 'UNKNOWN'
     else 'NOT_APPLIED' end
   union all select '0392_child_month', case
     when coalesce((select applied from m where migration = '0392_child_month'), false) then 'APPLIED'

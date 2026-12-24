@@ -12,9 +12,12 @@ import { gel, num, errText, useNumberNote, knownNumbers } from './equipmentOrder
 import { useOrderCatalog } from './useOrderCatalog';
 import { ParentEquipmentCatalog } from './ParentEquipmentCatalog';
 import { EquipmentSizeSuggestions } from './EquipmentSizeSuggestions';
+import { isOneSize } from './ParentOrderForm';
 
 // Ключ запроса для идемпотентных вызовов: UUID (сервер принимает только его).
 const newReqKey = () => globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.floor(Math.random() * 16); return (c === 'x' ? r : (r & 3) | 8).toString(16); });
+// Одна вещь может быть в заказе в нескольких размерах: на каждый размер своя строка заказа. id нужен только экрану.
+interface SizeRow { id: number; size: string; quantity: number }
 interface JerseyRow { jersey_number: number | null; jersey_team: string | null; jersey_season_start: string | null }
 
 export function NewOrder({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
@@ -22,7 +25,9 @@ export function NewOrder({ onBack, onDone }: { onBack: () => void; onDone: () =>
   const [q, setQ] = useState('');
   const [found, setFound] = useState<{ id: string; full_name: string; groups?: { location: string | null; name?: string | null } | null }[]>([]);
   const [player, setPlayer] = useState<{ id: string; full_name: string; groups?: { name?: string | null } | null } | null>(null);
-  const [pick, setPick] = useState<Record<string, { size: string; quantity: number }>>({});
+  const [pick, setPick] = useState<Record<string, SizeRow[]>>({});
+  const rowId = useRef(0);
+  const newRow = (): SizeRow => ({ id: ++rowId.current, size: '', quantity: 1 });
   const [insc, setInsc] = useState('');
   const [number, setNumber] = useState('');
   const [inst, setInst] = useState(false);
@@ -64,19 +69,25 @@ export function NewOrder({ onBack, onDone }: { onBack: () => void; onDone: () =>
   };
   const unavailable = kits ? Object.keys(pick).filter(kit => !kits.some(k => k.kit === kit)) : [];
   const removeUnavailable = () => setPick(p => Object.fromEntries(Object.entries(p).filter(([kit]) => kits?.some(k => k.kit === kit))));
-  const total = (kits ?? []).reduce((s, k) => s + (pick[k.kit] ? k.price * pick[k.kit].quantity : 0), 0);
+  const total = (kits ?? []).reduce((s, k) => s + k.price * (pick[k.kit] ?? []).reduce((n, v) => n + v.quantity, 0), 0);
   const discError = settingNumberError(settings.values, 'equip.discPct') ?? settingNumberError(settings.values, 'equip.discRound');
-  const toggle = (kit: string, checked?: boolean) => setPick(p => {
-    const n = { ...p };
-    if (checked ?? !p[kit]) n[kit] = p[kit] ?? { size: '', quantity: 1 };
-    else delete n[kit];
-    return n;
-  });
+  const toggle = (kit: string, checked?: boolean) => {
+    const row = newRow();
+    setPick(p => {
+      const n = { ...p };
+      if (checked ?? !p[kit]) n[kit] = p[kit] ?? [row];
+      else delete n[kit];
+      return n;
+    });
+  };
+  const addRow = (kit: string) => { const row = newRow(); setPick(p => ({ ...p, [kit]: [...(p[kit] ?? []), row] })); };
+  const setRow = (kit: string, id: number, patch: Partial<SizeRow>) => setPick(p => ({ ...p, [kit]: (p[kit] ?? []).map(v => (v.id === id ? { ...v, ...patch } : v)) }));
+  const removeRow = (kit: string, id: number) => setPick(p => ({ ...p, [kit]: (p[kit] ?? []).filter(v => v.id !== id) }));
   const save = async () => {
     if (!player || loadError || !kits || unavailable.length || !Object.keys(pick).length) return;
     setBusy(true);
     setErr(null);
-    const lines = Object.entries(pick).map(([kit, v]) => ({ kit, size: v.size, quantity: v.quantity }));
+    const lines = Object.entries(pick).flatMap(([kit, rows]) => rows.map(v => ({ kit, size: v.size, quantity: v.quantity })));
     const r = await supabase.rpc('eq_create_order', { p: player.id, lines, insc, num: number, inst, loc, custom_total: custom.trim() !== '' ? num(custom) : null, req: orderKey.current });
     setBusy(false);
     if (r.error) return setErr(errText(r.error.message));
@@ -101,19 +112,24 @@ export function NewOrder({ onBack, onDone }: { onBack: () => void; onDone: () =>
       {unavailable.length > 0 && <div className="ks-card"><p role="alert">{tr('В каталоге больше нет выбранных вещей: {x}. Уберите их и проверьте состав и сумму заказа.', { x: unavailable.join(', ') })}</p><button type="button" className="ks-btn secondary" onClick={removeUnavailable}>{tr('Убрать недоступные вещи')}</button></div>}
       <ParentEquipmentCatalog kits={kits.map(k => ({ kit: k.kit, priceText: gel(k.price) }))} sizes={sizes} value="" selected={Object.keys(pick)} onPick={kit => toggle(kit)} label={tr('Что заказываем')} initiallyOpen allowMissingSizes sizesUnknown={sizesLoading || sizesError} />
       {kits.map(k => {
-        const v = pick[k.kit];
+        const rows = pick[k.kit];
         return (
           <div className="ks-card" key={k.kit}>
             <label className="ks-line" style={{ cursor: 'pointer' }}>
-              <span><input type="checkbox" checked={!!v} onChange={e => toggle(k.kit, e.target.checked)} /> {k.kit}</span>
+              <span><input type="checkbox" checked={!!rows} onChange={e => toggle(k.kit, e.target.checked)} /> {k.kit}</span>
               <b>{gel(k.price)}</b>
             </label>
-            {v && (
-              <div className="two" style={{ marginTop: 8 }}>
-                <EquipmentSizeSuggestions label={tr('Размер: {kit}', { kit: k.kit })} sizes={sizes[k.kit] ?? []} value={v.size} onChange={size => setPick(p => ({ ...p, [k.kit]: { ...v, size } }))} />
-                <input aria-label={tr('Количество: {kit}', { kit: k.kit })} type="number" min={1} max={10} value={v.quantity} onChange={e => setPick(p => ({ ...p, [k.kit]: { ...v, quantity: Math.max(1, Math.min(10, Number(e.target.value) || 1)) } }))} />
-              </div>
-            )}
+            {rows?.map((v, i) => {
+              const name = i === 0 ? k.kit : `${k.kit}, ${i + 1}`; // подписи полей второго и следующих размеров различаются
+              return (
+                <div className="two" key={v.id} style={rows.length > 1 ? { gridTemplateColumns: 'minmax(0, 1fr) 80px 46px', alignItems: 'start' } : undefined}>
+                  <div className="field"><span>{tr('Размер')}</span><EquipmentSizeSuggestions label={tr('Размер: {kit}', { kit: name })} sizes={sizes[k.kit] ?? []} value={v.size} onChange={size => setRow(k.kit, v.id, { size })} /></div>
+                  <label className="field">{tr('Количество')}<input aria-label={tr('Количество: {kit}', { kit: name })} type="number" inputMode="numeric" min={1} max={10} value={v.quantity} onChange={e => setRow(k.kit, v.id, { quantity: Math.max(1, Math.min(10, Number(e.target.value) || 1)) })} /></label>
+                  {rows.length > 1 && <button type="button" className="ks-btn secondary" style={{ width: 46, minHeight: 46, padding: 0, marginTop: 32 }} aria-label={tr('Убрать размер: {kit}', { kit: name })} onClick={() => removeRow(k.kit, v.id)}>×</button>}
+                </div>
+              );
+            })}
+            {rows && !isOneSize(sizes[k.kit]) && <button type="button" className="ks-btn secondary" style={{ marginTop: 12 }} aria-label={tr('Добавить размер: {kit}', { kit: k.kit })} onClick={() => addRow(k.kit)}>{tr('Добавить размер')}</button>}
           </div>
         );
       })}</>}

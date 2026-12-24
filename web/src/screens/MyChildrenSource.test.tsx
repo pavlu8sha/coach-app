@@ -178,7 +178,7 @@ describe('К7: Мой ребенок, Расписание, Календарь �
     fake.rpc.my_children = () => [KID];
     render(<Home />);
     const card = await screen.findByRole('region', { name: 'Аня Серверная' });
-    expect(within(card).getByRole('button', { name: 'Профиль игрока: Аня Серверная' })).toBeInTheDocument();
+    expect(await within(card).findByRole('button', { name: 'Профиль игрока: Аня Серверная' })).toBeInTheDocument();
     expect(within(card).getByText('U9')).toBeInTheDocument();
     expect(screen.queryByText('Только в таблице')).toBeNull();
     noTableReads();

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { cardModel, loadCardOpts, type CardInput } from '../lib/playerCard';
 import { useCardBrand } from '../lib/cardBrand';
 import { clubDay } from '../lib/clubTime';
@@ -31,6 +31,33 @@ function HeroArt({ paint, showSilhouette, dynamic }: { paint: (x: string) => str
     <path d="M0 0H1080V610H0Z" fill={'url(#'+id+'shade)'}/>
   </svg>;
 }
+// A real card is never shown with a temporary name or missing jersey number.
+function HeroSkeletonShapes() {
+  return <>
+    <span className="ks-home-hero-placeholder brand" aria-hidden="true" />
+    <span className="ks-home-hero-placeholder name" aria-hidden="true" />
+    <span className="ks-home-hero-placeholder facts" aria-hidden="true" />
+    <span className="ks-home-hero-placeholder portrait" aria-hidden="true" />
+    <span className="ks-home-hero-placeholder footer" aria-hidden="true" />
+  </>;
+}
+export function HomePlayerHeroSkeleton() {
+  return <div className="ks-home-hero ks-home-hero-skeleton" role="status" aria-label={tr('Загрузка')}><HeroSkeletonShapes/></div>;
+}
+
+export function FamilyHomeSkeleton({ title }: { title: string }) {
+  return <main className="page" aria-busy="true">
+    <h1 className="family-home-heading" aria-hidden="true">{title}</h1>
+    <div className="ks-home-hero-stack">
+      <HomePlayerHeroSkeleton />
+      <div className="ks-card" aria-hidden="true">
+        <div className="ks-home-stat-skeleton"><i/><i/></div>
+        <div className="ks-home-series-skeleton"><i/><i/><i/><i/></div>
+      </div>
+    </div>
+  </main>;
+}
+
 export default function HomePlayerHero({ playerId, name, group, data, onCard, onProfile }: Props) {
   const brand = useCardBrand();
   const color = useClubColor();
@@ -44,13 +71,35 @@ export default function HomePlayerHero({ playerId, name, group, data, onCard, on
   const displayName = m.last ? `${m.first} ${m.last}` : name;
   const displayedGroup = opts.group ? m.group || group : null;
   const descId = useId();
-  const photo = opts.photo && data?.photo ? `data:image/jpeg;base64,${data.photo}` : null;
+  const cut = Boolean(opts.photo && data?.photo && data.cut);
+  const photo = cut ? data!.cut! : opts.photo && data?.photo ? `data:image/jpeg;base64,${data.photo}` : null;
   const [badPhoto, setBadPhoto] = useState<string | null>(null);
   const [loadedPhoto, setLoadedPhoto] = useState<string | null>(null);
   const canPhoto = Boolean(photo && badPhoto !== photo);
   const showPhoto = canPhoto && loadedPhoto === photo;
+  const decoding = canPhoto && !showPhoto;
+  // Loading an actual image also takes time after the RPC returns. The image
+  // stays mounted invisibly until decoded, then the complete card is revealed.
+  useEffect(() => {
+    if (!decoding) return;
+    const timer = setTimeout(() => setBadPhoto(photo), 1500);
+    return () => clearTimeout(timer);
+  }, [decoding, photo]);
+  const [brandWaitExpired, setBrandWaitExpired] = useState(false);
+  useEffect(() => {
+    if (brand) { setBrandWaitExpired(false); return; }
+    const timer = setTimeout(() => setBrandWaitExpired(true), 3000);
+    return () => clearTimeout(timer);
+  }, [brand]);
+  // If the optional club passport never answers, show the linked player
+  // without inventing a club name or preventing profile navigation.
+  const pending = (!brand && !brandWaitExpired) || decoding;
+  if (pending) return <div className="ks-home-hero ks-home-hero-skeleton" role="status" aria-label={tr('Загрузка')}>
+    <HeroSkeletonShapes/>
+    {canPhoto && <img className="ks-home-hero-photo" alt="" src={photo!} style={{ opacity: 0 }} onLoad={() => setLoadedPhoto(photo)} onError={() => setBadPhoto(photo)} />}
+  </div>;
   return <div className="ks-home-hero"
-    data-layout="wide" data-card-theme={m.theme} style={{ borderColor: m.theme === 'premium' ? '#b8924c' : paint('#4f86f0'), backgroundColor: paint('#0a1d46') }}>
+    data-layout="wide" data-card-theme={m.theme} data-photo={showPhoto || undefined} data-cut={(showPhoto && cut) || undefined} style={{ borderColor: m.theme === 'premium' ? '#b8924c' : paint('#4f86f0'), backgroundColor: paint('#0a1d46') }}>
     <HeroArt paint={paint} showSilhouette={!showPhoto} dynamic={m.theme === 'dynamic'} />
     {canPhoto && <img className="ks-home-hero-photo" alt="" src={photo!} style={{ opacity: showPhoto ? 1 : 0 }} onLoad={() => setLoadedPhoto(photo)} onError={() => setBadPhoto(photo)} />}
     <span className="ks-home-hero-photo-shade" aria-hidden="true"/>

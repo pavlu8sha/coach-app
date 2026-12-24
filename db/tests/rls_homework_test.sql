@@ -465,7 +465,7 @@ insert into club_settings as s (club_id, key, scope, value) values (pg_temp.id('
 insert into homework_tasks (id, club_id, skill, level, title, status) select pg_temp.id('8' || g), pg_temp.id('c1'), 'fitness', 1, 'Предел ' || g, 'published' from generate_series(1, 5) g;
 create function pg_temp.begin_as(tk text, bytes bigint) returns uuid language sql as $$ select (homework_submit_begin(pg_temp.id('f3'), pg_temp.id(tk), bytes, 'video/mp4') ->> 'id')::uuid $$;
 grant execute on function pg_temp.begin_as(text, bigint) to authenticated;
-select is(homework_storage_free(), 734003200::bigint, 'В12: пустое хранилище: свободно 700 МБ');
+select is(homework_storage_free(), 700000000::bigint, 'В12: пустое хранилище: свободно ровно 700 000 000 байт');
 create schema if not exists storage;
 create table if not exists storage.objects (bucket_id text, name text, metadata jsonb);
 select pg_temp.act('d3');
@@ -475,13 +475,13 @@ select lives_ok($$select pg_temp.begin_as('82', 1000)$$, 'вторая загр�
 select lives_ok($$select pg_temp.begin_as('83', 1000)$$, 'третья загрузка');
 select throws_ok($$select pg_temp.begin_as('84', 1000)$$, '22023', 'too many videos', 'В13: незавершённые загрузки занимают место в пределе трёх видео');
 reset role;
-select is(homework_storage_free(), 734003200 - 52428800 - 2000::bigint, 'В12: место под начатые загрузки занято сразу');
+select is(homework_storage_free(), 700000000 - 52428800 - 2000::bigint, 'В12: место под начатые загрузки занято сразу');
 insert into storage.objects select 'homework', storage_path, '{"size": 52428800}' from homework_submissions where id = pg_temp.v('lim1');
-select is(homework_storage_free(), 734003200 - 52428800 - 2000::bigint, 'В12: дошедший файл не считается дважды');
+select is(homework_storage_free(), 700000000 - 52428800 - 2000::bigint, 'В12: дошедший файл не считается дважды');
 update storage.objects set metadata = '{"size": 60000000}';
-select is(homework_storage_free(), 734003200 - 60000000 - 2000::bigint, 'В12: считается настоящий размер файла, а не заявленный');
+select is(homework_storage_free(), 700000000 - 60000000 - 2000::bigint, 'В12: считается настоящий размер файла, а не заявленный');
 insert into storage.objects values ('photos', 'a', '{"size": 100000000}'), ('photos', 'b', null);
-select is(homework_storage_free(), 734003200 - 60000000 - 2000::bigint, 'В12: другие файлы клуба видео не мешают, пока общий предел далеко');
+select is(homework_storage_free(), 700000000 - 60000000 - 2000::bigint, 'В12: другие файлы клуба видео не мешают, пока общий предел далеко');
 update storage.objects set metadata = '{"size": 900000000}' where name = 'a';
 select is(homework_storage_free(), 1000000000 - 960000000 - 2000::bigint, 'В12: место остальных данных важнее: вместе не больше 1 ГБ');
 update homework_submissions set created_at = now() - interval '4 hours', purge_after = now() - interval '1 hour' where player_id = pg_temp.id('f3') and id <> pg_temp.v('lim1');
@@ -501,5 +501,31 @@ select pg_temp.act('a1');
 select homework_review(pg_temp.v('lim4'), true, 3, null);
 reset role;
 select is((select purge_after - reviewed_at from homework_submissions where id = pg_temp.v('lim4')), interval '30 days', 'проверенное хранится 30 дней');
+-- В5: отмена решения не продлевает хранение: видео снова ждёт проверки, но не дольше 60 дней от отправки
+update homework_submissions set submitted_at = now() - interval '50 days', reviewed_at = now() - interval '1 day', purge_after = now() + interval '29 days' where id = pg_temp.v('lim4');
+select pg_temp.act('a1');
+select lives_ok($$select homework_review_cancel(pg_temp.v('lim4'))$$, 'В5: на 50-й день решение отменяется');
+reset role;
+select is((select status || ' ' || (purge_after - submitted_at)::text from homework_submissions where id = pg_temp.v('lim4')), 'pending 60 days', 'В5: после отмены действует прежняя граница 60 дней от отправки');
+select pg_temp.act('a1');
+select homework_review(pg_temp.v('lim4'), true, 3, null);
+reset role;
+select is((select purge_after - reviewed_at from homework_submissions where id = pg_temp.v('lim4')), interval '30 days', 'В5: новая проверка: 30 дней от неё');
+update homework_submissions set submitted_at = now() - interval '61 days', reviewed_at = now() - interval '5 days', purge_after = now() + interval '25 days' where id = pg_temp.v('lim4');
+select pg_temp.act('a1');
+select throws_ok($$select homework_review_cancel(pg_temp.v('lim4'))$$, '22023', 'cannot cancel review', 'В5: после 60 дней от отправки решение не отменить');
+reset role;
+select is((select status || ' ' || (purge_after = now() + interval '25 days')::text from homework_submissions where id = pg_temp.v('lim4')), 'accepted true', 'В5: отказ ничего не меняет');
+
+-- В12: плохая связь: повторы одной отправки держат место один раз, иначе одна семья остановила бы загрузку всему клубу
+delete from homework_submissions where player_id = pg_temp.id('f3');
+delete from storage.objects;
+select pg_temp.act('d3');
+select lives_ok($$select pg_temp.begin_as('85', 52428800) from generate_series(1, 10)$$, 'десять попыток одного видео');
+reset role;
+select is((select count(*)::int from homework_submissions where player_id = pg_temp.id('f3') and status = 'failed'), 9, 'девять прежних попыток уступили последней');
+select is(homework_storage_free(), 700000000 - 52428800::bigint, 'В12: повторы одного задания занимают место один раз');
+insert into storage.objects select 'homework', storage_path, '{"size": 1000}' from homework_submissions where player_id = pg_temp.id('f3') and status = 'failed' limit 1;
+select is(homework_storage_free(), 700000000 - 52428800 - 1000::bigint, 'В12: файл, дошедший по прежней ссылке, считается');
 select * from finish();
 rollback;

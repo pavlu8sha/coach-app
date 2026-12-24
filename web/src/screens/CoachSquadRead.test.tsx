@@ -104,3 +104,25 @@ it('К17: нет ника или контакты недоступны — по�
   expect(await screen.findByText('Контакты недоступны.')).toBeInTheDocument();
   expect(screen.getByText('История отметок')).toBeInTheDocument();
 });
+
+it('К23: родители стоят над историей отметок, итог за 30 дней выше родителей', async () => {
+  fake.rpc.group_parents = () => [{ player_id: 'p1', parent_name: 'Synthetic parent', telegram_id: 4242 }];
+  fake.rpc.group_parent_usernames = () => [{ telegram_id: 4242, username: 'synthetic_nick' }];
+  await openPlayer();
+  const link = await screen.findByRole('link', { name: 'Написать в Telegram' });
+  const after = (a: Node, b: Node) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(after(screen.getByText(/Посещаемость за 30 дней/), link)).toBe(true);
+  expect(after(link, screen.getByText('История отметок'))).toBe(true);
+});
+
+it('К24: пока ник загружается, место занято и «Ника нет» не мелькает', async () => {
+  let answer!: (rows: unknown) => void;
+  fake.rpc.group_parents = () => [{ player_id: 'p1', parent_name: 'Synthetic parent', telegram_id: 4242 }];
+  fake.rpc.group_parent_usernames = () => new Promise(resolve => { answer = resolve; });
+  await openPlayer();
+  await waitFor(() => expect(fake.rpcCalls('group_parent_usernames')).toHaveLength(1));
+  expect(screen.queryByText(/Ника в Telegram нет/)).toBeNull();
+  expect((screen.getByText('Загрузка…').closest('.ks-card') as HTMLElement).style.minHeight).not.toBe('');
+  await act(async () => answer([{ telegram_id: 4242, username: 'synthetic_nick' }]));
+  expect(await screen.findByRole('link', { name: 'Написать в Telegram' })).toBeInTheDocument();
+});

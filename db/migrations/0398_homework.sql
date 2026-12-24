@@ -399,14 +399,15 @@ begin
   perform pg_advisory_xact_lock(hashtext('homework_player:' || pid::text)); -- тот же порядок, что в homework_submit_begin
   select * into s from public.homework_submissions where id = p_id for update;
   if s.status not in ('accepted', 'retry') then raise exception 'not reviewed' using errcode = '22023'; end if;
-  if s.file_deleted_at is not null or s.purge_after <= now()
+  -- отмена возвращает прежний срок непроверенного видео, 60 дней от отправки, и не продлевает его
+  if s.file_deleted_at is not null or s.purge_after <= now() or s.submitted_at + interval '60 days' <= now()
      or exists (select 1 from public.homework_submissions n where n.player_id = s.player_id and n.task_id = s.task_id and n.id <> s.id
                  and n.created_at >= s.created_at and n.status in ('uploading', 'pending', 'accepted', 'retry')) then
     raise exception 'cannot cancel review' using errcode = '22023';
   end if;
   perform public.points_ledger_apply(s.club_id, 'homework', s.id, '[]'::jsonb, 'homework_review_cancelled');
   update public.homework_submissions set status = 'pending', stars = null, comment = null, points = 0, reviewed_by = null, reviewed_at = null,
-         purge_after = greatest(submitted_at + interval '60 days', now() + interval '7 days') where id = p_id;
+         purge_after = submitted_at + interval '60 days' where id = p_id;
 end $$;
 
 -- ===== Экран игрока: семья и проверяющие =====
@@ -469,19 +470,20 @@ begin
 end $$;
 
 -- ===== Отправка видео =====
--- Сколько байт еще можно занять видео (В12). Два предела, действует меньший: 700 МБ на видео домашних заданий и 1 ГБ на все файлы проекта
+-- Сколько байт еще можно занять видео (В12). Два предела, действует меньший: 700 000 000 байт на видео домашних заданий и 1 000 000 000 байт на все файлы проекта
 -- (бесплатный тариф Supabase), чтобы видео не вытеснили фото и документы клуба. Чтобы изменить пределы, поменяйте два числа ниже.
--- Считается настоящий размер файлов в хранилище и место под начатые загрузки, пока действует их ссылка.
+-- Считается настоящий размер файлов в хранилище и место под незавершённые загрузки. Прежние попытки той же отправки место не держат:
+-- иначе одна семья с плохой связью остановила бы загрузку всему клубу. Если файл всё же дошёл по старой ссылке, он виден в хранилище.
 create or replace function public.homework_storage_free() returns bigint
 language plpgsql stable security definer set search_path = '' as $$
-declare max_video constant bigint := 734003200; max_all constant bigint := 1000000000; video bigint; everything bigint; started bigint;
+declare max_video constant bigint := 700000000; max_all constant bigint := 1000000000; video bigint; everything bigint; started bigint;
 begin
   if to_regclass('storage.objects') is null then -- проверочная база без хранилища: по нашим записям
     return max_video - (select coalesce(sum(s.size_bytes), 0) from public.homework_submissions s where s.file_deleted_at is null);
   end if;
   execute $q$ select coalesce(sum(x.bytes) filter (where x.bucket_id = 'homework'), 0), coalesce(sum(x.bytes), 0)
                 from (select o.bucket_id, (o.metadata ->> 'size')::bigint as bytes from storage.objects o) x $q$ into video, everything;
-  execute $q$ select coalesce(sum(s.size_bytes), 0) from public.homework_submissions s where s.created_at > now() - interval '3 hours'
+  execute $q$ select coalesce(sum(s.size_bytes), 0) from public.homework_submissions s where s.status = 'uploading' and s.purge_after > now()
                 and not exists (select 1 from storage.objects o where o.bucket_id = 'homework' and o.name = s.storage_path) $q$ into started;
   return least(max_video - video, max_all - everything) - started;
 end $$;
