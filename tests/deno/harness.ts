@@ -60,6 +60,13 @@ export interface SupabaseState {
   // tg-auth выбирает клуб при входе (rpc/auth_login_club, 0362): ответ базы или ошибка
   loginClub: Json;
   loginClubError: string | null;
+  // club-export (0447): ответы функций базы по имени и сбой хранилища; загруженный файл лежит в exportFile
+  exportRpc: Record<string, (body: Json | null) => unknown>;
+  exportUploadStatus: number;
+  exportFile: Uint8Array | null;
+  // tg-auth, ссылка new_<код> (rpc/club_invite_ok и rpc/club_self_create, 0446); inviteOk null — миграции нет
+  inviteOk: boolean | null;
+  selfCreateError: { code: string; message: string } | null;
   // tg-notify: бот клуба получателя (rpc/notify_bots, 0362); null — всем «kicksapp»
   notifyBots: Record<string, string | null> | null;
   notifyBotsError: string | null;
@@ -116,6 +123,11 @@ function freshState(): SupabaseState {
     clubProfileError: null,
     loginClub: { club: "club-k" },
     loginClubError: null,
+    exportRpc: {},
+    exportUploadStatus: 200,
+    exportFile: null,
+    inviteOk: true,
+    selfCreateError: null,
     notifyBots: null,
     notifyBotsError: null,
     botClub: [],
@@ -191,6 +203,21 @@ export function createSupabaseFake() {
     if (url.pathname.startsWith("/storage/v1/object/camp-docs") && (req.method === "POST" || req.method === "DELETE")) {
       if (req.method === "POST" && state.storageUploadStatus !== 200) return json({ message: "upload failed" }, state.storageUploadStatus);
       return json(req.method === "POST" ? { Key: url.pathname, Id: "x" } : []);
+    }
+
+    if (url.pathname.startsWith("/rest/v1/rpc/club_export_")) {
+      const out = state.exportRpc[url.pathname.split("/").pop()!]?.(body) ?? null;
+      return out && typeof out === "object" && "code" in out ? pgError(out as { code: string; message: string }) : json(out);
+    }
+    if (url.pathname.startsWith("/storage/v1/object/sign/club-exports/")) {
+      if (state.storageSignStatus !== 200) return json({ message: "sign failed" }, state.storageSignStatus);
+      return json({ signedURL: url.pathname.replace("/storage/v1", "") + "?token=signed-test-token" });
+    }
+    if (url.pathname.startsWith("/storage/v1/object/club-exports")) {
+      if (req.method === "DELETE") return json([]);
+      if (state.exportUploadStatus !== 200) return json({ message: "upload failed" }, state.exportUploadStatus);
+      state.exportFile = raw;
+      return json({ Key: url.pathname, Id: "x" });
     }
 
     if (url.pathname === "/rest/v1/rpc/club_profile_by_bot") {
@@ -280,6 +307,15 @@ export function createSupabaseFake() {
     if (url.pathname === "/rest/v1/rpc/auth_login_club" || url.pathname === "/rest/v1/rpc/auth_shared_login_club") {
       if (state.loginClubError) return postgrestError(state.loginClubError);
       return json(state.loginClub);
+    }
+
+    if (url.pathname === "/rest/v1/rpc/club_invite_ok") {
+      return state.inviteOk === null ? json({ code: "PGRST202", message: "no function" }, 404) : json(state.inviteOk);
+    }
+    if (url.pathname === "/rest/v1/rpc/club_self_create") {
+      if (state.selfCreateError) return json(state.selfCreateError, 400);
+      state.users.push({ id: String(body?.p_user), telegram_id: Number(body?.p_telegram_id), club_id: "club-new" });
+      return json("club-new");
     }
 
     if (url.pathname === "/rest/v1/users" && req.method === "PATCH") {

@@ -1,47 +1,40 @@
 {
   "contracts": {
-    "public.price_period_preview(uuid[],date,date,numeric)": {
+    "public.club_export_begin()": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_price_period_test.sql"
+      "test": "rls_club_export_test.sql",
+      "concurrency": "concurrency_club_export.sh"
     },
-    "public.price_period_set(uuid[],date,date,numeric)": {
+    "public.club_export_section(uuid,text,integer)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_price_period_test.sql",
-      "concurrency": "concurrency_price_period.sh"
+      "test": "rls_club_export_test.sql"
     },
-    "public.price_period_cancel(uuid[])": {
+    "public.club_export_finish(uuid,boolean)": {
       "roles": [
-        "authenticated"
+        "service_role"
       ],
-      "test": "rls_price_period_test.sql",
-      "concurrency": "concurrency_price_period.sh"
+      "test": "rls_club_export_test.sql",
+      "concurrency": "concurrency_club_export.sh"
     },
-    "public.ind_holiday_preview(date,date)": {
+    "public.club_export_stale()": {
       "roles": [
-        "authenticated"
+        "service_role"
       ],
-      "test": "rls_individual_holiday_test.sql"
+      "test": "rls_club_export_test.sql"
     },
-    "public.ind_holiday_set(date,date,text,boolean)": {
+    "public.club_export_removed(uuid[])": {
       "roles": [
-        "authenticated"
+        "service_role"
       ],
-      "test": "rls_individual_holiday_test.sql",
-      "concurrency": "concurrency_individual_holiday.sh"
+      "test": "rls_club_export_test.sql",
+      "concurrency": "concurrency_club_export.sh"
     },
-    "public.ind_holiday_clear(date,date)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_individual_holiday_test.sql",
-      "concurrency": "concurrency_individual_holiday.sh"
-    },
-    "public.individual_skips": {
-      "test": "rls_individual_holiday_test.sql"
+    "public.club_exports": {
+      "test": "rls_club_export_test.sql"
     }
   },
   "exceptions": []
