@@ -250,6 +250,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'eq_sewing_summary', 'eq_sewing_mark', 'eq_sewing_unmark',
         -- 0253 (#895): кандидаты в список «Отметок» по истории групп; только администратор и тренер (is_admin() or is_any_coach() внутри), без пользователя отказ 42501
         'group_roster_on_date',
+        -- 0444 (#1356): абонементы месяца по группам; только действующий владелец своего клуба (income_guard внутри), только чтение
+        'owner_income_subscription_groups',
         -- 0271 (#654, К2): приватное фото игрока; родитель с действующим доступом (is_guardian_of и parent_access_ok) или ребёнок (is_self_player) внутри, без пользователя отказ 42501
         'player_photo_get', 'player_photo_set', 'player_photo_remove',
         -- 0333: рейтинг игрока за турнир; только чтение, доступ внутри (администратор, тренер игрока, сам ребенок, родитель с parent_access_ok), без пользователя отказ 42501

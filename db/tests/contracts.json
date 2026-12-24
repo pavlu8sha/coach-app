@@ -1,20 +1,10 @@
 {
   "contracts": {
-    "public.camp_chats": {
-      "test": "rls_camp_chat_link_test.sql"
-    },
-    "public.camp_chat_get(uuid)": {
+    "public.owner_income_subscription_groups(date)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_camp_chat_link_test.sql"
-    },
-    "public.camp_chat_set(uuid,text)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_camp_chat_link_test.sql",
-      "concurrency": "concurrency_camp_chat_link.sh"
+      "test": "rls_owner_subscription_groups_test.sql"
     }
   },
   "exceptions": []
