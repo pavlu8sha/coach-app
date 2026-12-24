@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0451 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0454 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1896,6 +1896,12 @@ with m(migration, applied) as (values
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
   )),
+  ('0454_request_link_club', coalesce((
+    select p.prosecdef and p.proconfig = array['search_path=""'] and position('club_id = public.my_club()' in p.prosrc) > 0
+        and position('link_pending_limit' in p.prosrc) > 0
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
+      from pg_proc p where p.oid = to_regprocedure('public.request_link(uuid,text)')
+  ), false)),
   ('0451_new_club_fixes', coalesce((
     (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.guest_visit_fee(uuid)'), to_regprocedure('public.own_visit_fee(uuid)'))
         and position('visit price not set' in p.prosrc) > 0) = 2

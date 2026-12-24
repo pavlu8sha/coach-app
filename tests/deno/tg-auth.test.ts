@@ -64,6 +64,40 @@ Deno.test("tg-auth 1236 этап 2: клуб при входе через два
       assert.equal(supa.state.users.length, 0);
       assert.equal(supa.state.requests.filter((q) => q.path.startsWith("/auth/v1/")).length, 0);
     });
+    // docs/FIRST_CLUB_LIMITS_ACCEPTANCE.md, Л1-Л7
+    const newHits = () => supa.state.requests.filter((q) => q.path === "/rest/v1/rpc/rate_limit_hit" && !String(q.body?.k).startsWith("tg:")).map((q) => q.body);
+    await t.step("Л1, Л2: общий бот — 120 новых в час на клуб, лимит соседнего клуба не мешает", async () => {
+      supa.reset();
+      supa.state.loginClub = { club: "club-b" };
+      supa.state.rates["new_users:club-a"] = false;
+      supa.state.rates["new_users:club-k"] = false;
+      supa.state.rates.new_users = false;
+      const r = await send(await payload({ start_param: "club_b" }, SHARED));
+      assert.equal(r.res.status, 200);
+      assert.deepEqual(newHits(), [{ k: "new_users:club-b", max_hits: 120, window_seconds: 3600 }]);
+    });
+    await t.step("Л1, Л5: лимит своего клуба исчерпан — 429, аккаунт не создаётся, известный человек входит", async () => {
+      supa.reset();
+      supa.state.loginClub = { club: "club-b" };
+      supa.state.rates["new_users:club-b"] = false;
+      const r = await send(await payload({ start_param: "club_b" }, SHARED));
+      assert.equal(r.res.status, 429);
+      assert.equal(r.res.headers.get("retry-after"), "3600");
+      assert.equal(supa.state.requests.filter((q) => q.path.startsWith("/auth/v1/")).length, 0);
+      supa.state.users = [{ id: AUTH_ID, telegram_id: 42, club_id: "club-b" }];
+      assert.equal((await send(await payload({}, SHARED))).res.status, 200);
+    });
+    await t.step("Л3: бот Kickstart — свой ключ клуба, 30 в час", async () => {
+      supa.reset();
+      assert.equal((await send(await payload())).res.status, 200);
+      assert.deepEqual(newHits(), [{ k: "new_users:club-k", max_hits: 30, window_seconds: 3600 }]);
+    });
+    await t.step("Л7: отказ без ссылки лимит не расходует", async () => {
+      supa.reset();
+      supa.state.loginClub = { error: "no_club_invite" };
+      assert.equal((await send(await payload({}, SHARED))).res.status, 403);
+      assert.deepEqual(newHits(), []);
+    });
     const START = "new_" + "a".repeat(32);
     const CLUB = { title: "Клуб", short_title: null, currency: "RUB", time_zone: "Europe/Moscow" };
     const authCalls = () => supa.state.requests.filter((q) => q.path.startsWith("/auth/v1/")).length;
@@ -94,6 +128,13 @@ Deno.test("tg-auth 1236 этап 2: клуб при входе через два
       const again = await send({ ...(await payload({ start_param: START }, SHARED)), create_club: CLUB });
       assert.equal(again.res.status, 200);
       assert.equal(supa.state.requests.filter((q) => q.path === "/rest/v1/rpc/club_self_create").length, 1);
+    });
+    await t.step("Л4: создание клуба считается отдельно от новых людей", async () => {
+      supa.reset();
+      supa.state.rates.new_users = false;
+      const r = await send({ ...(await payload({ start_param: START }, SHARED)), create_club: CLUB });
+      assert.equal(r.res.status, 200);
+      assert.deepEqual(newHits(), [{ k: "new_clubs", max_hits: 30, window_seconds: 3600 }]);
     });
     for (const [code, status, error] of [["P0002", 403, "club_link_inactive"], ["22023", 400, "bad_club"], ["55000", 500, "club_create"]] as const) {
       await t.step(`0446: отказ базы ${code} — ${status} ${error}`, async () => {
@@ -394,7 +435,7 @@ Deno.test("tg-auth: HTTP → Supabase Auth/PostgREST", async (t) => {
     await t.step("new-users rate limit returns 429", async () => {
       supa.reset();
       supa.state.rates["tg:42"] = true;
-      supa.state.rates.new_users = false;
+      supa.state.rates["new_users:club-k"] = false;
       const r = await send(await payload());
       assert.equal(r.res.status, 429);
       assert.equal(r.res.headers.get("retry-after"), "3600");
