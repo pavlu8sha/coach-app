@@ -18,6 +18,8 @@ update club_profile set bot_username = 'other_bot_446', invite_code = 'old-' || 
 insert into club_profile (club_id, title, bot_username, invite_code)
   select id, name, 'other_bot_446', 'old-' || md5(id::text) from clubs c where id <> '$C' and not exists (select 1 from club_profile p where p.club_id = c.id);
 insert into club_profile (club_id, title, bot_username, invite_code) values ('$C', 'Конкурентность 0446', 'kicksapp', 'conc-446');
+-- в общей базе остаются люди без клуба из соседних сценариев, club_create при них отказывает
+update users set club_id = '$C' where club_id is null;
 insert into users (id, telegram_id, club_id, display_name, is_admin) values ('$A', 4469911, '$C', 'Владелец', true);
 insert into owner_private.grants (user_id, role, club_id) values ('$A', 'owner', '$C');
 insert into rules (club_id, code, version, points, explanation, active_from) values ('$C', 'attendance_present', 1, 1, 'Тренировка', date '2026-01-01');
