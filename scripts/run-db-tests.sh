@@ -79,7 +79,7 @@ $PSQL -q -d postgres -c "drop database if exists $db429"
 # Пакет второго клуба (#1236: 0359-0363, 0367, 0368, 0376-0384, 0387) пересоздаёт функции многих старых миграций.
 # Откат идёт от новых миграций к старым, поэтому откат старой миграции проверяется на базе без этого пакета;
 # откаты самого пакета проверяются ниже своими блоками.
-club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421|0423|0429|0425|0431|0432|0426)_ ]]; }
+club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421|0423|0429|0425|0431|0432|0426|0439|0440)_ ]]; }
 preflight_partial() {  # $1 метка, $2 шаблон пропускаемых файлов (egrep), остальные аргументы: ожидаемые NOT_APPLIED строки
   local label=$1 skip=$2; shift 2
   local pdb="${DB}_pre"
@@ -495,8 +495,8 @@ preflight_partial "без 0400" '0400_subscription_month_player_lock' 0400_subsc
 # 0368 добавляет проверку клуба в camp_broadcast_recipients из 0354, поэтому без 0354 пропускается вместе с ней.
 preflight_partial "без 0354" '0354_camp_broadcast_recipient_children|0368_club_isolation_camps' 0354_camp_broadcast_recipient_children
 preflight_partial "без 0355 и 0411" '0355_parents_roster_links|0411_coach_squad_read' 0355_parents_roster_links 0411_coach_squad_read
-preflight_partial "без 0423" '0423_club_currency|0429_club_time_zone' 0423_club_currency 0429_club_time_zone
-preflight_partial "без 0429" '0429_club_time_zone' 0429_club_time_zone
+preflight_partial "без 0423" '0423_club_currency|0429_club_time_zone|0439_price_period|0440_individual_holiday' 0423_club_currency 0429_club_time_zone
+preflight_partial "без 0429" '0429_club_time_zone|0439_price_period|0440_individual_holiday' 0429_club_time_zone 0439_price_period 0440_individual_holiday
 preflight_partial "без 0421" '0421_club_owner_setup|0425_owner_access_fixes' 0421_club_owner_setup 0425_owner_access_fixes
 preflight_partial "без 0425" '0425_owner_access_fixes' 0425_owner_access_fixes
 preflight_partial "без 0426" '0426_players_import' 0426_players_import
@@ -1065,6 +1065,10 @@ else echo "not ok - rollback 0277 не отработал"; fail=1; fi
 preflight_partial "без 0280" '0280_schedule_day_change|0310_parent_calendar_cancelled_slot|0356_coach_today_club_match|0318_coach_today|0353_parent_calendar_invited_matches|0390_training_absences|0396_schedule_holiday|0427_schedule_holiday_speed|0422_session_moved_unscheduled|0397_quarter_summary|0432_coach_today_club' 0280_schedule_day_change 0318_coach_today 0356_coach_today_club_match 0396_schedule_holiday 0427_schedule_holiday_speed 0432_coach_today_club
 # 0427 (каникулы для большого филиала): на базе с 0396, но без нее строка NOT_APPLIED.
 preflight_partial "без 0427" '0427_schedule_holiday_speed' 0427_schedule_holiday_speed
+# 0439 (цена на период): без нее строка NOT_APPLIED.
+preflight_partial "без 0439" '0439_price_period' 0439_price_period
+# 0440 (каникулы индивидуальных и вратарских): без нее строка NOT_APPLIED.
+preflight_partial "без 0440" '0440_individual_holiday' 0440_individual_holiday
 preflight_partial "без 0310" '0310_parent_calendar_cancelled_slot|0353_parent_calendar_invited_matches|0422_session_moved_unscheduled|0432_coach_today_club' 0310_parent_calendar_cancelled_slot 0432_coach_today_club
 # 0364 (перевод игрока в другую группу): на базе без неё строка 0364 даёт NOT_APPLIED, preflight не падает.
 # 0401 дополняет тело player_transfer_group из 0364: без 0364 ее тоже нет; без одной 0401 строка 0364 остается APPLIED.
@@ -1077,7 +1081,7 @@ rb386="${DB}_rb386"
 $PSQL -q -d postgres -c "drop database if exists $rb386" -c "create database $rb386"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb386" -f db/tests/setup_local.sql
 for f in db/migrations/*.sql; do
-  [[ "$f" == */0386_* || "$f" == */0429_* ]] && continue # 0429 меняет пояс в tl_add и tl_confirm, откат возвращает точные прежние тела
+  [[ "$f" == */0386_* || "$f" == */0429_* || "$f" == */0439_* || "$f" == */0440_* ]] && continue # 0439 и 0440 требуют 0429; 0429 меняет пояс в tl_add и tl_confirm, откат возвращает точные прежние тела
   [ "$f" = db/migrations/0393_coach_history.sql ] && continue  # зависит от 0386
   $PSQL -q -v ON_ERROR_STOP=1 -d "$rb386" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0386: миграция $f не применилась"; fail=1; }
 done
@@ -1140,7 +1144,7 @@ rb353="${DB}_rb353"
 $PSQL -q -d postgres -c "drop database if exists $rb353" -c "create database $rb353"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f db/tests/setup_local.sql
 # без 0429: она меняет пояс в parent_calendar, и сверка точного тела не сойдется
-for f in db/migrations/*.sql; do [[ "$f" == */0422_* || "$f" == */0429_* || "$f" == */0432_* ]] && continue; $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0353: миграция $f не применилась"; fail=1; }; done
+for f in db/migrations/*.sql; do [[ "$f" == */0422_* || "$f" == */0429_* || "$f" == */0432_* || "$f" == */0439_* || "$f" == */0440_* ]] && continue; $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0353: миграция $f не применилась"; fail=1; }; done
 st353() { $PSQL -q -At -d "$rb353" -f db/ops/preflight.sql | awk -F'|' '$1 == "0353_parent_calendar_invited_matches" {print $3}'; }
 if [ "$(st353)" = "APPLIED" ] \
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f db/ops/rollback-0353-parent-calendar-invited-matches.sql >/dev/null 2>&1 \
@@ -1368,6 +1372,10 @@ echo "== db/tests/concurrency_camp_diary_contract.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_camp_diary_contract.sh || fail=1
 echo "== db/tests/concurrency_schedule_holiday.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_schedule_holiday.sh || fail=1
+echo "== db/tests/concurrency_price_period.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_price_period.sh || fail=1
+echo "== db/tests/concurrency_individual_holiday.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_individual_holiday.sh || fail=1
 echo "== db/tests/concurrency_quarter_note.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_quarter_note.sh || fail=1
 echo "== db/tests/concurrency_player_transfer_group_1367.sh"
@@ -1590,7 +1598,7 @@ rb422="${DB}_rb422"
 $PSQL -q -d postgres -c "drop database if exists $rb422" -c "create database $rb422"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb422" -f db/tests/setup_local.sql
 for f in db/migrations/*.sql; do
-  [[ "$f" == */0429_* ]] && continue # откат 0422 сверяет точные тела, а 0429 меняет в них пояс
+  [[ "$f" == */0429_* || "$f" == */0439_* || "$f" == */0440_* ]] && continue # 0439 и 0440 требуют 0429; откат 0422 сверяет точные тела, а 0429 меняет в них пояс
   $PSQL -q -v ON_ERROR_STOP=1 -d "$rb422" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0422: миграция $f не применилась"; fail=1; }
 done
 if [ "$(st422)" = APPLIED ] \
