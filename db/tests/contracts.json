@@ -1,27 +1,47 @@
 {
   "contracts": {
-    "public.players_import(uuid,jsonb,boolean)": {
+    "public.price_period_preview(uuid[],date,date,numeric)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_players_import_test.sql",
-      "concurrency": "concurrency_players_import.sh"
+      "test": "rls_price_period_test.sql"
     },
-    "public.players_import_undo(uuid)": {
+    "public.price_period_set(uuid[],date,date,numeric)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_players_import_test.sql",
-      "concurrency": "concurrency_players_import.sh"
+      "test": "rls_price_period_test.sql",
+      "concurrency": "concurrency_price_period.sh"
     },
-    "public.players_import_list()": {
+    "public.price_period_cancel(uuid[])": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_players_import_test.sql"
+      "test": "rls_price_period_test.sql",
+      "concurrency": "concurrency_price_period.sh"
     },
-    "public.player_imports": {
-      "test": "rls_players_import_test.sql"
+    "public.ind_holiday_preview(date,date)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_individual_holiday_test.sql"
+    },
+    "public.ind_holiday_set(date,date,text,boolean)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_individual_holiday_test.sql",
+      "concurrency": "concurrency_individual_holiday.sh"
+    },
+    "public.ind_holiday_clear(date,date)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_individual_holiday_test.sql",
+      "concurrency": "concurrency_individual_holiday.sh"
+    },
+    "public.individual_skips": {
+      "test": "rls_individual_holiday_test.sql"
     }
   },
   "exceptions": []
