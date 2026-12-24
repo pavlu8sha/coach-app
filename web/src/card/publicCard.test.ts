@@ -1,6 +1,7 @@
 import { screen, waitFor } from '@testing-library/dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as card from '../lib/playerCard';
+import * as photoCut from '../lib/photoCut';
 import { cardTokenFromLocation, cardTokenFromPath, mountPublicCard } from './publicCard';
 
 // Публичная страница карточки (К3, docs/PLAYER_CARD_PUBLIC_ACCEPTANCE.md П2.1–П2.2)
@@ -206,10 +207,10 @@ describe('публичная карточка: цвет клуба (0394, Ц22)'
 
 describe('публичная карточка: фото ребенка (0389)', () => {
   const JPEG = '/9j/4AAQSkZJRg==';
-  const drawn = async (answer: () => Promise<Response>, broken = false) => {
+  const drawn = async (answer: () => Promise<Response>, broken = false, mask: () => Promise<Response> = async () => new Response('null')) => {
     const urls: (string | null)[] = [];
     vi.spyOn(card, 'drawCard').mockImplementation(async (_m, u) => { urls.push(u ?? null); if (u && broken) throw new Error('photo'); return document.createElement('canvas'); });
-    vi.stubGlobal('fetch', vi.fn((url: string) => (url.endsWith('/public_card_photo') ? answer() : Promise.resolve(new Response(url.endsWith('/public_card_color') ? 'null' : JSON.stringify({ first_name: 'Аня' }), { status: 200 })))));
+    vi.stubGlobal('fetch', vi.fn((url: string) => (url.endsWith('/public_card_photo') ? answer() : url.endsWith('/public_card_photo_mask') ? mask() : Promise.resolve(new Response(url.endsWith('/public_card_color') ? 'null' : JSON.stringify({ first_name: 'Аня' }), { status: 200 })))));
     const root = mount('/card', `#${TOK}`);
     await waitFor(() => expect(root.querySelector('canvas.pcard')).not.toBeNull());
     return urls;
@@ -223,6 +224,15 @@ describe('публичная карточка: фото ребенка (0389)', 
     expect(await drawn(async () => new Response('{"code":"PGRST202"}', { status: 404 }))).toEqual([null]);
     expect(await drawn(async () => { throw new Error('net'); })).toEqual([null]);
     expect(await drawn(ok('javascript:alert(1)'))).toEqual([null]);
+  });
+  it('Ф3.11: родитель убрал фон: рисуется игрок без фона; без контура, без 0449 и при сбое наложения обычное фото', async () => {
+    const jpeg = `data:image/jpeg;base64,${JPEG}`;
+    const cut = vi.spyOn(photoCut, 'cutPhoto').mockResolvedValue('data:image/png;base64,cut');
+    expect(await drawn(ok(JPEG), false, ok(JPEG))).toEqual(['data:image/png;base64,cut']);
+    expect(await drawn(ok(JPEG), false, ok(null))).toEqual([jpeg]);
+    expect(await drawn(ok(JPEG), false, async () => new Response('{"code":"PGRST202"}', { status: 404 }))).toEqual([jpeg]);
+    cut.mockResolvedValue(null);
+    expect(await drawn(ok(JPEG), false, ok(JPEG))).toEqual([jpeg]);
   });
   it('фото не открылось: карточка рисуется без фото', async () => {
     expect(await drawn(ok(JPEG), true)).toEqual([`data:image/jpeg;base64,${JPEG}`, null]);

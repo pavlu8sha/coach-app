@@ -11,18 +11,19 @@ import { teamNames, tourLabel, type Tour } from './Matches';
 import { groupInOrder } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { BackNav } from '../ui/nav';
-import { Avatar, EmptyState, Pill, Segmented, type Tone } from '../ui/components';
+import { EmptyState, Pill, Segmented, type Tone } from '../ui/components';
 import { Failure, Loading } from './Message';
 import PointsLedger, { prefetchPoints } from './PointsLedger';
 import PlayerProgress from './PlayerProgress';
 import PlayerCardImage from './PlayerCardImage';
+import FamilyPlayerAvatar from '../ui/FamilyPlayerAvatar';
 import { CARD_PLAYER_SELECT, playerCardInput, type CardPlayer } from '../lib/playerCardInput';
 import { tr } from '../i18n';
 import { loadPlayerSex, playedLabel, playedWord, type Sex } from '../lib/playerSex';
 
 // Профиль игрока для родителя и ребенка (#266, этапы 1–2; условия П1.*, П2.11–П2.14 в docs/PLAYER_PROFILE_ACCEPTANCE.md).
 // Только данные этого ребенка: строку игрока, его матчи и посещения отдает сервер по правам (RLS и player_training_history).
-// «Прогресс» (этап 3) — вкладка PlayerProgress. Фото, номера, позиции и «Достижений» пока нет: не показываем их как работающие.
+// «Прогресс» (этап 3) — вкладка PlayerProgress. Аватар использует сохраненное фото; без него — инициалы.
 
 type PartFilter = 'all' | 'played' | 'not';
 type Section = 'overview' | 'matches' | 'trainings' | 'points' | 'progress';
@@ -172,7 +173,7 @@ function ChildMatchesList({ list, tours, sex = null }: { list: ChildMatch[]; tou
   );
 }
 
-export default function PlayerProfile({ playerId, onBack, onPhotoChange }: { playerId: string; onBack: () => void; onPhotoChange?: (photo: string | null) => void }) {
+export default function PlayerProfile({ playerId, onBack, onPhotoChange }: { playerId: string; onBack: () => void; onPhotoChange?: (photo: string | null, cut: string | null) => void }) {
   const [player, setPlayer] = useState<Player | null | undefined>(undefined); // undefined — загрузка, null — нет доступа
   const [matches, setMatches] = useState<MatchRow[]>([]); // матчи, где ребенок играл
   const [tours, setTours] = useState<Map<string, string>>(new Map()); // матч → подпись турнира (для фильтра)
@@ -323,7 +324,7 @@ export default function PlayerProfile({ playerId, onBack, onPhotoChange }: { pla
       {back}
       <section className="ks-card" aria-label={tr('Игрок')}>
         <div className="ks-kid-head">
-          <Avatar name={player.full_name} large />
+          <FamilyPlayerAvatar key={player.id} playerId={player.id === playerId ? player.id : null} name={player.full_name} large />
           <div className="ks-kid-who">
             <h1 style={{ margin: 0 }}>{player.full_name}</h1>
             {player.groups?.name && <p className="muted">{player.groups.name}</p>}

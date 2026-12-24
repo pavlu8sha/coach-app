@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fake, supabase } from '../test/fakeSupabase';
 import { useNavStore } from '../nav';
 import { defaultCardOpts, saveCardOpts } from '../lib/playerCard';
+import * as photoCut from '../lib/photoCut';
 import * as card from '../lib/playerCard';
 import { seasonStart } from '../lib/seasonStats';
 import { clubDay } from '../lib/clubTime';
@@ -136,7 +137,11 @@ describe('#1478 полноширинная карточка главной', () 
     await waitFor(()=>expect(one.querySelector('img.ks-home-hero-photo')).toBeInTheDocument());
     expect(two.querySelector('img.ks-home-hero-photo')).toBeNull();
     expect(two.querySelector('.ks-home-hero')).toHaveAttribute('data-card-theme','premium');
+    // Ф2.12: номер уходит вниз только на карточке с фото
+    expect(one.querySelector('[data-photo]') ?? one.closest('[data-photo]')).not.toBeNull();
+    expect(two.querySelector('[data-photo]') ?? two.closest('[data-photo]')).toBeNull();
     fireEvent.error(one.querySelector('img.ks-home-hero-photo')!);
+    expect(one.querySelector('[data-photo]') ?? one.closest('[data-photo]')).toBeNull();
     expect(one.querySelector('img.ks-home-hero-photo')).toBeNull();
     rerender(<Home/>);
     expect(fake.rpcCalls('player_photo_get')).toEqual([{p:'p1'}]);
@@ -156,7 +161,7 @@ describe('#1478 полноширинная карточка главной', () 
     await waitFor(()=>expect(fake.rpcCalls('player_photo_get')).toEqual([{p:'p1'}]));
     expect(one.querySelector('.ks-home-hero-photo')).toBeNull();
     expect(within(one).queryByText('17')).toBeNull();
-    expect(await within(one).findByText('осталось 2')).toBeVisible();
+    expect(await within(one).findByText('Еще 2 до бонуса')).toBeVisible();
   });
 
   it('нажатие открывает существующую портретную карточку и Назад возвращает к главным карточкам без повторного фонового запроса', async () => {
@@ -213,7 +218,24 @@ describe('#1478 полноширинная карточка главной', () 
       expect(container.querySelector('.ks-home-hero-photo')).toHaveAttribute('src','data:image/jpeg;base64,synthetic-after');
       expect(fake.rpcCalls('player_photo_remove')).toHaveLength(0);
     }
-    expect(fake.rpcCalls('player_photo_get').filter(a=>a.p===p1.id)).toHaveLength(2);
+    // One read per screen: home, profile header, existing card editor, returned profile header.
+    // Returning home still uses the existing callback, not a fifth background read.
+    expect(fake.rpcCalls('player_photo_get').filter(a=>a.p===p1.id)).toHaveLength(4);
+  });
+
+  it('Ф3.11: фон убран: на главной игрок без фона; без контура или при его сбое обычное фото', async () => {
+    seed();
+    const jpeg='data:image/jpeg;base64,test-synthetic-image', png='data:image/png;base64,cut';
+    vi.spyOn(photoCut,'cutPhoto').mockImplementation(async (_p,m)=>m?png:null);
+    for (const [answer,src] of [[()=>({mask:'MASK',rev:'r'}),png],[()=>({mask:null,rev:'r'}),jpeg],[()=>({error:{message:'сбой'}}),jpeg]] as const) {
+      fake.rpc.player_photo_mask_get=answer;
+      const {container,unmount}=render(<Home/>);
+      await waitFor(()=>expect(container.querySelector('.ks-home-hero-photo')).toHaveAttribute('src',src));
+      fireEvent.load(container.querySelector('.ks-home-hero-photo')!);
+      await waitFor(()=>expect(container.querySelector('.ks-home-hero[data-photo]')).not.toBeNull());
+      expect(container.querySelector('.ks-home-hero[data-cut]')!==null).toBe(src===png);
+      unmount();
+    }
   });
 
   it('детский обзор использует собственное расписание, сохраняет серию и перевод полей', async () => {

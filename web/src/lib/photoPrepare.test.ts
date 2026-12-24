@@ -1,7 +1,9 @@
 // Подготовка фото игрока (К2, Ф2.3; docs/PLAYER_PHOTO_ACCEPTANCE.md).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PHOTO_H, PHOTO_MAX_BYTES, PHOTO_W, PhotoError, preparePhoto, stripJpegMeta } from './photoPrepare';
+import { PHOTO_H, PHOTO_MAX_BYTES, PHOTO_W, PhotoError, clampCrop, defaultCrop, encodePhoto, openPhoto, stripJpegMeta, zoomCrop } from './photoPrepare';
 
+// как на экране: открыть файл и сохранить кадр по умолчанию
+const preparePhoto = async (f: File) => { const c = await openPhoto(f); return encodePhoto(c, defaultCrop(c.width, c.height)); };
 const file = (type = 'image/png') => new File(['x'], 'a.png', { type });
 let sizes: number[];
 const draws: number[][] = [];
@@ -44,11 +46,12 @@ describe('подготовка фото', () => {
     expect(atob(b64).length).toBe(1000);
     // квадрат 1200×1200 → окно 5:7: высота 1200, ширина 857,14, отступ по горизонтали 171,43
     expect(PHOTO_H).toBe(840);
-    expect(draws[0][0]).toBeCloseTo(171.43, 1);
-    expect(draws[0][1]).toBe(0);
-    expect(draws[0][2]).toBeCloseTo(857.14, 1);
-    expect(draws[0][3]).toBe(1200);
-    expect(draws[0].slice(4)).toEqual([0, 0, PHOTO_W, PHOTO_H]);
+    expect(draws[0]).toEqual([0, 0, 1200, 1200]); // фото целиком на рабочий холст
+    expect(draws[1][0]).toBeCloseTo(171.43, 1);
+    expect(draws[1][1]).toBe(0);
+    expect(draws[1][2]).toBeCloseTo(857.14, 1);
+    expect(draws[1][3]).toBeCloseTo(1200, 5);
+    expect(draws[1].slice(4)).toEqual([0, 0, PHOTO_W, PHOTO_H]);
   });
 
   it('Ф2.3: слишком большой файл пересохраняется с меньшим качеством', async () => {
@@ -93,5 +96,43 @@ describe('Ф2.10: служебные блоки JPEG (iPhone)', () => {
     for (const src of [[1, 2, 3], [], [0xff, 0xd8, 0xff], [0xff, 0xd8, 0xff, 0xe1, 0xff, 0xff, 1], [0xff, 0xd8, 0xff, 0xe1, 0, 0, 1, 1], [0xff, 0xd8, ...DQT]]) {
       expect([...stripJpegMeta(new Uint8Array(src))]).toEqual(src);
     }
+  });
+});
+
+describe('Ф2.11: кадр', () => {
+  it('б: высокое фото прижато к верху, широкое по центру, оба на весь размер', () => {
+    expect(defaultCrop(1000, 2000)).toEqual({ x: 0, y: 0, w: 1000 });
+    const wide = defaultCrop(2000, 1400);
+    expect(wide.w).toBeCloseTo(1000, 5);
+    expect(wide.x).toBeCloseTo(500, 5);
+    expect(wide.y).toBe(0);
+  });
+
+  it('в: кадр не выходит за край фото и не мельче масштаба 3', () => {
+    expect(clampCrop({ x: -50, y: 9999, w: 500 }, 1000, 2000)).toEqual({ x: 0, y: 1300, w: 500 });
+    expect(clampCrop({ x: 900, y: -5, w: 5000 }, 1000, 2000)).toEqual({ x: 0, y: 0, w: 1000 });
+    expect(clampCrop({ x: 0, y: 0, w: 1 }, 900, 2000).w).toBe(300);
+  });
+
+  it('в: масштаб сохраняет точку под пальцами', () => {
+    const c = { x: 200, y: 400, w: 600 };
+    const z = zoomCrop(c, 400, 0.25, 0.5, 1000, 2000);
+    expect(z.w).toBe(400);
+    expect(z.x + 0.25 * z.w).toBeCloseTo(c.x + 0.25 * c.w, 5);
+    expect(z.y + 0.5 * z.w * 1.4).toBeCloseTo(c.y + 0.5 * c.w * 1.4, 5);
+  });
+
+  it('г: в файл попадает ровно выбранный кадр', async () => {
+    const c = await openPhoto(file());
+    draws.length = 0;
+    await encodePhoto(c, { x: 100, y: 60, w: 500 });
+    expect(draws).toEqual([[100, 60, 500, 700, 0, 0, PHOTO_W, PHOTO_H]]);
+  });
+
+  it('огромное фото уменьшается при открытии, пропорция сохраняется', async () => {
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 6000, height: 8000, close: () => undefined }));
+    const c = await openPhoto(file());
+    expect(c.width * c.height).toBeLessThan(6_000_000);
+    expect(c.width / c.height).toBeCloseTo(0.75, 2);
   });
 });
