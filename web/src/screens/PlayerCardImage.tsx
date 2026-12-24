@@ -26,7 +26,7 @@ const canShareFiles = () => {
 
 type PhotoState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; photo: string | null; canEdit: boolean };
 
-export default function PlayerCardImage({ playerId, input, onBack }: { playerId: string; input: CardInput; onBack: () => void }) {
+export default function PlayerCardImage({ playerId, input, onBack, managedBack = false, onPhotoChange }: { playerId: string; input: CardInput; onBack: () => void; managedBack?: boolean; onPhotoChange?: (photo: string | null) => void }) {
   const [opts, setOpts] = useState<CardOpts>(() => loadCardOpts(playerId));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -76,6 +76,9 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
     })();
     return () => { live = false; };
   }, [playerId]);
+  const notifyPhoto = useRef(onPhotoChange);
+  notifyPhoto.current = onPhotoChange;
+  useEffect(() => { if (ph.status === 'ready' && loadedFor === playerId) notifyPhoto.current?.(ph.photo); }, [ph, loadedFor, playerId]);
   const photoUrl = ph.status === 'ready' && ph.photo && opts.photo ? `data:image/jpeg;base64,${ph.photo}` : null;
   const brand = useCardBrand(); // null, пока паспорт клуба грузится: чужое название на карточку не ставим (#1236 Т4)
   const cardKey = JSON.stringify([m, photoUrl, brand]);
@@ -198,7 +201,7 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
     <>
     <main className="page">
       <div style={{ marginBottom: 8 }}>
-        <BackNav onBack={onBack} />
+        <BackNav onBack={onBack} managed={managedBack} />
       </div>
       {preview ? (
         <img className="ks-pcard" src={preview} alt={cardAlt(m, photoUrl !== null)} />
