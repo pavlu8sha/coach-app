@@ -47,6 +47,7 @@ export const plural = (n: number) => trn(n, ['балл', 'балла', 'балл
 export function coachError(m: string): string {
   const map: [string, string][] = [
     ['forbidden', tr('Нет прав на это действие для выбранной группы.')],
+    ['visit price not set', tr('В клубе не задана цена разового визита. Администратор задает ее в «Настройках клуба».')],
     ['match is a draft', tr('Матч еще не опубликован: результат вносится после публикации.')],
     ['match is cancelled', tr('Матч отменен: результат не вносится.')],
     ['no training scheduled', tr('В этот день нет занятия по расписанию группы.')],
