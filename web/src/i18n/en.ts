@@ -697,6 +697,8 @@ export const EN: Record<string, string> = {
   'Отменить запрос': 'Cancel request',
   'Не удалось загрузить запросы': 'Could not load requests',
   'Статус привязки': 'Link status',
+  'История запросов ({n})': 'Request history ({n})',
+  'Активных запросов нет.': 'No active requests.',
   'Запросов пока нет': 'No requests yet',
   'Найдите ребенка и отправьте запрос на привязку.': 'Find your child and send a link request.',
   'Игрок': 'Player',
