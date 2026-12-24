@@ -79,7 +79,7 @@ $PSQL -q -d postgres -c "drop database if exists $db429"
 # Пакет второго клуба (#1236: 0359-0363, 0367, 0368, 0376-0384, 0387) пересоздаёт функции многих старых миграций.
 # Откат идёт от новых миграций к старым, поэтому откат старой миграции проверяется на базе без этого пакета;
 # откаты самого пакета проверяются ниже своими блоками.
-club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421|0423|0429|0425|0431|0432|0426|0439|0440|0446)_ ]]; }
+club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421|0423|0429|0425|0431|0432|0426|0439|0440|0446|0447)_ ]]; }
 preflight_partial() {  # $1 метка, $2 шаблон пропускаемых файлов (egrep), остальные аргументы: ожидаемые NOT_APPLIED строки
   local label=$1 skip=$2; shift 2
   local pdb="${DB}_pre"
@@ -502,6 +502,7 @@ preflight_partial "без 0421" '0421_club_owner_setup|0425_owner_access_fixes' 
 preflight_partial "без 0446" '0446_club_self_create' 0446_club_self_create
 preflight_partial "без 0425" '0425_owner_access_fixes' 0425_owner_access_fixes
 preflight_partial "без 0426" '0426_players_import' 0426_players_import
+preflight_partial "без 0447" '0447_club_export' 0447_club_export
 preflight_partial "без 0365" '0365_guardian_coverage' 0365_guardian_coverage
 # 0369 (#893, отмененные матчи вне сводки): на базе без нее строка 0369 дает NOT_APPLIED, preflight не падает.
 preflight_partial "без 0369" '0369_match_stats_not_cancelled' 0369_match_stats_not_cancelled
@@ -1461,6 +1462,8 @@ echo "== db/tests/concurrency_club_self_create.sh"
 DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_club_self_create.sh || fail=1
 echo "== db/tests/concurrency_players_import.sh"
 DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_players_import.sh || fail=1
+echo "== db/tests/concurrency_club_export.sh"
+DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_club_export.sh || fail=1
 echo "== db/tests/concurrency_payment_add.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_payment_add.sh || fail=1
 echo "== db/tests/concurrency_player_save.sh"
@@ -1614,6 +1617,17 @@ else echo "${out422:-}" | grep -E '^ *not ok|ERROR' || true; echo "not ok - roll
 $PSQL -q -d postgres -c "drop database if exists $rb422"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0432-coach-today-club.sql -f db/ops/rollback-0431-guest-visit-zero-amount.sql >/dev/null 2>&1 || { echo "not ok - rollback 0432 и 0431 перед 0422"; fail=1; }
 $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0422-session-moved-unscheduled.sql >/dev/null 2>&1 || { echo "not ok - rollback 0422 перед откатом 0387"; fail=1; }
+# Откат 0447 (выгрузка данных клуба): повторное применение и тест проходят. Затем 0447 снимается перед откатами пакета.
+st447() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0447_club_export" {print $3}'; }
+echo "== rollback 0447 (db/ops/rollback-0447-club-export.sql)"
+if [ "$(st447)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0447-club-export.sql >/dev/null 2>&1 && [ "$(st447)" = NOT_APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0447_club_export.sql >/dev/null 2>&1 && [ "$(st447)" = APPLIED ] \
+   && out447=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_club_export_test.sql 2>&1) \
+   && ! printf '%s\n' "$out447" | grep '^not ok' >/dev/null && printf '%s\n' "$out447" | grep '^ok' >/dev/null; then
+  echo "ok - rollback 0447 убрал выгрузку, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
+else echo "${out447:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0447 не отработал (0447=$(st447))"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0447-club-export.sql >/dev/null 2>&1 || { echo "not ok - rollback 0447 перед откатом 0426"; fail=1; }
 # Откат 0426 (загрузка игроков из таблицы): 0421 остается APPLIED; повторное применение и тест проходят. Затем 0426 снимается перед откатами пакета.
 st426() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
 echo "== rollback 0426 (db/ops/rollback-0426-players-import.sql)"
