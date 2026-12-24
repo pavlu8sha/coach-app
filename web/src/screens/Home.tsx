@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNav, useSubEntry } from '../nav';
 import { isFormerChild, loadMyChildren } from '../lib/myChildren';
 import { loadMyLinkRequests, loadPendingConsents, type PendingConsent } from '../lib/linkRequests';
 import FamilyUpcoming from './FamilyUpcoming';
+import AttendanceSeriesCard from './AttendanceSeriesCard';
 import ConsentAccept from './ConsentAccept';
 import { supabase } from '../lib/supabase';
 import { currentUserId } from '../lib/auth';
-import { Avatar, EmptyState, ListRow, Pill } from '../ui/components';
+import { ListRow, Pill } from '../ui/components';
 import { BackNav } from '../ui/nav';
 import Link, { HideWhen, useLinkPolicyOpen } from './Link';
 import LinkOnboarding from './LinkOnboarding';
@@ -18,6 +19,9 @@ import { hasQuarterData } from '../lib/quarterCard';
 import ParentCamps from './ParentCamps';
 import PlayerProfile from './PlayerProfile';
 import HomeworkFamily, { useHomeworkForFamily } from './HomeworkFamily';
+import PlayerCardImage from './PlayerCardImage';
+import HomePlayerHero from './HomePlayerHero';
+import { useHomeCards, type HomeCardData } from '../lib/homeCards';
 import { errMsg } from '../lib/coach';
 import { tr } from '../i18n';
 
@@ -32,24 +36,16 @@ interface Child {
 }
 
 // Карточка ребенка: имя, группа, сыгранные матчи и вход в профиль (баллы — во вкладке «Баллы» профиля). Других детей здесь нет.
-function ChildCard({ c, onProfile, onQuarter, onHomework }: { c: Child; onProfile: () => void; onQuarter: () => void; onHomework?: () => void }) {
-  const groupId = useId();
+function ChildCard({ c, data, onCard, onProfile, onQuarter, onHomework }: { c: Child; data?: HomeCardData; onCard: () => void; onProfile: () => void; onQuarter: () => void; onHomework?: () => void }) {
   return (
-    <section className="ks-card ks-kid" aria-label={c.name}>
-      <h2 className="ks-home-kid-heading">
-        <button type="button" className="ks-row ks-row-end-inline ks-home-kid-entry" onClick={onProfile} aria-label={tr('Профиль игрока: {name}', { name: c.name })} aria-describedby={c.group ? groupId : undefined}>
-          <Avatar name={c.name} />
-          <span className="ks-row-main">
-            <span className="ks-row-title">{c.name}</span>
-            {c.group && <span id={groupId} className="ks-row-sub">{c.group}</span>}
-          </span>
-          <span className="ks-chev" aria-hidden="true" />
-        </button>
-      </h2>
+    <section className="ks-home-hero-stack ks-kid" aria-label={c.name}>
+      <HomePlayerHero playerId={c.id} name={c.name} group={c.group} data={data} onCard={onCard} onProfile={onProfile}/>
+      <div className="ks-card">
       <dl className="ks-home-kid-stats">
         <div><dt>{tr('Сыгранные матчи')}</dt><dd>{c.played}</dd></div>
         <div><dt>{tr('Голы')}</dt><dd>{c.goals}</dd></div>
       </dl>
+      <AttendanceSeriesCard playerId={c.id} embedded />
       {c.quarter && (
         <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} onClick={onQuarter} aria-label={tr('Итоги: {period}, {name}', { period: quarterLabel(c.quarter), name: c.name })}>
           {tr('Итоги: {period}', { period: quarterLabel(c.quarter) })}
@@ -60,6 +56,7 @@ function ChildCard({ c, onProfile, onQuarter, onHomework }: { c: Child; onProfil
           {tr('Домашние задания')}
         </button>
       )}
+      </div>
     </section>
   );
 }
@@ -81,6 +78,8 @@ export default function Home({ isAdmin = false, onKids, onGuest, onChangeRole }:
   const campsEntry = useSubEntry('hm.camps'); // сборы родителя (#470, условие 49)
   const campsOpen = Boolean(campsEntry);
   const profileEntry = useSubEntry('hm.profile'); // профиль выбранного ребенка (#266, П1.1)
+  const cardEntry = useSubEntry('hm.card');
+  const { cards, updatePhoto } = useHomeCards((children ?? []).map(c => c.id), reload);
   const quarterEntry = useSubEntry('hm.quarter'); // итоги ребенка за 3 месяца (0397)
   const homeworkEntry = useSubEntry('hm.homework'); // домашние видеозадания выбранного ребенка (#265)
   const homework = useHomeworkForFamily();
@@ -173,7 +172,13 @@ export default function Home({ isAdmin = false, onKids, onGuest, onChangeRole }:
   if (error) return <Failure title={tr('Не удалось загрузить данные')} text={error} onRetry={retry} />;
   if (!children) return <Loading />;
   if (statusOpen) return <LinkStatus onBack={() => nav.back()} />;
-  if (profileEntry?.params.pid) return <PlayerProfile key={profileEntry.params.pid} playerId={profileEntry.params.pid} onBack={() => nav.back()} />;
+  if (cardEntry?.params.pid) {
+    const child = children.find(c => c.id === cardEntry.params.pid);
+    if (child && cards[child.id]) return <PlayerCardImage key={child.id} playerId={child.id} input={cards[child.id].input}
+      onBack={() => nav.back()} managedBack onPhotoChange={photo => updatePhoto(child.id, photo)} />;
+    if (child) return <PlayerProfile key={child.id} playerId={child.id} onBack={() => nav.back()} onPhotoChange={photo => updatePhoto(child.id, photo)} />;
+  }
+  if (profileEntry?.params.pid) return <PlayerProfile key={profileEntry.params.pid} playerId={profileEntry.params.pid} onBack={() => nav.back()} onPhotoChange={photo => updatePhoto(profileEntry.params.pid!, photo)} />;
   if (quarterEntry?.params.pid) return <ChildQuarter key={quarterEntry.params.pid} playerId={quarterEntry.params.pid} onBack={() => nav.back()} />;
   if (homeworkEntry?.params.pid) return <HomeworkFamily key={homeworkEntry.params.pid} playerId={homeworkEntry.params.pid} onBack={() => nav.back()} />;
   if (campsOpen) return <ParentCamps onBack={() => nav.back()} openSlug={campsEntry?.params.open ?? null} />;
@@ -213,7 +218,7 @@ export default function Home({ isAdmin = false, onKids, onGuest, onChangeRole }:
       <HideWhen hide={policyOpen}>
         <h1 className="family-home-heading">{children.length > 1 ? tr('Мои дети') : tr('Мой ребенок')}</h1>
         {children.map(c => (
-          <ChildCard c={c} key={c.id} onProfile={() => nav.push('hm.profile', { pid: c.id })} onQuarter={() => nav.push('hm.quarter', { pid: c.id })}
+          <ChildCard c={c} key={c.id} data={cards[c.id]} onCard={() => nav.push(cards[c.id] ? 'hm.card' : 'hm.profile', { pid: c.id })} onProfile={() => nav.push('hm.profile', { pid: c.id })} onQuarter={() => nav.push('hm.quarter', { pid: c.id })}
             onHomework={homework ? () => nav.push('hm.homework', { pid: c.id }) : undefined} />
         ))}
         {!isAdmin && !addMore && <FamilyUpcoming kids={children} />}
