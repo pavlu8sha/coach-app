@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import PlayerProgress, { progressAuthEvent, resetProgressCache } from './PlayerProgress';
 import PlayerProfile from './PlayerProfile';
+import PlayerCard from './PlayerCard';
+import Group from './Group';
 
 const mp = (player_id: string, played: boolean, rating: number | null, played_on: string, opponent = 'Динамо') => ({ match_id: `${player_id}${played_on}`, player_id, played, goals: 0, performance_rating: rating, matches: { played_on, opponent } });
 const day = (n: number) => { const t = new Date(); t.setUTCDate(t.getUTCDate() - n); return t.toISOString().slice(0, 10); };
@@ -130,5 +132,46 @@ describe('Прогресс: вкладка профиля (П1)', () => {
     expect(await screen.findByRole('heading', { name: 'Аня Петрова' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Прогресс' }));
     await waitFor(() => expect(screen.getByRole('region', { name: 'Оценки матчей' })).toBeInTheDocument());
+  });
+});
+
+describe('Прогресс у сотрудников (П8, #1088)', () => {
+  const player = { id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', group_name: 'U9', external_id: null, birth_date: null, status: 'active' } as never;
+  const row = () => { fake.db.players = [{ id: 'p1', created_at: '2026-09-01T00:00:00Z', ends_on: null, external_id: 'KS-0001' }]; }; // строка игрока обязательна (0248)
+
+  it('администратор: вкладка в карточке игрока; до нажатия ничего не грузится', async () => {
+    seed();
+    row();
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    const tab = await screen.findByRole('tab', { name: 'Прогресс' });
+    expect(fake.rpcCalls('player_tournament_ratings')).toHaveLength(0);
+    fireEvent.click(tab);
+    expect(within(await screen.findByRole('region', { name: 'Оценки матчей' })).getByText('A+')).toBeInTheDocument();
+    expect(fake.rpcCalls('player_tournament_ratings')).toEqual([{ p: 'p1' }]);
+  });
+
+  it('тренер: кнопка в карточке игрока своей группы открывает и скрывает прогресс, карточка не пропадает', async () => {
+    seed();
+    fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' }];
+    render(<Group groups={[{ id: 'g1', name: 'U9' }]} />);
+    fireEvent.click(await screen.findByText('Иванов Петр'));
+    const button = await screen.findByRole('button', { name: 'Прогресс' });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(fake.rpcCalls('player_tournament_ratings')).toHaveLength(0);
+    fireEvent.click(button);
+    expect(within(await screen.findByRole('region', { name: 'Оценки матчей' })).getByText('A+')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Ручные баллы' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Скрыть прогресс' }));
+    expect(screen.queryByRole('region', { name: 'Оценки матчей' })).toBeNull();
+  });
+
+  it('отказ базы — ошибка с повтором, а не «оценок нет»', async () => {
+    seed();
+    row();
+    fake.rpc.player_tournament_ratings = () => ({ error: { message: 'forbidden', code: '42501' } });
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Прогресс' }));
+    expect(await screen.findByText('Не удалось загрузить прогресс')).toBeInTheDocument();
+    expect(screen.queryByText('Оценок пока нет')).toBeNull();
   });
 });

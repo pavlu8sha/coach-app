@@ -12,10 +12,12 @@ const PHOTO_BY_KIT = new Map([
   ['термобелье', 'kit-thermal'], ['термобель\u0451', 'kit-thermal'], ['шапка', 'kit-beanie'],
 ]);
 
+export const equipmentPhotoKey = (kit: string) => PHOTO_BY_KIT.get(kit.trim().replace(/\s+/g, ' ').toLowerCase());
+
 function ProductPhoto({ kit }: { kit: string }) {
   const [failed, setFailed] = useState(false);
   // Only bundled product photos: legacy club_photos has a global key, not a club-scoped override.
-  const key = PHOTO_BY_KIT.get(kit.trim().replace(/\s+/g, ' ').toLowerCase());
+  const key = equipmentPhotoKey(kit);
   return <span className="ks-shop-photo">
     {key && !failed
       ? <img src={defaultPhoto(key)} alt="" loading="lazy" onError={() => setFailed(true)} />
@@ -23,13 +25,16 @@ function ProductPhoto({ kit }: { kit: string }) {
   </span>;
 }
 
-export function ParentEquipmentCatalog({ kits, sizes, value, onPick, label, initiallyOpen }: {
+export function ParentEquipmentCatalog({ kits, sizes, value, onPick, label, initiallyOpen, selected, allowMissingSizes = false, sizesUnknown = false }: {
   kits: { kit: string; priceText: string }[];
   sizes: Record<string, string[]>;
   value: string;
   onPick: (kit: string) => void;
   label: string;
   initiallyOpen: boolean;
+  selected?: readonly string[];
+  allowMissingSizes?: boolean;
+  sizesUnknown?: boolean;
 }) {
   const [open, setOpen] = useState(initiallyOpen);
   if (kits.length === 0) return null;
@@ -37,13 +42,15 @@ export function ParentEquipmentCatalog({ kits, sizes, value, onPick, label, init
     <summary>{tr('Каталог с фото')}</summary>
     <div className="ks-shop-grid" role="group" aria-label={tr("Каталог: {x}", { x: label })}>
       {kits.map(({ kit, priceText }) => {
-        const unavailable = !sizes[kit]?.length && kit !== value;
+        const missing = !sizesUnknown && !sizes[kit]?.length;
+        const pressed = selected ? selected.includes(kit) : kit === value;
+        const unavailable = missing && !allowMissingSizes && !pressed;
         return (
-          <button key={kit} type="button" className="ks-shop-product" aria-pressed={kit === value} disabled={unavailable} onClick={() => onPick(kit)}>
+          <button key={kit} type="button" className="ks-shop-product" aria-pressed={pressed} disabled={unavailable} onClick={() => onPick(kit)}>
             <ProductPhoto kit={kit} />
             <span className="ks-shop-product-name">{tr(kit)}</span>
             <b>{priceText}</b>
-            {unavailable && <small className="ks-muted">{tr('Размеры не заданы')}</small>}
+            {missing && <small className="ks-muted">{tr('Размеры не заданы')}</small>}
           </button>
         );
       })}
