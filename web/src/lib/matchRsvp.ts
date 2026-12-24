@@ -43,6 +43,15 @@ export function parseFee(input: string): { value: number | null } | { error: str
   }
   return { value };
 }
+/**
+ * Сумма при наборе (#887): цифровая клавиатура на русском языке дает запятую, она становится точкой, а не пропадает («12,5» не 125).
+ * Остаются цифры, одна точка и две цифры после нее; «1,250.50» из буфера читается как 1250.50.
+ */
+export function moneyTyping(raw: string): string {
+  const s = /^\s*\d{1,3}(,\d{3})+\.\d*\s*$/.test(raw) ? raw.replaceAll(',', '') : raw.replaceAll(',', '.');
+  const [whole, ...rest] = s.replace(/[^\d.]/g, '').split('.');
+  return whole.slice(0, 7) + (rest.length ? `.${rest.join('').slice(0, 2)}` : '');
+}
 /** «30 ₾» с неразрывным пробелом (кошелек не переносится на следующую строку) */
 export const feeText = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)}\u00a0${currencySign()}`;
 /** Взнос допустим у товарищеского матча, игры без события и игры кубка; у чемпионата и фестиваля он на событие */
