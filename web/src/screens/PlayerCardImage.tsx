@@ -8,7 +8,8 @@ import CardBackView from './CardBackView';
 import { errMsg } from '../lib/coach';
 import { inTelegram } from '../lib/telegram';
 import { useClubColor } from '../ui/telegram-theme';
-import { PhotoError, photoFailText, preparePhoto } from '../lib/photoPrepare';
+import { PhotoError, encodePhoto, openPhoto, photoFailText, type PhotoCrop } from '../lib/photoPrepare';
+import PhotoFrame from './PhotoFrame';
 import { CARD_THEMES, cardAlt, cardFileName, cardModel, loadCardOpts, renderCardPng, saveCardOpts, type CardInput, type CardOpts, type CardTheme } from '../lib/playerCard';
 import { tr } from '../i18n';
 const tbilisiToday = () => clubDay();
@@ -38,6 +39,7 @@ export default function PlayerCardImage({ playerId, input, onBack, managedBack =
   const [phBusy, setPhBusy] = useState(false);
   const [phError, setPhError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [framing, setFraming] = useState<HTMLCanvasElement | null>(null); // выбранный файл, пока родитель ставит кадр (Ф2.11)
   const [loadedFor, setLoadedFor] = useState(playerId);
   const curPlayer = useRef(playerId); // актуальный игрок: поздний ответ прежнего не применяется
   curPlayer.current = playerId;
@@ -49,7 +51,7 @@ export default function PlayerCardImage({ playerId, input, onBack, managedBack =
     savedRef.current = next;
     setSaved(next);
   };
-  if (loadedFor !== playerId) { setLoadedFor(playerId); setPhBusy(false); setPhError(null); setPh({ status: 'loading' }); setOpts(loadCardOpts(playerId)); setPreview(null); setPreviewFailed(false); if (savedRef.current) { URL.revokeObjectURL(savedRef.current); savedRef.current = null; } setSaved(null); setBackUrl(null); }
+  if (loadedFor !== playerId) { setLoadedFor(playerId); setPhBusy(false); setPhError(null); setFraming(null); setPh({ status: 'loading' }); setOpts(loadCardOpts(playerId)); setPreview(null); setPreviewFailed(false); if (savedRef.current) { URL.revokeObjectURL(savedRef.current); savedRef.current = null; } setSaved(null); setBackUrl(null); }
   const color = useClubColor();
   const m = { ...cardModel(input, opts, tbilisiToday()), color };
   const allOn = cardModel(input, { ...opts, number: true, position: true, group: true, year: true }, tbilisiToday()); // что есть у игрока независимо от переключателей карточки
@@ -101,23 +103,40 @@ export default function PlayerCardImage({ playerId, input, onBack, managedBack =
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cardKey, ph.status]);
-  const upload = async (f: File | undefined) => {
+  const photoFail = (e: unknown) => (e instanceof PhotoError ? photoFailText[e.kind] : tr('Не удалось сохранить фото. Попробуйте еще раз.'));
+  const choose = async (f: File | undefined) => {
     if (!f) return;
     const forId = playerId;
     const stale = () => curPlayer.current !== forId;
     setPhBusy(true);
     setPhError(null);
     try {
-      const photo = await preparePhoto(f);
+      const photo = await openPhoto(f);
+      if (!stale()) setFraming(photo);
+    } catch (e) {
+      if (!stale()) setPhError(photoFail(e));
+    } finally {
+      if (!stale()) setPhBusy(false);
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
+  const upload = async (source: HTMLCanvasElement, crop: PhotoCrop) => {
+    const forId = playerId;
+    const stale = () => curPlayer.current !== forId;
+    setPhBusy(true);
+    setPhError(null);
+    try {
+      const photo = await encodePhoto(source, crop);
+      if (stale()) return;
       const r = await supabase.rpc('player_photo_set', { p: forId, photo });
       if (stale()) return;
       if (r.error) return setPhError(errMsg(r.error));
       setPh(prev => ({ status: 'ready', photo, canEdit: prev.status === 'ready' ? prev.canEdit : true }));
+      setFraming(null);
     } catch (e) {
-      if (!stale()) setPhError(e instanceof PhotoError ? photoFailText[e.kind] : tr('Не удалось сохранить фото. Попробуйте еще раз.'));
+      if (!stale()) setPhError(photoFail(e));
     } finally {
       if (!stale()) setPhBusy(false);
-      if (fileRef.current) fileRef.current.value = '';
     }
   };
   const removePhoto = async () => {
@@ -179,6 +198,8 @@ export default function PlayerCardImage({ playerId, input, onBack, managedBack =
     { k: 'group', label: tr('Группа') },
     { k: 'year', label: tr('Год рождения') },
   ];
+
+  if (framing) return <PhotoFrame photo={framing} busy={phBusy} error={phError} onSave={c => void upload(framing, c)} onBack={() => { setFraming(null); setPhError(null); }} />;
 
   if (saved) {
     return (
@@ -247,7 +268,7 @@ export default function PlayerCardImage({ playerId, input, onBack, managedBack =
         {ph.status === 'ready' && ph.canEdit && (
           <>
             <p className="muted">{tr('В приложении фото видят ребенок, родители с доступом к его профилю, администратор клуба и тренер его группы. По публичной ссылке фото видно, только если для нее включено поле «Фото».')}</p>
-            <input ref={fileRef} type="file" accept="image/*" aria-label={tr('Выбрать фото')} hidden onChange={e => void upload(e.target.files?.[0])} />
+            <input ref={fileRef} type="file" accept="image/*" aria-label={tr('Выбрать фото')} hidden onChange={e => void choose(e.target.files?.[0])} />
             <div className="ks-pcard-actions">
               <button type="button" className="ks-btn secondary" disabled={phBusy} onClick={() => fileRef.current?.click()}>{ph.photo ? tr('Заменить фото') : tr('Добавить фото')}</button>
               {ph.photo && <button type="button" className="ks-btn secondary" disabled={phBusy} onClick={() => void removePhoto()}>{tr('Удалить фото')}</button>}

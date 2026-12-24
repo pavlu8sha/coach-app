@@ -29,6 +29,7 @@ beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => ctx) as never);
   vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(((cb: (b: Blob | null) => void) => toBlobImpl(cb)) as never);
   vi.stubGlobal('Image', class { onload: () => void = () => {}; onerror: () => void = () => {}; src = ''; constructor() { Object.defineProperty(this, 'src', { set: (v: string) => { Object.defineProperty(this, 'src', { value: v, writable: true }); queueMicrotask(() => (v.startsWith('data:') ? this.onload() : this.onerror())); }, configurable: true }); } });
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   URL.createObjectURL = vi.fn(() => 'blob:card');
   URL.revokeObjectURL = vi.fn();
   clicks.length = 0;
@@ -365,6 +366,7 @@ describe('фото в карточке', () => {
     open();
     await screen.findByRole('button', { name: 'Добавить фото' });
     pick(pngFile());
+    fireEvent.click(await screen.findByRole('button', { name: 'Сохранить фото' }));
     await waitFor(() => expect(screen.getByRole('img', { name: /с фото$/ })).toBeInTheDocument());
     expect(calls).toHaveLength(1);
     expect((calls[0] as { p: string }).p).toBe('p1');
@@ -387,9 +389,71 @@ describe('фото в карточке', () => {
     open();
     await screen.findByRole('button', { name: 'Добавить фото' });
     pick(pngFile());
+    fireEvent.click(await screen.findByRole('button', { name: 'Сохранить фото' }));
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).not.toMatch(/duplicate key|23505/);
     expect(screen.queryByRole('img', { name: /с фото$/ })).toBeNull();
+  });
+
+  it('Ф2.11а/е: выбор файла открывает кадр, без «Сохранить» ничего не уходит; системная «Назад» возвращает прежнее фото', async () => {
+    fake.rpc.player_photo_get = () => ({ photo: b64, can_edit: true });
+    open();
+    await screen.findByRole('button', { name: 'Заменить фото' });
+    pick(pngFile());
+    expect(await screen.findByRole('group', { name: 'Рамка карточки' })).toBeInTheDocument();
+    await act(async () => {}); // рамка уже нарисована, но ее «Назад» регистрирует эффект: без ожидания изредка срабатывал обработчик прежнего экрана
+    act(() => { backStack().invoke(); });
+    expect(await screen.findByRole('button', { name: 'Заменить фото' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Рамка карточки' })).toBeNull();
+    await waitFor(() => expect(screen.getByRole('img', { name: /с фото$/ })).toBeInTheDocument());
+    expect(fake.rpcCalls('player_photo_set')).toHaveLength(0);
+  });
+
+  it('Ф2.11ж: после ошибки сервера кадр остается, повтор сохраняет', async () => {
+    fake.rpc.player_photo_set = () => ({ error: { message: 'bad photo' } });
+    open();
+    await screen.findByRole('button', { name: 'Добавить фото' });
+    pick(pngFile());
+    const zoom = await screen.findByRole('slider', { name: 'Масштаб' });
+    fireEvent.change(zoom, { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить фото' }));
+    await screen.findByRole('alert');
+    expect(Number((screen.getByRole('slider', { name: 'Масштаб' }) as HTMLInputElement).value)).toBeCloseTo(2, 1);
+    fake.rpc.player_photo_set = () => ({ size_bytes: 1 });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить фото' }));
+    expect(await screen.findByRole('button', { name: 'Заменить фото' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('Ф2.11ж: «Назад» во время медленного сохранения не закрывает кадр; после ошибки сети повтор с тем же кадром', async () => {
+    let fail!: () => void;
+    fake.rpc.player_photo_set = () => new Promise((_ok, no) => { fail = () => no(new TypeError('Failed to fetch')); });
+    open();
+    await screen.findByRole('button', { name: 'Добавить фото' });
+    pick(pngFile());
+    fireEvent.change(await screen.findByRole('slider', { name: 'Масштаб' }), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить фото' }));
+    await waitFor(() => expect(fake.rpcCalls('player_photo_set')).toHaveLength(1));
+    act(() => { backStack().invoke(); }); // кнопка «Назад» Telegram
+    expect(screen.getByRole('button', { name: 'Сохраняю фото…' })).toBeDisabled();
+    await act(async () => fail());
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(Number((screen.getByRole('slider', { name: 'Масштаб' }) as HTMLInputElement).value)).toBeCloseTo(2, 1);
+    fake.rpc.player_photo_set = () => ({ size_bytes: 1 });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить фото' }));
+    expect(await screen.findByRole('button', { name: 'Заменить фото' })).toBeInTheDocument();
+    const [first, second] = fake.rpcCalls('player_photo_set');
+    expect(second).toEqual(first);
+  });
+
+  it('Ф2.11з: смена игрока закрывает кадр', async () => {
+    const { rerender } = open();
+    await screen.findByRole('button', { name: 'Добавить фото' });
+    pick(pngFile());
+    await screen.findByRole('group', { name: 'Рамка карточки' });
+    rerender(<PlayerCardImage playerId="p2" input={input} onBack={() => {}} />);
+    expect(screen.queryByRole('group', { name: 'Рамка карточки' })).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Добавить фото' })).toBeEnabled();
   });
 
   it('Ф2.4: «Удалить фото» убирает фото', async () => {
@@ -442,6 +506,7 @@ describe('фото в карточке', () => {
     const { rerender } = open();
     await screen.findByRole('button', { name: 'Добавить фото' });
     pick(pngFile());
+    fireEvent.click(await screen.findByRole('button', { name: 'Сохранить фото' }));
     await waitFor(() => expect(fake.rpcCalls('player_photo_set')).toHaveLength(1));
     rerender(<PlayerCardImage playerId="p2" input={input} onBack={() => {}} />);
     await screen.findByRole('button', { name: 'Добавить фото' });
