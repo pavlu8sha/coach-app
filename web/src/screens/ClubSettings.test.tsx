@@ -26,6 +26,33 @@ describe('Настройки клуба (#339)', () => {
     expect(within(card(/Мест на вратарском занятии/)).getByRole('textbox')).toHaveValue('7');
   });
 
+  it('срок отмены записи стоит в «Занятиях», цены разовых посещений — в «Ценах» (#1106)', async () => {
+    render(<ClubSettings />);
+    const cancel = await screen.findByText(/За сколько часов до занятия/);
+    const section = (title: string) => screen.getByRole('heading', { name: title }).closest('section') as HTMLElement;
+    expect(section('Занятия')).toContainElement(cancel);
+    expect(within(card(/За сколько часов до занятия/)).getByRole('textbox')).toHaveValue('0');
+    expect(within(section('Цены')).getByText(/Разовый визит гостя/)).toBeInTheDocument();
+    expect(within(section('Цены')).getByText(/Визит игрока без абонемента/)).toBeInTheDocument();
+    expect(within(card(/Разовый визит гостя/)).getByRole('textbox')).toHaveValue('15');
+    expect(within(card(/Визит игрока без абонемента/)).getByRole('textbox')).toHaveValue('20');
+  });
+
+  it('срок отмены: сохраняет целые часы, дробное, отрицательное и слишком большое число не принимает (#1106)', async () => {
+    render(<ClubSettings />);
+    await screen.findByText(/За сколько часов до занятия/);
+    const c = () => within(card(/За сколько часов до занятия/));
+    for (const [bad, text] of [['1.5', 'Нужно целое число.'], ['-1', 'Не меньше 0.'], ['169', 'Не больше 168.']]) {
+      fireEvent.change(c().getByRole('textbox'), { target: { value: bad } });
+      fireEvent.click(c().getByRole('button', { name: 'Сохранить' }));
+      expect(await c().findByText(text)).toBeInTheDocument();
+      expect(fake.rpcCalls('club_setting_write')).toHaveLength(0);
+    }
+    fireEvent.change(c().getByRole('textbox'), { target: { value: '24' } });
+    fireEvent.click(c().getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(fake.rpcCalls('club_setting_write')).toEqual([{ expected_club: 'c1', setting_key: 'booking.cancelHours', setting_scope: '', setting_value: '24' }]));
+  });
+
   it('показывает предупреждение о сохраненном значении вне границ', async () => {
     fake.db.club_settings = [{ club_id: 'c1', key: 'payments.nextMonthDay', scope: '', value: '40' }];
     render(<ClubSettings />);
@@ -164,7 +191,7 @@ describe('Настройки клуба (#339)', () => {
     const section = await screen.findByRole('region', { name: 'Уведомления' });
     expect(within(section).getByRole('heading', { name: 'Кэмпы', level: 3 })).toBeInTheDocument();
     expect(within(section).getByRole('switch', { name: 'Включить уведомления' })).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getAllByRole('switch')).toHaveLength(10);
+    expect(screen.getAllByRole('switch')).toHaveLength(11);
     expect(within(section).getByRole('switch', { name: 'Включить уведомления о передаче наличных' })).toHaveAttribute('aria-checked', 'false');
     expect(within(section).queryByText(/Пока действует общая настройка/)).toBeNull();
     expect(fake.rpcCalls('club_setting_write')).toEqual([]);
@@ -361,6 +388,7 @@ describe('История настроек', () => {
 
   // Условия notify-toggles-2026-12-22 (Н1-Н6): все уведомления включаются переключателем в приложении.
   const ALL_FLAGS: [string, string, string][] = [
+    ['payments.thanks', 'Включить «Спасибо» за оплату', 'Спасибо за оплату абонемента'],
     ['camps.notify', 'Включить прочие уведомления по кэмпам', 'Прочие уведомления по кэмпам'],
     ['booking.notify', 'Включить уведомления о записи на занятия', 'Уведомления о записи на занятия'],
     ['schedule.notify', 'Включить уведомления об изменении тренировки', 'Уведомления об изменении тренировки'],
@@ -375,9 +403,9 @@ describe('История настроек', () => {
     render(<ClubSettings />);
     const section = await screen.findByRole('region', { name: 'Уведомления' });
     const switches = within(section).getAllByRole('switch');
-    expect(switches).toHaveLength(10);
+    expect(switches).toHaveLength(11);
     for (const sw of switches) expect(sw).toHaveAttribute('aria-checked', 'false');
-    for (const h of ['Кэмпы', 'Передача наличных', 'Запись на занятия', 'Расписание', 'Тренеры', 'Экипировка'])
+    for (const h of ['Оплаты', 'Кэмпы', 'Передача наличных', 'Запись на занятия', 'Расписание', 'Тренеры', 'Экипировка'])
       expect(within(section).getByRole('heading', { name: h, level: 3 })).toBeInTheDocument();
     expect(fake.rpcCalls('club_setting_write')).toEqual([]);
     expect(fake.writes('club_settings', 'upsert')).toEqual([]);

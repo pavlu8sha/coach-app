@@ -68,7 +68,7 @@ export default function CashDesk({ mainAdmin = true }: { mainAdmin?: boolean } =
       <CashDayList day={day} onDayChange={setDay} cashDay={cashDay} retry={retry} cancelPay={cancelPay} changeMethod={mainAdmin ? changeMethod : undefined} />
       {dialog}
       <p className="ks-muted" style={{ fontSize: 13 }}>{mainAdmin
-        ? tr('В списке оплаты за день: абонементы, сборы, экипировка и занятия. У оплаты абонемента через «⋯» можно изменить способ или отменить ее; остальные оплаты отменяются в своих разделах.')
+        ? tr('В списке оплаты за день: абонементы, сборы, экипировка и занятия. Через «⋯» можно изменить способ оплаты, а оплату абонемента еще и отменить. Остальные оплаты отменяются в своих разделах.')
         : tr('В списке оплаты за день: абонементы, сборы, экипировка и занятия. Оплату абонемента можно отменить через «⋯»; остальные оплаты отменяются в своих разделах.')}</p>
     </main>
   );

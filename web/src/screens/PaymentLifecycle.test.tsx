@@ -4,7 +4,7 @@ import { fireEvent, render as rtlRender, screen, waitFor, within } from '@testin
 import { describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import { PlayerDues } from './CashDesk';
-import { gel } from './MonthPayments';
+import { formatGroupedClubAmount as gel } from '../lib/currency';
 import Payments from './Payments';
 
 const render = (ui: ReactNode) => rtlRender(ui, { wrapper: CashTestScope });

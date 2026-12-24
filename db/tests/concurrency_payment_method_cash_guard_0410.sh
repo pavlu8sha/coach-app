@@ -47,6 +47,8 @@ race() {
   local label=$1 first_user=$2 first_sql=$3 second_user=$4 second_sql=$5 expected=$6
   local fifo="$tmp/fifo" fd ready=false blocked=false rc
   rm -f "$fifo"; mkfifo "$fifo"
+  # #1540: очистить до запуска. Фоновый psql обнуляет файл не сразу, и FIRST_READY прошлой гонки принимался за готовность этой.
+  : >"$tmp/first"; : >"$tmp/second"
   exec {fd}<>"$fifo"
   PGAPPNAME="0410_first_$label" q <"$fifo" >"$tmp/first" 2>&1 & A=$!
   { as "$first_user"; printf 'begin;\n%s\n\\echo FIRST_READY\n' "$first_sql"; } >&"$fd"
@@ -58,7 +60,7 @@ race() {
   [[ "$ready" = true ]] || { cat "$tmp/first"; echo "not ok - $label first statement did not complete"; exit 1; }
   { as "$second_user"; printf '%s\n' "$second_sql"; } | PGAPPNAME="0410_second_$label" q >"$tmp/second" 2>&1 & B=$!
   for _ in {1..300}; do
-    if [[ "$(q -c "select exists (select 1 from pg_stat_activity s join pg_stat_activity f on f.application_name='0410_first_$label' where s.application_name='0410_second_$label' and f.pid=any(pg_blocking_pids(s.pid)))")" = t ]]; then blocked=true; break; fi
+    if [[ "$(q -c "select exists (select 1 from pg_stat_activity s join pg_stat_activity f on f.application_name='0410_first_$label' where s.datname=current_database() and s.application_name='0410_second_$label' and f.pid=any(pg_blocking_pids(s.pid)))")" = t ]]; then blocked=true; break; fi
     kill -0 "$B" 2>/dev/null || break
     sleep .02
   done

@@ -1,5 +1,6 @@
 -- pgTAP: игрок «за визит» на тренировке чужой группы платит 20 ₾ (миграция 0201). Условия: docs/PAY_PER_VISIT_GUEST_ACCEPTANCE.md. Фикстуры вымышленные.
 begin;
+alter table club_settings drop constraint if exists club_settings_booking_values; -- 0445: здесь проверяется защита самой функции цены от неверного значения
 create extension if not exists pgtap;
 select plan(23);
 

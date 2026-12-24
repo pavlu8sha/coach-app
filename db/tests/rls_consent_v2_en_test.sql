@@ -62,7 +62,8 @@ update consent_versions set coach_contacts = false where version = 'lawyer-2026-
 select lives_ok(:'migration', 'В6: миграция применяется повторно без ошибок');
 select is((select count(*)::int from consent_versions where version in ('lawyer-2026-11-v2', 'lawyer-2026-11-v2-en') and active and coach_contacts), 2, 'В6: после повторного применения v2 и v2-en снова active и с контактами');
 select is(pf_applied('0285_consent_lawyer_v2_en'), true, 'В6: preflight после повторного применения: применена');
-select is((select count(*)::int from consent_versions where version like 'lawyer-2026-11-v2%'), 2, 'В6: дублей версий нет');
+-- 0399 добавляет lawyer-2026-11-v2-ka: ее проверяет rls_consent_v2_ka_test.sql.
+select is((select count(*)::int from consent_versions where version in ('lawyer-2026-11-v2', 'lawyer-2026-11-v2-en')), 2, 'В6: дублей версий нет');
 select is((select active and coach_contacts from consent_versions where version = 'lawyer-2026-11-v1'), true, 'В6: v1 не тронута');
 select as_user(tx(24));
 select lives_ok($$select request_link(tx(31), 'lawyer-2026-11-v2')$$, 'В6: запрос с v2 снова принимается');

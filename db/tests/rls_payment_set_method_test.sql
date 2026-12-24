@@ -65,6 +65,8 @@ reset role;
 select is((select count(*) from audit_log where action = 'payment_correct')::int, (select v::int + 1 from snap where k = 'audit'), 'У7: повтор не пишет второй раз в журнал');
 
 -- У6: без триггера журнала функция отказывает, а не правит молча
+-- Отложенный триггер «Спасибо» (0437) не дает менять таблицу, пока его события ждут.
+set constraints all immediate;
 alter table payments disable trigger payments_history_audit;
 select as_user('00000000-0000-0000-0000-0000000016a1');
 select throws_ok($$select payment_set_method('00000000-0000-0000-0000-0000001600a3', 'Перевод', 'Наличные')$$, '55000', 'payment history audit not installed', 'У6: без триггера журнала функция отказывает');

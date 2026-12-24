@@ -41,7 +41,7 @@ export const addDays = (iso: string, n: number) => {
 /** День недели 1 (пн) … 7 (вс), как weekday в расписании. */
 export const isoDow = (iso: string) => ((new Date(iso + 'T12:00:00').getDay() + 6) % 7) + 1;
 export const hm = (t: string | null) => (t ? t.slice(0, 5) : '');
-export const plural = (n: number) => trn(n, ['балл', 'балла', 'баллов'], ['point', 'points']);
+export const plural = (n: number) => trn(n, ['балл', 'балла', 'баллов'], ['point', 'points'], 'ქულა');
 
 /** Понятный текст по ошибке функций базы (миграции 0018–0020); неизвестная ошибка — «Нет связи» или общий текст, сырое сообщение не показывается. */
 export function coachError(m: string): string {
@@ -63,6 +63,7 @@ export function coachError(m: string): string {
     ['date and time required', tr('Укажите время начала занятия.')],
     ['invalid class', tr('Выберите тип занятия: перенос или внеплановое.')],
     ['session has marks', tr('На занятии уже есть отметки, гости или визиты: удалить его нельзя. Если перенос привязан не к той тренировке, нажмите «Другой день».')],
+    ['session changed', tr('Занятие уже изменили или удалили в другом окне. Список обновлен: проверьте и повторите.')],
     ['only moved sessions', tr('Привязать к другому дню можно только перенос.')],
     ['only special sessions', tr('Этим действием удаляются только перенесенные и внеплановые занятия.')],
     ['training_cancelled', tr('Тренировка в этот день отменена. Верните обычное время в «Изменить время на этот день», чтобы отмечать посещаемость.')],

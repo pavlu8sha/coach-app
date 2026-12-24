@@ -29,6 +29,7 @@ q -f db/tests/setup_local.sql
 q -c "alter default privileges in schema public grant execute on functions to anon, authenticated, service_role" \
   -c "alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated, service_role"
 for f in db/migrations/*.sql; do
+  [[ "$f" =~ /(0435|0436)_ ]] && continue # требуют 0422, она пропускается ниже
   [[ "$f" == "$migration" ]] && continue
   # 0406 переписывает parent_dues поверх тела 0351 и без 0351 не применяется; её отдельно проверяет rls_guest_visit_waived_debt_test.sql.
   [[ "$f" == db/migrations/0406_guest_visit_waived_debt.sql ]] && continue

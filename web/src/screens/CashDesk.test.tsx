@@ -609,7 +609,8 @@ describe('«Прием оплат»: платежи дня', () => {
     render(<CashDesk />);
     await screen.findByRole('heading', { name: /Внесено сегодня.*40 ₾/ });
     expect(screen.getByText('Экипировка: Форма + Куртка, Перевод')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Действия: Иванов Петр' })).not.toBeInTheDocument();
+    fireEvent.click(rowMenu()); // 0442: способ меняется у любой оплаты, отмена остается в своем разделе
+    expect(screen.queryByRole('menuitem', { name: 'Отменить оплату' })).toBeNull();
   });
 
   it('взнос матча попадает в «Внесено» с датой и соперником', async () => {
