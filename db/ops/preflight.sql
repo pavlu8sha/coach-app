@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0451 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0453 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1590,6 +1590,12 @@ with m(migration, applied) as (values
     and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.ind_holiday_check(date,date)'), to_regprocedure('public.ind_holiday_rows(uuid,date,date)'))
         and p.prosecdef and not has_function_privilege('authenticated', p.oid, 'execute')) = 2
   ), false)),
+  ('0448_coach_week', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.coach_week(uuid,boolean)')
+        and position('src.named' in p.prosrc) > 0 -- первая версия файла не показывала тренеру замены перенесенное занятие
+        and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute'))
+  ), false)),
   ('0411_coach_squad_read', coalesce((
     exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.coach_squad(uuid,uuid)')
       and (select pg_catalog.count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='coach_squad')=1
@@ -1765,7 +1771,7 @@ with m(migration, applied) as (values
     and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.player_card_link_create(uuid,jsonb)') and prosrc like '%show_photo%')
     and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.player_card_link_get(uuid)') and prosrc like '%show_photo%')
   )),
-  ('0451_parent_debt_status', coalesce((
+  ('0453_parent_debt_status', coalesce((
     select p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
       and p.prosrc like '%public.my_children()%' and p.prosrc like '%public.parent_debts()%'
       and p.prosrc like '%public.parent_dues_with_payment_status()%' and p.prosrc like '%parent_debt_enabled%'
@@ -1968,8 +1974,8 @@ overrides(migration, status) as (
     when coalesce((select applied from m where migration='0389_player_card_link_photo'),false) then 'APPLIED'
     when exists (select from pg_catalog.pg_attribute where attrelid = to_regclass('public.player_card_links') and attname = 'show_photo' and not attisdropped) then 'UNKNOWN'
     else 'NOT_APPLIED' end
-  union all select '0451_parent_debt_status', case
-    when coalesce((select applied from m where migration='0451_parent_debt_status'),false) then 'APPLIED'
+  union all select '0453_parent_debt_status', case
+    when coalesce((select applied from m where migration='0453_parent_debt_status'),false) then 'APPLIED'
     when to_regprocedure('public.parent_debt_status()') is not null then 'UNKNOWN'
     else 'NOT_APPLIED' end
   union all select '0449_player_photo_mask', case

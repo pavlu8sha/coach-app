@@ -50,6 +50,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         ('public.coach_today_schedule(text)'),
         ('public.coach_history(date)'),
         ('public.coach_today_club(uuid,text)'),
+        -- 0448: неделя тренера, только чтение расписания своего клуба (без пользователя отказ 42501).
+        ('public.coach_week(uuid,boolean)'),
         ('public.coach_squad(uuid,uuid)'),
         -- 0385: только цвет клуба вошедшего, без остальных настроек.
         ('public.club_brand_color()'),
@@ -65,7 +67,7 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         ('public.trainer_names()'), ('public.trainer_options()'), ('public.trainer_set_log_name(uuid,integer,text)'),
         -- 0351: только проверенная staff-проекция причин и платежей из одного снимка.
         ('public.service_waive_state(text,uuid[],boolean,boolean)'),
-        -- 0451: подтвержденный статус только уже доступных семье начислений.
+        -- 0453: подтвержденный статус только уже доступных семье начислений.
         ('public.parent_debt_status()'),
         ('public.guardian_coverage()')) t(signature) where to_regprocedure(t.signature) = p.oid)
       and p.proname not in (
