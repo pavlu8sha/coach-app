@@ -19,3 +19,14 @@
 @media (min-width: 768px) {
   .family-home-heading, .ks-card.family-upcoming { grid-column: 1 / -1; }
 }
+
+.family-event-link {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-width: 0; min-height: 44px; width: 100%; padding: 4px 0;
+  text-align: start; background: transparent; border: 0; color: inherit;
+  font: inherit; cursor: pointer; overflow-wrap: anywhere;
+}
+.family-event-link > span:first-child { min-width: 0; }
+.family-event-link:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 4px; }
+.family-event-detail { display: block; color: var(--ks-text-muted); font-size: 14px; margin-top: 2px; }
+.family-event-chevron { flex: none; font-size: 22px; color: var(--ks-text-muted); }
