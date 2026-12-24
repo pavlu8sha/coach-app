@@ -134,7 +134,7 @@ function Consent({ view, playerId, reload }: { view: FamilyView; playerId: strin
   const [error, setError] = useState<string | null>(null);
   const set = async (on: boolean) => {
     if (!on && !(await ask({
-      title: tr('Отозвать разрешение?'), note: tr('Все видео ребенка будут удалены, а непроверенные снимутся с проверки. Оценки и баллы останутся.'),
+      title: tr('Отозвать разрешение?'), note: tr('Все видео ребенка будут удалены, даже если другой родитель их разрешил. Непроверенные снимутся с проверки. Оценки и баллы останутся.'),
       confirmLabel: tr('Отозвать и удалить видео'), danger: true,
     }))) return;
     setBusy(true);
@@ -179,7 +179,7 @@ function Consent({ view, playerId, reload }: { view: FamilyView; playerId: strin
         <li>{tr('Видео видят только вы, ребенок, тренер его группы и администратор клуба.')}</li>
         <li>{tr('Через 30 дней после проверки видео удаляется. Непроверенное удаляется через 60 дней.')}</li>
         <li>{tr('Клуб нигде не публикует эти видео.')}</li>
-        <li>{tr('Разрешение можно отозвать в любой момент, видео тогда удалятся.')}</li>
+        <li>{tr('Разрешение можно отозвать в любой момент: удалятся все видео ребенка, даже если другой родитель их разрешил.')}</li>
       </ul>
       {view.my_consent === false && <p className="muted">{tr('Сейчас разрешение отозвано.')}</p>}
       <button type="button" className="ks-btn" disabled={busy} onClick={() => void set(true)}>{busy ? tr('Сохраняю…') : tr('Разрешаю отправлять видео тренеру')}</button>

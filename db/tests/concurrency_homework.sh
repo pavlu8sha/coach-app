@@ -115,7 +115,7 @@ update homework_video_consents set granted = true where player_id = '${P}f1';
 update club_settings set value = 'on' where club_id = '${P}c1' and key = 'homework.enabled';
 delete from homework_submissions where player_id = '${P}f1';
 insert into homework_submissions (club_id, task_id, player_id, status, storage_path, mime, size_bytes, created_at, purge_after)
-  select '${P}c1', '${P}15', '${P}f2', 'retry', 'conc/full' || g, 'video/mp4', 52428800, now() - interval '2 days', now() + interval '1 day' from generate_series(1, 13) g;
+  select '${P}c1', '${P}15', '${P}f2', 'retry', 'conc/full' || g, 'video/mp4', 52428800, now() - interval '2 days', now() + interval '1 day' from generate_series(1, 12) g;
 SQL
 for n in 1 2; do (ids d1; echo "select homework_submit_begin('${P}f$n', '${P}14', 52428800, 'video/mp4'); select pg_sleep(0.6); commit;") | $PSQL -At -d "$DB" >"$out/t$n" 2>&1 & done; wait
 [ "$(errors 'storage full')" = 1 ] && check "последнее место в хранилище получает одна из двух отправок" 1 "select count(*) from homework_submissions where task_id='${P}14' and status='uploading'" \
