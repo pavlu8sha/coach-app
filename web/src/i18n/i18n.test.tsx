@@ -186,7 +186,7 @@ describe('экран на английском', () => {
     expect(screen.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
   });
   it('Я16: карточка игрока у родителя (вид, фото, публичная ссылка, оборот) без русского текста вне tr()', async () => {
-    const files = ['../screens/PlayerCardImage.tsx', '../screens/PlayerCardLink.tsx', '../screens/CardBackView.tsx', '../lib/photoPrepare.ts'];
+    const files = ['../screens/PlayerCardImage.tsx', '../screens/PlayerCardLink.tsx', '../screens/CardBackView.tsx', '../screens/PhotoFrame.tsx', '../lib/photoPrepare.ts', '../lib/cutoutMask.ts'];
     for (const f of files) {
       const src = SOURCES[f];
       expect(src, f).toBeTruthy();

@@ -570,12 +570,14 @@ export const CONSENT: Record<Lang, ConsentText> = { ru: RU, en: EN, ka: KA };
 export const CLUB_CONSENT_VERSIONS: Record<Lang, string> = { ru: 'club-2026-12-v1', en: 'club-2026-12-v1-en', ka: 'club-2026-12-v1-ka' };
 const KICKSTART_ONLY = /^(Телефон|Phone|Email|ტელეფონი|ელ\. ფოსტა): |^(Например: лучший игрок|For example: best player|მაგალითად: კვირის საუკეთესო მოთამაშე)/;
 const KICKSTART_CONTACT = /@fc_kickstart_tbs/;
+const GEORGIAN_LAW = /^(По закону Грузии с|Under the law of Georgia, t|საქართველოს კანონის თანახმად, )/;
 
 function clubConsent(club: ClubProfile, l: Lang): ConsentText {
   const contact = club.adminChatUrl
     ? `Telegram: ${tmeHandle(club.adminChatUrl) ?? club.adminChatUrl}`
     : { ru: 'Администратор клуба', en: 'Club administrator', ka: 'კლუბის ადმინისტრატორი' }[l];
-  const own = (s: string) => (KICKSTART_CONTACT.test(s) ? contact : s.replaceAll('FC Kickstart', () => club.title));
+  // страна другого клуба неизвестна, поэтому закон Грузии из текста Kickstart не называем; само право отзыва остается
+  const own = (s: string) => (KICKSTART_CONTACT.test(s) ? contact : s.replace(GEORGIAN_LAW, m => (m.startsWith('По') ? 'С' : m.startsWith('Under') ? 'T' : '')).replaceAll('FC Kickstart', () => club.title));
   const src = CONSENT[l];
   return {
     ...src,
