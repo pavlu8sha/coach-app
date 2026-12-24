@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0440 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0446 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1518,6 +1518,13 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.groups') and t.tgname = 'groups_no_direct_update' and t.tgenabled = 'O')
     and not has_table_privilege('authenticated', to_regclass('public.groups'), 'insert') and not has_table_privilege('authenticated', to_regclass('public.groups'), 'delete')
     and not has_table_privilege('authenticated', to_regclass('public.location_admins'), 'insert') and not has_table_privilege('authenticated', to_regclass('public.location_admins'), 'delete')
+  ), false)),
+  ('0446_club_self_create', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.club_invite_create(text)'), to_regprocedure('public.club_invite_list()'), to_regprocedure('public.club_invite_revoke(uuid)'))
+        and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 3
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.club_invite_ok(text)'), to_regprocedure('public.club_self_create(text,text,uuid,bigint,text,jsonb)'))
+        and p.prosecdef and has_function_privilege('service_role', p.oid, 'execute') and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 2
+    and to_regclass('owner_private.club_invites') is not null
   ), false)),
   ('0429_club_time_zone', coalesce((
     (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.club_currency()'), to_regprocedure('public.club_time_zone_set(uuid,text)'))

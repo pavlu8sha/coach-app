@@ -452,6 +452,7 @@ describe('первый вход: выбор роли и переход в гос
   it.each([
     ['no_club_invite', 'Откройте приглашение клуба'],
     ['other_club', 'Аккаунт уже в другом клубе'],
+    ['club_link_inactive', 'Ссылка больше не действует'],
   ])('Э1/Э2: отказ входа %s — свой экран, без «Не получилось войти»', async (code, title) => {
     fake.user = null;
     vi.stubGlobal('Telegram', { WebApp: { initData: 'signed-init-data', initDataUnsafe: {}, ready: () => undefined, expand: () => undefined, themeParams: {} } });
@@ -459,6 +460,55 @@ describe('первый вход: выбор роли и переход в гос
     render(<App />);
     expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument();
     expect(screen.queryByText('Не получилось войти')).toBeNull();
+  });
+
+  describe('создание клуба по ссылке (0446)', () => {
+    const answers = (...list: [number, unknown][]) => {
+      const mock = vi.fn(async (_i: RequestInfo | URL, _init?: RequestInit) => {
+        const [status, body] = list.length > 1 ? list.shift()! : list[0];
+        return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+      });
+      vi.stubGlobal('Telegram', { WebApp: { initData: 'signed', initDataUnsafe: {}, ready: () => undefined, expand: () => undefined, themeParams: {} } });
+      vi.stubGlobal('fetch', mock);
+      return mock;
+    };
+    const fill = async () => {
+      fireEvent.change(await screen.findByLabelText('Название клуба'), { target: { value: ' Клуб Мечта ' } });
+      fireEvent.change(screen.getByLabelText('Валюта'), { target: { value: 'RUB' } });
+      fireEvent.change(screen.getByLabelText('Время клуба по городу'), { target: { value: 'Europe/Moscow' } });
+    };
+    const send = () => fireEvent.click(screen.getByRole('button', { name: 'Создать клуб' }));
+
+    it('К1, К2: форма, проверка полей, создание и вход', async () => {
+      fake.user = null;
+      const mock = answers([403, { error: 'create_club' }], [200, { token_hash: 't' }]);
+      render(<App />);
+      expect(await screen.findByRole('heading', { name: 'Создайте свой клуб' })).toBeInTheDocument();
+      send();
+      expect(screen.getByRole('alert')).toHaveTextContent('Укажите название клуба.');
+      fireEvent.change(screen.getByLabelText('Название клуба'), { target: { value: 'Клуб' } });
+      send();
+      expect(screen.getByRole('alert')).toHaveTextContent('Выберите валюту.');
+      expect(mock).toHaveBeenCalledTimes(1);
+      await fill();
+      fake.user = { id: 'u' };
+      fake.db.users = [{ id: 'u', is_admin: true, chosen_role: null }];
+      send();
+      await waitFor(() => expect(screen.queryByRole('heading', { name: 'Создайте свой клуб' })).toBeNull());
+      expect(JSON.parse(String(mock.mock.calls[1][1]?.body))).toEqual({ initData: 'signed', create_club: { title: 'Клуб Мечта', short_title: null, currency: 'RUB', time_zone: 'Europe/Moscow' } });
+    });
+
+    it('К8: ошибка сервера оставляет введенное; К4: сгоревшая ссылка открывает свой экран', async () => {
+      fake.user = null;
+      answers([403, { error: 'create_club' }], [500, { error: 'club_create' }], [403, { error: 'club_link_inactive' }]);
+      render(<App />);
+      await fill();
+      send();
+      expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось создать клуб.');
+      expect(screen.getByLabelText('Название клуба')).toHaveValue(' Клуб Мечта ');
+      send();
+      expect(await screen.findByRole('heading', { name: 'Ссылка больше не действует' })).toBeInTheDocument();
+    });
   });
 
   it('строки профиля нет и восстановить вход нечем: ошибка профиля, а не первый вход', async () => {
