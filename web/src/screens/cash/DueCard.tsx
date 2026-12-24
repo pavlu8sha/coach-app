@@ -1,5 +1,5 @@
 import { Pill } from '../../ui/components';
-import { gel } from '../MonthPayments';
+import { formatGroupedClubAmount as gel } from '../../lib/currency';
 import { tr } from '../../i18n';
 import { useCashPayment, type DueCardProps } from './useCashPayment';
 import { CashPaymentForm } from './CashPaymentForm';
