@@ -41,7 +41,8 @@ async function handle(req: Request): Promise<Response> {
 
   let initData = '';
   let usernameOnly = false;
-  try { const b = await req.json(); initData = String(b.initData ?? ''); usernameOnly = b.username_only === true; } catch { return json({ error: 'bad_request' }, 400); }
+  let newClub: Record<string, unknown> | null = null; // форма «Создайте свой клуб» (0446)
+  try { const b = await req.json(); initData = String(b.initData ?? ''); usernameOnly = b.username_only === true; if (b.create_club && typeof b.create_club === 'object') newClub = b.create_club; } catch { return json({ error: 'bad_request' }, 400); }
 
   const bots = botsFromEnv(k => Deno.env.get(k));
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
@@ -66,6 +67,36 @@ async function handle(req: Request): Promise<Response> {
   const known = await admin.from('users').select('id, club_id').eq('telegram_id', v.user.id).maybeSingle();
   if (known.error) return json({ error: 'users_select', detail: known.error.message }, 500);
 
+  // 1) пользователь Auth: создаём, если нет (повторный вход получит ошибку «уже есть» — это нормально)
+  // 2) одноразовая ссылка → токен, который клиент обменяет на сессию
+  const openAuth = async (): Promise<{ authId: string; token: string } | Response> => {
+    const created = await admin.auth.admin.createUser({ email, email_confirm: true, user_metadata: { telegram_id: v.user.id, name } });
+    if (created.error && !/already|registered|exists/i.test(created.error.message)) return json({ error: 'auth_create', detail: created.error.message }, 500);
+    const link = await admin.auth.admin.generateLink({ type: 'magiclink', email });
+    if (link.error || !link.data?.properties?.hashed_token) return json({ error: 'auth_link', detail: link.error?.message }, 500);
+    return { authId: link.data.user.id, token: link.data.properties.hashed_token };
+  };
+
+  // Общий бот, человек без клуба, ссылка new_<код> (0446, docs/CLUB_SELF_CREATE_ACCEPTANCE.md): он создаёт свой клуб и становится владельцем.
+  if (v.shared && !known.data?.club_id && v.startParam?.startsWith('new_')) {
+    const ok = await admin.rpc('club_invite_ok', { p_start: v.startParam });
+    if (ok.error) return ok.error.code === 'PGRST202' ? json({ error: 'no_club_invite' }, 403) : json({ error: 'login_club', detail: ok.error.message }, 500);
+    if (ok.data !== true) return json({ error: 'club_link_inactive' }, 403);
+    if (!newClub) return json({ error: 'create_club' }, 403);
+    if (!(await hit('new_users', NEW_USERS))) return json({ error: 'rate_limited' }, 429, { 'Retry-After': String(NEW_USERS.seconds) });
+    const auth = await openAuth();
+    if (auth instanceof Response) return auth;
+    const { title, short_title = null, currency, time_zone } = newClub;
+    const made = await admin.rpc('club_self_create', { p_bot: v.bot, p_start: v.startParam, p_user: auth.authId, p_telegram_id: v.user.id, p_name: name, p: { title, short_title, currency, time_zone } });
+    if (made.error) {
+      if (made.error.code === 'P0002') return json({ error: 'club_link_inactive' }, 403);
+      if (made.error.code === '22023') return json({ error: 'bad_club', reason: made.error.message }, 400);
+      return json({ error: 'club_create', detail: made.error.message }, 500);
+    }
+    try { await saveVerifiedUsername(admin, v.user); } catch { /* ник не критичен */ }
+    return json({ token_hash: auth.token, email });
+  }
+
   // Клуб (Л2–Л4): решает база по боту, параметру запуска (club_<код>) и текущему клубу человека. Отказ — до создания аккаунта.
   let club: string | null = null;
   if (v.bot) {
@@ -78,14 +109,9 @@ async function handle(req: Request): Promise<Response> {
   }
   if (!known.data && !(await hit('new_users', NEW_USERS))) return json({ error: 'rate_limited' }, 429, { 'Retry-After': String(NEW_USERS.seconds) });
 
-  // 1) пользователь Auth: создаём, если нет (повторный вход получит ошибку «уже есть» — это нормально)
-  const created = await admin.auth.admin.createUser({ email, email_confirm: true, user_metadata: { telegram_id: v.user.id, name } });
-  if (created.error && !/already|registered|exists/i.test(created.error.message)) return json({ error: 'auth_create', detail: created.error.message }, 500);
-
-  // 2) одноразовая ссылка → токен, который клиент обменяет на сессию
-  const link = await admin.auth.admin.generateLink({ type: 'magiclink', email });
-  if (link.error || !link.data?.properties?.hashed_token) return json({ error: 'auth_link', detail: link.error?.message }, 500);
-  const authId = link.data.user.id;
+  const auth = await openAuth();
+  if (auth instanceof Response) return auth;
+  const authId = auth.authId;
 
   // 3) строка users с тем же id (на неё смотрят RLS-функции: sub = users.id)
   const { data: row, error: selErr } = await admin.from('users').select('id').eq('telegram_id', v.user.id).maybeSingle();
@@ -106,5 +132,5 @@ async function handle(req: Request): Promise<Response> {
   }
   // ник для связи тренера с родителем (0218): из initData с проверенной подписью, только в строку этого Telegram-аккаунта; сбой вход не ломает
   try { await saveVerifiedUsername(admin, v.user); } catch { /* ник не критичен */ }
-  return json({ token_hash: link.data.properties.hashed_token, email });
+  return json({ token_hash: auth.token, email });
 }
