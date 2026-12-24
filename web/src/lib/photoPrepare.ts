@@ -72,12 +72,15 @@ const readBytes = (blob: Blob) => new Promise<Uint8Array>((resolve, reject) => {
   r.readAsArrayBuffer(blob);
 });
 
-const toBase64 = (blob: Blob) => new Promise<string>((resolve, reject) => {
+export const toBase64 = (blob: Blob) => new Promise<string>((resolve, reject) => {
   const r = new FileReader();
   r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ''));
   r.onerror = () => reject(new Error('read'));
   r.readAsDataURL(blob);
 });
+
+/** Файл из canvas без служебных блоков: Safari на iPhone дописывает Exif (Ф2.10), сервер такой файл отклоняет. */
+export const jpegWithoutMeta = async (blob: Blob) => new Blob([stripJpegMeta(await readBytes(blob)) as BlobPart], { type: 'image/jpeg' });
 
 /** Кадр карточки в точках фото: левый верхний угол и ширина, высота всегда w × 7/5. */
 export interface PhotoCrop { x: number; y: number; w: number }
@@ -142,7 +145,7 @@ export async function encodePhoto(photo: HTMLCanvasElement, crop: PhotoCrop): Pr
   for (const q of QUALITIES) {
     const blob = await new Promise<Blob | null>(r => canvas.toBlob(r, 'image/jpeg', q));
     if (!blob) throw new PhotoError('open');
-    if (blob.size <= PHOTO_MAX_BYTES) return await toBase64(new Blob([stripJpegMeta(await readBytes(blob)) as BlobPart], { type: 'image/jpeg' }));
+    if (blob.size <= PHOTO_MAX_BYTES) return await toBase64(await jpegWithoutMeta(blob));
   }
   throw new PhotoError('size');
 }

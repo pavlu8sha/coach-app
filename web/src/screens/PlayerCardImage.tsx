@@ -9,6 +9,9 @@ import { errMsg } from '../lib/coach';
 import { inTelegram } from '../lib/telegram';
 import { useClubColor } from '../ui/telegram-theme';
 import { PhotoError, encodePhoto, openPhoto, photoFailText, type PhotoCrop } from '../lib/photoPrepare';
+import { cutPhoto } from '../lib/photoCut';
+import { readPhotoMask } from '../lib/photoMask';
+import { CutError, buildMask, cutFailText } from '../lib/cutoutMask';
 import PhotoFrame from './PhotoFrame';
 import { CARD_THEMES, cardAlt, cardFileName, cardModel, loadCardOpts, renderCardPng, saveCardOpts, type CardInput, type CardOpts, type CardTheme } from '../lib/playerCard';
 import { tr } from '../i18n';
@@ -25,9 +28,18 @@ const canShareFiles = () => {
   }
 };
 
-type PhotoState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; photo: string | null; canEdit: boolean };
+type PhotoState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; photo: string | null; canEdit: boolean; /** игрок без фона (адрес PNG) */ cut: string | null; /** версия фото; null — сервер без 0449, переключателя нет */ rev: string | null };
 
-export default function PlayerCardImage({ playerId, input, onBack, managedBack = false, onPhotoChange }: { playerId: string; input: CardInput; onBack: () => void; managedBack?: boolean; onPhotoChange?: (photo: string | null) => void }) {
+/** Фото вместе с контуром. Сбой чтения контура — тоже ошибка: иначе карточка молча сохранилась бы со старым фоном. */
+async function readPhoto(playerId: string): Promise<PhotoState> {
+  const [r, m] = await Promise.all([supabase.rpc('player_photo_get', { p: playerId }), readPhotoMask(playerId)]);
+  if (r.error || !m) return { status: 'error' };
+  const d = (r.data ?? {}) as { photo?: string | null; can_edit?: boolean };
+  const photo = d.photo ?? null;
+  return { status: 'ready', photo, canEdit: d.can_edit === true, cut: photo ? await cutPhoto(photo, m.mask) : null, rev: m.rev };
+}
+
+export default function PlayerCardImage({ playerId, input, onBack, managedBack = false, onPhotoChange }: { playerId: string; input: CardInput; onBack: () => void; managedBack?: boolean; onPhotoChange?: (photo: string | null, cut: string | null) => void }) {
   const [opts, setOpts] = useState<CardOpts>(() => loadCardOpts(playerId));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -38,6 +50,7 @@ export default function PlayerCardImage({ playerId, input, onBack, managedBack =
   const [ph, setPh] = useState<PhotoState>({ status: 'loading' });
   const [phBusy, setPhBusy] = useState(false);
   const [phError, setPhError] = useState<string | null>(null);
+  const [cutting, setCutting] = useState(false); // идет вырезание фона: переключатель уже показан включенным
   const fileRef = useRef<HTMLInputElement>(null);
   const [framing, setFraming] = useState<HTMLCanvasElement | null>(null); // выбранный файл, пока родитель ставит кадр (Ф2.11)
   const [loadedFor, setLoadedFor] = useState(playerId);
@@ -51,7 +64,7 @@ export default function PlayerCardImage({ playerId, input, onBack, managedBack =
     savedRef.current = next;
     setSaved(next);
   };
-  if (loadedFor !== playerId) { setLoadedFor(playerId); setPhBusy(false); setPhError(null); setFraming(null); setPh({ status: 'loading' }); setOpts(loadCardOpts(playerId)); setPreview(null); setPreviewFailed(false); if (savedRef.current) { URL.revokeObjectURL(savedRef.current); savedRef.current = null; } setSaved(null); setBackUrl(null); }
+  if (loadedFor !== playerId) { setLoadedFor(playerId); setPhBusy(false); setCutting(false); setPhError(null); setFraming(null); setPh({ status: 'loading' }); setOpts(loadCardOpts(playerId)); setPreview(null); setPreviewFailed(false); if (savedRef.current) { URL.revokeObjectURL(savedRef.current); savedRef.current = null; } setSaved(null); setBackUrl(null); }
   const color = useClubColor();
   const m = { ...cardModel(input, opts, tbilisiToday()), color };
   const allOn = cardModel(input, { ...opts, number: true, position: true, group: true, year: true }, tbilisiToday()); // что есть у игрока независимо от переключателей карточки
@@ -61,27 +74,18 @@ export default function PlayerCardImage({ playerId, input, onBack, managedBack =
   useEffect(() => () => { if (urlRef.current) URL.revokeObjectURL(urlRef.current); if (savedRef.current) URL.revokeObjectURL(savedRef.current); }, []);
   const loadPhoto = useCallback(async () => {
     setPh({ status: 'loading' });
-    const r = await supabase.rpc('player_photo_get', { p: playerId });
-    if (curPlayer.current !== playerId) return;
-    if (r.error) return setPh({ status: 'error' });
-    const d = (r.data ?? {}) as { photo?: string | null; can_edit?: boolean };
-    setPh({ status: 'ready', photo: d.photo ?? null, canEdit: d.can_edit === true });
+    const next = await readPhoto(playerId);
+    if (curPlayer.current === playerId) setPh(next);
   }, [playerId]);
   useEffect(() => {
     let live = true;
-    void (async () => {
-      const r = await supabase.rpc('player_photo_get', { p: playerId });
-      if (!live) return;
-      if (r.error) return setPh({ status: 'error' });
-      const d = (r.data ?? {}) as { photo?: string | null; can_edit?: boolean };
-      setPh({ status: 'ready', photo: d.photo ?? null, canEdit: d.can_edit === true });
-    })();
+    void readPhoto(playerId).then(next => { if (live) setPh(next); });
     return () => { live = false; };
   }, [playerId]);
   const notifyPhoto = useRef(onPhotoChange);
   notifyPhoto.current = onPhotoChange;
-  useEffect(() => { if (ph.status === 'ready' && loadedFor === playerId) notifyPhoto.current?.(ph.photo); }, [ph, loadedFor, playerId]);
-  const photoUrl = ph.status === 'ready' && ph.photo && opts.photo ? `data:image/jpeg;base64,${ph.photo}` : null;
+  useEffect(() => { if (ph.status === 'ready' && loadedFor === playerId) notifyPhoto.current?.(ph.photo, ph.cut); }, [ph, loadedFor, playerId]);
+  const photoUrl = ph.status === 'ready' && ph.photo && opts.photo ? ph.cut ?? `data:image/jpeg;base64,${ph.photo}` : null;
   const brand = useCardBrand(); // null, пока паспорт клуба грузится: чужое название на карточку не ставим (#1236 Т4)
   const cardKey = JSON.stringify([m, photoUrl, brand]);
   useEffect(() => {
@@ -103,7 +107,7 @@ export default function PlayerCardImage({ playerId, input, onBack, managedBack =
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cardKey, ph.status]);
-  const photoFail = (e: unknown) => (e instanceof PhotoError ? photoFailText[e.kind] : tr('Не удалось сохранить фото. Попробуйте еще раз.'));
+  const photoFail = (e: unknown) => (e instanceof PhotoError ? photoFailText[e.kind] : e instanceof CutError ? cutFailText[e.kind] : tr('Не удалось сохранить фото. Попробуйте еще раз.'));
   const choose = async (f: File | undefined) => {
     if (!f) return;
     const forId = playerId;
@@ -131,13 +135,58 @@ export default function PlayerCardImage({ playerId, input, onBack, managedBack =
       const r = await supabase.rpc('player_photo_set', { p: forId, photo });
       if (stale()) return;
       if (r.error) return setPhError(errMsg(r.error));
-      setPh(prev => ({ status: 'ready', photo, canEdit: prev.status === 'ready' ? prev.canEdit : true }));
+      const hadCut = ph.status === 'ready' && ph.cut !== null;
+      const m = await readPhotoMask(forId).catch(() => null); // версия нового фото для «Убрать фон»; прежний контур сервер стер
+      if (stale()) return;
+      const rev = m?.rev ?? null;
+      setPh(prev => ({ status: 'ready', photo, canEdit: prev.status === 'ready' ? prev.canEdit : true, cut: null, rev }));
       setFraming(null);
+      if (hadCut && rev) await cutOut(photo, rev); // фон был убран: убираем и на новом фото
     } catch (e) {
       if (!stale()) setPhError(photoFail(e));
     } finally {
       if (!stale()) setPhBusy(false);
     }
+  };
+  /** Строит контур и сохраняет его. Ошибка показывается, фото остается со своим фоном. */
+  const cutOut = async (photo: string, rev: string) => {
+    const forId = playerId;
+    const stale = () => curPlayer.current !== forId;
+    setCutting(true);
+    try {
+      const mask = await buildMask(photo);
+      if (stale()) return;
+      const cut = await cutPhoto(photo, mask);
+      if (stale()) return;
+      if (!cut) throw new CutError('run');
+      const r = await supabase.rpc('player_photo_mask_set', { p: forId, mask, rev });
+      if (stale()) return;
+      if (r.error?.code === '55000') {
+        await loadPhoto(); // фото заменили на другом устройстве: показываем действующее
+        if (!stale()) setPhError(tr('Фото уже заменили. Проверьте его и включите «Убрать фон» еще раз.'));
+        return;
+      }
+      if (r.error) return setPhError(errMsg(r.error));
+      setPh(prev => (prev.status === 'ready' && prev.photo === photo ? { ...prev, cut } : prev));
+    } catch (e) {
+      if (!stale()) setPhError(photoFail(e));
+    } finally {
+      if (!stale()) setCutting(false);
+    }
+  };
+  const toggleCut = async (on: boolean) => {
+    if (ph.status !== 'ready' || !ph.photo || !ph.rev) return;
+    const forId = playerId;
+    setPhBusy(true);
+    setPhError(null);
+    if (on) await cutOut(ph.photo, ph.rev);
+    else {
+      const r = await supabase.rpc('player_photo_mask_set', { p: forId, mask: null, rev: null });
+      if (curPlayer.current !== forId) return;
+      if (r.error) setPhError(errMsg(r.error));
+      else setPh(prev => (prev.status === 'ready' ? { ...prev, cut: null } : prev));
+    }
+    if (curPlayer.current === forId) setPhBusy(false);
   };
   const removePhoto = async () => {
     const forId = playerId;
@@ -147,7 +196,7 @@ export default function PlayerCardImage({ playerId, input, onBack, managedBack =
     if (curPlayer.current !== forId) return;
     setPhBusy(false);
     if (r.error) return setPhError(errMsg(r.error));
-    setPh(prev => ({ status: 'ready', photo: null, canEdit: prev.status === 'ready' ? prev.canEdit : true }));
+    setPh(prev => ({ status: 'ready', photo: null, canEdit: prev.status === 'ready' ? prev.canEdit : true, cut: null, rev: null }));
   };
   const set = (patch: Partial<CardOpts>) => {
     const next = { ...opts, ...patch };
@@ -273,6 +322,15 @@ export default function PlayerCardImage({ playerId, input, onBack, managedBack =
               <button type="button" className="ks-btn secondary" disabled={phBusy} onClick={() => fileRef.current?.click()}>{ph.photo ? tr('Заменить фото') : tr('Добавить фото')}</button>
               {ph.photo && <button type="button" className="ks-btn secondary" disabled={phBusy} onClick={() => void removePhoto()}>{tr('Удалить фото')}</button>}
             </div>
+            {ph.photo && ph.rev && (
+              <>
+                <label className="ks-pcard-opt">
+                  <input type="checkbox" checked={cutting || ph.cut !== null} disabled={phBusy} aria-describedby="ks-pcard-cut-hint" onChange={e => void toggleCut(e.target.checked)} />
+                  <span>{tr('Убрать фон')}</span>
+                </label>
+                <p className="muted" id="ks-pcard-cut-hint" role="status">{cutting ? tr('Убираю фон… Не закрывайте экран, в первый раз это может занять до минуты.') : tr('Игрок останется на фоне клуба. Все считается на вашем устройстве, в первый раз загрузится около 8 МБ.')}</p>
+              </>
+            )}
           </>
         )}
         {ph.status === 'ready' && !ph.canEdit && !ph.photo && <p className="muted">{tr('Фото добавляет родитель.')}</p>}
