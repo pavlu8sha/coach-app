@@ -685,8 +685,8 @@ with m(migration, applied) as (values
                 and conname = 'debt_reminder_recipients_reason_check' and pg_get_constraintdef(oid) like '%no_access%')
   ), false)),
   ('0437_subscription_thanks', coalesce((
-    to_regclass('owner_private.subscription_thanks') is not null
-    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('owner_private.subscription_thanks_event()') and p.prosecdef and p.proconfig = array['search_path=""']
+    to_regclass('public.subscription_thanks') is not null
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.subscription_thanks_event()') and p.prosecdef and p.proconfig = array['search_path=""']
       and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
     and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.payments') and tgname = 'subscription_thanks_ins' and tgdeferrable and tginitdeferred)
     and (select count(*) from pg_trigger where tgrelid = to_regclass('public.club_settings') and tgname in ('subscription_thanks_off_set', 'subscription_thanks_off_del')) = 2
