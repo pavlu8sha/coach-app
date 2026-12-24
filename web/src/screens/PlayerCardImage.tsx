@@ -246,7 +246,7 @@ export default function PlayerCardImage({ playerId, input, onBack, managedBack =
         )}
         {ph.status === 'ready' && ph.canEdit && (
           <>
-            <p className="muted">{tr('Фото видите только вы и ребенок. Оно нужно для личной карточки и нигде не публикуется.')}</p>
+            <p className="muted">{tr('В приложении фото видят ребенок, родители с доступом к его профилю, администратор клуба и тренер его группы. По публичной ссылке фото видно, только если для нее включено поле «Фото».')}</p>
             <input ref={fileRef} type="file" accept="image/*" aria-label={tr('Выбрать фото')} hidden onChange={e => void upload(e.target.files?.[0])} />
             <div className="ks-pcard-actions">
               <button type="button" className="ks-btn secondary" disabled={phBusy} onClick={() => fileRef.current?.click()}>{ph.photo ? tr('Заменить фото') : tr('Добавить фото')}</button>

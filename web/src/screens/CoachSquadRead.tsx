@@ -54,12 +54,14 @@ export default function CoachSquadRead({ gid, groupName, back }: { gid: string; 
       : selected ? <><section className="ks-card">
         <h2>{label(result.rows[0])}</h2>
         <p>{tr('Посещаемость за 30 дней')} · {summary(result.rows[0])}</p>
-        <h3>{tr('История отметок')}</h3>
+      </section>
+      <ParentContacts gid={gid} playerId={selected} />
+      <h2 className="ks-sub">{tr('История отметок')}</h2>
+      <section className="ks-card">
         {result.rows[0].history?.length ? result.rows[0].history.map((mark, i) =>
           <ListRow key={i} title={fmtDate(mark.day)} sub={[mark.status === 'present' ? tr('Был') : tr('Не был')]} />)
           : <p className="muted">{tr('За этот период нет отметок')}</p>}
-      </section>
-      <ParentContacts gid={gid} playerId={selected} /></> : <>
+      </section></> : <>
         <p className="muted">{tr('Посещаемость за 30 дней')}</p>
         {result.rows.map(row => <ListRow key={row.id} title={label(row)} sub={[summary(row)]} onClick={() => setSelected(row.id)} />)}
       </>}

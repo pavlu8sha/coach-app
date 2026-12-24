@@ -97,8 +97,8 @@ describe('главная родителя', () => {
     expect(await screen.findByRole('heading', { name: 'Мои дети' })).toBeInTheDocument();
     const alex = screen.getByRole('region', { name: 'Алексей Петров' });
     const maria = screen.getByRole('region', { name: 'Мария Петрова' });
-    expect(within(alex).getByRole('button', { name: 'Профиль игрока: Алексей Петров' })).toHaveAccessibleDescription('U10-A');
-    expect(within(maria).getByRole('button', { name: 'Профиль игрока: Мария Петрова' })).not.toHaveAccessibleDescription();
+    expect(await within(alex).findByRole('button', { name: 'Профиль игрока: Алексей Петров' })).toHaveAccessibleDescription('U10-A');
+    expect(await within(maria).findByRole('button', { name: 'Профиль игрока: Мария Петрова' })).not.toHaveAccessibleDescription();
     expect(metric(alex, 'Сыгранные матчи')).toHaveTextContent(/^2$/);
     expect(metric(maria, 'Сыгранные матчи')).toHaveTextContent(/^0$/);
     expect(metric(maria, 'Голы')).toHaveTextContent(/^0$/);
@@ -123,13 +123,13 @@ describe('главная родителя', () => {
     fireEvent.change(await screen.findByLabelText('Фамилия или имя ребенка'), { target: { value: 'Мар' } });
     fireEvent.click(screen.getByRole('button', { name: 'Найти' }));
     fireEvent.click(await screen.findByRole('button', { name: /Мария Иванова/ }));
-    expect(screen.getByText('Алексей Петров', { selector: '.ks-kid *' })).toBeVisible();
+    expect(await screen.findByText('Алексей Петров', { selector: '.ks-kid *' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: /правилами обработки персональных данных/ }));
     expect(await screen.findByRole('heading', { name: 'Политика конфиденциальности' })).toBeVisible();
     expect(screen.getByText('Алексей Петров', { selector: '.ks-kid *' })).not.toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
     expect(await screen.findByLabelText('Фамилия или имя ребенка')).toHaveValue('Мар');
-    expect(screen.getByText('Алексей Петров', { selector: '.ks-kid *' })).toBeVisible();
+    expect(await screen.findByText('Алексей Петров', { selector: '.ks-kid *' })).toBeVisible();
   });
 
   it('«Добавить еще одного ребенка» — запись стека: «Назад» возвращает к карточкам, поиск открывается снова (#732)', async () => {
@@ -141,7 +141,7 @@ describe('главная родителя', () => {
     expect(await screen.findByLabelText('Фамилия или имя ребенка')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
     expect(screen.queryByLabelText('Фамилия или имя ребенка')).toBeNull();
-    expect(screen.getByText('Алексей Петров', { selector: '.ks-kid *' })).toBeVisible();
+    expect(await screen.findByText('Алексей Петров', { selector: '.ks-kid *' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Назад' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Добавить еще одного ребенка/ }));
     expect(await screen.findByLabelText('Фамилия или имя ребенка')).toHaveValue('');
@@ -273,7 +273,7 @@ describe('главная родителя: синхронизация привя
     fireEvent.click(screen.getByRole('button', { name: 'Повторить загрузку' }));
     expect(await screen.findByText(/Запросы на привязку/)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByText('Алексей Петров', { selector: '.ks-kid *' })).toBeInTheDocument();
+    expect(await screen.findByText('Алексей Петров', { selector: '.ks-kid *' })).toBeInTheDocument();
   });
 
   it('условие 3: отклоненный запрос (сеть) при детях ведет себя так же', async () => {
@@ -300,7 +300,7 @@ describe('главная родителя: синхронизация привя
     fake.rpc.my_children = () => (++calls === 1 ? [] : [{ player_id: 'p1', full_name: 'Алексей Петров', group_id: null, group_name: 'U10-A' }]);
     render(<Home />);
     expect(await screen.findByRole('heading', { name: 'Мой ребенок' })).toBeInTheDocument();
-    expect(screen.getByText('Алексей Петров', { selector: '.ks-kid *' })).toBeInTheDocument();
+    expect(await screen.findByText('Алексей Петров', { selector: '.ks-kid *' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Ребенок пока не отображается' })).toBeNull();
     expect(calls).toBe(2);
   });
@@ -328,7 +328,7 @@ describe('главная родителя: синхронизация привя
     visible = true;
     fireEvent.click(screen.getByRole('button', { name: 'Проверить снова' }));
     expect(await screen.findByRole('heading', { name: 'Мой ребенок' })).toBeInTheDocument();
-    expect(screen.getByText('Алексей Петров', { selector: '.ks-kid *' })).toBeInTheDocument();
+    expect(await screen.findByText('Алексей Петров', { selector: '.ks-kid *' })).toBeInTheDocument();
   });
 });
 
