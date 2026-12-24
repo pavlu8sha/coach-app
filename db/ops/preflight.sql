@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0440 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0448 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1582,6 +1582,11 @@ with m(migration, applied) as (values
         and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 3
     and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.ind_holiday_check(date,date)'), to_regprocedure('public.ind_holiday_rows(uuid,date,date)'))
         and p.prosecdef and not has_function_privilege('authenticated', p.oid, 'execute')) = 2
+  ), false)),
+  ('0448_coach_week', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.coach_week(uuid,boolean)')
+        and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute'))
   ), false)),
   ('0411_coach_squad_read', coalesce((
     exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.coach_squad(uuid,uuid)')

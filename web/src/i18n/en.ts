@@ -4980,4 +4980,11 @@ export const EN: Record<string, string> = {
   'Иванов': 'Ivanov',
   'Петр': 'Petr',
   'м': 'm',
+  'Следующая': 'Next',
+  'Какая неделя': 'Which week',
+  'Чьи занятия': 'Whose sessions',
+  'Мое': 'Mine',
+  'Время не указано': 'Time not set',
+  'Расписание недели пока недоступно': 'The weekly schedule is not available yet',
+  'Ваш аккаунт не связан с карточкой тренера, поэтому «Мои» пусто. Попросите администратора связать его.': 'Your account is not linked to a coach card, so “Mine” is empty. Ask an administrator to link it.',
 };

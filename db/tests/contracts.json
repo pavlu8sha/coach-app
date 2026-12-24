@@ -1,47 +1,10 @@
 {
   "contracts": {
-    "public.price_period_preview(uuid[],date,date,numeric)": {
+    "public.coach_week(uuid,boolean)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_price_period_test.sql"
-    },
-    "public.price_period_set(uuid[],date,date,numeric)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_price_period_test.sql",
-      "concurrency": "concurrency_price_period.sh"
-    },
-    "public.price_period_cancel(uuid[])": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_price_period_test.sql",
-      "concurrency": "concurrency_price_period.sh"
-    },
-    "public.ind_holiday_preview(date,date)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_individual_holiday_test.sql"
-    },
-    "public.ind_holiday_set(date,date,text,boolean)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_individual_holiday_test.sql",
-      "concurrency": "concurrency_individual_holiday.sh"
-    },
-    "public.ind_holiday_clear(date,date)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_individual_holiday_test.sql",
-      "concurrency": "concurrency_individual_holiday.sh"
-    },
-    "public.individual_skips": {
-      "test": "rls_individual_holiday_test.sql"
+      "test": "rls_coach_week_test.sql"
     }
   },
   "exceptions": []

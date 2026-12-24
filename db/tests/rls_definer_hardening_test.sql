@@ -48,6 +48,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         ('public.coach_today_schedule(text)'),
         ('public.coach_history(date)'),
         ('public.coach_today_club(uuid,text)'),
+        -- 0448: неделя тренера, только чтение расписания своего клуба (без пользователя отказ 42501).
+        ('public.coach_week(uuid,boolean)'),
         ('public.coach_squad(uuid,uuid)'),
         -- 0385: только цвет клуба вошедшего, без остальных настроек.
         ('public.club_brand_color()'),
