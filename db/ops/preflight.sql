@@ -1209,6 +1209,13 @@ with m(migration, applied) as (values
       and p.prosecdef and p.proconfig = array['search_path=public, pg_temp'] and p.prosrc like '%g.paid_amount = 0 and g.amount > 0%'
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 2
   ), false)),
+  ('0441_link_reminder', coalesce((
+    to_regclass('public.link_reminders') is not null
+    and (select count(*) = 2 from pg_proc p where p.oid in (to_regprocedure('public.link_reminder_list()'), to_regprocedure('public.link_reminder_send(uuid,uuid)'))
+      and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and (select count(*) = 2 from pg_proc p where p.oid in (to_regprocedure('public.link_reminder_block(uuid,uuid)'), to_regprocedure('public.link_reminder_text()'))
+      and p.prosecdef and p.proconfig = array['search_path=""'] and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+  ), false)),
   ('0365_guardian_coverage', exists (
     select from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure('public.guardian_coverage()')
       and (select pg_catalog.count(*) from pg_catalog.pg_proc

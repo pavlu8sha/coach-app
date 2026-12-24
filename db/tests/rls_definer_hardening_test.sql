@@ -181,6 +181,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         -- 0204 (#677, этап 2): участники мероприятия (только администратор своего клуба, проверка внутри)
         'club_event_participant_add', 'club_event_group_preview', 'club_event_group_add', 'club_event_participant_cancel', 'club_event_participant_restore',
         'club_event_participant_set_price', 'club_event_participants_list', 'club_event_participant_history',
+        -- 0441 (#1339): напоминание о привязке; только администратор своего клуба (is_admin() и club_event_current_club внутри), без пользователя отказ 42501
+        'link_reminder_list', 'link_reminder_send',
         -- 0210 (#677, этап 3): приём платежа мероприятия (только администратор своего клуба, проверка внутри); функция триггера authenticated недоступна
         'club_event_pay',
         -- 0286 (#269, реестр долгов): сводка «Все долги», только чтение; только администратор (is_admin() внутри), без пользователя отказ 42501
