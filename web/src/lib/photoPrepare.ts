@@ -1,5 +1,6 @@
 // Подготовка фото игрока перед отправкой (К2, docs/PLAYER_PHOTO_ACCEPTANCE.md Ф2.3):
-// уменьшение до 600×840 px с обрезкой по центру и пересохранение как JPEG. Метаданные (Exif, GPS) при этом пропадают.
+// уменьшение до 600×840 px с обрезкой по центру и пересохранение как JPEG. Метаданные исходного фото (Exif, GPS) при этом
+// пропадают, но Safari на iPhone дописывает в новый JPEG свой блок Exif: его вырезает stripJpegMeta (Ф2.10).
 import { tr } from '../i18n';
 
 export const PHOTO_W = 600;
@@ -40,6 +41,37 @@ async function open(file: File): Promise<Source> {
   }
 }
 
+/** JPEG без служебных блоков (Exif, XMP, IPTC, комментарии); остаются JFIF, ICC и Adobe. Непонятный файл возвращается как есть. */
+export function stripJpegMeta(b: Uint8Array): Uint8Array {
+  if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8) return b;
+  const out = new Uint8Array(b.length);
+  out.set(b.subarray(0, 2));
+  let n = 2;
+  let i = 2;
+  while (i + 4 <= b.length && b[i] === 0xff) {
+    const marker = b[i + 1];
+    if (marker === 0xda) { // дальше само изображение: копируем до конца без разбора
+      out.set(b.subarray(i), n);
+      return out.slice(0, n + b.length - i);
+    }
+    const len = (b[i + 2] << 8) | b[i + 3];
+    const end = i + 2 + len;
+    if (len < 2 || end > b.length) return b;
+    const app = marker >= 0xe0 && marker <= 0xef;
+    const meta = marker === 0xfe || (app && marker !== 0xe0 && marker !== 0xe2 && marker !== 0xee);
+    if (!meta) { out.set(b.subarray(i, end), n); n += end - i; }
+    i = end;
+  }
+  return b;
+}
+
+const readBytes = (blob: Blob) => new Promise<Uint8Array>((resolve, reject) => {
+  const r = new FileReader();
+  r.onload = () => resolve(new Uint8Array(r.result as ArrayBuffer));
+  r.onerror = () => reject(new Error('read'));
+  r.readAsArrayBuffer(blob);
+});
+
 const toBase64 = (blob: Blob) => new Promise<string>((resolve, reject) => {
   const r = new FileReader();
   r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ''));
@@ -71,7 +103,7 @@ export async function preparePhoto(file: File): Promise<string> {
     for (const q of QUALITIES) {
       const blob = await new Promise<Blob | null>(r => canvas.toBlob(r, 'image/jpeg', q));
       if (!blob) throw new PhotoError('open');
-      if (blob.size <= PHOTO_MAX_BYTES) return await toBase64(blob);
+      if (blob.size <= PHOTO_MAX_BYTES) return await toBase64(new Blob([stripJpegMeta(await readBytes(blob)) as BlobPart], { type: 'image/jpeg' }));
     }
     throw new PhotoError('size');
   } finally {
