@@ -67,7 +67,7 @@ export default function PhotoFrame({ photo, busy, error, onSave, onBack }: { pho
   return (
     <main className="page">
       <div style={{ marginBottom: 8 }}>
-        <BackNav onBack={onBack} />
+        <BackNav onBack={() => { if (!busy) onBack(); }} />{/* пока идет сохранение, экран ждет ответа: иначе при ошибке кадр пропал бы (Ф2.11ж) */}
       </div>
       <h1>{tr('Кадр фото')}</h1>
       <p className="muted" id="ks-photo-frame-hint">{tr('Двигайте фото пальцем, увеличивайте двумя пальцами или ползунком. В темных местах будут логотип, имя и номер.')}</p>

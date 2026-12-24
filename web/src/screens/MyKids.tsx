@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNav, useSubEntry } from '../nav';
 import { loadMyChildren } from '../lib/myChildren';
 import { supabase } from '../lib/supabase';
@@ -43,7 +43,8 @@ export default function MyKids({ onBack }: { onBack: () => void }) {
   const [confirmedGen, setConfirmedGen] = useState<number | null>(null);
   const rows = useRef(new Map<string, HTMLDivElement>());
   const returnToId = useRef<string | null>(null);
-  useEffect(() => {
+  // Восстанавливаем фокус вместе с первым коммитом возвращенного списка, до отрисовки.
+  useLayoutEffect(() => {
     if (playerEntry || !returnToId.current) return;
     const trigger = rows.current.get(returnToId.current)?.querySelector<HTMLButtonElement>('button.ks-row');
     if (trigger) {

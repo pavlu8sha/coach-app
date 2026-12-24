@@ -426,6 +426,27 @@ describe('фото в карточке', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('Ф2.11ж: «Назад» во время медленного сохранения не закрывает кадр; после ошибки сети повтор с тем же кадром', async () => {
+    let fail!: () => void;
+    fake.rpc.player_photo_set = () => new Promise((_ok, no) => { fail = () => no(new TypeError('Failed to fetch')); });
+    open();
+    await screen.findByRole('button', { name: 'Добавить фото' });
+    pick(pngFile());
+    fireEvent.change(await screen.findByRole('slider', { name: 'Масштаб' }), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить фото' }));
+    await waitFor(() => expect(fake.rpcCalls('player_photo_set')).toHaveLength(1));
+    act(() => { backStack().invoke(); }); // кнопка «Назад» Telegram
+    expect(screen.getByRole('button', { name: 'Сохраняю фото…' })).toBeDisabled();
+    await act(async () => fail());
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(Number((screen.getByRole('slider', { name: 'Масштаб' }) as HTMLInputElement).value)).toBeCloseTo(2, 1);
+    fake.rpc.player_photo_set = () => ({ size_bytes: 1 });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить фото' }));
+    expect(await screen.findByRole('button', { name: 'Заменить фото' })).toBeInTheDocument();
+    const [first, second] = fake.rpcCalls('player_photo_set');
+    expect(second).toEqual(first);
+  });
+
   it('Ф2.11з: смена игрока закрывает кадр', async () => {
     const { rerender } = open();
     await screen.findByRole('button', { name: 'Добавить фото' });
