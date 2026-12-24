@@ -115,37 +115,37 @@ alter table notifications add constraint t451 check (kind <> 'coach_changes') no
 select pg_temp.change(41, 0, '18:15');
 select is(pg_temp.sent(), '', 'У6: сообщение не поставлено');
 select is((select new_starts from schedule_day_changes where group_id = pg_temp.u(21) and day = pg_temp.mon()), '18:15'::time, 'У6: изменение сохранено');
-select is((select count(*)::int from owner_private.coach_notice_events), 0, 'служебная таблица очищена');
+select is((select count(*)::int from public.coach_notice_events), 0, 'служебная таблица очищена');
 alter table notifications drop constraint t451;
 
 -- У7: напоминание; день проверки: следующий понедельник, U10-A в 18:15
 create or replace function pg_temp.at(t time, n int default 0) returns timestamptz language sql stable as $$ select (pg_temp.mon() + n + t) at time zone 'Asia/Tbilisi' $$;
 insert into players (id, club_id, full_name, status, group_id) values (pg_temp.u(61), pg_temp.u(1), 'Игрок', 'active', pg_temp.u(21));
 select pg_temp.sent();
-select is(owner_private.coach_marks_remind(pg_temp.at('20:30')), 0, 'У7: раньше 21:00 не напоминаем');
-select is(owner_private.coach_marks_remind(pg_temp.at('21:00')), 1, 'У7: в 21:00 одно сообщение');
+select is(public.coach_marks_remind(pg_temp.at('20:30')), 0, 'У7: раньше 21:00 не напоминаем');
+select is(public.coach_marks_remind(pg_temp.at('21:00')), 1, 'У7: в 21:00 одно сообщение');
 select is(pg_temp.sent('coach_marks'), E'11: Сегодня не отмечены тренировки:\n18:15 U10-A\nОткройте «Отметки» в приложении.', 'У7: текст без имен детей');
-select is(owner_private.coach_marks_remind(pg_temp.at('21:00', 1)), 0, 'У7: группа без активных игроков не напоминаем');
+select is(public.coach_marks_remind(pg_temp.at('21:00', 1)), 0, 'У7: группа без активных игроков не напоминаем');
 insert into sessions (id, group_id, starts_at, kind, class, source_key) values (pg_temp.u(71), pg_temp.u(21), pg_temp.at('18:15'), 'training', 'regular', 'ATT|' || pg_temp.mon());
-select is(owner_private.coach_marks_remind(pg_temp.at('21:00')), 1, 'У7: открытый пустой журнал не считается отмеченным');
+select is(public.coach_marks_remind(pg_temp.at('21:00')), 1, 'У7: открытый пустой журнал не считается отмеченным');
 select pg_temp.sent();
 insert into attendance (session_id, player_id, status) values (pg_temp.u(71), pg_temp.u(61), 'present');
-select is(owner_private.coach_marks_remind(pg_temp.at('21:00')), 0, 'У7: отмечено хотя бы у одного игрока');
+select is(public.coach_marks_remind(pg_temp.at('21:00')), 0, 'У7: отмечено хотя бы у одного игрока');
 select pg_temp.sent();
 insert into sessions (group_id, starts_at, kind, class, moved_from, source_key) values (pg_temp.u(21), pg_temp.at('16:00', 4), 'training', 'moved', pg_temp.mon() + 2, 'ATT|' || (pg_temp.mon() + 4) || '|moved|1600|' || (pg_temp.mon() + 2));
 select pg_temp.sent();
-select is(owner_private.coach_marks_remind(pg_temp.at('21:00', 2)), 0, 'У7: занятие перенесено на другой день');
-select is(owner_private.coach_marks_remind(pg_temp.at('21:00', 4)), 1, 'У7: перенесенное на сегодня напоминаем');
+select is(public.coach_marks_remind(pg_temp.at('21:00', 2)), 0, 'У7: занятие перенесено на другой день');
+select is(public.coach_marks_remind(pg_temp.at('21:00', 4)), 1, 'У7: перенесенное на сегодня напоминаем');
 select pg_temp.sent();
 -- U12 во вторник ведет Гио по имени в расписании: перенос на пятницу напоминает и ему
 insert into players (id, club_id, full_name, status, group_id) values (pg_temp.u(62), pg_temp.u(1), 'Игрок Б', 'active', pg_temp.u(22));
 update weekly_schedule set coaches = 'Женя, гио' where id = pg_temp.u(43);
 insert into sessions (group_id, starts_at, kind, class, moved_from, source_key) values (pg_temp.u(22), pg_temp.at('17:00', 5), 'training', 'moved', pg_temp.mon() + 1, 'ATT|' || (pg_temp.mon() + 5) || '|moved|1700|' || (pg_temp.mon() + 1));
 select pg_temp.sent();
-select is(owner_private.coach_marks_remind(pg_temp.at('21:00', 5)), 1, 'У7: перенесенное занятие с заменой напоминаем тренеру из расписания');
+select is(public.coach_marks_remind(pg_temp.at('21:00', 5)), 1, 'У7: перенесенное занятие с заменой напоминаем тренеру из расписания');
 select is(pg_temp.sent('coach_marks'), E'12: Сегодня не отмечены тренировки:\n17:00 U12\nОткройте «Отметки» в приложении.', 'У7: сообщение получает замена');
 insert into notifications (user_id, kind, text, created_at) values (pg_temp.u(11), 'coach_marks', 'уже было', pg_temp.at('21:00', 4));
-select is(owner_private.coach_marks_remind(pg_temp.at('21:30', 4)), 0, 'У7: второй раз за день не шлем');
+select is(public.coach_marks_remind(pg_temp.at('21:30', 4)), 0, 'У7: второй раз за день не шлем');
 
 -- новые триггеры не меняют доступ и ограничения таблиц
 insert into sessions (group_id, starts_at, kind) values (pg_temp.u(23), pg_temp.at('17:00'), 'training');
@@ -159,8 +159,8 @@ select throws_ok($$insert into matches (club_id, team, played_on, lifecycle_stat
 select throws_ok($$insert into schedule_day_changes (group_id, day, slot_id, cancelled) values (pg_temp.u(21), pg_temp.mon() + 14, pg_temp.u(41), false)$$, '23514', null, '[public.schedule_day_changes] constraint');
 
 -- У9
-select is((select count(*)::int from pg_proc p cross join unnest(array['anon', 'authenticated', 'service_role']) r where p.pronamespace = 'owner_private'::regnamespace
-            and p.proname like 'coach\_%' and has_function_privilege(r, p.oid, 'execute')), 0, 'У9: функции закрыты');
-select is((select count(*)::int from unnest(array['anon', 'authenticated', 'service_role']) r where has_table_privilege(r, 'owner_private.coach_notice_events', 'select,insert,update,delete')), 0, 'У9: таблица закрыта');
+select is((select count(*)::int from pg_proc p cross join unnest(array['anon', 'authenticated', 'service_role']) r where p.pronamespace = 'public'::regnamespace
+            and (p.proname like 'coach\_notify\_%' or p.proname = 'coach_marks_remind') and has_function_privilege(r, p.oid, 'execute')), 0, 'У9: функции закрыты');
+select is((select count(*)::int from unnest(array['anon', 'authenticated', 'service_role']) r where has_table_privilege(r, 'public.coach_notice_events', 'select,insert,update,delete')), 0, 'У9: таблица закрыта');
 select * from finish();
 rollback;

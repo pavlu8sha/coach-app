@@ -9,7 +9,7 @@ end $$;
 drop trigger if exists coach_notify_slot on public.schedule_day_changes;
 drop trigger if exists coach_notify_move on public.sessions;
 drop trigger if exists coach_notify_match on public.matches;
-drop table if exists owner_private.coach_notice_events;
-drop function if exists owner_private.coach_notify_slot(), owner_private.coach_notify_move(), owner_private.coach_notify_match(), owner_private.coach_notify_flush(),
-  owner_private.coach_marks_remind(timestamptz), owner_private.coach_notify_users(uuid, uuid[], date[], text), owner_private.coach_notify_on(uuid, text);
+drop table if exists public.coach_notice_events;
+drop function if exists public.coach_notify_slot(), public.coach_notify_move(), public.coach_notify_match(), public.coach_notify_flush(),
+  public.coach_marks_remind(timestamptz), public.coach_notify_users(uuid, uuid[], date[], text), public.coach_notify_on(uuid, text);
 delete from public.club_settings where key in ('coach.notify_changes', 'coach.notify_marks');

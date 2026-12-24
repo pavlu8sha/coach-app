@@ -1605,9 +1605,9 @@ with m(migration, applied) as (values
         and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute'))
   ), false)),
   ('0452_coach_notify', coalesce((
-    to_regclass('owner_private.coach_notice_events') is not null
+    to_regclass('public.coach_notice_events') is not null
     and (select count(*) from pg_trigger t where t.tgname in ('coach_notify_slot', 'coach_notify_move', 'coach_notify_match', 'coach_notify_flush') and not t.tgisinternal and t.tgenabled = 'O') = 4
-    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('owner_private.coach_marks_remind(timestamptz)') and p.prosecdef and not has_function_privilege('authenticated', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.coach_marks_remind(timestamptz)') and p.prosecdef and not has_function_privilege('authenticated', p.oid, 'execute'))
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_setting_history_key(text)') and position('coach.notify_changes' in p.prosrc) > 0 and position('coach.notify_marks' in p.prosrc) > 0)
   ), false)),
   ('0411_coach_squad_read', coalesce((
