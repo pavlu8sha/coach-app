@@ -9,9 +9,10 @@ import { useNavStore } from '../nav';
 import { EmptyState, Pill, SkeletonRows } from '../ui/components';
 import PaymentInfo from './PaymentInfo';
 import { errMsg } from '../lib/coach';
-import { locale, tr } from '../i18n';
+import { tr } from '../i18n';
 
 import ParentPaymentHistory from './ParentPaymentHistory';
+import { monthYear } from '../lib/monthYear';
 
 interface Kid { id: string; name: string; months: { month: string; sum: number }[]; pay?: PayMode | null }
 interface Debt { player_id: string; month: string; tariff: number; paid: number; debt: number }
@@ -39,11 +40,7 @@ function payModeLine(pm: PayMode | null | undefined, today: string): string | nu
   return null;
 }
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ${currencySign()}`;
-const monthName = (iso: string) => {
-  const [y, m] = iso.split('-').map(Number);
-  const s = new Date(y, m - 1, 1).toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
-  return s.charAt(0).toUpperCase() + s.slice(1);
-};
+const monthName = (iso: string) => monthYear(iso);
 
 // Оплаты ребенка по месяцам (внесенные суммы) и долг по абонементу (docs/DEBT_RULES.md), если администратор включил его показ.
 export default function Payments() {
