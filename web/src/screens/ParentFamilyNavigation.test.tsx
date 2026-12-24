@@ -1,3 +1,4 @@
+import { Profiler } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { NavProvider, NavRoot } from '../nav';
@@ -37,6 +38,24 @@ describe('#1265: профиль родителя → Мои дети → про�
     expect(await screen.findByRole('heading', { name: 'Профиль' })).toBeVisible();
     expect(fake.rpcCalls('create_child_code')).toHaveLength(0);
     expect(fake.rpcCalls('unlink_child')).toHaveLength(0);
+  });
+
+  it('при первом коммите возвращенного списка фокус уже на выбранной строке', async () => {
+    seed();
+    let returning = false;
+    const commits: boolean[] = [];
+    render(<Profiler id="family" onRender={() => {
+      if (!returning) return;
+      const target = screen.queryByRole('button', { name: /Второй игрок/ });
+      if (target) commits.push(document.activeElement === target);
+    }}><NavProvider initial="profile"><NavRoot root="profile"><Profile /></NavRoot></NavProvider></Profiler>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Мои дети' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Второй игрок/ }));
+    await screen.findByRole('heading', { name: 'Второй игрок' });
+    returning = true;
+    back();
+    expect(await screen.findByRole('button', { name: /Второй игрок/ })).toHaveFocus();
+    expect(commits[0], 'в первом коммите выбранная строка уже в фокусе').toBe(true);
   });
 
   it('не открывает строку из памяти, пока свежий список при повторном входе не подтвердил ребенка', async () => {
