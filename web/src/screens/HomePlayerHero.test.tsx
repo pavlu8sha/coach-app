@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { fake, supabase } from '../test/fakeSupabase';
 import { useNavStore } from '../nav';
@@ -7,6 +7,8 @@ import * as card from '../lib/playerCard';
 import { seasonStart } from '../lib/seasonStats';
 import { clubDay } from '../lib/clubTime';
 import { setLangForTests } from '../i18n';
+import { resetClubProfileCache } from '../lib/clubProfile';
+import { KICKSTART_ROW } from '../test/clubProfileFixture';
 import Home from './Home';
 import ChildHome from './ChildHome';
 
@@ -25,11 +27,106 @@ function seed() {
   fake.rpc.player_photo_get=({p})=>({ photo:p==='p1'?'test-synthetic-image':null, can_edit:true });
 }
 describe('#1478 полноширинная карточка главной', () => {
+  it.each(['parent', 'child'])('slow profile and photo show a full-size placeholder rather than a partial card (%s)', async role => {
+    seed();
+    const profile = fake.hold('players');
+    let releasePhoto!: (v: unknown) => void;
+    fake.rpc.player_photo_get = ({ p }) => p === p1.id
+      ? new Promise(resolve => { releasePhoto = resolve; }) : { photo: null };
+    const { container } = render(role === 'parent' ? <Home/> :
+      <ChildHome player={{id:p1.id,name:p1.full_name,group:p1.groups.name}}/>);
+    expect(container.querySelector('.ks-home-hero-skeleton')).toBeInTheDocument();
+    await waitFor(() => expect(fake.holds.players).toHaveLength(0));
+    expect(screen.queryByRole('button', { name: 'Карточка игрока: '+p1.full_name })).toBeNull();
+    expect(screen.queryByText('17')).toBeNull();
+    await act(async () => profile.release());
+    await waitFor(() => expect(releasePhoto).toBeDefined());
+    expect(container.querySelector('.ks-home-hero-skeleton')).toBeInTheDocument();
+    expect(screen.queryByText('17')).toBeNull();
+    await act(async () => releasePhoto({ photo: null }));
+    expect(await screen.findByRole('button', { name: 'Карточка игрока: '+p1.full_name })).toBeVisible();
+    expect(screen.getByText('17')).toBeVisible();
+    expect(screen.getAllByText('2016 г.р.')[0]).toBeVisible();
+  });
+
+  it('waits for the club brand and image readiness before revealing the complete card', async () => {
+    seed();
+    resetClubProfileCache();
+    let releaseBrand!: (value: unknown) => void;
+    fake.rpc.club_profile = () => new Promise(resolve => { releaseBrand = resolve; });
+    const { container } = render(<ChildHome player={{id:p1.id,name:p1.full_name,group:p1.groups.name}}/>);
+    await waitFor(() => expect(container.querySelector('.ks-home-hero-photo')).toBeInTheDocument());
+    expect(screen.queryByText('17')).toBeNull();
+    fireEvent.load(container.querySelector('.ks-home-hero-photo')!);
+    expect(screen.queryByText('17')).toBeNull();
+    await act(async () => releaseBrand([KICKSTART_ROW]));
+    expect(await screen.findByText('17')).toBeVisible();
+    expect(screen.getByText('KICKSTART')).toBeVisible();
+    expect(container.querySelector('.ks-home-hero-skeleton')).toBeNull();
+  });
+
+  it('a slow optional photo cannot keep the home card unavailable indefinitely', async () => {
+    seed();
+    fake.rpc.player_photo_get = () => new Promise(() => {});
+    vi.useFakeTimers();
+    try {
+      const { container } = render(<ChildHome player={{id:p1.id,name:p1.full_name,group:p1.groups.name}}/>);
+      await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+      expect(container.querySelector('.ks-home-hero-skeleton')).toBeInTheDocument();
+      expect(screen.queryByText('17')).toBeNull();
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+      expect(screen.getByText('17')).toBeVisible();
+      expect(container.querySelector('.ks-home-hero-photo')).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a stuck club passport eventually shows the player without a made-up brand', async () => {
+    seed();
+    resetClubProfileCache();
+    fake.rpc.club_profile = () => new Promise(() => {});
+    fake.rpc.player_photo_get = () => ({ photo: null });
+    vi.useFakeTimers();
+    try {
+      const { container } = render(<ChildHome player={{id:p1.id,name:p1.full_name,group:p1.groups.name}}/>);
+      await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+      expect(container.querySelector('.ks-home-hero-skeleton')).toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+      expect(screen.getByText('17')).toBeVisible();
+      expect(screen.queryByText('KICKSTART')).toBeNull();
+      expect(screen.getByRole('button',{name:'Профиль игрока: '+p1.full_name})).toBeVisible();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('the first broken image reveals the complete card with a silhouette', async () => {
+    seed();
+    const { container } = render(<ChildHome player={{id:p1.id,name:p1.full_name,group:p1.groups.name}}/>);
+    await waitFor(() => expect(container.querySelector('.ks-home-hero-photo')).toBeInTheDocument());
+    expect(screen.queryByText('17')).toBeNull();
+    fireEvent.error(container.querySelector('.ks-home-hero-photo')!);
+    expect(await screen.findByText('17')).toBeVisible();
+    expect(container.querySelector('.ks-home-hero-photo')).toBeNull();
+  });
+
+  it('a failed detail read ends loading and keeps the linked player fallback', async () => {
+    seed();
+    const profile = fake.hold('players');
+    const { container } = render(<Home/>);
+    await waitFor(() => expect(fake.holds.players).toHaveLength(0));
+    await act(async () => profile.release({ error: { message: 'offline' } }));
+    expect(await screen.findByRole('button', {name:'Карточка игрока: '+p1.full_name})).toBeVisible();
+    expect(container.querySelector('.ks-home-hero-skeleton')).toBeNull();
+    expect(screen.queryByText('17')).toBeNull();
+    expect(fake.rpcCalls('player_photo_get')).toHaveLength(0);
+  });
+
   it('отдельные карточки нескольких детей, текущий номер, видимость полей/фото; запрос фото только при включенной опции', async () => {
     seed();
     saveCardOpts('p2',{...defaultCardOpts,theme:'premium',number:false,position:false,year:false,group:false,photo:false});
     const from = vi.spyOn(supabase, 'from');
     const {rerender}=render(<Home/>);
+    const waitingPhoto = await waitFor(() => { const img = document.querySelector('img.ks-home-hero-photo'); expect(img).toBeInTheDocument(); return img!; });
+    expect(screen.queryByText('17')).toBeNull();
+    fireEvent.load(waitingPhoto);
     await waitFor(()=>expect(within(screen.getByRole('region',{name:p1.full_name})).getByText('17')).toBeInTheDocument());
     const one=screen.getByRole('region',{name:p1.full_name}),two=screen.getByRole('region',{name:p2.full_name});
     expect(within(one).getByText('U10-A')).toBeVisible(); expect(within(one).getByText('Нападающий')).toBeVisible();
@@ -54,7 +151,7 @@ describe('#1478 полноширинная карточка главной', () 
     fake.rpc.player_photo_get=()=>({error:{message:'photo unavailable'}});
     render(<Home/>);
     const one=await screen.findByRole('region',{name:p1.full_name});
-    expect(within(one).getByText(p1.full_name)).toBeVisible();
+    expect(await within(one).findByText(p1.full_name)).toBeVisible();
     expect(within(one).getByText('U10-A')).toBeVisible();
     await waitFor(()=>expect(fake.rpcCalls('player_photo_get')).toEqual([{p:'p1'}]));
     expect(one.querySelector('.ks-home-hero-photo')).toBeNull();
@@ -92,7 +189,8 @@ describe('#1478 полноширинная карточка главной', () 
     vi.stubGlobal('URL',Object.assign(URL,{createObjectURL:vi.fn(()=> 'blob:synthetic-card'),revokeObjectURL:vi.fn()}));
     const {container}=render(role==='parent'?<Home/>:<ChildHome player={{id:p1.id,name:p1.full_name,group:p1.groups.name}}/>);
     await waitFor(()=>expect(container.querySelector('.ks-home-hero-photo')).toHaveAttribute('src','data:image/jpeg;base64,synthetic-before'));
-    fireEvent.click(screen.getByRole('button',{name:'Профиль игрока: '+p1.full_name}));
+    fireEvent.load(container.querySelector('.ks-home-hero-photo')!);
+    fireEvent.click(await screen.findByRole('button',{name:'Профиль игрока: '+p1.full_name}));
     if(role==='child') photo='synthetic-after'; // ordinary fresh read after a photo update, not editing as a child
     fireEvent.click(await screen.findByRole('button',{name:'Карточка игрока'}));
     expect(await screen.findByText('Что показывать')).toBeVisible();
@@ -105,6 +203,7 @@ describe('#1478 полноширинная карточка главной', () 
     fireEvent.click(screen.getByRole('button',{name:'Назад'})); // first back to player profile
     expect(await screen.findByRole('button',{name:'Карточка игрока'})).toBeVisible();
     fireEvent.click(screen.getByRole('button',{name:'Назад'})); // then home
+    if (role==='child') { await waitFor(()=>expect(container.querySelector('.ks-home-hero-photo')).toHaveAttribute('src','data:image/jpeg;base64,synthetic-after')); fireEvent.load(container.querySelector('.ks-home-hero-photo')!); }
     expect(await screen.findByRole('button',{name:'Профиль игрока: '+p1.full_name})).toBeVisible();
     expect(container.querySelector('.ks-home-hero-number')?.textContent).not.toBe('17');
     if(role==='parent') {
@@ -132,6 +231,8 @@ describe('#1478 полноширинная карточка главной', () 
       expect(fake.rpcCalls('child_calendar')).toEqual([{p_from:expect.any(String),p_to:expect.any(String)}]);
       expect(fake.rpcCalls('parent_calendar')).toHaveLength(0);
       expect(screen.queryByRole('combobox')).toBeNull();expect(screen.queryByRole('button',{name:'Booking'})).toBeNull();expect(screen.queryByRole('button',{name:'Payments'})).toBeNull();
+      const img = await waitFor(() => { const img = document.querySelector('img.ks-home-hero-photo'); expect(img).toBeInTheDocument(); return img!; });
+      fireEvent.load(img);
       expect(await screen.findByText('Born 2016')).toBeVisible();
       expect(screen.getByRole('button',{name:'Player card: '+p1.full_name})).toBeVisible();
       expect(screen.getByText(/Forward/)).toBeVisible();
