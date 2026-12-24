@@ -153,11 +153,13 @@ select pg_temp.login(15);
 select is((select array[count(*) filter (where group_id = pg_temp.u(23)), count(*) filter (where group_id <> pg_temp.u(23))]::int[] from sessions), array[1, 0], '[public.sessions] rls');
 select is((select array[count(*) filter (where club_id = pg_temp.u(2)), count(*) filter (where club_id <> pg_temp.u(2))]::int[] from matches), array[1, 0], '[public.matches] rls');
 select throws_ok($$select count(*) from schedule_day_changes$$, '42501', null, '[public.schedule_day_changes] rls');
+select throws_ok($$select count(*) from public.coach_notice_events$$, '42501', null, '[public.coach_notice_events] rls');
 reset role;
 select throws_ok($$insert into sessions (group_id, starts_at, kind, class, moved_from) values (pg_temp.u(21), now(), 'training', 'regular', current_date)$$, '23514', null, '[public.sessions] constraint');
 select throws_ok($$insert into matches (club_id, team, played_on, lifecycle_status) values (pg_temp.u(1), 'U10', current_date, 'published')$$, '23514', null, '[public.matches] constraint');
 select throws_ok($$insert into schedule_day_changes (group_id, day, slot_id, cancelled) values (pg_temp.u(21), pg_temp.mon() + 14, pg_temp.u(41), false)$$, '23514', null, '[public.schedule_day_changes] constraint');
 
+select throws_ok($$insert into public.coach_notice_events (club_id, key, kind, title, day, line, gids, days) values (pg_temp.u(1), 'k', 'other', 't', current_date, 'l', '{}', '{}')$$, '23514', null, '[public.coach_notice_events] constraint');
 -- У9
 select is((select count(*)::int from pg_proc p cross join unnest(array['anon', 'authenticated', 'service_role']) r where p.pronamespace = 'public'::regnamespace
             and (p.proname like 'coach\_notify\_%' or p.proname = 'coach_marks_remind') and has_function_privilege(r, p.oid, 'execute')), 0, 'У9: функции закрыты');

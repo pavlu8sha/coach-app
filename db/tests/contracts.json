@@ -1,5 +1,8 @@
 {
   "contracts": {
+    "public.coach_notice_events": {
+      "test": "rls_coach_notify_test.sql"
+    },
     "public.matches": {
       "test": "rls_coach_notify_test.sql"
     },
