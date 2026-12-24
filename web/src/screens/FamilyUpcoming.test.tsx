@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import { useNavStore } from '../nav';
-import FamilyUpcoming from './FamilyUpcoming';
+import FamilyUpcoming, { ChildUpcoming } from './FamilyUpcoming';
 
 const kids = [{ id: 'a', name: 'Аня' }, { id: 'b', name: 'Боря' }];
 const event = (title: string, event_date: string) => ({
@@ -116,4 +116,43 @@ it('границы сегодня плюс семь дней определяю�
     expect(screen.queryByText('Вне периода')).toBeNull();
     expect(fake.rpcCalls('parent_calendar')).toEqual([{ p_player: 'a', p_from: '2027-01-01', p_to: '2027-01-08' }]);
   } finally { vi.useRealTimers(); }
+});
+
+
+it.each(['ru', 'en'] as const)('ребенок открывает точный день ближайшего занятия (%s), включая следующий месяц', async lang => {
+  setLangForTests(lang);
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    vi.setSystemTime(new Date('2026-12-30T10:00:00Z'));
+    fake.rpc.child_calendar = ({ p_from }) => [event('Training Today', p_from), event('Training in January', '2027-01-02')];
+    let store!: ReturnType<typeof useNavStore>;
+    function Probe() { store = useNavStore(); return null; }
+    render(<><Probe /><ChildUpcoming player="a" /></>);
+    const future = await screen.findByRole('button', { name: /Training in January/ });
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(fake.rpcCalls('child_calendar')).toEqual([{ p_from: '2026-12-30', p_to: '2027-01-06' }]);
+    fireEvent.click(future);
+    expect(store.getActive()).toBe('schedule');
+    expect(store.getUi('schedule', 0, 'childcal.tab')).toBe('calendar');
+    expect(store.getUi('schedule', 0, 'childcal.month')).toBe('2027-01-01');
+    expect(store.getUi('schedule', 0, 'childcal.day')).toBe('2027-01-02');
+    fireEvent.click(screen.getByRole('button', { name: /^(Календарь|Calendar)$/ }));
+    expect(store.getUi('schedule', 0, 'childcal.month')).toBe('2026-12-01');
+    expect(store.getUi('schedule', 0, 'childcal.day')).toBe('2026-12-30');
+  } finally {
+    vi.useRealTimers();
+    setLangForTests(null);
+  }
+});
+
+it('ребенок различает ошибку и пустой календарь, повтор возвращает событие', async () => {
+  fake.rpc.child_calendar = () => Promise.reject(new Error('offline'));
+  render(<ChildUpcoming player="a" />);
+  await screen.findByRole('alert');
+  expect(screen.queryByText('Нет запланированных событий')).toBeNull();
+  fake.rpc.child_calendar = ({ p_from }) => [event('Ближайшее занятие', p_from)];
+  fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+  expect(await screen.findByRole('button', { name: /Ближайшее занятие/ })).toBeVisible();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByText('Нет запланированных событий')).toBeVisible();
 });
