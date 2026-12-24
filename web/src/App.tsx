@@ -1,5 +1,5 @@
 import { settingsClub } from './lib/settingWrite';
-import CoachToday from './screens/CoachToday';
+import CoachMarks from './screens/CoachMarks';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { supabase } from './lib/supabase';
 import { loadMyChildren } from './lib/myChildren';
@@ -7,6 +7,7 @@ import { createShellActor, type ShellActor, type ShellSession } from './lib/shel
 import { CashMutationScope } from './lib/cashMutationScope';
 import { DiaryActorScope } from './lib/diaryAuthorization';
 import { saveMyRole } from './lib/role';
+import CreateClub from './screens/CreateClub';
 import { AuthError, hasSession, signInWithTelegram, signInWithWidget } from './lib/auth';
 import { syncTelegramUsername } from './lib/tgUsername';
 import { configured } from './lib/supabase';
@@ -76,13 +77,28 @@ function writeParentMode(on: boolean) {
   }
 }
 
-type State = { kind: 'loading' } | { kind: 'ready' } | { kind: 'outside' } | { kind: 'config' } | { kind: 'error'; text: string; title?: string };
+type State = { kind: 'loading' } | { kind: 'ready' } | { kind: 'outside' } | { kind: 'config' } | { kind: 'create-club' } | { kind: 'error'; text: string; title?: string };
 
 type Tab = 'about' | 'home' | 'schedule' | 'matches' | 'payments' | 'profile' | 'more' | 'group' | 'attendance' | 'ledger' | 'cash' | SectionId;
 
 const PREVIEW_LABEL: Record<Role, string> = { parent: 'Родитель', child: 'Ребенок', guest: 'Гость', coach: 'Тренер без групп' };
 const PROFILE_ERR_AUTH = tr('Не удалось подтвердить вход. Закройте приложение и откройте его заново.');
 const PROFILE_ERR_MISSING = tr('Профиль не найден. Попробуйте войти еще раз.');
+
+// Запомненные между экранами данные пользователя: сбрасываются при выходе, смене аккаунта и смене клуба.
+function resetUserCaches(ev: string, session: ShellSession) {
+  pointsAuthEvent(ev, session);
+  clubProfileAuthEvent(ev, session);
+  photosAuthEvent(ev, session);
+  myKidsAuthEvent(ev, session);
+  progressAuthEvent(ev, session);
+  parentEquipmentAuthEvent(ev, session);
+  attentionAuthEvent(ev, session);
+  ownerRequestKeysAuthEvent(ev, session);
+  clubColorAuthEvent(ev, session);
+  clubCurrencyAuthEvent(ev, session);
+  diaryLinksAuthEvent(ev, session);
+}
 
 // Администратор может посмотреть экраны гостя, родителя и ребенка: это только предпросмотр, права остаются администраторскими (проверяет база).
 export function Shell({ onReenter = closeApp }: { onReenter?: () => void } = {}) {
@@ -91,17 +107,7 @@ export function Shell({ onReenter = closeApp }: { onReenter?: () => void } = {})
   useEffect(() => {
     const sub = supabase.auth.onAuthStateChange?.((ev: string, session: ShellSession) => {
       if (actor.observe(ev, session)) clearNavStorage();
-      pointsAuthEvent(ev, session);
-      clubProfileAuthEvent(ev, session);
-      photosAuthEvent(ev, session);
-      myKidsAuthEvent(ev, session);
-      progressAuthEvent(ev, session);
-      parentEquipmentAuthEvent(ev, session);
-      attentionAuthEvent(ev, session);
-      ownerRequestKeysAuthEvent(ev, session);
-      clubColorAuthEvent(ev, session);
-      clubCurrencyAuthEvent(ev, session);
-      diaryLinksAuthEvent(ev, session);
+      resetUserCaches(ev, session);
     });
     return () => sub?.data?.subscription?.unsubscribe();
   }, [actor]);
@@ -387,6 +393,14 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
   // Ссылка t.me/<бот клуба>?startapp=camp_<имя> (условие 62): раз за запуск открываем «Профиль → О клубе → Winter Camp».
   // Обрабатывается здесь, а не на вкладке «Ребенок»: после перезапуска открыта последняя вкладка, и ссылка иначе молча терялась (04.12.2026)
   const navStore = useNavStore();
+  // База сообщила, что клуб пользователя уже другой: кэши, навигация и профиль прежнего клуба сбрасываются, приложение открывается заново.
+  const onClubChanged = useCallback(() => {
+    const id = actor.expected();
+    if (!id || !actor.renew(epoch)) return;
+    clearNavStorage();
+    resetUserCaches('SIGNED_OUT', null);
+    resetUserCaches('SIGNED_IN', { user: { id } });
+  }, [actor, epoch]);
   const isTodayActorCurrent = useCallback(() =>
     actor.isCurrent(epoch) && navScope !== null && navStore.getScope() === navScope,
   [actor, epoch, navScope, navStore]);
@@ -539,7 +553,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
     locAdmin && tab === 'cash' ? <LocationCash locations={locations} />
     : admin && tab === 'more' ? <More groups={allGroups} mine={coachGroups} bar={bar} canOpenGuardianCoverage={Boolean(clubId)} onMenuChanged={() => setMenuKey(k => k + 1)} onGroupsChanged={reloadGroups} onPreview={startPreview} clubEventActor={{ id: uid, current: isTodayActorCurrent, signal: actor.signal() }} />
     : admin && isSection(tab) ? <AdminSection key={tab} id={tab} groups={allGroups} mine={coachGroups} canOpenGuardianCoverage={Boolean(clubId)} onMenuChanged={() => setMenuKey(k => k + 1)} onGroupsChanged={reloadGroups} clubEventActor={{ id: uid, current: isTodayActorCurrent, signal: actor.signal() }} />
-    : coach && tab === 'sessions' ? <CoachToday groups={coachGroups} journalGroups={allGroups.length ? allGroups : coachGroups} isActorCurrent={isTodayActorCurrent} actorId={uid} actorSignal={actor.signal()} />
+    : coach && tab === 'sessions' ? <CoachMarks groups={coachGroups} journalGroups={allGroups.length ? allGroups : coachGroups} isActorCurrent={isTodayActorCurrent} actorId={uid} actorSignal={actor.signal()} clubId={clubId} onClubChanged={onClubChanged} />
     : admin && tab === 'sessions' ? <Sessions groups={allGroups.length ? allGroups : coachGroups} admin={admin} />
     : (admin || coach) && tab === 'cmatches' ? <CoachMatches groups={allGroups.length ? allGroups : coachGroups} admin={admin} allTeams={!admin} mine={coachGroups} />
     : coach && tab === 'group' ? <Group groups={coachGroups} notify />
@@ -633,7 +647,7 @@ export default function App() {
       await restoreClubColor();
       setState({ kind: 'ready' });
     } catch (e) {
-      setState(loginError(e));
+      setState(e instanceof AuthError && e.code === 'create_club' ? { kind: 'create-club' } : loginError(e));
     }
   }, []);
 
@@ -658,6 +672,8 @@ export default function App() {
           }}
         />
       );
+    case 'create-club':
+      return <CreateClub onDone={() => setState({ kind: 'ready' })} onRefused={e => setState(loginError(e))} />;
     case 'error':
       return <Message title={state.title ?? tr('Не получилось войти')} text={state.text} action={{ label: tr('Повторить'), run: () => void start() }} />;
     case 'ready':

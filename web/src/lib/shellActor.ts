@@ -15,6 +15,15 @@ export function createShellActor() {
     },
     expected: () => expected,
     isCurrent: (key: number) => version === key,
+    /** Тот же аккаунт, другой клуб: экран и незавершенные запросы прежнего клуба больше не действуют. */
+    renew(key: number) {
+      if (key !== version || !expected) return false;
+      version += 1;
+      controller.abort();
+      controller = new AbortController();
+      listeners.forEach(fn => fn());
+      return true;
+    },
     confirm(id: string, key: number) {
       if (key !== version || (expected !== undefined && expected !== id)) return false;
       expected = id;

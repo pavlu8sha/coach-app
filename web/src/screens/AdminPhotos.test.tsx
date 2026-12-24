@@ -59,17 +59,24 @@ describe('Фото клуба', () => {
   });
 
   it('замена видна в «О клубе»', async () => {
+    fake.db.equipment_catalog = [{ kit: 'Вратарская форма', price: 90, valid_from: '2020-01-01' }];
+    fake.rpc.eq_kit_sizes = () => [{ kit: 'Вратарская форма', size: '140', sort: 1 }];
     fake.db.club_photos = [{ key: 'kit-gk', data: 'data:image/jpeg;base64,GK' }];
     const { container } = render(<About role="parent" onChangeRole={() => undefined} />);
     fireEvent.click(screen.getByRole('button', { name: /^Экипировка/ }));
-    await waitFor(() => expect(container.innerHTML).toContain('data:image/jpeg;base64,GK'));
+    const product = await screen.findByRole('button', { name: /Вратарская форма.*90 GEL/ });
+    await waitFor(() => expect(product.querySelector('img')).toHaveAttribute('src', 'data:image/jpeg;base64,GK'));
+    fireEvent.click(product);
+    await waitFor(() => expect(container.querySelector('.ks-gallery img')).toHaveAttribute('src', 'data:image/jpeg;base64,GK'));
   });
 
-  it('фото экипировки открывается на весь экран и листается', () => {
+  it('фото экипировки открывается на весь экран и листается', async () => {
+    fake.db.equipment_catalog = [{ kit: 'Вратарская форма', price: 90, valid_from: '2020-01-01' }];
+    fake.rpc.eq_kit_sizes = () => [{ kit: 'Вратарская форма', size: '140', sort: 1 }];
     render(<About role="parent" onChangeRole={() => undefined} />);
     fireEvent.click(screen.getByRole('button', { name: /^Экипировка/ }));
-    fireEvent.click(screen.getByRole('button', { name: /Вратарский комплект/ }));
-    fireEvent.click(screen.getAllByRole('button', { name: 'Открыть фото: Вратарский комплект' })[0]);
+    fireEvent.click(await screen.findByRole('button', { name: /Вратарская форма.*90 GEL/ }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Открыть фото: Вратарская форма' })[0]);
     const box = screen.getByRole('dialog');
     expect(box.querySelector('img')).toHaveAttribute('src', '/img/kit-gk.jpg');
     fireEvent.click(screen.getByRole('button', { name: 'Следующее фото' }));
