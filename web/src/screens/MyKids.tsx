@@ -7,6 +7,7 @@ import { EmptyState, ListRow } from '../ui/components';
 import { BackNav } from '../ui/nav';
 import Link, { HideWhen, useLinkPolicyOpen } from './Link';
 import LinkStatus from './LinkStatus';
+import PlayerProfile from './PlayerProfile';
 import { Failure, Loading } from './Message';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { errMsg } from '../lib/coach';
@@ -38,6 +39,18 @@ export default function MyKids({ onBack }: { onBack: () => void }) {
   const [reload, setReload] = useState(0);
   const nav = useNav();
   const policyOpen = useLinkPolicyOpen();
+  const playerEntry = useSubEntry('mk.player');
+  const [confirmedGen, setConfirmedGen] = useState<number | null>(null);
+  const rows = useRef(new Map<string, HTMLDivElement>());
+  const returnToId = useRef<string | null>(null);
+  useEffect(() => {
+    if (playerEntry || !returnToId.current) return;
+    const trigger = rows.current.get(returnToId.current)?.querySelector<HTMLButtonElement>('button.ks-row');
+    if (trigger) {
+      trigger.focus({ preventScroll: true });
+      returnToId.current = null;
+    }
+  }, [playerEntry, kids, confirmedGen]);
   const statusOpen = Boolean(useSubEntry('mk.status')); // статусы запросов — запись стека
   const wasStatus = useRef(false);
   useEffect(() => {
@@ -74,6 +87,7 @@ export default function MyKids({ onBack }: { onBack: () => void }) {
       kidsGen.current = gen;
       const list = (links.kids ?? []).map(k => ({ id: k.player_id, name: k.full_name ?? '', group: k.group_name, former: k.status === 'inactive' }));
       kidsMemory = { kids: list, links: Object.fromEntries(list.filter(k => kidsMemory?.links[k.id]).map(k => [k.id, kidsMemory!.links[k.id]])) };
+      setConfirmedGen(gen);
       setKids(list); // новый массив: статусы привязки перепроверяются для этого поколения списка
     })();
     return () => { cancelled = true; };
@@ -136,7 +150,12 @@ export default function MyKids({ onBack }: { onBack: () => void }) {
 
   if (statusOpen) return <LinkStatus onBack={() => nav.back()} />;
   if (error) return <Failure title={tr('Не удалось загрузить детей')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={<BackNav onBack={onBack} managed />} />;
-  if (!kids) return <Loading />;
+  if (!kids || (playerEntry && confirmedGen !== reload)) return <Loading />;
+  if (playerEntry) {
+    const selected = kids.find(k => k.id === playerEntry.params?.pid);
+    if (!selected) return <main className="page"><BackNav onBack={() => nav.back()} managed /><h1>{tr('Профиль недоступен')}</h1></main>;
+    return <PlayerProfile key={selected.id} playerId={selected.id} onBack={() => nav.back()} />;
+  }
 
   return (
     <main className="page">
@@ -147,8 +166,9 @@ export default function MyKids({ onBack }: { onBack: () => void }) {
           <EmptyState icon="users" title={tr('Нет привязанных детей')} text={tr('Найдите ребенка ниже. Администратор клуба подтвердит запрос.')} />
         ) : (
           kids.map(k => (
-            <div key={k.id}>
-              <ListRow avatar={k.name} title={k.name} sub={k.former ? [tr('Бывший игрок')] : k.group ? [k.group] : undefined} />
+            <div key={k.id} ref={el => { if (el) rows.current.set(k.id, el); else rows.current.delete(k.id); }}>
+              <ListRow avatar={k.name} title={k.name} sub={k.former ? [tr('Бывший игрок')] : k.group ? [k.group] : undefined}
+                onClick={confirmedGen === reload ? () => { returnToId.current = k.id; nav.push('mk.player', { pid: k.id }); } : undefined} />
               {codes[k.id] ? (
                 <div className="ks-card" style={{ marginTop: -4, marginBottom: 8 }}>
                   <p className="muted">{tr('Код для ребенка (действует 3 дня): ребенок выбирает роль «Ребенок» и вводит его при входе.')}</p>

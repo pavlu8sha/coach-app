@@ -65,6 +65,43 @@ it('карточка использует существующее фото и �
   expect(fake.rpcCalls('eq_parent_create_order')).toHaveLength(0);
 });
 
+it('родитель в общем каталоге видит термобелье и шапку, точный размер и один размер без ручного ввода', async () => {
+  setup();
+  fake.db.equipment_catalog = [
+    { kit: 'Термобелье', price: 90, valid_from: '2026-01-01' },
+    { kit: 'Термобелье', price: 999, valid_from: '2999-01-01' },
+    { kit: 'Шапка', price: 30, valid_from: '2026-01-01' },
+  ];
+  fake.rpc.eq_kit_sizes = () => [
+    { kit: 'Термобелье', size: '128', sort: 1 }, { kit: 'Термобелье', size: '140', sort: 2 }, { kit: 'Шапка', size: 'Единый', sort: 1 },
+  ];
+  await openCreate();
+  const grid = within(screen.getByRole('group', { name: 'Каталог: Позиция 1' }));
+  const thermal = grid.getByRole('button', { name: /Термобелье.*90/ });
+  expect(thermal.querySelector('img')).toHaveAttribute('src', '/img/kit-thermal.jpg');
+  fireEvent.click(thermal);
+  pick('Размер 1', '140');
+  expect(screen.getByLabelText('Размер 1')).toHaveValue('140');
+  expect(screen.getByRole('button', { name: 'Оформить заказ' })).toBeEnabled();
+  const hat = grid.getByRole('button', { name: /Шапка.*30/ });
+  expect(hat.querySelector('img')).toHaveAttribute('src', '/img/kit-beanie.jpg');
+  fireEvent.click(hat);
+  expect(screen.getByLabelText('Позиция 1')).toHaveValue('Шапка');
+  expect(screen.getByText('Один размер для всех')).toBeInTheDocument();
+  expect(screen.queryByLabelText('Размер 1')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Оформить заказ' })).toBeEnabled();
+  expect(fake.rpcCalls('eq_parent_create_order')).toHaveLength(0);
+});
+
+it('родитель при сбое загрузки размеров не может создать заказ', async () => {
+  setup();
+  fake.rpc.eq_kit_sizes = () => ({ error: { message: 'offline' } });
+  render(<ParentEquipment onBack={() => {}} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Заказать экипировку' }));
+  expect(await screen.findByText('Не удалось загрузить каталог экипировки.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Оформить заказ' })).toBeNull();
+});
+
 it('официальные формы и комплекты используют фото, произвольный похожий товар не подменяется', async () => {
   setup();
   const rows = [

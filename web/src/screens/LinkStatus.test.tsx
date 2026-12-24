@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import { supabase } from '../lib/supabase';
@@ -17,7 +17,7 @@ describe('«Статус привязки»', () => {
     seed();
     render(<LinkStatus onBack={() => {}} />);
     expect(await screen.findByText('Ждет подтверждения')).toBeInTheDocument();
-    expect(screen.getByText('Подтверждено')).toBeInTheDocument();
+    expect(screen.getByText('Запрос подтвержден')).toBeInTheDocument();
     expect(screen.getByText('Отклонено')).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Отменить запрос' })).toHaveLength(1);
     expect(screen.getAllByRole('button', { name: 'Попробовать снова' })).toHaveLength(1);
@@ -110,7 +110,7 @@ describe('«Статус привязки»', () => {
 // Условия приемки: docs/acceptance/link-sync-761-2026-11-28.md (условия 12-16)
 describe('«Статус привязки»: текст соответствует доступу (#761)', () => {
   const OK = 'Ребенок привязан и виден на вкладке «Ребенок».';
-  const NOT_SEEN = /Запрос подтвержден, но ребенок пока не отображается/;
+  const NOT_SEEN = /Сейчас ребенок не отображается в вашем списке/;
   const seedApproved = () => { fake.db.link_requests = [{ id: 'r3', user_id: 'u', status: 'approved', player_id: 'p3', players: { full_name: 'Иван Петров' } }]; };
   const kidP3 = { player_id: 'p3', full_name: 'Иван Петров', group_id: null, group_name: null };
 
@@ -142,6 +142,65 @@ describe('«Статус привязки»: текст соответствуе
     expect(screen.queryByText(NOT_SEEN)).toBeNull();
   });
 
+  it('повторная проверка: сразу показывает ожидание, блокирует повторы, сообщает даже неизменившийся результат', async () => {
+    seedApproved();
+    fake.rpc.my_children = () => [];
+    render(<LinkStatus onBack={() => {}} />);
+    await screen.findByText(NOT_SEEN);
+    let finish!: (value: unknown) => void;
+    fake.rpc.my_children = () => new Promise(resolve => { finish = resolve; });
+    fireEvent.click(screen.getByRole('button', { name: 'Проверить снова' }));
+    const loading = screen.getByRole('button', { name: 'Проверяю…' });
+    expect(loading).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent('Проверяю текущую привязку…');
+    expect(screen.queryByText(NOT_SEEN)).toBeNull();
+    fireEvent.click(loading);
+    await waitFor(() => expect(finish).toBeTypeOf('function'));
+    expect(fake.rpcCalls('my_children')).toHaveLength(2);
+    await act(async () => finish([]));
+    expect(await screen.findByText('Результат проверки:')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Сейчас ребенок не отображается в вашем списке.');
+    expect(screen.getByText('Запрос подтвержден')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Проверить снова' })).toBeEnabled();
+  });
+
+  it('повторная проверка: сетевой сбой, затем необходимость согласия — оба результата явно видны', async () => {
+    seedApproved();
+    fake.rpc.my_children = () => [];
+    render(<LinkStatus onBack={() => {}} />);
+    await screen.findByText(NOT_SEEN);
+    fake.rpc.my_children = () => ({ error: { message: 'network offline' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Проверить снова' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Результат проверки: Не удалось проверить, виден ли ребенок.'));
+    expect(screen.queryByText(NOT_SEEN)).toBeNull();
+    expect(screen.getByText('Запрос подтвержден')).toBeInTheDocument();
+    fake.rpc.my_children = () => [];
+    fake.rpc.my_pending_consents = () => [{ player_id: 'p3', full_name: 'Синтетический игрок', group_name: null, version_id: 'v1', version: '1' }];
+    fireEvent.click(screen.getByRole('button', { name: 'Проверить снова' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Осталось принять согласие'));
+    expect(screen.getByRole('status')).toHaveTextContent('Результат проверки:');
+    expect(screen.queryByRole('button', { name: 'Проверить снова' })).toBeNull();
+    expect(screen.queryByText(OK)).toBeNull();
+  });
+
+  it('при сбое перечитывания запросов сохраняет исторические строки, отмечает результат и дает повторить', async () => {
+    seedApproved();
+    fake.rpc.my_children = () => [];
+    render(<LinkStatus onBack={() => {}} />);
+    await screen.findByText(NOT_SEEN);
+    fake.rpc.my_link_requests = () => ({ error: { message: 'offline' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Проверить снова' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Показана история последней успешной загрузки.');
+    expect(screen.getByText('Запрос подтвержден')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Не удалось проверить, виден ли ребенок.');
+    fake.rpc.my_link_requests = () => [{ id: 'r3', status: 'approved', player_id: 'p3', full_name: 'Синтетический игрок' }];
+    fake.rpc.my_children = () => [kidP3];
+    fireEvent.click(screen.getByRole('button', { name: 'Проверить снова' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(OK));
+    expect(screen.getByRole('status')).toHaveTextContent('Результат проверки:');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('другой ребенок в my_children не подтверждает доступ к этому', async () => {
     seedApproved();
     fake.rpc.my_children = () => [{ player_id: 'p9', full_name: 'Мария Иванова', group_id: null, group_name: null }];
@@ -162,7 +221,7 @@ describe('«Статус привязки»: текст соответствуе
     seedApproved();
     fake.rpc.my_children = () => ({ error: { message: 'boom' } });
     render(<LinkStatus onBack={() => {}} />);
-    expect(await screen.findByText('Подтверждено')).toBeInTheDocument();
+    expect(await screen.findByText('Запрос подтвержден')).toBeInTheDocument();
     expect(await screen.findByText(/Не удалось проверить, виден ли ребенок/)).toBeInTheDocument();
     expect(screen.queryByText(OK)).toBeNull();
     expect(document.body.textContent).not.toMatch(/boom/);
@@ -176,7 +235,7 @@ describe('«Статус привязки»: текст соответствуе
     fake.rpc.my_children = () => [];
     fake.rpc.my_pending_consents = () => ({ error: { message: 'boom' } });
     render(<LinkStatus onBack={() => {}} />);
-    expect(await screen.findByText('Подтверждено')).toBeInTheDocument();
+    expect(await screen.findByText('Запрос подтвержден')).toBeInTheDocument();
     expect(await screen.findByText(/Не удалось проверить, виден ли ребенок/)).toBeInTheDocument();
   });
 
