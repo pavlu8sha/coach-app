@@ -1518,6 +1518,14 @@ with m(migration, applied) as (values
     and not has_table_privilege('authenticated', to_regclass('public.groups'), 'insert') and not has_table_privilege('authenticated', to_regclass('public.groups'), 'delete')
     and not has_table_privilege('authenticated', to_regclass('public.location_admins'), 'insert') and not has_table_privilege('authenticated', to_regclass('public.location_admins'), 'delete')
   ), false)),
+  ('0450_app_owner_admin', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.app_owner_me()'), to_regprocedure('public.app_clubs()'))
+        and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 2
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.app_owner_ok(bigint)') and p.prosecdef
+        and has_function_privilege('service_role', p.oid, 'execute') and not has_function_privilege('authenticated', p.oid, 'execute'))
+    -- Повтор 0446 возвращает приглашения владельцу Kickstart: применить 0450 еще раз (она повторяемая)
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('owner_private.is_app_owner()') and position('super_admin' in p.prosrc) > 0)
+  ), false)),
   ('0446_club_self_create', coalesce((
     (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.club_invite_create(text)'), to_regprocedure('public.club_invite_list()'), to_regprocedure('public.club_invite_revoke(uuid)'))
         and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 3
