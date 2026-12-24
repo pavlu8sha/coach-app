@@ -1,25 +1,10 @@
 {
   "contracts": {
-    "public.club_settings": {
-      "test": "rls_subscription_thanks_test.sql"
-    },
-    "public.coach_notice_events": {
-      "test": "rls_coach_notify_test.sql"
-    },
-    "public.matches": {
-      "test": "rls_coach_notify_test.sql"
-    },
-    "public.payments": {
-      "test": "rls_subscription_thanks_test.sql"
-    },
-    "public.schedule_day_changes": {
-      "test": "rls_coach_notify_test.sql"
-    },
-    "public.sessions": {
-      "test": "rls_coach_notify_test.sql"
-    },
-    "public.subscription_thanks": {
-      "test": "rls_subscription_thanks_test.sql"
+    "public.request_link(uuid,text)": {
+      "roles": ["authenticated"],
+      "test": "rls_request_link_club_test.sql",
+      "concurrency": "concurrency_link_pending_limit_762.sh",
+      "legacy": true
     }
   },
   "exceptions": []

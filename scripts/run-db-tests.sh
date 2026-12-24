@@ -83,7 +83,7 @@ $PSQL -q -d postgres -c "drop database if exists $db429"
 # Пакет второго клуба (#1236: 0359-0363, 0367, 0368, 0376-0384, 0387) пересоздаёт функции многих старых миграций.
 # Откат идёт от новых миграций к старым, поэтому откат старой миграции проверяется на базе без этого пакета;
 # откаты самого пакета проверяются ниже своими блоками.
-club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421|0423|0429|0425|0431|0432|0426|0439|0440|0446|0447|0450|0451|0452)_ ]]; }
+club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421|0423|0429|0425|0431|0432|0426|0439|0440|0446|0447|0450|0451|0452|0454)_ ]]; }
 preflight_partial() {  # $1 метка, $2 шаблон пропускаемых файлов (egrep), остальные аргументы: ожидаемые NOT_APPLIED строки
   local label=$1 skip=$2; shift 2
   local pdb="${DB}_pre"
@@ -219,7 +219,8 @@ preflight_partial "без 0216" '0216_payment_set_method' 0216_payment_set_metho
 # 0217 (my_link_requests, my_pending_consents) самостоятельна: на базе без неё preflight не падает, строка 0217 даёт NOT_APPLIED.
 preflight_partial "без 0217" '0217_link_screens' 0217_link_screens
 # 0342 (блокировка лимита ожидающих запросов, #762) пересоздаёт request_link и retry_link: на базе без неё тела старые, строка 0342 NOT_APPLIED, preflight не падает.
-preflight_partial "без 0342" '0342_link_pending_limit_lock' 0342_link_pending_limit_lock
+# 0454 содержит то же тело request_link, поэтому пропускается вместе с 0342.
+preflight_partial "без 0342" '0342_link_pending_limit_lock|0454_request_link_club' 0454_request_link_club 0342_link_pending_limit_lock
 # 0218 (ник родителя: колонка и group_parent_usernames) самостоятельна: на базе без неё preflight не падает, строка 0218 даёт NOT_APPLIED.
 preflight_partial "без 0218" '0218_parent_tg_username' 0218_parent_tg_username
 # 0219 (player_group_since) самостоятельна: на базе без неё preflight не падает (to_regprocedure), строка 0219 даёт NOT_APPLIED.
@@ -532,6 +533,7 @@ preflight_partial "без 0425" '0425_owner_access_fixes' 0425_owner_access_fixe
 preflight_partial "без 0426" '0426_players_import' 0426_players_import
 preflight_partial "без 0447" '0447_club_export' 0447_club_export
 preflight_partial "без 0451" '0451_new_club_fixes' 0451_new_club_fixes
+preflight_partial "без 0454" '0454_request_link_club' 0454_request_link_club
 preflight_partial "без 0365" '0365_guardian_coverage' 0365_guardian_coverage
 # 0369 (#893, отмененные матчи вне сводки): на базе без нее строка 0369 дает NOT_APPLIED, preflight не падает.
 preflight_partial "без 0369" '0369_match_stats_not_cancelled' 0369_match_stats_not_cancelled
@@ -1596,6 +1598,20 @@ echo "== rollback 0359 (db/ops/rollback-0359-club-profile.sql)"
 st359() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0359_club_profile" {print $3}'; }
 st360() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0360_club_profile_short_logo" {print $3}'; }
 st362() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0362_club_invite_login" {print $3}'; }
+# Откат 0454 (запрос на привязку только в своем клубе): 0342 остается APPLIED; повторное применение и тест проходят. Затем 0454 снимается перед остальными откатами.
+st454() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
+echo "== rollback 0454 (db/ops/rollback-0454-request-link-club.sql)"
+if [ "$(st454 0454_request_link_club)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0454-request-link-club.sql >/dev/null 2>&1 \
+   && [ "$(st454 0454_request_link_club)" = NOT_APPLIED ] && [ "$(st454 0342_link_pending_limit_lock)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0454_request_link_club.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0454_request_link_club.sql >/dev/null 2>&1 \
+   && [ "$(st454 0454_request_link_club)" = APPLIED ] && [ "$(st454 0342_link_pending_limit_lock)" = APPLIED ] \
+   && out454=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_request_link_club_test.sql 2>&1) \
+   && ! printf '%s\n' "$out454" | grep -q '^not ok' && printf '%s\n' "$out454" | grep -q '^ok'; then
+  echo "ok - rollback 0454 вернул тело 0342, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
+else echo "${out454:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0454 не отработал (0454=$(st454 0454_request_link_club))"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0454-request-link-club.sql >/dev/null 2>&1 || { echo "not ok - rollback 0454 перед остальными"; fail=1; }
 # 0452 (сообщения тренерам) опирается на 0422, 0425 и 0429 и снимается первой; сам откат проверен выше.
 $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0452-coach-notify.sql >/dev/null 2>&1 || { echo "not ok - rollback 0452 перед остальными"; fail=1; }
 # Откат 0451 (тексты уведомлений и цена визита): preflight NOT_APPLIED; повторное применение и тест проходят. Затем 0451 снимается перед остальными откатами.
