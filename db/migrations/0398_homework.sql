@@ -469,6 +469,23 @@ begin
 end $$;
 
 -- ===== Отправка видео =====
+-- Сколько байт еще можно занять видео (В12). Два предела, действует меньший: 700 МБ на видео домашних заданий и 1 ГБ на все файлы проекта
+-- (бесплатный тариф Supabase), чтобы видео не вытеснили фото и документы клуба. Чтобы изменить пределы, поменяйте два числа ниже.
+-- Считается настоящий размер файлов в хранилище и место под начатые загрузки, пока действует их ссылка.
+create or replace function public.homework_storage_free() returns bigint
+language plpgsql stable security definer set search_path = '' as $$
+declare max_video constant bigint := 734003200; max_all constant bigint := 1000000000; video bigint; everything bigint; started bigint;
+begin
+  if to_regclass('storage.objects') is null then -- проверочная база без хранилища: по нашим записям
+    return max_video - (select coalesce(sum(s.size_bytes), 0) from public.homework_submissions s where s.file_deleted_at is null);
+  end if;
+  execute $q$ select coalesce(sum(x.bytes) filter (where x.bucket_id = 'homework'), 0), coalesce(sum(x.bytes), 0)
+                from (select o.bucket_id, (o.metadata ->> 'size')::bigint as bytes from storage.objects o) x $q$ into video, everything;
+  execute $q$ select coalesce(sum(s.size_bytes), 0) from public.homework_submissions s where s.created_at > now() - interval '3 hours'
+                and not exists (select 1 from storage.objects o where o.bucket_id = 'homework' and o.name = s.storage_path) $q$ into started;
+  return least(max_video - video, max_all - everything) - started;
+end $$;
+
 create or replace function public.homework_submit_begin(p_player uuid, p_task uuid, p_size bigint, p_mime text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare u uuid := public.current_user_id(); pl public.players; nid uuid := gen_random_uuid(); path text; ext text;
@@ -493,10 +510,13 @@ begin
   -- оборванная загрузка того же задания уступает новой; файл мог частично дойти, пока действует ссылка (2 часа)
   update public.homework_submissions set status = 'failed', purge_after = greatest(now(), created_at + interval '3 hours')
    where player_id = p_player and task_id = p_task and status = 'uploading';
-  if (select count(*) from public.homework_submissions s where s.player_id = p_player and s.status = 'pending') >= 3
+  if (select count(*) from public.homework_submissions s where s.player_id = p_player and (s.status = 'pending' or (s.status = 'uploading' and s.purge_after > now()))) >= 3
      or (select count(*) from public.homework_submissions s where s.player_id = p_player and s.created_at > now() - interval '1 day') >= 10 then
     raise exception 'too many videos' using errcode = '22023';
   end if;
+  -- место проверяется по одному: иначе две семьи одновременно заняли бы последнее. Видео раньше срока не удаляем, новые отправки ждут
+  perform pg_advisory_xact_lock(hashtext('homework_storage'));
+  if p_size > public.homework_storage_free() then raise exception 'storage full' using errcode = '22023'; end if;
   path := p_player::text || '/' || nid::text || '.' || ext;
   insert into public.homework_submissions (id, club_id, task_id, player_id, storage_path, mime, size_bytes, submitted_by, purge_after)
   values (nid, pl.club_id, p_task, p_player, path, p_mime, p_size, u, now() + interval '3 hours');
@@ -536,7 +556,8 @@ begin
     return 'withdrawn';
   end if;
   -- размер обязан совпасть с заявленным: оборванный файл тренеру не показываем
-  if p_ok is not true or p_size is distinct from s.size_bytes then
+  -- просроченная загрузка уже не занимает место в пределе трёх видео, поэтому и завершить её нельзя
+  if p_ok is not true or p_size is distinct from s.size_bytes or s.purge_after <= now() then
     update public.homework_submissions set status = 'failed', purge_after = greatest(now(), created_at + interval '3 hours') where id = p_id;
     return 'failed';
   end if;

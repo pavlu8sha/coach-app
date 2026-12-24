@@ -225,6 +225,7 @@ describe('семья: отправка (Э2)', () => {
     ['http 503', 'Видео временно недоступны'],
     ['http 507', 'Сейчас недостаточно места для видео'],
     ['too many videos', 'не больше 3 видео одновременно'],
+    ['storage full', 'недостаточно места для видео'],
   ])('понятная ошибка %s сохраняет выбранный ролик и не показывает успешную отправку', async (reason, message) => {
     fake.rpc.homework_player = () => family();
     const send = vi.spyOn(lib, 'sendVideo').mockRejectedValue(new Error(reason));

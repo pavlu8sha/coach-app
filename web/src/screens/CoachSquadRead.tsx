@@ -5,6 +5,7 @@ import { tr } from '../i18n';
 import { BackNav } from '../ui/nav';
 import { EmptyState, ListRow } from '../ui/components';
 import { Failure, Loading } from './Message';
+import ParentContacts from './ParentContacts';
 
 type Mark = { day: string; status: 'present' | 'absent' };
 type Player = { id: string; full_name: string; number: number | null; present: number; absent: number; history: Mark[] | null };
@@ -50,14 +51,15 @@ export default function CoachSquadRead({ gid, groupName, back }: { gid: string; 
     <h1>{tr('Состав и посещаемость')} · {groupName}</h1>
     {!result ? <Loading /> : result.error ? <Failure embedded title={result.error} text={tr('Попробуйте еще раз позже.')} onRetry={() => retry(n => n + 1)} />
       : result.rows.length === 0 ? <EmptyState icon="users" title={tr('В группе нет игроков')} />
-      : selected ? <section className="ks-card">
+      : selected ? <><section className="ks-card">
         <h2>{label(result.rows[0])}</h2>
         <p>{tr('Посещаемость за 30 дней')} · {summary(result.rows[0])}</p>
         <h3>{tr('История отметок')}</h3>
         {result.rows[0].history?.length ? result.rows[0].history.map((mark, i) =>
           <ListRow key={i} title={fmtDate(mark.day)} sub={[mark.status === 'present' ? tr('Был') : tr('Не был')]} />)
           : <p className="muted">{tr('За этот период нет отметок')}</p>}
-      </section> : <>
+      </section>
+      <ParentContacts gid={gid} playerId={selected} /></> : <>
         <p className="muted">{tr('Посещаемость за 30 дней')}</p>
         {result.rows.map(row => <ListRow key={row.id} title={label(row)} sub={[summary(row)]} onClick={() => setSelected(row.id)} />)}
       </>}

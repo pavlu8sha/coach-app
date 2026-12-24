@@ -47,6 +47,7 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         ('public.coach_today(text)'),
         ('public.coach_today_schedule(text)'),
         ('public.coach_history(date)'),
+        ('public.coach_today_club(uuid,text)'),
         ('public.coach_squad(uuid,uuid)'),
         -- 0385: только цвет клуба вошедшего, без остальных настроек.
         ('public.club_brand_color()'),
@@ -243,6 +244,10 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'schedule_day_change_preview', 'schedule_day_change_set', 'schedule_day_change_clear', 'schedule_day_changes_list',
         -- 0396: каникулы, отмена тренировок нескольких групп за период; только администратор клуба (is_admin(), roster_access_ok внутри), без пользователя отказ 42501
         'schedule_holiday_preview', 'schedule_holiday_set', 'schedule_holiday_clear',
+        -- 0439: цена абонемента на период; только администратор клуба групп (is_admin(), my_club() внутри), без пользователя отказ 42501
+        'price_period_preview', 'price_period_set', 'price_period_cancel',
+        -- 0440: каникулы индивидуальных и вратарских; только администратор своего клуба (is_admin(), my_club() внутри), без пользователя отказ 42501
+        'ind_holiday_preview', 'ind_holiday_set', 'ind_holiday_clear',
         -- 0340 (#707): будущие записи игрока для формы ухода; только администратор (is_admin() внутри), без пользователя отказ 42501
         'player_exit_preview',
         -- 0359 (#1236): паспорт клуба; чтение только своего клуба (club_event_current_club), запись только администратор своего клуба (is_admin(), expected_club), anon закрыт
@@ -268,6 +273,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'club_currency', 'club_currency_set',
         -- 0429: пояс клуба меняет администратор своего клуба (is_admin() и my_club внутри); club_tz отдает только пояс клуба вошедшего
         'club_tz', 'club_time_zone_set',
+        -- 0426: загрузка игроков из таблицы, её отмена и список; только администратор своего клуба (is_admin() и my_club внутри)
+        'players_import', 'players_import_undo', 'players_import_list',
         -- 0398 (#265): домашние видеозадания. Библиотека, назначение и проверка: администратор или тренер (homework_staff_club, homework_can_review внутри), включение раздела: только is_admin()
         'homework_set_enabled', 'homework_library', 'homework_task_save', 'homework_task_status', 'homework_assign', 'homework_unassign', 'homework_queue', 'homework_review', 'homework_review_cancel',
         -- 0398: семья видит и отправляет только за своего игрока (homework_is_family), согласие дает только родитель (is_guardian_of), путь к видео после homework_can_review или homework_is_family; чужим и без пользователя отказ 42501

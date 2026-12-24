@@ -60,7 +60,7 @@ select is((select count(*)::int from pg_proc where pronamespace = 'public'::regn
 select is((select string_agg(proname, ',' order by proname) from pg_proc where pronamespace = 'public'::regnamespace and proname like 'homework\_%' and has_function_privilege('service_role', oid, 'execute')),
   'homework_purge_done,homework_purge_list,homework_submit_finish', 'Д1: серверу доступны только три функции');
 select is((select string_agg(proname, ',' order by proname) from pg_proc where pronamespace = 'public'::regnamespace and proname like 'homework\_%' and not has_function_privilege('authenticated', oid, 'execute')),
-  'homework_access_changed,homework_access_withdrawn,homework_assignment_due,homework_assignment_guard,homework_can_review,homework_consent_ok,homework_drop_lost_consents,homework_enabled,homework_file_due,homework_is_family,homework_is_open,homework_purge_done,homework_purge_list,homework_staff_club,homework_submit_finish', 'Д1: внутренние и серверные функции приложению закрыты');
+  'homework_access_changed,homework_access_withdrawn,homework_assignment_due,homework_assignment_guard,homework_can_review,homework_consent_ok,homework_drop_lost_consents,homework_enabled,homework_file_due,homework_is_family,homework_is_open,homework_purge_done,homework_purge_list,homework_staff_club,homework_storage_free,homework_submit_finish', 'Д1: внутренние и серверные функции приложению закрыты');
 select is((select count(*)::int from pg_proc where pronamespace = 'public'::regnamespace and proname like 'homework\_%' and not (prosecdef and proconfig = array['search_path=""'])), 0, 'Д1: безопасный search_path у всех');
 
 -- Д2: библиотека
@@ -453,5 +453,53 @@ insert into homework_video_consents (player_id, parent_id, granted, text_version
 update player_guardians set consent_revoked_at = now() where player_id = pg_temp.id('f1') and user_id = pg_temp.id('d1');
 select is(homework_consent_ok(pg_temp.id('f1')), false, 'Д5: отказ родителя не теряется, пока его доступ закрыт');
 
+-- В12, В13: пределы хранилища и числа видео. Схемы storage в проверочной базе нет, поэтому таблица файлов создаётся здесь
+reset role;
+delete from homework_submissions where player_id in (pg_temp.id('f1'), pg_temp.id('f3'));
+delete from homework_video_consents where player_id = pg_temp.id('f3');
+delete from player_guardians where player_id = pg_temp.id('f3');
+insert into player_guardians (player_id, user_id, consent_version, consent_given_at) values (pg_temp.id('f3'), pg_temp.id('d3'), 'hw', now());
+insert into homework_video_consents (player_id, parent_id, granted, text_version) values (pg_temp.id('f3'), pg_temp.id('d3'), true, 'v1');
+update players set status = 'active' where id = pg_temp.id('f3');
+insert into club_settings as s (club_id, key, scope, value) values (pg_temp.id('c1'), 'homework.enabled', '', 'on') on conflict (club_id, key, scope) do update set value = 'on';
+insert into homework_tasks (id, club_id, skill, level, title, status) select pg_temp.id('8' || g), pg_temp.id('c1'), 'fitness', 1, 'Предел ' || g, 'published' from generate_series(1, 5) g;
+create function pg_temp.begin_as(tk text, bytes bigint) returns uuid language sql as $$ select (homework_submit_begin(pg_temp.id('f3'), pg_temp.id(tk), bytes, 'video/mp4') ->> 'id')::uuid $$;
+grant execute on function pg_temp.begin_as(text, bigint) to authenticated;
+select is(homework_storage_free(), 734003200::bigint, 'В12: пустое хранилище: свободно 700 МБ');
+create schema if not exists storage;
+create table if not exists storage.objects (bucket_id text, name text, metadata jsonb);
+select pg_temp.act('d3');
+select throws_ok($$select pg_temp.begin_as('81', 52428801)$$, '22023', 'video too large', 'В1: 50 МБ и один байт не принимаются');
+insert into t values ('lim1', pg_temp.begin_as('81', 52428800));
+select lives_ok($$select pg_temp.begin_as('82', 1000)$$, 'вторая загрузка');
+select lives_ok($$select pg_temp.begin_as('83', 1000)$$, 'третья загрузка');
+select throws_ok($$select pg_temp.begin_as('84', 1000)$$, '22023', 'too many videos', 'В13: незавершённые загрузки занимают место в пределе трёх видео');
+reset role;
+select is(homework_storage_free(), 734003200 - 52428800 - 2000::bigint, 'В12: место под начатые загрузки занято сразу');
+insert into storage.objects select 'homework', storage_path, '{"size": 52428800}' from homework_submissions where id = pg_temp.v('lim1');
+select is(homework_storage_free(), 734003200 - 52428800 - 2000::bigint, 'В12: дошедший файл не считается дважды');
+update storage.objects set metadata = '{"size": 60000000}';
+select is(homework_storage_free(), 734003200 - 60000000 - 2000::bigint, 'В12: считается настоящий размер файла, а не заявленный');
+insert into storage.objects values ('photos', 'a', '{"size": 100000000}'), ('photos', 'b', null);
+select is(homework_storage_free(), 734003200 - 60000000 - 2000::bigint, 'В12: другие файлы клуба видео не мешают, пока общий предел далеко');
+update storage.objects set metadata = '{"size": 900000000}' where name = 'a';
+select is(homework_storage_free(), 1000000000 - 960000000 - 2000::bigint, 'В12: место остальных данных важнее: вместе не больше 1 ГБ');
+update homework_submissions set created_at = now() - interval '4 hours', purge_after = now() - interval '1 hour' where player_id = pg_temp.id('f3') and id <> pg_temp.v('lim1');
+select is(homework_storage_free(), 40000000::bigint, 'В12: брошенная загрузка через 3 часа место не держит');
+select pg_temp.act('d3');
+select throws_ok($$select pg_temp.begin_as('84', 40000001)$$, '22023', 'storage full', 'В12: не хватает одного байта: отправка приостановлена');
+reset role;
+select is((select count(*)::int from homework_submissions where player_id = pg_temp.id('f3')), 3, 'В12: отказ не оставляет строки');
+select is((select count(*)::int from storage.objects where bucket_id = 'homework'), 1, 'В12: и не удаляет чужие видео раньше срока');
+select pg_temp.act('d3');
+select lives_ok($$insert into t values ('lim4', pg_temp.begin_as('84', 40000000))$$, 'В12: ровно в остаток видео проходит; брошенные загрузки в пределе трёх не мешают');
+reset role;
+select is((select homework_submit_finish(id, true, size_bytes) from homework_submissions where player_id = pg_temp.id('f3') and task_id = pg_temp.id('82')), 'failed', 'В13: загрузка с истёкшим сроком не завершается в обход предела');
+select is(homework_submit_finish(pg_temp.v('lim4'), true, 40000000), 'pending', 'В12: начатая отправка завершается и при полном хранилище');
+select is((select purge_after - submitted_at from homework_submissions where id = pg_temp.v('lim4')), interval '60 days', 'непроверенное хранится 60 дней');
+select pg_temp.act('a1');
+select homework_review(pg_temp.v('lim4'), true, 3, null);
+reset role;
+select is((select purge_after - reviewed_at from homework_submissions where id = pg_temp.v('lim4')), interval '30 days', 'проверенное хранится 30 дней');
 select * from finish();
 rollback;

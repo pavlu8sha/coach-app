@@ -309,7 +309,7 @@ export default function GuestHome({ variant = 'guest', cabinet = false, trials, 
           {own && !guest && (
             <>
               <div className="gv-head"><h2>{tr('Экипировка')}</h2></div>
-              <div className="gv-one"><CoverTile id="equipment" title={tr('Экипировка')} sub={tr('Комплекты от 100 GEL')} onClick={() => onOpen('equipment')} /></div>
+              <div className="gv-one"><CoverTile id="equipment" title={tr('Экипировка')} sub={tr('Каталог с фото')} onClick={() => onOpen('equipment')} /></div>
             </>
           )}
         </div>

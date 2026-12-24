@@ -15,10 +15,10 @@ alter table points_ledger disable trigger points_ledger_no_change; alter table p
 delete from points_ledger_audit where ledger_id in (select id from points_ledger where player_id = '${P}f1');
 delete from points_ledger where player_id = '${P}f1';
 alter table points_ledger enable trigger points_ledger_no_change; alter table points_ledger_audit enable trigger points_ledger_audit_no_change;
-delete from homework_submissions where player_id = '${P}f1';
+delete from homework_submissions where player_id in ('${P}f1', '${P}f2');
 delete from homework_assignments where task_id in (select id from homework_tasks where club_id = '${P}c1'); delete from homework_tasks where club_id = '${P}c1';
-delete from homework_video_consents where player_id = '${P}f1'; delete from notifications where user_id in ('${P}a1', '${P}b1', '${P}d1');
-delete from player_guardians where player_id = '${P}f1'; delete from players where id = '${P}f1';
+delete from homework_video_consents where player_id in ('${P}f1', '${P}f2'); delete from notifications where user_id in ('${P}a1', '${P}b1', '${P}d1');
+delete from player_guardians where player_id in ('${P}f1', '${P}f2'); delete from players where id in ('${P}f1', '${P}f2');
 delete from coach_groups where user_id = '${P}b1'; delete from groups where id = '${P}91';
 alter table points_rule_versions disable trigger user; delete from points_rule_versions where club_id = '${P}c1'; alter table points_rule_versions enable trigger user;
 delete from club_settings where club_id = '${P}c1'; delete from club_settings_private.audit_actor where event_id in (select id from audit_log where entity_id in ('${P}c1', '${P}f1'));
@@ -106,5 +106,19 @@ twice a1 "homework_set_enabled(false)"; none "двойное выключени�
 check "двойное выключение раздела" "1 off" "select count(*) || ' ' || min(value) from club_settings where club_id='${P}c1' and key='homework.enabled'"
 twice d1 "homework_consent_set('${P}f1', false, 'v1')"; none "двойной отзыв согласия"
 check "двойной отзыв согласия: одна строка, видео забрано" "1 false 0" "select (select count(*) || ' ' || bool_or(granted) from homework_video_consents where player_id='${P}f1') || ' ' || (select count(*) from homework_submissions where player_id='${P}f1' and status in ('pending','uploading'))"
+# В12: место на одно видео, две семьи начинают одновременно: проходит одна. Остаток задаём строками загрузок другого игрока
+q >/dev/null <<SQL
+insert into players (id, club_id, group_id, full_name) values ('${P}f2', '${P}c1', '${P}91', 'Брат');
+insert into player_guardians (player_id, user_id, consent_version, consent_given_at) values ('${P}f2', '${P}d1', 'hw-conc', now());
+insert into homework_video_consents (player_id, parent_id, granted, text_version) values ('${P}f2', '${P}d1', true, 'v1');
+update homework_video_consents set granted = true where player_id = '${P}f1';
+update club_settings set value = 'on' where club_id = '${P}c1' and key = 'homework.enabled';
+delete from homework_submissions where player_id = '${P}f1';
+insert into homework_submissions (club_id, task_id, player_id, status, storage_path, mime, size_bytes, created_at, purge_after)
+  select '${P}c1', '${P}15', '${P}f2', 'retry', 'conc/full' || g, 'video/mp4', 52428800, now() - interval '2 days', now() + interval '1 day' from generate_series(1, 13) g;
+SQL
+for n in 1 2; do (ids d1; echo "select homework_submit_begin('${P}f$n', '${P}14', 52428800, 'video/mp4'); select pg_sleep(0.6); commit;") | $PSQL -At -d "$DB" >"$out/t$n" 2>&1 & done; wait
+[ "$(errors 'storage full')" = 1 ] && check "последнее место в хранилище получает одна из двух отправок" 1 "select count(*) from homework_submissions where task_id='${P}14' and status='uploading'" \
+  || { echo "not ok - homework: последнее место в хранилище"; cat "$out"/t*; fail=1; }
 rm -rf "$out"; clean
 exit $fail

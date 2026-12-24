@@ -251,6 +251,20 @@ select pg_temp.act('d1');
 select is(remote_state() #>> '{members,0,videos_used}', '2', 'В1: возвращённое на повтор считается');
 select lives_ok($$select homework_submit_begin(pg_temp.v('p'), pg_temp.id('83'), 10, 'video/mp4')$$, 'место есть, загрузка началась');
 select throws_ok($$select homework_submit_begin(pg_temp.v('p'), pg_temp.id('84'), 10, 'video/mp4')$$, '22023', 'video limit reached', 'В1: идущая загрузка другого задания занимает место');
+reset role;
+-- просроченную загрузку 0398 уже не примет, поэтому и оплаченное видео она не тратит; в конце проверки срок возвращается
+create temp table hw_up as select id, purge_after from homework_submissions where player_id = pg_temp.v('p') and status = 'uploading';
+update homework_submissions set purge_after = now() - interval '1 minute' where id in (select id from hw_up);
+select is(remote_videos_used(pg_temp.v('p'), remote_period_at(pg_temp.v('p'), now()), pg_temp.id('84')), 2, 'В1: просроченная загрузка лимит не занимает');
+create temp table hw_free as select pg_get_functiondef('homework_storage_free()'::regprocedure) as def;
+create or replace function homework_storage_free() returns bigint language sql stable security definer set search_path = '' as 'select 9::bigint';
+select pg_temp.act('d1');
+select throws_ok($$select homework_submit_begin(pg_temp.v('p'), pg_temp.id('84'), 10, 'video/mp4')$$, '22023', 'storage full', 'В1а: предел хранилища действует и для внешнего ученика');
+select is(remote_state() #>> '{members,0,videos_used}', '2', 'В1а: такой отказ оплаченное видео не тратит');
+reset role;
+do $$ begin execute (select def from hw_free); end $$;
+update homework_submissions s set purge_after = u.purge_after from hw_up u where u.id = s.id;
+select pg_temp.act('d1');
 select lives_ok($$select homework_submit_begin(pg_temp.v('p'), pg_temp.id('83'), 10, 'video/mp4')$$, 'В1: оборванная загрузка того же задания начинается заново');
 
 -- О4, О5: продление и отмена

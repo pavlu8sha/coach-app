@@ -142,12 +142,12 @@ language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.remote_periods r join public.remote_members m on m.id = r.member_id where m.player_id = p and r.voided_at is null)
 $$;
 
--- Сколько видео периода израсходовано. Загрузка того же задания не считается: новая её заменит.
+-- Сколько видео периода израсходовано. Загрузка того же задания не считается: новая её заменит; просроченная тоже: 0398 её уже не примет.
 create or replace function public.remote_videos_used(p uuid, r public.remote_periods, p_task uuid default null) returns int
 language sql stable security definer set search_path = '' as $$
   select count(*)::int from public.homework_submissions s
    where s.player_id = p and s.created_at >= r.starts_at and s.created_at < r.ends_at
-     and (s.status in ('pending', 'accepted', 'retry') or (s.status = 'uploading' and s.task_id is distinct from p_task and p_task is not null))
+     and (s.status in ('pending', 'accepted', 'retry') or (s.status = 'uploading' and s.purge_after > now() and s.task_id is distinct from p_task and p_task is not null))
 $$;
 
 create or replace function public.remote_assert_can_send(p uuid, p_task uuid) returns void
