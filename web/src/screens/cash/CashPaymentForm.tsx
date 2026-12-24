@@ -1,5 +1,5 @@
 import { r2, type Due } from '../../lib/cashDues';
-import { gel } from '../MonthPayments';
+import { formatGroupedClubAmount as gel } from '../../lib/currency';
 import { tr } from '../../i18n';
 import type { useCashPayment } from './useCashPayment';
 import { PaymentFields } from './paymentFields';
