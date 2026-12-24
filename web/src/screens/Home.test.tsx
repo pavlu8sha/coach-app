@@ -37,18 +37,18 @@ describe('главная родителя', () => {
     render(<Home />);
     const alex = await screen.findByRole('region', { name: 'Алексей Петров' });
     const maria = screen.getByRole('region', { name: 'Мария Петрова' });
-    const a = within(alex).getByRole('region', { name: 'Серия посещений' });
-    const b = within(maria).getByRole('region', { name: 'Серия посещений' });
-    expect(await within(a).findByText('осталось 2')).toBeInTheDocument();
+    const a = within(alex).getByRole('region', { name: 'Серия тренировок' });
+    const b = within(maria).getByRole('region', { name: 'Серия тренировок' });
+    expect(await within(a).findByText('Еще 2 до бонуса')).toBeInTheDocument();
     expect(await within(b).findByText('Не удалось загрузить серию посещений.')).toBeInTheDocument();
-    expect(within(b).queryByText('Посещено подряд')).toBeNull();
+    expect(within(b).queryByText(/^\d+$/, { selector: '.ks-series-count' })).toBeNull();
     expect(metric(maria, 'Голы')).toHaveTextContent(/^0$/);
     fake.rpc.points_series_info = ({ p }: { p: string }) => p === 'p1'
       ? { current: 4, record: 8, next_threshold: '6', next_bonus: '1', remaining: 2 }
       : { current: 11, record: 12, next_threshold: '12', next_bonus: '2', remaining: 1 };
     fireEvent.click(within(b).getByRole('button', { name: 'Повторить загрузку серии' }));
-    expect(await within(b).findByText('осталось 1')).toBeInTheDocument();
-    expect(within(a).getByText('осталось 2')).toBeInTheDocument();
+    expect(await within(b).findByText('Еще 1 до бонуса')).toBeInTheDocument();
+    expect(within(a).getByText('Еще 2 до бонуса')).toBeInTheDocument();
     const calls = fake.rpcCalls('points_series_info');
     expect(calls).toHaveLength(3);
     expect(calls.filter(a => a.p === 'p1')).toHaveLength(1);
@@ -64,7 +64,7 @@ describe('главная родителя', () => {
     const maria = screen.getByRole('region', { name: 'Мария Петрова' });
     expect(await within(alex).findByText('Поздравляем! Бонус +1')).toBeInTheDocument();
     expect(within(maria).queryByText(/Поздравляем!/)).toBeNull();
-    expect(within(maria).getByText('Посещено подряд')).toBeInTheDocument();
+    expect(within(maria).getByText('тренировок подряд')).toBeInTheDocument();
   });
 
   it('статистика из серверного агрегата: >1000 строк не обрезаются, match_players на клиенте не читается', async () => {
