@@ -172,6 +172,15 @@ select is(homework_state() ->> 'enabled', 'false', 'раздел клуба дл
 select is((homework_player(pg_temp.v('p')) ->> 'enabled')::boolean, true, 'а внешнему ученику задания доступны');
 select is((select x ->> 'points' from jsonb_array_elements(homework_player(pg_temp.v('p')) -> 'tasks') x where x ->> 'title' = 'Пас 1'), '0', 'баллы клуба не обещаны');
 select ok((select x ->> 'description' is null from jsonb_array_elements(homework_player(pg_temp.v('p')) -> 'tasks') x where x ->> 'title' = 'Пас 2'), 'второй уровень закрыт');
+-- В1б: пробный запуск на одну группу клуба (0413) подписку не закрывает; дальше весь тест идёт при таком списке
+reset role;
+insert into club_settings (club_id, key, scope, value, updated_at) values (pg_temp.id('c1'), 'homework.groups', '', pg_temp.id('91')::text, current_date),
+  (pg_temp.id('c1'), 'homework.enabled', '', 'on', current_date) on conflict (club_id, key, scope) do update set value = excluded.value;
+select is(homework_on_for(pg_temp.v('p')), false, 'В1б: у внешнего ученика нет группы, в пробный список он не входит');
+select is(homework_on_for(pg_temp.id('f1')), true, 'В1б: игрок выбранной группы раздел видит');
+select pg_temp.act('d1');
+select is((homework_player(pg_temp.v('p')) ->> 'enabled')::boolean, true, 'В1б: задания подписки доступны и при пробном списке');
+select is(homework_state() -> 'players', '[]'::jsonb, 'В1б: на главной кнопки нет: вход только через «Тренер онлайн»');
 
 -- тренер
 select pg_temp.act('a1');

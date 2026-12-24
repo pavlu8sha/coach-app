@@ -5,11 +5,12 @@
 --  * Продажа выключена, пока администратор не задаст цену, лимит видео и срок ответа.
 --  * Функции 0398 и кассы правятся точечной заменой текста в действующем определении, а не копией тела: параллельные изменения этих
 --    функций не теряются, а если место правки изменилось, миграция останавливается с ошибкой и ничего не меняет.
--- Зависит от 0398, 0188, 0379, 0429 (часовой пояс клуба). Откат: db/ops/rollback-0430-remote-coach.sql.
+-- Зависит от 0398, 0413 (группы пробного запуска), 0188, 0379, 0429 (часовой пояс клуба). Откат: db/ops/rollback-0430-remote-coach.sql.
 -- Применять в SQL Editor целиком, сначала db/ops/preflight.sql.
 begin;
 
 do $$ begin
+  if to_regprocedure('public.homework_on_for(uuid)') is null then raise exception '0430: сначала примените 0413' using errcode = '55000'; end if;
   if to_regprocedure('public.club_tz_of(uuid)') is null then raise exception '0430: сначала примените 0429' using errcode = '55000'; end if;
 end $$;
 
@@ -452,22 +453,22 @@ select pg_temp.swap_text('public.homework_consent_set(uuid,boolean,text)', $a$p_
 select pg_temp.swap_text('public.homework_consent_set(uuid,boolean,text)', $a$values (p, u, p_on, 'v1')$a$, $b$values (p, u, p_on, case when public.remote_is_parent(p) then 'remote-v1' else 'v1' end)$b$);
 select pg_temp.swap_text('public.homework_drop_lost_consents(uuid)', $a$and public.homework_access_withdrawn(c.parent_id, c.player_id);$a$, $b$and public.homework_access_withdrawn(c.parent_id, c.player_id) and public.remote_parent_of(c.player_id) is distinct from c.parent_id;$b$);
 select pg_temp.swap_text('public.homework_player(uuid)', $a$parent boolean := public.is_guardian_of(p);$a$, $b$parent boolean := public.is_guardian_of(p) or public.remote_is_parent(p);$b$);
-select pg_temp.swap_text('public.homework_player(uuid)', $a$jsonb_build_object('enabled', public.homework_enabled(pl.club_id), 'name', pl.full_name, 'active', pl.status = 'active',$a$, $b$jsonb_build_object('enabled', pl.status = 'remote' or public.homework_enabled(pl.club_id), 'name', pl.full_name, 'active', pl.status in ('active', 'remote'), 'remote', public.remote_view(p),$b$);
-select pg_temp.swap_text('public.homework_player(uuid)', $a$if fam and not public.homework_can_review(p) and not public.homework_enabled(pl.club_id) then$a$, $b$if fam and not public.homework_can_review(p) and not (case when pl.status = 'remote' then public.remote_was_paid(p) else public.homework_enabled(pl.club_id) end) then$b$);
+select pg_temp.swap_text('public.homework_player(uuid)', $a$jsonb_build_object('enabled', public.homework_on_for(p), 'name', pl.full_name, 'active', pl.status = 'active',$a$, $b$jsonb_build_object('enabled', pl.status = 'remote' or public.homework_on_for(p), 'name', pl.full_name, 'active', pl.status in ('active', 'remote'), 'remote', public.remote_view(p),$b$);
+select pg_temp.swap_text('public.homework_player(uuid)', $a$if fam and not public.homework_can_review(p) and not public.homework_on_for(p) then$a$, $b$if fam and not public.homework_can_review(p) and not (case when pl.status = 'remote' then public.remote_was_paid(p) else public.homework_on_for(p) end) then$b$);
 select pg_temp.swap_text('public.homework_player(uuid)', $a$'difficulty', k.difficulty, 'points', k.points,$a$, $b$'difficulty', k.difficulty, 'points', case when pl.status = 'remote' then 0 else k.points end,$b$);
 select pg_temp.swap_text('public.homework_player(uuid)', $a$(select h.sent or public.homework_is_open(k.id, p) as visible)$a$, $b$(select h.sent or (public.homework_is_open(k.id, p) and (pl.status <> 'remote' or (public.remote_period_at(p, now())).id is not null)) as visible)$b$);
-select pg_temp.swap_text('public.homework_submit_begin(uuid,uuid,bigint,text)', $a$  if not public.homework_enabled(pl.club_id) or pl.status <> 'active' then$a$, $b$  if pl.status = 'remote' then perform public.remote_assert_can_send(p_player, p_task);
-  elsif not public.homework_enabled(pl.club_id) or pl.status <> 'active' then$b$);
-select pg_temp.swap_text('public.homework_submit_finish(uuid,boolean,bigint)', $a$or not public.homework_enabled(s.club_id)
+select pg_temp.swap_text('public.homework_submit_begin(uuid,uuid,bigint,text)', $a$  if not public.homework_on_for(p_player) or pl.status <> 'active' then$a$, $b$  if pl.status = 'remote' then perform public.remote_assert_can_send(p_player, p_task);
+  elsif not public.homework_on_for(p_player) or pl.status <> 'active' then$b$);
+select pg_temp.swap_text('public.homework_submit_finish(uuid,boolean,bigint)', $a$or not public.homework_on_for(pid)
      or not exists (select 1 from public.players pl where pl.id = pid and pl.status = 'active')
-     or not (exists ($a$, $b$or (public.remote_parent_of(pid) is null and (not public.homework_enabled(s.club_id)
+     or not (exists ($a$, $b$or (public.remote_parent_of(pid) is null and (not public.homework_on_for(pid)
      or not exists (select 1 from public.players pl where pl.id = pid and pl.status = 'active')))
      or not (coalesce(public.remote_parent_of(pid) = s.submitted_by, false) or exists ($b$);
 select pg_temp.swap_text('public.homework_submit_finish(uuid,boolean,bigint)', $a$  for coach in select cg.user_id from public.coach_groups$a$, $b$  perform public.remote_notify_video(s.player_id, child, k.title);
   for coach in select cg.user_id from public.coach_groups$b$);
 select pg_temp.swap_text('public.homework_queue(integer)', $a$k.criteria, k.points, s.submitted_at,$a$, $b$k.criteria, case when pl.status = 'remote' then 0 else k.points end as points, pl.status = 'remote' as remote, public.remote_due_at(s.player_id, s.created_at, s.submitted_at) as due_at, s.submitted_at,$b$);
 select pg_temp.swap_text('public.homework_review(uuid,boolean,integer,text)', $a$if p_accept and k.points > 0 then$a$, $b$if p_accept and k.points > 0 and public.remote_parent_of(s.player_id) is null then$b$);
-select pg_temp.swap_text('public.homework_review(uuid,boolean,integer,text)', $a$if public.homework_enabled(s.club_id) then$a$, $b$if public.homework_enabled(s.club_id) or public.remote_parent_of(s.player_id) is not null then$b$);
+select pg_temp.swap_text('public.homework_review(uuid,boolean,integer,text)', $a$if public.homework_on_for(s.player_id) then$a$, $b$if public.homework_on_for(s.player_id) or public.remote_parent_of(s.player_id) is not null then$b$);
 select pg_temp.swap_text('public.homework_review(uuid,boolean,integer,text)', $a$perform public.enqueue_to_guardians(s.player_id,$a$, $b$perform public.remote_enqueue_family(s.player_id,$b$);
 select pg_temp.swap_text('public.homework_assign(uuid,uuid[],uuid,date)', $a$  return n;
 end$a$, $b$  if public.remote_parent_of(fresh_player) is not null then

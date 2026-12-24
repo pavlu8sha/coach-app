@@ -1333,7 +1333,7 @@ ACLCASES
 [ "$(acl_status)" = "APPLIED" ] && [ "$(acl_post)" = "t" ] && echo "ok - 0240: после отката всех выдач снова APPLIED / ok" || { echo "not ok - 0240: после отката выдач не APPLIED ($(acl_status)/$(acl_post))"; fail=1; }
 $PSQL -q -d postgres -c "drop database if exists $acldb"
 # 0398 (домашние видеозадания, #265): без неё строка NOT_APPLIED; откат сохраняет начисленные баллы; повторное применение проходит.
-preflight_partial "без 0398" '0398_homework|0430_remote_coach' 0398_homework 0430_remote_coach
+preflight_partial "без 0398, 0413 и 0430" '0398_homework|0413_homework|0430_remote_coach' 0398_homework 0413_homework_pilot_groups 0430_remote_coach
 echo "== rollback 0398 (db/ops/rollback-0398-homework.sql)"
 rb398="${DB}_rb398"
 $PSQL -q -d postgres -c "drop database if exists $rb398" -c "create database $rb398 template $DB"
@@ -1374,12 +1374,18 @@ if ! $PSQL -q -v ON_ERROR_STOP=1 -d "$rb430" -f db/ops/rollback-0430-remote-coac
   echo "ok - rollback 0430 отказывает, если были оплаты"
 else echo "not ok - rollback 0430 прошёл при наличии оплат"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb430"
+# 0413 (пробный запуск для групп): без неё только её строка NOT_APPLIED; откат выключает раздел и возвращает функции 0398 без изменений.
+preflight_partial "без 0413 и 0430" '0413_homework|0430_remote_coach' 0413_homework_pilot_groups 0430_remote_coach
+echo "== db/tests/migration_homework_pilot.sh"
+DB_NAME="$DB" PSQL="$PSQL" bash db/tests/migration_homework_pilot.sh || fail=1
 for t in db/tests/*_test.sql; do
   echo "== $t"
   out=$($PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f "$t" 2>&1) || { echo "$out"; fail=1; continue; }
   echo "$out" | grep -E '^ *(ok|not ok) ' || true
   if echo "$out" | grep -qE 'not ok|Looks like you (failed|planned)'; then echo "$out"; fail=1; fi
 done
+echo "== db/tests/concurrency_homework_pilot.sh"
+DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_homework_pilot.sh || fail=1
 echo "== db/tests/concurrency_homework.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_homework.sh || fail=1
 echo "== db/tests/concurrency_remote_coach.sh"

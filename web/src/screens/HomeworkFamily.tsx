@@ -3,7 +3,7 @@ import { clubDay } from '../lib/clubTime';
 import { fmtDate, groupInOrder, plural } from '../lib/coach';
 import {
   CONSENT_VERSION, REMOTE_CONSENT_VERSION, SKILLS, checkVideoFile, cleanupVideos, homeworkError, hwRpc, loadHomeworkState, sendVideo, skillLabel,
-  type FamilyTask, type FamilyView, type Submission, type SubmissionStatus, type UploadProgress,
+  type FamilyTask, type FamilyView, type HomeworkState, type Submission, type SubmissionStatus, type UploadProgress,
 } from '../lib/homework';
 import { remoteCanSend, videosLeft, type RemoteView } from '../lib/remoteCoach';
 import { useDirtyGuard, useNav, useSubEntry } from '../nav';
@@ -27,15 +27,15 @@ const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
 /** День по часам клуба из времени сервера. */
 export const dayOf = (ts: string) => fmtDate(clubDay(ts));
 
-/** Показывать ли семье вход: раздел включен клубом (Э1) или выключен, но есть что отозвать (Д6). */
-export function useHomeworkForFamily(): boolean {
-  const [on, setOn] = useState(false);
+/** Показывать ли семье вход: раздел включен клубом (Э1) или выключен, но есть что отозвать (Д6). С 0413 вход свой у каждого ребенка (П6). */
+export function useHomeworkForFamily(): (playerId: string) => boolean {
+  const [state, setState] = useState<HomeworkState | null>(null);
   useEffect(() => {
     let live = true;
-    void loadHomeworkState().then(s => { if (live) setOn(s?.enabled === true || s?.keep === true); });
+    void loadHomeworkState().then(s => { if (live) setState(s); });
     return () => { live = false; };
   }, []);
-  return on;
+  return id => (Array.isArray(state?.players) ? state.players.includes(id) : state?.enabled === true || state?.keep === true);
 }
 
 export default function HomeworkFamily({ playerId, onBack }: { playerId: string; onBack: () => void }) {

@@ -307,6 +307,7 @@ describe('тренер', () => {
   });
   it('задание назначается дистанционному ученику лично', async () => {
     staffRpc(admin(), { admin: false });
+    fake.rpc.homework_state = () => ({ enabled: true, groups: ['g1'], staff: true, admin: false, pending: 0 }); // пробный запуск (0413) его не касается
     fake.rpc.remote_students = () => [{ player_id: 'p1', name: 'Внешний Ваня' }];
     fake.rpc.homework_assign = () => 1;
     openStaff();
@@ -314,5 +315,6 @@ describe('тренер', () => {
     fireEvent.click(await screen.findByText('Восьмерка'));
     fireEvent.click(await screen.findByText('Внешний Ваня'));
     await waitFor(() => expect(fake.rpcCalls('homework_assign')).toEqual([{ p_task: 't1', p_groups: [], p_player: 'p1', p_due: null }]));
+    expect(await screen.findByText('Задание назначено, родитель получит сообщение.')).toBeInTheDocument();
   });
 });

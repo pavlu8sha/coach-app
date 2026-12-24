@@ -17,5 +17,5 @@ begin
       check (source_type in ('group_session', 'individual', 'goalkeeper', 'extra', 'match', 'series_bonus', 'manual'));
   end if;
 end $$;
-delete from public.club_settings where key = 'homework.enabled';
+delete from public.club_settings where key in ('homework.enabled', 'homework.groups');
 commit;
