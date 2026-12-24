@@ -5104,4 +5104,7 @@ export const EN: Record<string, string> = {
   'Введите фамилию и имя ребенка, как в списке клуба. Порядок слов не важен. Администратор клуба подтвердит, что это ваш ребенок.': 'Enter your child\'s last name and first name as in the club list. Word order does not matter. The club administrator will confirm that this is your child.',
   'Проверьте написание: порядок слов не важен. Ребенка, на которого уже отправлен запрос, в поиске нет: смотрите «Статус запросов». Если не получается, напишите администратору клуба.': 'Check the spelling: word order does not matter. A child with a request already sent is not shown in search: see “Request status”. If it does not work, message the club administrator.',
   'Если у группы есть цена и абонемент, игроки уже видны в разделе «Оплаты → Должники». Проверьте цены и список.': 'If the group has a price and a subscription, the players already appear in “Payments → Debtors”. Check the prices and the list.',
+  'Уже началась': 'Already started',
+  'В клубе не задана цена разового визита. Администратор задает ее в «Настройках клуба».': 'The club has no single visit price set. The administrator sets it in “Club settings”.',
+  'Игроку, отмеченному в матче чемпионата или фестиваля, но не входящему в заявку события, при сохранении матча назначается этот взнос.': 'A player marked in a championship or festival match who is not on the event roster is charged this fee when the match is saved.',
 };
