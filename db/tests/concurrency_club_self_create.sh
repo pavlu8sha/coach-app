@@ -21,7 +21,7 @@ insert into club_profile (club_id, title, bot_username, invite_code) values ('$C
 -- в общей базе остаются люди без клуба из соседних сценариев, club_create при них отказывает
 update users set club_id = '$C' where club_id is null;
 insert into users (id, telegram_id, club_id, display_name, is_admin) values ('$A', 4469911, '$C', 'Владелец', true);
-insert into owner_private.grants (user_id, role, club_id) values ('$A', 'owner', '$C');
+insert into owner_private.grants (user_id, role, club_id) values ('$A', 'owner', '$C'), ('$A', 'super_admin', null);
 insert into rules (club_id, code, version, points, explanation, active_from) values ('$C', 'attendance_present', 1, 1, 'Тренировка', date '2026-01-01');
 insert into points_rule_versions (club_id, effective_from, params) values ('$C', date '2026-12-01', '{"training":{"group":1}}'::jsonb);
 delete from owner_private.club_invites;
