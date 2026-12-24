@@ -4,6 +4,7 @@ import { errMsg } from '../lib/coach';
 import { canonicalLocation } from '../lib/branches';
 import { useTrainerOptions } from '../lib/trainerOptions';
 import { loadMyChildren } from '../lib/myChildren';
+import { loadScheduleDetails, type GroupView } from '../lib/scheduleDetails';
 import { supabase } from '../lib/supabase';
 import { currentUserId } from '../lib/auth';
 import { EmptyState } from '../ui/components';
@@ -14,15 +15,9 @@ import ScheduleHoliday from './ScheduleHoliday';
 import NoChildEmpty, { loadNoChildLink, type NoChildLink } from './NoChildEmpty';
 import { tr } from '../i18n';
 
-interface Slot { id: string; weekday: number; starts_at: string; ends_at: string | null; location: string | null; kind: string; coaches: string | null }
-interface Match { id: string; played_on: string; opponent: string | null; goals_for: number | null; goals_against: number | null }
-interface GroupView { id: string; name: string; kids: string[]; slots: Slot[]; upcoming: Match[]; results: Match[] }
-
 const DAYS = ['', tr('Пн'), tr('Вт'), tr('Ср'), tr('Чт'), tr('Пт'), tr('Сб'), tr('Вс')];
 const hm = (t: string | null) => (t ? t.slice(0, 5) : '');
 const fmtDate = (iso: string) => iso.split('-').reverse().slice(0, 2).join('.');
-// матчи команды ведутся без суффикса группы: у U10-A матчи команды «U10»
-const teamsOf = (name: string) => [...new Set([name, name.replace(/-[ABC]$/, '')])];
 const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD по местному времени телефона
 // ближайшая дата (сегодня или позже) с этим днем недели 1 (пн) … 7 (вс)
 const nextDay = (weekday: number) => {
@@ -47,20 +42,23 @@ export default function Schedule({ all = false, editable = all, results = true, 
   const [link, setLink] = useState<NoChildLink>('unknown');
 
   useEffect(() => {
+    let live = true;
     void (async () => {
       const byGroup = new Map<string, GroupView>();
       const noGroup: string[] = [];
       if (all) {
         // администратор: расписание всех групп
         const gr = await supabase.from('groups').select('id, name').order('name');
-        if (gr.error) return setError(errMsg(gr.error));
+        if (!live) return;
+        if (gr.error) throw gr.error;
         for (const x of (gr.data ?? []) as { id: string; name: string }[]) byGroup.set(x.id, { id: x.id, name: x.name, kids: [], slots: [], upcoming: [], results: [] });
       } else {
         const who = await currentUserId();
+        if (!live) return;
         if (who.error !== undefined) return setError(who.error);
-        const me = who.id;
         const links = await loadMyChildren(); // доступ решает сервер (my_children, 0215), как RLS
-        if (links.error) return setError(errMsg(links.error));
+        if (!live) return;
+        if (links.error) throw links.error;
         for (const p of links.kids ?? []) {
           if (!p.group_id) {
             noGroup.push((p.full_name ?? '') as string);
@@ -72,26 +70,20 @@ export default function Schedule({ all = false, editable = all, results = true, 
         }
       }
       const list = [...byGroup.values()];
-      for (const g of list) {
-        const sl = await supabase.from('weekly_schedule').select('id, weekday, starts_at, ends_at, location, kind, coaches').eq('group_id', g.id).order('weekday').order('starts_at');
-        if (sl.error) return setError(errMsg(sl.error));
-        g.slots = (sl.data ?? []) as Slot[];
-        if (g.name) {
-          const m = await supabase.from('matches').select('id, played_on, opponent, goals_for, goals_against').in('team', teamsOf(g.name)).order('played_on', { ascending: false }).limit(40);
-          if (m.error) return setError(errMsg(m.error));
-          const rows = (m.data ?? []) as Match[];
-          const t = today();
-          g.upcoming = rows.filter(r => r.played_on >= t && r.goals_for === null).reverse().slice(0, 5);
-          g.results = rows.filter(r => r.goals_for !== null && r.goals_against !== null).slice(0, 3);
-        }
-      }
+      await loadScheduleDetails(list, () => live, today);
+      if (!live) return;
       // нет ни групп, ни детей без группы: состояние запросов на привязку грузим до показа, чтобы пустой экран не мигал (#730)
-      if (!all && linkCta && !list.length && !noGroup.length) setLink(await loadNoChildLink());
+      if (!all && linkCta && !list.length && !noGroup.length) {
+        const nextLink = await loadNoChildLink();
+        if (!live) return;
+        setLink(nextLink);
+      }
       // у администратора не показываем группы, о которых ничего нет (архивные, пустые)
       setUngrouped(noGroup);
       setGroups(all ? list.filter(g => g.slots.length || g.upcoming.length || g.results.length || editable) : list);
-    })();
-  }, [all, reload, linkCta]);
+    })().catch(e => { if (live) setError(errMsg(e)); });
+    return () => { live = false; };
+  }, [all, reload, linkCta, editable]);
 
   if (error) return <Failure title={tr('Не удалось загрузить расписание')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   if (!groups) return <Loading title={heading ? tr('Расписание') : undefined} />;

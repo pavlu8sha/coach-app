@@ -218,7 +218,9 @@ describe('#1478 полноширинная карточка главной', () 
       expect(container.querySelector('.ks-home-hero-photo')).toHaveAttribute('src','data:image/jpeg;base64,synthetic-after');
       expect(fake.rpcCalls('player_photo_remove')).toHaveLength(0);
     }
-    expect(fake.rpcCalls('player_photo_get').filter(a=>a.p===p1.id)).toHaveLength(2);
+    // One read per screen: home, profile header, existing card editor, returned profile header.
+    // Returning home still uses the existing callback, not a fifth background read.
+    expect(fake.rpcCalls('player_photo_get').filter(a=>a.p===p1.id)).toHaveLength(4);
   });
 
   it('Ф3.11: фон убран: на главной игрок без фона; без контура или при его сбое обычное фото', async () => {

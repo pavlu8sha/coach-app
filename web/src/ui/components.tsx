@@ -31,10 +31,10 @@ export function Avatar({ name, large = false }: { name: string; large?: boolean 
 }
 
 /** Строка списка: аватар, заголовок, подписи, статус справа, стрелка. С onClick — кнопка. */
-export function ListRow(props: { title: string; sub?: ReactNode[]; avatar?: string; end?: ReactNode; onClick?: () => void; selected?: boolean; endInline?: boolean; icon?: NavIcon }) {
+export function ListRow(props: { title: string; sub?: ReactNode[]; avatar?: string; avatarContent?: ReactNode; end?: ReactNode; onClick?: () => void; selected?: boolean; endInline?: boolean; icon?: NavIcon }) {
   const inner = (
     <>
-      {props.avatar !== undefined && <Avatar name={props.avatar} />}
+      {props.avatarContent ?? (props.avatar !== undefined && <Avatar name={props.avatar} />)}
       {props.icon && (
         <span className="ks-row-ico" aria-hidden="true">
           <NavSvg icon={props.icon} size={22} />
