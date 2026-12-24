@@ -1,40 +1,8 @@
 {
   "contracts": {
-    "public.club_export_begin()": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_club_export_test.sql",
-      "concurrency": "concurrency_club_export.sh"
-    },
-    "public.club_export_section(uuid,text,integer)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_club_export_test.sql"
-    },
-    "public.club_export_finish(uuid,boolean)": {
-      "roles": [
-        "service_role"
-      ],
-      "test": "rls_club_export_test.sql",
-      "concurrency": "concurrency_club_export.sh"
-    },
-    "public.club_export_stale()": {
-      "roles": [
-        "service_role"
-      ],
-      "test": "rls_club_export_test.sql"
-    },
-    "public.club_export_removed(uuid[])": {
-      "roles": [
-        "service_role"
-      ],
-      "test": "rls_club_export_test.sql",
-      "concurrency": "concurrency_club_export.sh"
-    },
-    "public.club_exports": {
-      "test": "rls_club_export_test.sql"
+    "public.parent_debt_status()": {
+      "roles": ["authenticated"],
+      "test": "rls_parent_debt_status_test.sql"
     }
   },
   "exceptions": []
