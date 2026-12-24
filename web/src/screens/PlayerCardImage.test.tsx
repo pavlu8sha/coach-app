@@ -403,6 +403,7 @@ describe('фото в карточке', () => {
     await screen.findByRole('button', { name: 'Заменить фото' });
     pick(pngFile());
     expect(await screen.findByRole('group', { name: 'Рамка карточки' })).toBeInTheDocument();
+    await act(async () => {}); // рамка уже нарисована, но ее «Назад» регистрирует эффект: без ожидания изредка срабатывал обработчик прежнего экрана
     act(() => { backStack().invoke(); });
     expect(await screen.findByRole('button', { name: 'Заменить фото' })).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Рамка карточки' })).toBeNull();
