@@ -29,6 +29,13 @@ async function signInVia(fn: 'tg-auth' | 'tg-login', body: object): Promise<void
   if (res.status === 403 && out.error === 'other_club') {
     throw new AuthError(tr('Этот аккаунт Telegram уже подключен к другому клубу. Напишите администратору своего клуба.'), 'other_club', 'other_club', tr('Аккаунт уже в другом клубе'));
   }
+  // Одноразовая ссылка на создание клуба (0446, docs/CLUB_SELF_CREATE_ACCEPTANCE.md)
+  if (res.status === 403 && out.error === 'create_club') throw new AuthError(tr('Создайте свой клуб'), 'create_club');
+  if (res.status === 403 && out.error === 'club_link_inactive') {
+    throw new AuthError(tr('Клуб по этой ссылке уже создан, либо ее срок вышел. Попросите новую ссылку у того, кто ее прислал.'), 'club_link_inactive', 'club_link_inactive', tr('Ссылка больше не действует'));
+  }
+  if (res.status === 400 && out.error === 'bad_club') throw new AuthError(tr('Сервер не принял данные: проверьте поля.'), 'bad_club', out.reason);
+  if (!res.ok && 'create_club' in body) throw new AuthError(tr('Не удалось создать клуб. Попробуйте еще раз, а если не поможет, закройте приложение и откройте ссылку заново.'), out.error ?? 'http', out.reason);
   if (!res.ok || !out.token_hash) {
     throw new AuthError(tr('Не удалось войти. Закройте приложение и откройте его заново.'), out.error ?? 'http', `${out.error ?? res.status}${out.reason ? ': ' + out.reason : ''}`);
   }
@@ -38,6 +45,10 @@ async function signInVia(fn: 'tg-auth' | 'tg-login', body: object): Promise<void
 
 /** Вход через Telegram Mini App: initData → Edge Function tg-auth → token_hash → сессия Supabase. */
 export const signInWithTelegram = (initData: string): Promise<void> => signInVia('tg-auth', { initData });
+
+export interface NewClub { title: string; short_title: string | null; currency: string; time_zone: string }
+/** Создание клуба по одноразовой ссылке и вход его владельцем: клуб создает tg-auth после проверки подписи (0446). */
+export const createClubWithTelegram = (initData: string, club: NewClub): Promise<void> => signInVia('tg-auth', { initData, create_club: club });
 
 /** Вход из обычного браузера: данные виджета Telegram Login → Edge Function tg-login (тот же пользователь, что в Mini App). */
 export const signInWithWidget = (auth: Record<string, unknown>): Promise<void> => signInVia('tg-login', { auth });

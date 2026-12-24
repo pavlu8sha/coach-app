@@ -1,6 +1,7 @@
 import { CampDiary, DiaryLinks } from './CampDiary';
 import CoachWorkspace from './CoachWorkspace';
 import CoachSquadRead from './CoachSquadRead';
+import ParentContacts from './ParentContacts';
 import { useEffect, useRef, useState } from 'react';
 import { coachError, fmtDate, plural, type CoachGroup, errMsg } from '../lib/coach';
 import { fetchLedgerTotals } from '../lib/pointsLedger';
@@ -14,6 +15,7 @@ import { BackNav } from '../ui/nav';
 import { Failure } from './Message';
 import QuarterNotes from './QuarterNotes';
 import { noteQuarters, todayTbilisi } from '../lib/quarter';
+import PlayerProgress from './PlayerProgress';
 import PointsLedger from './PointsLedger';
 import LangSwitch from '../ui/LangSwitch';
 import ThemePreference from '../ui/ThemePreference';
@@ -159,6 +161,7 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
   const [req, setReq] = useState(() => crypto.randomUUID());
   const [cancelId, setCancelId] = useState<string | null>(null);
   const [reason, setReason] = useState('');
+  const [progress, setProgress] = useState(false); // «Прогресс» (#1088, П8): грузится только после нажатия
 
   useEffect(() => {
     void (async () => {
@@ -193,18 +196,6 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
       setLedger({ total, count });
     })();
   }, [player.id, reload]);
-
-  useEffect(() => {
-    void (async () => {
-      const r = await supabase.rpc('group_parents', { g: gid });
-      if (r.error) return setParents('na'); // функции нет или нет прав: контакты просто не показываем
-      setParents(((r.data ?? []) as Parent[]).filter(x => x.player_id === player.id));
-      // ники для ссылки на чат: любая ошибка (функции еще нет в базе, сеть) = ников нет, список родителей остается
-      const u = await supabase.rpc('group_parent_usernames', { g: gid });
-      const rows = !u.error && Array.isArray(u.data) ? (u.data as { telegram_id: number; username: string | null }[]) : [];
-      setNicks(Object.fromEntries(rows.filter(x => x.username).map(x => [String(x.telegram_id), x.username as string])));
-    })();
-  }, [gid, player.id]);
 
   const award = async () => {
     if (!ledger || busy) return;
@@ -242,6 +233,8 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
       <p className="muted" style={{ marginBottom: 12 }}>{ledger
         ? <>{tr('Всего: {total} {word}', { total, word: plural(total) })}{ledger.count > 0 ? tr(' · начислений: {count}', { count: ledger.count }) : ''}</>
         : <span className="ks-points-line" role="status" aria-label={tr('Загрузка')} />}</p>
+      <button type="button" className="ks-btn secondary" style={{ marginBottom: 12 }} aria-expanded={progress} onClick={() => setProgress(v => !v)}>{progress ? tr('Скрыть прогресс') : tr('Прогресс')}</button>
+      {progress && <PlayerProgress playerId={player.id} />}
 
       <h2 className="ks-sub">{tr('Ручные баллы')}</h2>
       {manual === undefined && !manualError ? <PointsFormSkeleton /> : !manual ? (
@@ -276,28 +269,7 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
       </div>
       )}
 
-      <h2 className="ks-sub">{tr('Родители')}</h2>
-      {parents === null ? (
-        <p className="muted">{tr('Загрузка…')}</p>
-      ) : parents === 'na' ? (
-        <p className="muted">{tr('Контакты недоступны.')}</p>
-      ) : parents.length === 0 ? (
-        <p className="muted">{tr('Контактов нет: родитель не привязан или не дал согласие на показ контакта тренеру.')}</p>
-      ) : (
-        parents.map(p => (
-          <div className="ks-card" key={p.telegram_id}>
-            <b style={{ overflowWrap: 'anywhere' }}>{p.parent_name ?? tr('Без имени')}</b>
-            <div className="ks-muted">Telegram ID {p.telegram_id}</div>
-            <div style={{ height: 8 }} />
-            {nicks[String(p.telegram_id)] ? (
-              <a className="ks-btn secondary" style={{ textDecoration: 'none' }} href={`https://t.me/${nicks[String(p.telegram_id)]}`} target="_blank" rel="noreferrer noopener"
-                onClick={e => { const app = tgApp(); if (app?.openTelegramLink) { e.preventDefault(); app.openTelegramLink(`https://t.me/${nicks[String(p.telegram_id)]}`); } }}>{tr('Написать в Telegram')}</a>
-            ) : (
-              <p className="muted note" style={{ margin: 0 }}>{tr('Ника в Telegram нет. Напишите через администратора клуба.')}</p>
-            )}
-          </div>
-        ))
-      )}
+      <ParentContacts gid={gid} playerId={player.id} />
 
       {manual && (manualRows.length > 0 || manualError) && (
         <>
