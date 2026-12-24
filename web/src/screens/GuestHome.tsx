@@ -131,7 +131,7 @@ function Hero({ onTrial }: { onTrial: () => void }) {
 }
 
 // Главный блок родителя (Р-5–Р-8): пока запись на сбор открыта, «Зимние сборы»; потом «Приведите друга».
-// Запись открыта: есть действующий сбор, срок полной оплаты (без него дата начала) не прошел по Тбилиси.
+// Запись открыта: есть действующий сбор, срок полной оплаты (без него дата начала) не прошел по часам клуба.
 // Бот и название клуба из паспорта (#1236, Д7); без бота приглашения нет: чужой бот не подставляется.
 export const inviteUrl = (bot: string | null | undefined, title?: string | null): string | null => {
   const app = botLink(bot);
@@ -308,7 +308,7 @@ export default function GuestHome({ variant = 'guest', cabinet = false, trials, 
           {own && !guest && (
             <>
               <div className="gv-head"><h2>{tr('Экипировка')}</h2></div>
-              <div className="gv-one"><CoverTile id="equipment" title={tr('Экипировка')} sub={tr('Комплекты от 100 GEL')} onClick={() => onOpen('equipment')} /></div>
+              <div className="gv-one"><CoverTile id="equipment" title={tr('Экипировка')} sub={tr('Каталог с фото')} onClick={() => onOpen('equipment')} /></div>
             </>
           )}
         </div>

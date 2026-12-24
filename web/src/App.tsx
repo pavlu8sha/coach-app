@@ -1,5 +1,5 @@
 import { settingsClub } from './lib/settingWrite';
-import CoachToday from './screens/CoachToday';
+import CoachMarks from './screens/CoachMarks';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { supabase } from './lib/supabase';
 import { loadMyChildren } from './lib/myChildren';
@@ -20,6 +20,9 @@ import { myKidsAuthEvent } from './screens/MyKids';
 import { progressAuthEvent } from './screens/PlayerProgress';
 import { parentEquipmentAuthEvent } from './screens/ParentEquipment';
 import { attentionAuthEvent } from './screens/Attention';
+import { onCurrency, currency } from './lib/currency';
+import { clubZone, onClubZone } from './lib/clubTime';
+import { clubCurrencyAuthEvent, loadClubCurrency } from './lib/clubCurrency';
 import { clubColorAuthEvent, restoreClubColor, restoreTelegramColor } from './lib/clubColor';
 import { ownerRequestKeysAuthEvent } from './lib/ownerRequestKey';
 import { clubProfileAuthEvent } from './lib/clubProfile';
@@ -81,6 +84,21 @@ const PREVIEW_LABEL: Record<Role, string> = { parent: 'Родитель', child:
 const PROFILE_ERR_AUTH = tr('Не удалось подтвердить вход. Закройте приложение и откройте его заново.');
 const PROFILE_ERR_MISSING = tr('Профиль не найден. Попробуйте войти еще раз.');
 
+// Запомненные между экранами данные пользователя: сбрасываются при выходе, смене аккаунта и смене клуба.
+function resetUserCaches(ev: string, session: ShellSession) {
+  pointsAuthEvent(ev, session);
+  clubProfileAuthEvent(ev, session);
+  photosAuthEvent(ev, session);
+  myKidsAuthEvent(ev, session);
+  progressAuthEvent(ev, session);
+  parentEquipmentAuthEvent(ev, session);
+  attentionAuthEvent(ev, session);
+  ownerRequestKeysAuthEvent(ev, session);
+  clubColorAuthEvent(ev, session);
+  clubCurrencyAuthEvent(ev, session);
+  diaryLinksAuthEvent(ev, session);
+}
+
 // Администратор может посмотреть экраны гостя, родителя и ребенка: это только предпросмотр, права остаются администраторскими (проверяет база).
 // onOpenLost — сессия оказалась недействительной еще при открытии: App один раз входит автоматически (#1286).
 export function Shell({ onReenter = closeApp, onOpenLost }: { onReenter?: () => void; onOpenLost?: () => void } = {}) {
@@ -89,16 +107,7 @@ export function Shell({ onReenter = closeApp, onOpenLost }: { onReenter?: () => 
   useEffect(() => {
     const sub = supabase.auth.onAuthStateChange?.((ev: string, session: ShellSession) => {
       if (actor.observe(ev, session)) clearNavStorage();
-      pointsAuthEvent(ev, session);
-      clubProfileAuthEvent(ev, session);
-      photosAuthEvent(ev, session);
-      myKidsAuthEvent(ev, session);
-      progressAuthEvent(ev, session);
-      parentEquipmentAuthEvent(ev, session);
-      attentionAuthEvent(ev, session);
-      ownerRequestKeysAuthEvent(ev, session);
-      clubColorAuthEvent(ev, session);
-      diaryLinksAuthEvent(ev, session);
+      resetUserCaches(ev, session);
     });
     return () => sub?.data?.subscription?.unsubscribe();
   }, [actor]);
@@ -140,6 +149,8 @@ function AccountShell({ actor, epoch }: { actor: ShellActor; epoch: number }) {
 function ShellInner({ preview, setPreview, actor, epoch }: {
   preview: Role | null; setPreview: (r: Role | null) => void; actor: ShellActor; epoch: number;
 }) {
+  useSyncExternalStore(onCurrency, currency, currency); // смена валюты клуба перерисовывает суммы
+  useSyncExternalStore(onClubZone, clubZone, clubZone); // смена пояса клуба перерисовывает даты и время
   const [adminReal, setAdmin] = useState(false);
   const [assigned, setCoachGroups] = useState<CoachGroup[]>([]);
   const [available, setAllGroups] = useState<CoachGroup[]>([]); // все группы: администратору и тренеру (тренеры ведут все группы, миграция 0042)
@@ -294,8 +305,9 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
       const isAdm = Boolean(r.data.is_admin);
       // у администратора вкладка «Ребенок» нужна, только если он сам родитель
       // дети по серверному списку (my_children, 0215): тот же предикат доступа, что в RLS; ошибка не открывает вкладку «Ребенок»
-      const mine = await loadMyChildren();
+      const [mine, currencyError] = await Promise.all([loadMyChildren(), loadClubCurrency(userId)]);
       if (!current()) return;
+      if (currencyError) return failSections('валюта клуба', currencyError); // суммы без верной валюты не показываем (0423)
       // #1360: ошибка чтения детей, групп тренера или локаций не равна «ничего нет»: иначе родитель или тренер молча попадает в чужой набор разделов
       if (mine.error) return failSections('список детей', mine.error);
       const kidsCount = mine.kids?.length ?? 0;
@@ -384,6 +396,14 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
   // Ссылка t.me/<бот клуба>?startapp=camp_<имя> (условие 62): раз за запуск открываем «Профиль → О клубе → Winter Camp».
   // Обрабатывается здесь, а не на вкладке «Ребенок»: после перезапуска открыта последняя вкладка, и ссылка иначе молча терялась (04.12.2026)
   const navStore = useNavStore();
+  // База сообщила, что клуб пользователя уже другой: кэши, навигация и профиль прежнего клуба сбрасываются, приложение открывается заново.
+  const onClubChanged = useCallback(() => {
+    const id = actor.expected();
+    if (!id || !actor.renew(epoch)) return;
+    clearNavStorage();
+    resetUserCaches('SIGNED_OUT', null);
+    resetUserCaches('SIGNED_IN', { user: { id } });
+  }, [actor, epoch]);
   const isTodayActorCurrent = useCallback(() =>
     actor.isCurrent(epoch) && navScope !== null && navStore.getScope() === navScope,
   [actor, epoch, navScope, navStore]);
@@ -536,7 +556,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
     locAdmin && tab === 'cash' ? <LocationCash locations={locations} />
     : admin && tab === 'more' ? <More groups={allGroups} mine={coachGroups} bar={bar} canOpenGuardianCoverage={Boolean(clubId)} onMenuChanged={() => setMenuKey(k => k + 1)} onGroupsChanged={reloadGroups} onPreview={startPreview} clubEventActor={{ id: uid, current: isTodayActorCurrent, signal: actor.signal() }} />
     : admin && isSection(tab) ? <AdminSection key={tab} id={tab} groups={allGroups} mine={coachGroups} canOpenGuardianCoverage={Boolean(clubId)} onMenuChanged={() => setMenuKey(k => k + 1)} onGroupsChanged={reloadGroups} clubEventActor={{ id: uid, current: isTodayActorCurrent, signal: actor.signal() }} />
-    : coach && tab === 'sessions' ? <CoachToday groups={coachGroups} journalGroups={allGroups.length ? allGroups : coachGroups} isActorCurrent={isTodayActorCurrent} actorId={uid} actorSignal={actor.signal()} />
+    : coach && tab === 'sessions' ? <CoachMarks groups={coachGroups} journalGroups={allGroups.length ? allGroups : coachGroups} isActorCurrent={isTodayActorCurrent} actorId={uid} actorSignal={actor.signal()} clubId={clubId} onClubChanged={onClubChanged} />
     : admin && tab === 'sessions' ? <Sessions groups={allGroups.length ? allGroups : coachGroups} admin={admin} />
     : (admin || coach) && tab === 'cmatches' ? <CoachMatches groups={allGroups.length ? allGroups : coachGroups} admin={admin} allTeams={!admin} mine={coachGroups} />
     : coach && tab === 'group' ? <Group groups={coachGroups} notify />

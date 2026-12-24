@@ -165,6 +165,8 @@ export const supabase: any = {
       const h = fake.rpc[name] ?? (name === 'payment_intake_branches' || name === 'cash_day_service' || name === 'parent_calendar' || name === 'parent_calendar_additions' ? () => []
         : name === 'club_event_current_club'
         ? () => fake.db.users?.find(u => u.id === fake.user?.id)?.club_id ?? (fake.db.clubs?.length === 1 ? fake.db.clubs[0].id : null)
+        : name === 'club_currency'
+        ? () => ({ currency: 'GEL', can_change: false }) // 0423: тест подставляет fake.rpc.club_currency
         : name === 'my_children'
         ? () => {
             if (!fake.user) return { error: { message: 'forbidden', code: '42501' } };
@@ -193,6 +195,8 @@ export const supabase: any = {
         ? () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.player_save_group_checked(p_id, p_club, p_row, p_profile, p_expected_group) in the schema cache' } })
         : name === 'service_waive_state'
         ? () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.service_waive_state(p_include_details, p_kind, p_session_ids) in the schema cache' } })
+        : name === 'coach_today_club'
+        ? () => ({ error: { code: 'PGRST202', message: 'coach_today_club is not in the schema cache' } }) // по умолчанию «0432 не применена»
         : name === 'coach_today_schedule'
         ? () => ({ error: { code: 'PGRST202', message: 'coach_today_schedule is not in the schema cache' } })
         : name === 'trainer_options' || name === 'trainer_names'

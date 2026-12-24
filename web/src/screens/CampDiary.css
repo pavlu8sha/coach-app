@@ -65,7 +65,7 @@ button.cd-name { min-height: var(--ks-tap); padding: 0; border: 0; background: n
 .cd-more { display: grid; gap: 10px; padding: 0 12px 12px; }
 .cd-more .ks-seg, .cd-more form { margin: 0; }
 .cd-row input[type='checkbox'] { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--ks-primary); }
-.cd-row input[type='date'] { flex: none; width: 150px; margin: 0; }
+.cd-row select { flex: none; width: 150px; margin: 0; }
 .cd-place { min-width: 26px; }
 .cd-result { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 12px 12px; }
 

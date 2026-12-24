@@ -121,6 +121,65 @@ describe('Каникулы', () => {
     expect(fake.rpcCalls('schedule_holiday_clear')).toEqual([{ gids: ['g1', 'g2'], d_from: '2026-12-31', d_to: '2027-01-11', notify: true }]);
   });
 
+  const indPreview = { prevent: 3, already: 0, cancel: [{ starts: '2027-01-09T19:00:00', goalkeepers: false, players: 4 }], kept: [{ starts: '2027-01-10T18:00:00', goalkeepers: true }], families: 3, notify_enabled: true };
+  const indOnly = async () => {
+    fake.rpc.ind_holiday_preview = () => indPreview;
+    fake.rpc.ind_holiday_set = () => ({ prevented: 3, cancelled: 1, kept: 1, queued: 3 });
+    fake.rpc.ind_holiday_clear = () => ({ restored: 4 });
+    open();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Индивидуальные и вратарские' }));
+    fireEvent.change(screen.getByLabelText('С даты'), { target: { value: '2026-12-31' } });
+    fireEvent.change(screen.getByLabelText('По дату'), { target: { value: '2027-01-11' } });
+  };
+
+  it('К-12: без галочки функции индивидуальных не вызываются', async () => {
+    open();
+    await fill();
+    fireEvent.click(screen.getByRole('button', { name: 'Проверить' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Отменить и оповестить 4 семьи' }));
+    await screen.findByText(/Отменено тренировок: 5/);
+    expect(fake.rpcCalls('ind_holiday_preview')).toHaveLength(0);
+    expect(fake.rpcCalls('ind_holiday_set')).toHaveLength(0);
+  });
+
+  it('К-12: только индивидуальные, без групп: предпросмотр, отмена и итог', async () => {
+    await indOnly();
+    fireEvent.click(screen.getByRole('button', { name: 'Проверить' }));
+    await screen.findByText('Не будут созданы: 3. Запись на них не откроется.');
+    expect(document.body).toHaveTextContent(/Индивидуальная, .*09\.01.* 19:00: записано 4/);
+    expect(document.body).toHaveTextContent(/Останутся, там есть оплата или отметки.*Вратарская, .*10\.01.* 18:00/);
+    expect(screen.getByText('Записанным уйдет отдельное сообщение: 3 семьи.')).toBeInTheDocument();
+    expect(fake.rpcCalls('ind_holiday_set')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Отменить и оповестить родителей' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Индивидуальные и вратарские: отменено 1, не будет создано 3. Остались занятия с оплатой или отметками: 1. Сообщений поставлено в очередь: 3.');
+    expect(fake.rpcCalls('ind_holiday_set')).toEqual([{ d_from: '2026-12-31', d_to: '2027-01-11', note: null, notify: true }]);
+    expect(fake.rpcCalls('schedule_holiday_preview')).toHaveLength(0);
+    expect(fake.rpcCalls('schedule_holiday_set')).toHaveLength(0);
+    expect(onSaved).toBe(1);
+  });
+
+  it('К-12: группы отменились, индивидуальные нет: экран говорит об этом, повтор возможен', async () => {
+    await indOnly();
+    fireEvent.click(screen.getByRole('button', { name: 'Выбрать все: Isani' }));
+    fake.rpc.ind_holiday_set = () => ({ error: { message: 'canceling statement due to statement timeout' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Проверить' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Отменить и оповестить родителей' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Групповые тренировки отменены, индивидуальные и вратарские нет. Нажмите еще раз. База не успела');
+    fake.rpc.ind_holiday_set = () => ({ prevented: 3, cancelled: 1, kept: 0, queued: 3 });
+    fireEvent.click(screen.getByRole('button', { name: 'Отменить и оповестить родителей' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('отменено 1, не будет создано 3');
+  });
+
+  it('К-12д: снятие только индивидуальных: подтверждение предупреждает о записях, группы не трогаются', async () => {
+    await indOnly();
+    fireEvent.click(screen.getByRole('button', { name: 'Снять каникулы' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('прежние записи не вернутся');
+    fireEvent.click(screen.getByRole('button', { name: 'Снять' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Индивидуальных и вратарских снова разрешено: 4.');
+    expect(fake.rpcCalls('ind_holiday_clear')).toEqual([{ d_from: '2026-12-31', d_to: '2027-01-11' }]);
+    expect(fake.rpcCalls('schedule_holiday_clear')).toHaveLength(0);
+  });
+
   it('«Назад» из формы закрывает режим, из предпросмотра возвращает к форме (через общий стек)', async () => {
     open();
     await fill();

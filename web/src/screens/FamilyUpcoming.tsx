@@ -1,3 +1,4 @@
+import { intlZone } from '../lib/clubTime';
 import { useEffect, useState } from 'react';
 import { dirtyGuard, useNavState, useNavStore } from '../nav';
 import { supabase } from '../lib/supabase';
@@ -16,34 +17,33 @@ interface Entry {
   title: string;
   location: string | null;
 }
-const zone = 'Asia/Tbilisi';
 const dayKey = (date: Date) => tbilisiNow(date).day;
 const endDay = (today: string) => new Date(Date.parse(today + 'T00:00:00Z') + 7 * 86400000).toISOString().slice(0, 10);
-const eventDate = (key: string) => new Date(key + 'T12:00:00+04:00').toLocaleDateString(locale(), {
-  timeZone: zone, day: 'numeric', month: 'short',
+const eventDate = (key: string) => new Date(key + 'T12:00:00Z').toLocaleDateString(locale(), {
+  timeZone: 'UTC', day: 'numeric', month: 'short',
 });
 
-async function upcoming(player: string, today: string) {
+async function upcoming(player: string, today: string, child = false) {
   const end = endDay(today);
   const args = { p_player: player, p_from: today, p_to: end };
-  const sources = await Promise.all([
+  const sources = child ? [await supabase.rpc('child_calendar', { p_from: today, p_to: end })] : await Promise.all([
     supabase.rpc('parent_calendar', args),
     supabase.rpc('parent_calendar_additions', args),
   ]);
   const events = sources.flatMap(result => {
     if (result.error || !Array.isArray(result.data)) throw new Error('calendar unavailable');
     return result.data as Entry[];
-  }).filter(e => e.event_status === 'upcoming' && e.event_date >= today && e.event_date <= end);
+  }).filter(e => (e.event_status === 'upcoming' || (child && ['invited', 'confirmed'].includes(e.event_status))) && e.event_date >= today && e.event_date <= end);
   // В календаре время матча приходит отдельно в starts_at.
   const ids = [...new Set(events.filter(e => e.event_type === 'match' && !e.event_time && e.event_id.startsWith('match:')).map(e => e.event_id.slice(6)))];
   const times = new Map<string, string>();
-  if (ids.length) {
+  if (!child && ids.length) {
     try {
       const result = await supabase.from('matches').select('id, starts_at').in('id', ids);
       if (!result.error) for (const row of result.data ?? []) {
         if (ids.includes(row.id) && row.starts_at && Number.isFinite(Date.parse(row.starts_at))) {
           times.set(row.id, new Date(row.starts_at).toLocaleTimeString('en-GB', {
-            timeZone: zone, hour: '2-digit', minute: '2-digit', hour12: false,
+            timeZone: intlZone(), hour: '2-digit', minute: '2-digit', hour12: false,
           }));
         }
       }
@@ -54,16 +54,16 @@ async function upcoming(player: string, today: string) {
   })).sort((a, b) => a.event_date.localeCompare(b.event_date) || (a.time ?? '99').localeCompare(b.time ?? '99'));
 }
 
-function Agenda({ player, today }: { player: string; today: string }) {
+function Agenda({ player, today, child = false }: { player: string; today: string; child?: boolean }) {
   const [attempt, retry] = useState(0);
   const [events, setEvents] = useState<Awaited<ReturnType<typeof upcoming>> | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true;
-    void upcoming(player, today).then(rows => { if (live) setEvents(rows); },
+    void upcoming(player, today, child).then(rows => { if (live) setEvents(rows); },
       () => { if (live) setFailed(true); });
     return () => { live = false; };
-  }, [player, today, attempt]);
+  }, [player, today, attempt, child]);
 
   if (failed) return <div role="alert">
     <p>{tr('События не загрузились')}</p>
@@ -132,5 +132,29 @@ export default function FamilyUpcoming({ kids }: { kids: { id: string; name: str
       {!selected.former && <button type="button" className="ks-btn secondary" onClick={() => open('booking')}>{tr('Запись')}</button>}
       <button type="button" className="ks-btn secondary" onClick={() => open('payments')}>{tr('Оплата')}</button>
     </div>
+  </section>;
+}
+
+// Child calendar already derives the linked player on the server. No parent-only
+// child selector, booking or payment actions in the child's home.
+export function ChildUpcoming({ player }: { player: string }) {
+  const store = useNavStore();
+  const [today, setToday] = useState(() => dayKey(new Date()));
+  useEffect(() => {
+    const update = () => setToday(dayKey(new Date()));
+    const timer = setInterval(update, 60_000);
+    document.addEventListener('visibilitychange', update);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', update); };
+  }, []);
+  const open = () => dirtyGuard.leave(() => {
+    store.backToRoot('schedule');
+    store.setUi('schedule', 0, 'childcal.tab', 'calendar');
+    store.setUi('schedule', 0, 'childcal.month', today.slice(0, 7) + '-01');
+    store.setUi('schedule', 0, 'childcal.day', today);
+    store.selectRoot('schedule');
+  });
+  return <section className="ks-card family-upcoming" aria-label={tr('Ближайшие события')}>
+    <h2>{tr('Ближайшие события')}</h2><Agenda key={player + today} player={player} today={today} child/>
+    <button type="button" className="ks-btn secondary" style={{ marginTop:16 }} onClick={open}>{tr('Календарь')}</button>
   </section>;
 }

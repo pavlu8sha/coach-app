@@ -1,3 +1,4 @@
+import { currencySign, maxAmount } from '../lib/currency';
 import { useGroupOrder } from '../lib/groupOrder';
 import { useMemo, useEffect, useState } from 'react';
 import { useDirtyGuard } from '../nav';
@@ -7,12 +8,13 @@ import { Pill } from '../ui/components';
 import { Failure, Loading } from './Message';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { tr } from '../i18n';
+import PricePeriod from './PricePeriod';
 
 interface Price { id: string; group_id: string | null; kind: string; amount: number; valid_from: string; valid_to: string | null }
 interface Group { id: string; name: string }
 
 const KINDS: Record<string, string> = { subscription: tr('Абонемент'), individual: tr('Индивидуальное занятие') };
-const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
+const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ${currencySign()}`;
 const monthLabel = (iso: string) => {
   const [y, m] = iso.split('-').map(Number);
   const s = new Date(y, m - 1, 1).toLocaleDateString('ru', { month: 'long', year: 'numeric' });
@@ -37,6 +39,7 @@ export default function AdminPrices() {
   const [from, setFrom] = useState(thisMonth());
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [period, setPeriod] = useState(false);
 
   useEffect(() => {
     void (async () => {
@@ -57,7 +60,7 @@ export default function AdminPrices() {
   const gname = (id: string | null) => (id ? groups.find(g => g.id === id)?.name ?? tr('группа') : tr('все группы'));
   const add = async () => {
     const num = Number(amount.replace(',', '.'));
-    if (!amount.trim() || !Number.isFinite(num) || num < 0 || num > 100000) return setMsg({ ok: false, text: tr('Цена — число от 0 до 100000.') });
+    if (!amount.trim() || !Number.isFinite(num) || num < 0 || num > maxAmount()) return setMsg({ ok: false, text: tr('Цена — число от 0 до {n}.', { n: maxAmount() }) });
     if (from < thisMonth()) return setMsg({ ok: false, text: tr('Цену можно задать с текущего или будущего месяца: прошлые месяцы остаются по своей цене.') });
     const gid = kind === 'subscription' && group ? group : null;
     const validFrom = `${from}-01`;
@@ -79,6 +82,7 @@ export default function AdminPrices() {
     setReload(n => n + 1);
   };
 
+  if (period) return <PricePeriod onBack={() => setPeriod(false)} onSaved={() => setReload(n => n + 1)} />;
   if (error) return <Failure title={tr('Не удалось загрузить цены')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   if (!prices) return <Loading title={tr('Цены')} />;
 
@@ -86,6 +90,7 @@ export default function AdminPrices() {
     <main className="page">
       <h1>{tr('Цены')}</h1>
       <p className="muted" style={{ marginBottom: 12 }}>{tr('Цена действует с выбранного месяца; прошлые месяцы остаются по своей цене. Своя цена группы важнее общей. По ним считается долг в «Должниках» и у родителей.')}</p>
+      <button type="button" className="ks-btn secondary" style={{ marginBottom: 12 }} onClick={() => setPeriod(true)}>{tr('Цена на период')}</button>
       <h2 className="ks-sub">{tr('Новая цена')}</h2>
       <div className="ks-card">
         <label className="ks-field-label" htmlFor="pr-kind">{tr('Что')}</label>
@@ -124,7 +129,8 @@ export default function AdminPrices() {
               <Pill tone="primary">{gel(p.amount)}</Pill>
             </div>
             <div className="ks-muted" style={{ fontSize: 13 }}>{tr('с {x}', { x: monthLabel(p.valid_from) })}{p.valid_to ? tr(' по {x}', { x: monthLabel(p.valid_to) }) : ''}{future ? tr(' · еще не действует') : ''}</div>
-            {future && <button type="button" className="ks-back" onClick={() => void remove(p)}>{tr('Удалить будущую цену')}</button>}
+            {/* цену на период отменяет «Цена на период»: она возвращает и суммы абонементов, простое удаление их бы не вернуло */}
+            {future && !(p.kind === 'subscription' && p.group_id && p.valid_to) && <button type="button" className="ks-back" onClick={() => void remove(p)}>{tr('Удалить будущую цену')}</button>}
           </div>
         );
       })}

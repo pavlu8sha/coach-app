@@ -1,3 +1,4 @@
+import { intlZone } from '../lib/clubTime';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DiaryBack, DiaryDays, campDays, shortDate, useDiary, useDiaryScope, type Body } from '../lib/useDiary';
 import { recallDiaryLinks, rememberDiaryLinks } from '../lib/diaryLinksMemory';
@@ -596,8 +597,11 @@ function Roster({ book: b, day, edit, save }: { book: Book; day: string; edit: b
             <li key={p.id}>
               {kind === 'last' ? (
                 <label className="cd-row">{name}
-                  <input type="date" className="ks-input" disabled={!edit} min={b.start} max={b.end} value={p.last ?? ''}
-                    onChange={e => save('departure', { participant: p.id, day: e.target.value || null })} />
+                  {/* Не поле даты: iPhone сразу ставит в пустое поле сегодняшнее число, а оно вне сбора. */}
+                  <select className="ks-input" disabled={!edit} value={p.last ?? ''} onChange={e => save('departure', { participant: p.id, day: e.target.value || null })}>
+                    <option value="">{tr('До конца')}</option>
+                    {campDays(b.start, b.end).map(d => <option key={d} value={d}>{shortDate(d)}</option>)}
+                  </select>
                 </label>
               ) : edit && units.length > 0 ? (
                 <label className="cd-row">
@@ -773,7 +777,7 @@ function Settings({ book: b, save, edit }: { book: Book; save: Write; edit: bool
         {b.history.map(h => (
           <details key={h.revision}>
             <summary>#{h.revision} · {operations[h.operation] ?? h.operation} · {b.authors[h.actor]}</summary>
-            {new Date(h.created).toLocaleString('en-GB', { timeZone: 'Asia/Tbilisi' })}
+            {new Date(h.created).toLocaleString('en-GB', { timeZone: intlZone() })}
             {h.previous && <div>{tr('Было')} {describe(h.previous)}</div>}
             {tr('Стало')} {describe(h.body)}
           </details>

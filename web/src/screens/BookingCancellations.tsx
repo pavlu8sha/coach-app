@@ -1,3 +1,4 @@
+import { currencySign } from '../lib/currency';
 import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { useCallback, useEffect, useState } from 'react';
 import { coachError, fmtDate, hm } from '../lib/coach';
@@ -16,7 +17,7 @@ interface Target { kind: string; session_id: string; starts_at: string; label: s
 
 const KIND: Record<Row['kind'], string> = { individual: tr('Индивидуальная'), goalkeeper: tr('Вратарская'), extra: tr('Дополнительная') };
 const STATUS: Record<Row['status'], string> = { cancelled: tr('Отменена'), awaiting: tr('Ждет решения'), kept: tr('Оплата у клуба'), transferred: tr('Оплата перенесена'), refunded: tr('Возврат') };
-const gel = (n: number | string) => `${Number(n)} ₾`;
+const gel = (n: number | string) => `${Number(n)} ${currencySign()}`;
 const when = (r: Row) => `${fmtDate(r.starts_at.slice(0, 10))} ${hm(r.starts_at.slice(11, 16))}`;
 
 const errText = (m: string) =>
