@@ -20,12 +20,12 @@ function seed() {
 describe('#1519 подтвержденное отсутствие долга', () => {
   beforeEach(seed);
   afterEach(() => setLangForTests(null));
-  it.each(['ru', 'en'] as const)('зеленая плашка после подтверждения сервера (%s)', async lang => {
+  it.each(['ru', 'en', 'ka'] as const)('зеленая плашка после подтверждения сервера (%s)', async lang => {
     setLangForTests(lang);
     render(<Payments />);
-    const title = await screen.findByText(lang === 'ru' ? 'Задолженности нет' : 'No outstanding balance');
+    const title = await screen.findByText({ru: 'Задолженности нет', en: 'No outstanding balance', ka: 'დავალიანება არ არის'}[lang]);
     expect(title.closest('section')).toHaveTextContent('Тестовый игрок 1');
-    expect(title.closest('.ks-parent-debt-clear')).toHaveTextContent(lang === 'ru' ? 'На данный момент ничего к оплате' : 'Nothing to pay at the moment');
+    expect(title.closest('.ks-parent-debt-clear')).toHaveTextContent({ru: 'На данный момент ничего к оплате', en: 'Nothing to pay at the moment', ka: 'ამჟამად გადასახდელი არაფერია'}[lang]);
   });
   it('два ребенка: желтый и зеленый отдельно', async () => {
     fake.db.player_guardians.push({ user_id: 'u', players: { id: 'p2', full_name: 'Тестовый игрок 2' } });

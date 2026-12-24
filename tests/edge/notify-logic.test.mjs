@@ -66,3 +66,10 @@ test('О4. кнопка «Записаться» из базы стоит над
     [{ text: 'Открыть приложение', web_app: { url: 'https://app.example/?open=booking' } }],
   ]);
 });
+
+// docs/LINK_REMINDER_ACCEPTANCE.md, Н8: напоминание о привязке ребенка
+test('link_reminder: кнопка «Привязать ребенка» с ?open=link, данных о ребенке в адресе нет', () => {
+  const c = buildCall({ telegram_id: 1, text: 'x', kind: 'link_reminder' }, 'https://app.example/');
+  assert.deepEqual(c.body.reply_markup.inline_keyboard, [[{ text: 'Привязать ребенка', web_app: { url: 'https://app.example/?open=link' } }]]);
+  assert.equal(isBookingKind('link_reminder'), false);
+});

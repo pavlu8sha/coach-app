@@ -543,7 +543,7 @@ describe('«Отметки»: управление переносом (#1020)', 
     fireEvent.click(within(card).getByRole('button', { name: 'Удалить' }));
     expect(await screen.findByRole('dialog', { name: 'Удалить занятие?' })).toBeInTheDocument();
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Удалить' }));
-    await waitFor(() => expect(fake.rpcCalls('session_special_delete')).toEqual([{ s: 'sp-7', notify: false }]));
+    await waitFor(() => expect(fake.rpcCalls('session_special_delete')).toEqual([{ s: 'sp-7', notify: false, g: 'g1', expected_key: key }]));
     expect(await screen.findByText(/Занятие удалено/)).toBeInTheDocument();
   });
 
@@ -571,8 +571,40 @@ describe('«Отметки»: управление переносом (#1020)', 
     fireEvent.click(within(await screen.findByRole('group', { name: 'Выбранное занятие' })).getByRole('button', { name: 'Другой день' }));
     fireEvent.change(screen.getByRole('combobox', { name: 'Другой исходный день' }), { target: { value: shift(5) } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
-    await waitFor(() => expect(fake.rpcCalls('session_move_relink')).toEqual([{ s: 'sp-7', from_day: shift(5), notify: false }]));
+    await waitFor(() => expect(fake.rpcCalls('session_move_relink')).toEqual([{ s: 'sp-7', from_day: shift(5), notify: false, g: 'g1', expected_key: key }]));
     expect(await screen.findByText(/Перенос привязан к другой тренировке/)).toBeInTheDocument();
+  });
+
+  it('#1444: перенос изменили в другом окне: отказ, список обновлен, выбрана текущая версия', async () => {
+    seedMove();
+    const row = (from: number) => ({ id: 'sp-7', group_id: 'g1', class: 'moved', starts_at: `${today()}T14:00:00+00:00`, moved_from: shift(from), source_key: `ATT|${today()}|moved|1800|${shift(from)}` });
+    fake.db.sessions = [row(-2)];
+    fake.rpc.session_special_delete = () => { fake.db.sessions = [row(5)]; return { error: { message: 'session changed' } }; };
+    await openOther();
+    fireEvent.click(await screen.findByRole('button', { name: /^Перенос вместо .* · 18:00$/ }));
+    fireEvent.click(within(await screen.findByRole('group', { name: 'Выбранное занятие' })).getByRole('button', { name: 'Удалить' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Удалить' }));
+    expect(await screen.findByText(/Занятие уже изменили или удалили в другом окне/)).toBeInTheDocument();
+    // повтор удаляет уже текущую версию, а не ту, что была открыта
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Перенос вместо .* · 18:00$/ })).toHaveAttribute('aria-pressed', 'true'));
+    fireEvent.click(within(await screen.findByRole('group', { name: 'Выбранное занятие' })).getByRole('button', { name: 'Удалить' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Удалить' }));
+    await waitFor(() => expect(fake.rpcCalls('session_special_delete')).toHaveLength(2));
+    expect(fake.rpcCalls('session_special_delete')[1]).toEqual({ s: 'sp-7', notify: false, g: 'g1', expected_key: row(5).source_key });
+  });
+
+  it('#1444: занятие удалили в другом окне: отказ, снова обычное занятие дня', async () => {
+    seedMove();
+    fake.db.sessions = [{ id: 'sp-7', group_id: 'g1', class: 'moved', starts_at: `${today()}T14:00:00+00:00`, moved_from: shift(-2), source_key: `ATT|${today()}|moved|1800|${shift(-2)}` }];
+    fake.rpc.session_move_relink = () => { fake.db.sessions = []; return { error: { message: 'session changed' } }; };
+    await openOther();
+    fireEvent.click(await screen.findByRole('button', { name: /^Перенос вместо .* · 18:00$/ }));
+    fireEvent.click(within(await screen.findByRole('group', { name: 'Выбранное занятие' })).getByRole('button', { name: 'Другой день' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Другой исходный день' }), { target: { value: shift(5) } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    expect(await screen.findByText(/Занятие уже изменили или удалили в другом окне/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Выбранное занятие' })).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: /^Перенос вместо .* · 18:00$/ })).not.toBeInTheDocument();
   });
 
   it('гость на особом занятии: занятие открывается session_special_open, не open_session', async () => {

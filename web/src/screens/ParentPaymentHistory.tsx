@@ -3,7 +3,7 @@ import { fmtDate } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { Pill, SkeletonRows } from '../ui/components';
 import { locale, tr } from '../i18n';
-import { gel } from './MonthPayments';
+import { formatGroupedClubAmount as gel } from '../lib/currency';
 
 interface Entry { kind: string; purpose: string | null; subscription_month: string | null; paid_on: string | null; amount: number | string; method: string | null }
 interface HistoryPage { rows: Entry[]; snapshot: string; changed: boolean }
