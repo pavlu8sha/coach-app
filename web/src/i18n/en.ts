@@ -4607,6 +4607,8 @@ export const EN: Record<string, string> = {
   'Запись возможна только в активном мероприятии.': 'Sign-up is only possible for an active event.',
   'Срок записи уже прошел.': 'The sign-up deadline has passed.',
   'Оплаты принимаются только в активном или завершенном мероприятии.': 'Payments are accepted only for an active or finished event.',
+  'За сколько часов до занятия родитель может отменить запись': 'How many hours before a session a parent can cancel a booking',
+  'Целое число часов. 0 — в любое время до начала. Действует для индивидуальных, вратарских и дополнительных занятий. Администратор может отменить запись всегда.': 'A whole number of hours. 0 means any time before the start. Applies to individual, goalkeeper and extra sessions. An admin can always cancel a booking.',
   'Запись отменена: платеж не принимается.': 'The sign-up is cancelled: the payment is not accepted.',
   'Цена отмененной записи не может быть ниже уже оплаченного.': 'The price of a cancelled sign-up cannot be lower than what was already paid.',
   'Укажите причину изменения цены (не короче 3 символов).': 'Give a reason for the price change (at least 3 characters).',

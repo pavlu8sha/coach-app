@@ -1660,6 +1660,10 @@ with m(migration, applied) as (values
     and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.price_period_check(uuid[],date,date,numeric)'), to_regprocedure('public.price_period_rows(uuid,uuid[],date,date)'))
         and p.prosecdef and p.proconfig = array['search_path=""'] and not has_function_privilege('authenticated', p.oid, 'execute')) = 2
   ), false)),
+  ('0445_booking_settings', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_setting_history_key(text)') and position('booking.cancelHours' in p.prosrc) > 0)
+    and exists (select 1 from pg_constraint c where c.conrelid = to_regclass('public.club_settings') and c.conname = 'club_settings_booking_values' and c.convalidated)
+  ), false)),
   ('0440_individual_holiday', coalesce((
     exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'individual_skips' and column_name = 'holiday')
     and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.ind_holiday_preview(date,date)'), to_regprocedure('public.ind_holiday_set(date,date,text,boolean)'), to_regprocedure('public.ind_holiday_clear(date,date)'))

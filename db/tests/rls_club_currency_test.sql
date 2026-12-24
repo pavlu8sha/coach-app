@@ -1,5 +1,6 @@
 -- pgTAP: валюта клуба (0423, docs/CLUB_CURRENCY_ACCEPTANCE.md). Права на базе с привилегиями по умолчанию Supabase.
 begin;
+alter table club_settings drop constraint if exists club_settings_booking_values; -- 0445: здесь проверяется защита самой функции цены от неверного значения
 create extension if not exists pgtap;
 select no_plan();
 alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated, service_role;
