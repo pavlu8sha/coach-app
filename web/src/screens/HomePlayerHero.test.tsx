@@ -60,6 +60,7 @@ describe('#1478 полноширинная карточка главной', () 
     expect(screen.queryByText('17')).toBeNull();
     fireEvent.load(container.querySelector('.ks-home-hero-photo')!);
     expect(screen.queryByText('17')).toBeNull();
+    await waitFor(() => expect(releaseBrand).toBeDefined());
     await act(async () => releaseBrand([KICKSTART_ROW]));
     expect(await screen.findByText('17')).toBeVisible();
     expect(screen.getByText('KICKSTART')).toBeVisible();

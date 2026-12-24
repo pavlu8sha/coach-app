@@ -1071,6 +1071,14 @@ preflight_partial "без 0427" '0427_schedule_holiday_speed' 0427_schedule_holi
 preflight_partial "без 0439" '0439_price_period' 0439_price_period
 # 0440 (каникулы индивидуальных и вратарских): без нее строка NOT_APPLIED.
 preflight_partial "без 0440" '0440_individual_holiday' 0440_individual_holiday
+# 0448 (#911, неделя тренера): без нее строка NOT_APPLIED; откат убирает только функцию, повторное применение проходит.
+preflight_partial "без 0448" '0448_coach_week' 0448_coach_week
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0448-coach-week.sql >/dev/null 2>&1 \
+   && [[ "$($PSQL -qAt -d "$DB" -c "select to_regprocedure('public.coach_week(uuid,boolean)') is null")" == t ]] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0448_coach_week.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0448_coach_week.sql >/dev/null 2>&1; then
+  echo "ok - rollback 0448 убрал coach_week, повторное применение проходит"
+else echo "not ok - rollback 0448 не отработал"; fail=1; fi
 preflight_partial "без 0310" '0310_parent_calendar_cancelled_slot|0353_parent_calendar_invited_matches|0422_session_moved_unscheduled|0432_coach_today_club' 0310_parent_calendar_cancelled_slot 0432_coach_today_club
 # 0364 (перевод игрока в другую группу): на базе без неё строка 0364 даёт NOT_APPLIED, preflight не падает.
 # 0401 дополняет тело player_transfer_group из 0364: без 0364 ее тоже нет; без одной 0401 строка 0364 остается APPLIED.
