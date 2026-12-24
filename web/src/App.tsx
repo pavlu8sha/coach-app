@@ -7,6 +7,7 @@ import { createShellActor, type ShellActor, type ShellSession } from './lib/shel
 import { CashMutationScope } from './lib/cashMutationScope';
 import { DiaryActorScope } from './lib/diaryAuthorization';
 import { saveMyRole } from './lib/role';
+import CreateClub from './screens/CreateClub';
 import { AuthError, hasSession, signInWithTelegram, signInWithWidget } from './lib/auth';
 import { syncTelegramUsername } from './lib/tgUsername';
 import { configured } from './lib/supabase';
@@ -76,7 +77,7 @@ function writeParentMode(on: boolean) {
   }
 }
 
-type State = { kind: 'loading' } | { kind: 'ready' } | { kind: 'outside' } | { kind: 'config' } | { kind: 'error'; text: string; title?: string };
+type State = { kind: 'loading' } | { kind: 'ready' } | { kind: 'outside' } | { kind: 'config' } | { kind: 'create-club' } | { kind: 'error'; text: string; title?: string };
 
 type Tab = 'about' | 'home' | 'schedule' | 'matches' | 'payments' | 'profile' | 'more' | 'group' | 'attendance' | 'ledger' | 'cash' | SectionId;
 
@@ -646,7 +647,7 @@ export default function App() {
       await restoreClubColor();
       setState({ kind: 'ready' });
     } catch (e) {
-      setState(loginError(e));
+      setState(e instanceof AuthError && e.code === 'create_club' ? { kind: 'create-club' } : loginError(e));
     }
   }, []);
 
@@ -671,6 +672,8 @@ export default function App() {
           }}
         />
       );
+    case 'create-club':
+      return <CreateClub onDone={() => setState({ kind: 'ready' })} onRefused={e => setState(loginError(e))} />;
     case 'error':
       return <Message title={state.title ?? tr('Не получилось войти')} text={state.text} action={{ label: tr('Повторить'), run: () => void start() }} />;
     case 'ready':

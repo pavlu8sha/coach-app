@@ -277,6 +277,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'club_currency', 'club_currency_set',
         -- 0429: пояс клуба меняет администратор своего клуба (is_admin() и my_club внутри); club_tz отдает только пояс клуба вошедшего
         'club_tz', 'club_time_zone_set',
+        -- 0446: ссылки на создание клуба выдает, видит и отзывает только владелец клуба Kickstart (owner_private.is_app_owner внутри, отказ 42501)
+        'club_invite_create', 'club_invite_list', 'club_invite_revoke',
         -- 0426: загрузка игроков из таблицы, её отмена и список; только администратор своего клуба (is_admin() и my_club внутри)
         'players_import', 'players_import_undo', 'players_import_list');
 
