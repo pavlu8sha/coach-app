@@ -6,6 +6,7 @@ import { useClubColor } from '../ui/telegram-theme';
 import { clubPaint } from '../ui/clubTheme';
 import { tr } from '../i18n';
 import type { HomeCardData } from '../lib/homeCards';
+import { AttendanceSeriesSkeleton } from './AttendanceSeriesCard';
 import './HomePlayerHero.css';
 
 type Props = { playerId: string; name: string; group: string | null; data?: HomeCardData; onCard: () => void; onProfile: () => void };
@@ -52,7 +53,7 @@ export function FamilyHomeSkeleton({ title }: { title: string }) {
       <HomePlayerHeroSkeleton />
       <div className="ks-card" aria-hidden="true">
         <div className="ks-home-stat-skeleton"><i/><i/></div>
-        <div className="ks-home-series-skeleton"><i/><i/><i/><i/></div>
+        <section className="ks-series-section ks-series-first-skeleton"><AttendanceSeriesSkeleton/></section>
       </div>
     </div>
   </main>;

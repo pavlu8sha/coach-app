@@ -44,8 +44,8 @@ describe('ввод кода ребенком', () => {
     fake.db.match_players = [];
     fake.rpc.points_series_info = () => ({ current: 4, record: 8, next_threshold: '6', next_bonus: '1', remaining: 2 });
     render(<ChildHome player={{ id: 'p1', name: 'Иван', group: 'U9' }} />);
-    expect(await screen.findByText('осталось 2')).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Серия посещений' })).toBeInTheDocument();
+    expect(await screen.findByText('Еще 2 до бонуса')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Серия тренировок' })).toBeInTheDocument();
     expect(fake.rpcCalls('points_series_info')).toEqual([{ p: 'p1' }]);
   });
   it('#1111: ребенок видит подтвержденный бонус своей серии', async () => {
