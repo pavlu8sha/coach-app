@@ -167,10 +167,10 @@ export default function Home({ isAdmin = false, onKids, onGuest, onChangeRole }:
   if (cardEntry?.params.pid) {
     const child = children.find(c => c.id === cardEntry.params.pid);
     if (child && cards[child.id]) return <PlayerCardImage key={child.id} playerId={child.id} input={cards[child.id].input}
-      onBack={() => nav.back()} managedBack onPhotoChange={photo => updatePhoto(child.id, photo)} />;
-    if (child) return <PlayerProfile key={child.id} playerId={child.id} onBack={() => nav.back()} onPhotoChange={photo => updatePhoto(child.id, photo)} />;
+      onBack={() => nav.back()} managedBack onPhotoChange={(photo, cut) => updatePhoto(child.id, photo, cut)} />;
+    if (child) return <PlayerProfile key={child.id} playerId={child.id} onBack={() => nav.back()} onPhotoChange={(photo, cut) => updatePhoto(child.id, photo, cut)} />;
   }
-  if (profileEntry?.params.pid) return <PlayerProfile key={profileEntry.params.pid} playerId={profileEntry.params.pid} onBack={() => nav.back()} onPhotoChange={photo => updatePhoto(profileEntry.params.pid!, photo)} />;
+  if (profileEntry?.params.pid) return <PlayerProfile key={profileEntry.params.pid} playerId={profileEntry.params.pid} onBack={() => nav.back()} onPhotoChange={(photo, cut) => updatePhoto(profileEntry.params.pid!, photo, cut)} />;
   if (quarterEntry?.params.pid) return <ChildQuarter key={quarterEntry.params.pid} playerId={quarterEntry.params.pid} onBack={() => nav.back()} />;
   if (campsOpen) return <ParentCamps onBack={() => nav.back()} openSlug={campsEntry?.params.open ?? null} />;
 

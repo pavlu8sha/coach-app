@@ -12,21 +12,21 @@ import { Failure, Loading } from './Message';
 
 type Account = { name: string | null; telegram: string };
 type Assignment = { group_id: string; valid_from: string; valid_to: string | null };
-type Trainer = {
+export type Trainer = {
   id: string; display_name: string; status: 'active' | 'inactive'; revision: number;
   user_id: string | null; account: Account | null; assignments: Assignment[];
 };
-type Registry = { groups: { id: string; name: string }[]; trainers: Trainer[] };
+export type Registry = { groups: { id: string; name: string }[]; trainers: Trainer[] };
 // Имена учета (0386): под каким именем человек записан в расписании, журнале, матчах и зарплатах.
 type LogName = { id: string; log_name: string | null; slots: number };
 type Unbound = { name: string; trainings: number; matches: number; slots: number; last_on: string | null };
-type Names = { cards: LogName[]; unbound: Unbound[] };
-const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
-const usage = (u: Unbound) => [tr('Тренировок: {n}', { n: u.trainings }), tr('Матчей: {n}', { n: u.matches }), tr('В расписании: {n}', { n: u.slots }),
+export type Names = { cards: LogName[]; unbound: Unbound[] };
+export const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+export const usage = (u: Unbound) => [tr('Тренировок: {n}', { n: u.trainings }), tr('Матчей: {n}', { n: u.matches }), tr('В расписании: {n}', { n: u.slots }),
   ...(u.last_on ? [tr('последняя дата {d}', { d: fmtDate(u.last_on) })] : [])].join(' · ');
 const current = (t: Trainer) => t.assignments.filter(a => !a.valid_to).map(a => a.group_id);
 const accountName = (a: Account) => [a.name, 'Telegram ID ' + a.telegram].filter(Boolean).join(' · ');
-const errorText = (e: unknown) => userError(e, m => {
+export const trainerError = (e: unknown) => userError(e, m => {
   if (m.includes('trainer period overlap')) return tr('Группа уже снята сегодня. Повторное назначение возможно завтра.');
   if (m.includes('trainer name taken')) return tr('Это имя в учете уже у другой карточки. Укажите другое, например с первой буквой фамилии.');
   if (m.includes('trainer name in use')) return tr('Под этим именем уже есть записи. Сначала отвяжите его.');
@@ -73,7 +73,7 @@ export default function TrainerRegistry() {
           setNames(missing ? null : n.data as Names);
           setData(result);
         }
-      } catch (e) { if (live) setError(errorText(e)); }
+      } catch (e) { if (live) setError(trainerError(e)); }
     })();
     return () => { live = false; };
   }, [version]);
@@ -81,7 +81,7 @@ export default function TrainerRegistry() {
   if (error) return <Failure embedded title={tr('Не удалось загрузить тренеров')} text={error} onRetry={() => refresh()} />;
   if (!data) return <Loading rows={3} />;
   const groups = sortGroups(data.groups);
-  if (edit) return <TrainerForm trainer={edit} groups={groups} names={names} bind={bind} close={() => setEdit(null)} refresh={refresh} />;
+  if (edit) return <TrainerForm trainer={edit} groups={groups} names={names} taken={new Set(data.trainers.flatMap(x => x.user_id ?? []))} bind={bind} close={() => setEdit(null)} refresh={refresh} />;
   const create = (from: string | null) => {
     setBind(from);
     setEdit({ id: crypto.randomUUID(), display_name: from ?? '', revision: 0, status: 'active', assignments: [], user_id: null, account: null });
@@ -119,14 +119,34 @@ export default function TrainerRegistry() {
   );
 }
 
-function TrainerForm({ trainer: t, groups, names, bind, close, refresh }: {
-  trainer: Trainer; groups: Registry['groups']; names: Names | null; bind: string | null; close: () => void; refresh: (msg?: string) => void;
+function TrainerForm({ trainer: t, groups, names, taken, bind, close, refresh }: {
+  trainer: Trainer; taken: Set<string>; groups: Registry['groups']; names: Names | null; bind: string | null; close: () => void; refresh: (msg?: string) => void;
 }) {
   const [name, setName] = useState(t.display_name);
   const [selected, setSelected] = useState(() => current(t));
   const [telegram, setTelegram] = useState('');
   const [logName, setLogName] = useState('');
   const known = names?.cards.find(c => c.id === t.id);
+  // тренеры и администраторы клуба без карточки; список только помогает выбрать, аккаунт проверяет trainer_account
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  useEffect(() => {
+    if (!t.revision || t.user_id) return;
+    let live = true;
+    void (async () => {
+      try {
+        const [u, g] = await Promise.all([
+          supabase.from('users').select('id, telegram_id, display_name, chosen_role, is_admin').order('display_name').limit(1000),
+          supabase.from('coach_groups').select('user_id'),
+        ]);
+        if (!live || u.error || g.error) return;
+        const coaches = new Set(((g.data ?? []) as { user_id: string }[]).map(x => x.user_id));
+        setAccounts(((u.data ?? []) as { id: string; telegram_id: number | null; display_name: string | null; chosen_role: string | null; is_admin: boolean }[])
+          .filter(x => x.telegram_id && !taken.has(x.id) && (x.is_admin || x.chosen_role === 'coach' || coaches.has(x.id)))
+          .map(x => ({ name: x.display_name, telegram: String(x.telegram_id) })));
+      } catch { /* список не загрузился: остается ввод Telegram ID */ }
+    })();
+    return () => { live = false; };
+  }, [t.id, t.revision, t.user_id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const { ask, dialog } = useConfirm();
@@ -139,7 +159,7 @@ function TrainerForm({ trainer: t, groups, names, bind, close, refresh }: {
     setBusy(true);
     setError('');
     try { await action(); }
-    catch (e) { setError(errorText(e)); }
+    catch (e) { setError(trainerError(e)); }
     finally { setBusy(false); }
   };
   const write = async (rpc: string, args: Record<string, unknown>, message: string) => {
@@ -253,9 +273,17 @@ function TrainerForm({ trainer: t, groups, names, bind, close, refresh }: {
         {(active || t.user_id) && <section className="ks-card">
           <h3>{tr('Аккаунт')}</h3>
           {t.user_id ? <p>{t.account ? accountName(t.account) : tr('Аккаунт недоступен.')}</p> :
-            <label className="field">{tr('Telegram ID пользователя')}
-              <input inputMode="numeric" disabled={busy || dirty} value={telegram} onChange={e => setTelegram(e.target.value)} />
-            </label>}
+            <>
+              {accounts.length > 0 && <label className="field">{tr('Аккаунт из клуба')}
+                <select disabled={busy || dirty} value={accounts.some(a => a.telegram === telegram) ? telegram : ''} onChange={e => setTelegram(e.target.value)}>
+                  <option value="">{tr('Выберите аккаунт')}</option>
+                  {accounts.map(a => <option key={a.telegram} value={a.telegram}>{a.name ?? `Telegram ${a.telegram}`}</option>)}
+                </select>
+              </label>}
+              <label className="field">{tr('Telegram ID пользователя')}
+                <input inputMode="numeric" disabled={busy || dirty} value={telegram} onChange={e => setTelegram(e.target.value)} />
+              </label>
+            </>}
           <button className="ks-btn secondary" disabled={busy || dirty || (!t.user_id && !/^\d+$/.test(telegram.trim()))}
             onClick={() => void run(link)}>{t.user_id ? tr('Отвязать аккаунт') : tr('Привязать')}</button>
         </section>}

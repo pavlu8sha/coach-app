@@ -87,10 +87,12 @@ export default function Booking() {
       if (!live()) return;
       user.current = me ?? null;
       if (!me) return setError(errMsg({ message: 'not authenticated' })); // как сервер: без пользователя booking_board отвечает forbidden
-      let kidsNext: Kid[] | null = null;
-      let kidsErr: string | null = null;
-      let formerNext = false;
-      {
+      // После подтверждения пользователя четыре независимых чтения не ждут друг друга.
+      // Ошибки обрабатываем отдельно, но применяем успешную доску и состояние очереди разом.
+      const kidsRequest = (async () => {
+        let kidsNext: Kid[] | null = null;
+        let kidsErr: string | null = null;
+        let formerNext = false;
         try {
           const g = await loadMyChildren();
           if (g.error) kidsErr = errMsg(g.error);
@@ -100,8 +102,22 @@ export default function Booking() {
             formerNext = all.length > 0 && kidsNext.length === 0;
           }
         } catch (e) { kidsErr = errMsg(e); }
-      }
-      if (!live()) return;
+        return { kidsNext, kidsErr, formerNext };
+      })();
+      const infoRequest = (async () => {
+        try { const ip = await supabase.rpc('booking_info_pending'); return !ip.error && ip.data === true; }
+        catch { return false; }
+      })();
+      const waitsRequest = (async () => {
+        let waitsNext: Wait[] | null = null;
+        let waitsErr: string | null = null;
+        try {
+          const w = await supabase.rpc('waitlist_board');
+          if (w.error) waitsErr = errMsg(w.error);
+          else waitsNext = (w.data ?? []) as Wait[];
+        } catch (e) { waitsErr = errMsg(e); }
+        return { waitsNext, waitsErr };
+      })();
       let board: Row[];
       try {
         const r = await supabase.rpc('booking_board');
@@ -112,16 +128,7 @@ export default function Booking() {
         if (live()) setError(errMsg(e));
         return;
       }
-      let infoNext = false;
-      try { const ip = await supabase.rpc('booking_info_pending'); infoNext = !ip.error && ip.data === true; } catch { infoNext = false; }
-      if (!live()) return;
-      let waitsNext: Wait[] | null = null;
-      let waitsErr: string | null = null;
-      try {
-        const w = await supabase.rpc('waitlist_board');
-        if (w.error) waitsErr = errMsg(w.error);
-        else waitsNext = (w.data ?? []) as Wait[];
-      } catch (e) { waitsErr = errMsg(e); }
+      const [{ kidsNext, kidsErr, formerNext }, infoNext, { waitsNext, waitsErr }] = await Promise.all([kidsRequest, infoRequest, waitsRequest]);
       if (!live()) return;
       // все применяется разом: экран не показывает промежуточное «очереди нет»
       setKids(kidsNext); setKidsError(kidsErr); setFormerOnly(formerNext);

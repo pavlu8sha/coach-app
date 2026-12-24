@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { tr } from '../i18n';
+import { tr, trn } from '../i18n';
 import { fmtDate } from '../lib/coach';
+import './AttendanceSeriesCard.css';
 
 type Series = { current: number; record: number; currentFrom: string | null; next: { count: number; bonus: string; remaining: number } | null };
 type Result = { playerId: string; attempt: number; value: Series | null };
@@ -44,6 +45,55 @@ async function loadAward(playerId: string, s: Series): Promise<Award | null> {
   } catch { return null; } // A missing bonus read must not hide the confirmed series.
 }
 
+const seriesTitle = () => tr('Серия тренировок');
+const trainingWord = (n: number) => trn(n, ['тренировка', 'тренировки', 'тренировок'], ['training session', 'training sessions']);
+const pointWord = (n: number) => trn(n, ['балл', 'балла', 'баллов'], ['point', 'points']);
+
+function SeriesIcon() {
+  return <span className="ks-series-icon" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 2.5c1.1 4.7 1.6 5.2.9 8 1.7-.7 2.8-2.2 3.2-3.9 3.2 3.4 4.1 5.4 4.1 8.1a8.2 8.2 0 0 1-16.4 0c0-3.1 2-6.3 4.8-9.4-.4 2.7 0 4.2 1.3 5.6.4-3.7 1-5.8 2.1-8.4Z"/>
+      <path d="M12 12.7c-2 2-3.7 4-3.7 5.5a3.7 3.7 0 1 0 7.4 0c0-1.4-1.6-3.5-3.7-5.5Z"/>
+    </svg>
+  </span>;
+}
+
+export function AttendanceSeriesSkeleton() {
+  return <div className="ks-series-shell ks-series-skeleton" role="status" aria-label={tr('Загрузка')}>
+    <div className="ks-series-heading" aria-hidden="true"><i className="ks-series-icon"/><i/><i/></div>
+    <div className="ks-series-main" aria-hidden="true"><i className="ks-series-skeleton-number"/><div><i/><i/></div></div>
+    <div className="ks-series-goal" aria-hidden="true"><div className="ks-series-goal-line"><i/><i/></div><i className="ks-series-skeleton-track"/><div className="ks-series-goal-line"><i/><i/></div></div>
+  </div>;
+}
+
+function SeriesHeading({ record }: { record?: number }) {
+  return <div className="ks-series-heading">
+    <SeriesIcon/>
+    <h3>{seriesTitle()}</h3>
+    {record !== undefined && <b className="ks-series-record">{tr('Рекорд {n}', { n: record })}</b>}
+  </div>;
+}
+
+function SeriesGoal({ current, next }: { current: number; next: NonNullable<Series['next']> }) {
+  const label = tr('До бонуса за {target} {sessions} (+{bonus})', { target: next.count, sessions: trn(next.count, ['тренировку', 'тренировки', 'тренировок'], ['training session', 'training sessions']), bonus: next.bonus });
+  return <div className="ks-series-goal">
+    <div className="ks-series-goal-line">
+      <b className="ks-series-goal-title">{tr('Еще {n} до бонуса', { n: next.remaining })}</b>
+      <b className="ks-series-bonus">+{next.bonus} {pointWord(Number(next.bonus))}</b>
+    </div>
+    <div className="ks-series-progress">
+      <progress className="ks-series-native-progress" value={current} max={next.count} aria-label={label}/>
+      {next.count === 6
+        ? <div className="ks-series-segments" aria-hidden="true">{Array.from({ length: 6 }, (_, i) => <span key={i} data-filled={i < current ? 'true' : undefined}/>)}</div>
+        : <div className="ks-series-track" aria-hidden="true"><span style={{ width: `${100 * current / next.count}%` }}/></div>}
+    </div>
+    <div className="ks-series-goal-line ks-series-goal-footer">
+      <b>{tr('{current} из {target} {sessions}', { current, target: next.count, sessions: trn(next.count, ['тренировки', 'тренировок', 'тренировок'], ['session', 'sessions']) })}</b>
+      <span>{tr('Ближайшая цель: {n}', { n: next.count })}</span>
+    </div>
+  </div>;
+}
+
 export default function AttendanceSeriesCard({ playerId, embedded = false }: { playerId: string; embedded?: boolean }) {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
@@ -65,33 +115,35 @@ export default function AttendanceSeriesCard({ playerId, embedded = false }: { p
   const current = result?.playerId === playerId && result.attempt === attempt ? result : null;
   const s = current?.value ?? null;
   const award = awardResult?.playerId === playerId && awardResult.attempt === attempt ? awardResult.value : null;
-  const title = tr('Серия посещений');
-  const nextLabel = s?.next ? tr('До бонуса за {next_threshold} тренировок (+{next_bonus})', { next_threshold: String(s.next.count), next_bonus: s.next.bonus }) : '';
   return (
-    <section aria-label={title} className={embedded ? undefined : 'ks-card'} style={embedded ? { marginTop: 12, minWidth: 0 } : { minWidth: 0 }}>
-      <h3 style={{ margin: '0 0 8px' }}>{title}</h3>
-      {!current ? embedded ? <div className="ks-home-series-skeleton" role="status" aria-label={tr('Загрузка')}>
-        <i aria-hidden="true"/><i aria-hidden="true"/><i aria-hidden="true"/><i aria-hidden="true"/>
-      </div> : <p className="muted" role="status">{tr('Загрузка…')}</p> : !s ? (
-        <>
-          <p className="error" role="status">{tr('Не удалось загрузить серию посещений.')}</p>
-          <button type="button" className="ks-btn secondary sm" aria-label={tr('Повторить загрузку серии')} onClick={() => setAttempt(a => a + 1)}>{tr('Повторить загрузку серии')}</button>
-        </>
+    <section aria-label={seriesTitle()} className={embedded ? 'ks-series-section' : 'ks-card ks-series-section'} style={embedded ? { marginTop: 12 } : undefined}>
+      {!current ? <AttendanceSeriesSkeleton/> : !s ? (
+        <div className="ks-series-shell ks-series-error">
+          <SeriesHeading/>
+          <div className="ks-series-goal">
+            <p className="error" role="status">{tr('Не удалось загрузить серию посещений.')}</p>
+            <button type="button" className="ks-btn secondary sm" aria-label={tr('Повторить загрузку серии')} onClick={() => setAttempt(a => a + 1)}>{tr('Повторить загрузку серии')}</button>
+          </div>
+        </div>
       ) : (
         <>
-          <div className="ks-slot" style={{ padding: '3px 0' }}><span className="ks-slot-main">{tr('Посещено подряд')}</span><b>{s.current}</b></div>
-          <div className="ks-slot" style={{ padding: '3px 0' }}><span className="ks-slot-main">{tr('Личный рекорд')}</span><b>{s.record}</b></div>
+          <div className="ks-series-shell">
+            <SeriesHeading record={s.record}/>
+            <div className="ks-series-main">
+              <b className="ks-series-count">{s.current}</b>
+              <div className="ks-series-copy">
+                <b>{trainingWord(s.current)} {tr('подряд')}</b>
+                <p>{s.current === 0 ? tr('Новая серия начнется с ближайшего занятия.') : s.current <= 3 ? tr('Отличный старт!') : tr('Так держать!')}</p>
+              </div>
+            </div>
+            {s.next ? <SeriesGoal current={s.current} next={s.next}/> : <div className="ks-series-goal ks-series-no-goal"><p>{tr('Следующей цели пока нет.')}</p></div>}
+          </div>
           {award && (
             <div className="ks-callout" style={{ marginTop: 8, padding: '8px 12px' }}>
               <b>{tr('Поздравляем! Бонус +{points}', { points: award.points })}</b>
-              <p style={{ margin: '4px 0 0' }}>{tr('Серия: {n} тренировок подряд', { n: award.threshold })} · {fmtDate(award.date)}</p>
+              <p style={{ margin: '4px 0 0' }}>{tr('Серия: {n} {sessions} подряд', { n: award.threshold, sessions: trainingWord(award.threshold) })} · {fmtDate(award.date)}</p>
             </div>
           )}
-          {s.current === 0 && <p className="muted" style={{ margin: '4px 0' }}>{tr('Новая серия начнется с ближайшего занятия.')}</p>}
-          {s.next && <>
-            <div className="ks-slot" style={{ padding: '3px 0' }}><span className="ks-slot-main">{nextLabel}</span><b style={{ textAlign: 'right', flexShrink: 0 }}>{tr('осталось {remaining}', { remaining: s.next.remaining })}</b></div>
-            <progress value={s.current} max={s.next.count} aria-label={nextLabel} style={{ width: '100%', maxWidth: '100%' }} />
-          </>}
         </>
       )}
     </section>

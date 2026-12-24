@@ -8,6 +8,7 @@ import { BackNav } from '../ui/nav';
 import Link, { HideWhen, useLinkPolicyOpen } from './Link';
 import LinkStatus from './LinkStatus';
 import PlayerProfile from './PlayerProfile';
+import FamilyPlayerAvatar from '../ui/FamilyPlayerAvatar';
 import { Failure, Loading } from './Message';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { errMsg } from '../lib/coach';
@@ -168,7 +169,8 @@ export default function MyKids({ onBack }: { onBack: () => void }) {
         ) : (
           kids.map(k => (
             <div key={k.id} ref={el => { if (el) rows.current.set(k.id, el); else rows.current.delete(k.id); }}>
-              <ListRow avatar={k.name} title={k.name} sub={k.former ? [tr('Бывший игрок')] : k.group ? [k.group] : undefined}
+              <ListRow avatar={k.name} avatarContent={confirmedGen === reload && !policyOpen
+                ? <FamilyPlayerAvatar key={`${k.id}:${reload}`} playerId={k.id} name={k.name} lazy /> : undefined} title={k.name} sub={k.former ? [tr('Бывший игрок')] : k.group ? [k.group] : undefined}
                 onClick={confirmedGen === reload ? () => { returnToId.current = k.id; nav.push('mk.player', { pid: k.id }); } : undefined} />
               {codes[k.id] ? (
                 <div className="ks-card" style={{ marginTop: -4, marginBottom: 8 }}>

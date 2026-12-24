@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
 import { loadCardOpts, type CardInput } from './playerCard';
+import { cutPhoto } from './photoCut';
+import { readPhotoMask } from './photoMask';
 import { CARD_PLAYER_SELECT, playerCardInput, type CardPlayer } from './playerCardInput';
 
-export type HomeCardData = { input: CardInput; photo: string | null; photoReady: boolean };
+export type HomeCardData = { input: CardInput; photo: string | null; /** игрок без фона (адрес PNG), если родитель включил «Убрать фон» */ cut?: string | null; photoReady: boolean };
 type Load = { key: string; reload: number; cards: Record<string, HomeCardData> };
 
 // Card fields and photos are optional home decorations: a slow request must
@@ -45,11 +47,13 @@ export function useHomeCards(ids: string[], reload: number) {
         setLoad({ key, reload, cards });
         await Promise.all(Object.keys(cards).filter(id => !cards[id].photoReady).map(async id => {
           let photo: string | null = null;
+          let cut: string | null = null;
           try {
-            const r = await cardRead(supabase.rpc('player_photo_get', { p: id }));
+            const [r, m] = await Promise.all([cardRead(supabase.rpc('player_photo_get', { p: id })), cardRead(readPhotoMask(id)).catch(() => null)]);
             if (r && !r.error && typeof r.data?.photo === 'string' && r.data.photo) photo = r.data.photo;
+            if (photo && live) cut = await cutPhoto(photo, m?.mask ?? null);
           } catch { /* the standard silhouette is a visual fallback */ }
-          if (live && !photoOverrides.current.has(id)) setLoad(old => old?.key === key && old.reload === reload && old.cards[id] ? { key, reload, cards: { ...old.cards, [id]: { ...old.cards[id], photo, photoReady: true } } } : old);
+          if (live && !photoOverrides.current.has(id)) setLoad(old => old?.key === key && old.reload === reload && old.cards[id] ? { key, reload, cards: { ...old.cards, [id]: { ...old.cards[id], photo, cut, photoReady: true } } } : old);
         }));
       } catch { if (live) setLoad({ key, reload, cards: {} }); }
     })();
@@ -58,9 +62,9 @@ export function useHomeCards(ids: string[], reload: number) {
 
   // Portrait screen already reads and edits the same photo. Its successful
   // result refreshes the in-memory home preview without another round trip.
-  const updatePhoto = useCallback((id: string, photo: string | null) => {
+  const updatePhoto = useCallback((id: string, photo: string | null, cut: string | null = null) => {
     photoOverrides.current.add(id);
-    setLoad(old => old?.key === key && old.reload === reload && old.cards[id] ? { key, reload, cards: { ...old.cards, [id]: { ...old.cards[id], photo, photoReady: true } } } : old);
+    setLoad(old => old?.key === key && old.reload === reload && old.cards[id] ? { key, reload, cards: { ...old.cards, [id]: { ...old.cards[id], photo, cut, photoReady: true } } } : old);
   }, [key, reload]);
   const current = load?.key === key && load.reload === reload ? load : null;
   const cards = current?.cards ?? {};
