@@ -53,9 +53,10 @@ select pg_temp.u(c), team, pg_temp.mon(), (pg_temp.mon() + d + t) at time zone '
 
 select pg_temp.login(11);
 set local time zone 'America/Los_Angeles';
+-- Н2–Н4: порядок, изменение, отмена, перенос, шаблоны, каникулы, матчи, границы недели, без чужого клуба
 select is(pg_temp.wk(true), '0 17:00 U10-A, 0 18:00 U12, 0 20:00 U15, 1 18:00 U12, 1 19:15 U10-A, 2 17:00 U10-A X, 2 20:00 U15, 3 17:00 U10-A >4@16:00, '
   || '4 10:00 Дополнительная, 4 16:00 U10-A <3, 5 00:00 U10, 5 11:00 Индивидуальная, 5 12:00 Вратарская, 6 23:30 U12 U, 6 23:59 U12',
-  '[public.coach_week(uuid,boolean)] Н2–Н4: порядок, изменение, отмена, перенос, шаблоны, каникулы, матчи, границы недели, без чужого клуба');
+  '[public.coach_week(uuid,boolean)] direct');
 select is(pg_temp.wk(true, 'mine'), '0 17:00 U10-A, 0 18:00 U12, 0 20:00 U15, 1 19:15 U10-A, 2 17:00 U10-A X, 3 17:00 U10-A >4@16:00, 4 16:00 U10-A <3, 5 00:00 U10, 5 11:00 Индивидуальная',
   'Н5: своя группа, имя в расписании целиком и без учета регистра, назначение действует только до своего дня');
 select is((select jsonb_build_array(v -> 'end', v -> 'original', v -> 'location') from jsonb_array_elements(coach_week(pg_temp.u(1), true) -> 'items') v where v ->> 'time' = '19:15'), '["20:00", "17:00", "Стадион"]'::jsonb, 'Н4: новое время, прежнее время и место');
@@ -65,7 +66,7 @@ select is((select array[(r ->> 'from') = (r ->> 'day'), (r ->> 'day')::date = (n
 select ok(not exists (select 1 from jsonb_array_elements(coach_week(pg_temp.u(1)) -> 'items') v where (v ->> 'day')::date not between (now() at time zone 'Asia/Tbilisi')::date and pg_temp.mon() - 1), 'Н2: дней вне этой недели нет');
 select is((select string_agg(distinct k, ',' order by k) from jsonb_array_elements(coach_week(pg_temp.u(1), true) -> 'items') v, jsonb_object_keys(v) k),
   'cancelled,coaches,day,end,from_day,kind,location,mine,name,opponent,original,time,to_day,to_time,type,unscheduled', 'Н6: полей о детях и оплате нет');
-select throws_ok($$select coach_week(pg_temp.u(2))$$, 'KS432', 'club changed', 'Н6: чужой клуб');
+select throws_ok($$select coach_week(pg_temp.u(2))$$, 'KS432', 'club changed', '[public.coach_week(uuid,boolean)] cross-club'); -- Н6
 select throws_ok($$select coach_week(null)$$, '22023', 'club required', 'клуб обязателен');
 select pg_temp.login(13);
 select is(coach_week(pg_temp.u(1), true) ->> 'linked', 'false', 'Н7: карточка не привязана');
