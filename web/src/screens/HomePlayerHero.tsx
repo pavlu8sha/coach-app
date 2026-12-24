@@ -71,7 +71,8 @@ export default function HomePlayerHero({ playerId, name, group, data, onCard, on
   const displayName = m.last ? `${m.first} ${m.last}` : name;
   const displayedGroup = opts.group ? m.group || group : null;
   const descId = useId();
-  const photo = opts.photo && data?.photo ? `data:image/jpeg;base64,${data.photo}` : null;
+  const cut = Boolean(opts.photo && data?.photo && data.cut);
+  const photo = cut ? data!.cut! : opts.photo && data?.photo ? `data:image/jpeg;base64,${data.photo}` : null;
   const [badPhoto, setBadPhoto] = useState<string | null>(null);
   const [loadedPhoto, setLoadedPhoto] = useState<string | null>(null);
   const canPhoto = Boolean(photo && badPhoto !== photo);
@@ -98,7 +99,7 @@ export default function HomePlayerHero({ playerId, name, group, data, onCard, on
     {canPhoto && <img className="ks-home-hero-photo" alt="" src={photo!} style={{ opacity: 0 }} onLoad={() => setLoadedPhoto(photo)} onError={() => setBadPhoto(photo)} />}
   </div>;
   return <div className="ks-home-hero"
-    data-layout="wide" data-card-theme={m.theme} data-photo={showPhoto || undefined} style={{ borderColor: m.theme === 'premium' ? '#b8924c' : paint('#4f86f0'), backgroundColor: paint('#0a1d46') }}>
+    data-layout="wide" data-card-theme={m.theme} data-photo={showPhoto || undefined} data-cut={(showPhoto && cut) || undefined} style={{ borderColor: m.theme === 'premium' ? '#b8924c' : paint('#4f86f0'), backgroundColor: paint('#0a1d46') }}>
     <HeroArt paint={paint} showSilhouette={!showPhoto} dynamic={m.theme === 'dynamic'} />
     {canPhoto && <img className="ks-home-hero-photo" alt="" src={photo!} style={{ opacity: showPhoto ? 1 : 0 }} onLoad={() => setLoadedPhoto(photo)} onError={() => setBadPhoto(photo)} />}
     <span className="ks-home-hero-photo-shade" aria-hidden="true"/>
