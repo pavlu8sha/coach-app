@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { BRAND_COLOR_KEY } from './clubColor';
 import { currentClubContent } from './clubProfile';
 import { clubCity, clubClock, clubDay } from './clubTime';
-import { maxAmount } from './currency';
+import { currency, maxAmount } from './currency';
 import { supabase } from './supabase';
 import { tr } from '../i18n';
 
@@ -27,6 +27,8 @@ export const MATCH_DURATION_DEFAULT = 90;
 
 // Подсказки Kickstart называют его группы и город; другому клубу показывается общий текст. Сводка (eq-digest) уходит в 05:00 UTC.
 const ownClub = () => currentClubContent() !== 'other';
+// НК11: 15, 20 и 25 это цены в GEL; клубу с другой валютой число не подставляется, база в таком случае отказывает (0451).
+const inLari = () => currency() === 'GEL';
 
 export interface SettingDef {
   key: string;
@@ -64,9 +66,9 @@ export const SETTINGS: SettingDef[] = [
   { key: 'equip.discPct', title: tr('Скидка на комплект, % (0 — без скидки)'), group: tr('Экипировка'), kind: 'number', def: '15', min: 0, max: 90 },
   { key: 'equip.discRound', get title() { return tr('Сумма со скидкой округляется до, ₾'); }, group: tr('Экипировка'), kind: 'number', def: '5', min: 1, max: 100000, integer: true, hint: tr('До ближайшего значения, минимум 1 — как в старом приложении.') },
   { key: CHAMP_FEE_KEY, get title() { return tr('Взнос за чемпионат, ₾ — общий'); }, group: tr('Матчи'), kind: 'number', def: '', emptyLabel: tr('не задан'), min: 0, get max() { return maxAmount(); }, hint: tr('Подставляется в новый чемпионат, если у команды нет своего значения (ниже). Пусто — взнос вводится вручную.') },
-  { key: GUEST_FEE_KEY, get title() { return tr('Разовый взнос гостя за матч чемпионата, ₾'); }, group: tr('Матчи'), kind: 'number', def: '25', min: 0, get max() { return maxAmount(); }, hint: tr('Игроку, отмеченному в матче чемпионата или фестиваля, но не входящему в заявку события, при сохранении матча назначается этот взнос. По умолчанию 25.') },
-  { key: 'visit.fee', get title() { return tr('Разовый визит гостя на тренировку, ₾'); }, group: tr('Цены'), kind: 'number', def: '15', min: 0, get max() { return maxAmount(); }, hint: tr('Действует для новых визитов.') },
-  { key: 'own_visit.fee', get title() { return tr('Визит игрока без абонемента, ₾'); }, group: tr('Цены'), kind: 'number', def: '20', min: 0, get max() { return maxAmount(); }, hint: tr('Действует для новых визитов.') },
+  { key: GUEST_FEE_KEY, get title() { return tr('Разовый взнос гостя за матч чемпионата, ₾'); }, group: tr('Матчи'), kind: 'number', get def() { return inLari() ? '25' : ''; }, emptyLabel: tr('не задана'), min: 0, get max() { return maxAmount(); }, get hint() { return inLari() ? tr('Игроку, отмеченному в матче чемпионата или фестиваля, но не входящему в заявку события, при сохранении матча назначается этот взнос. По умолчанию 25.') : tr('Игроку, отмеченному в матче чемпионата или фестиваля, но не входящему в заявку события, при сохранении матча назначается этот взнос.'); } },
+  { key: 'visit.fee', get title() { return tr('Разовый визит гостя на тренировку, ₾'); }, group: tr('Цены'), kind: 'number', get def() { return inLari() ? '15' : ''; }, emptyLabel: tr('не задана'), min: 0, get max() { return maxAmount(); }, hint: tr('Действует для новых визитов.') },
+  { key: 'own_visit.fee', get title() { return tr('Визит игрока без абонемента, ₾'); }, group: tr('Цены'), kind: 'number', get def() { return inLari() ? '20' : ''; }, emptyLabel: tr('не задана'), min: 0, get max() { return maxAmount(); }, hint: tr('Действует для новых визитов.') },
   { key: 'booking.cancelHours', title: tr('За сколько часов до занятия родитель может отменить запись'), group: tr('Занятия'), kind: 'number', def: '0', min: 0, max: 168, integer: true, hint: tr('Целое число часов. 0 — в любое время до начала. Действует для индивидуальных, вратарских и дополнительных занятий. Администратор может отменить запись всегда.') },
   { key: MATCH_DURATION_KEY, title: tr('Длительность матча, минут — общая'), group: tr('Матчи'), kind: 'number', def: String(MATCH_DURATION_DEFAULT), min: 10, max: 600, integer: true, hint: tr('Столько минут после начала матч без счета показывается родителям как «Идет», потом как «Прошел, результат не внесен». Свои значения команд ниже.') },
   { key: CASH_NOTIFY_KEY, title: tr('Уведомления о передаче наличных'), group: tr('Передача наличных'), kind: 'flag', def: 'off', flagLabel: tr('Включить уведомления о передаче наличных'), hint: tr('При включении получатель наличных получает сообщение в Telegram о новой передаче и просьбу подтвердить, а отправитель сообщение о подтверждении или отклонении.') },
