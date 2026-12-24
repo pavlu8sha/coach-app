@@ -104,8 +104,12 @@ async function handle(req: Request): Promise<Response> {
     const pick = await admin.rpc(v.shared ? 'auth_shared_login_club' : 'auth_login_club', { p_bot: v.bot, p_start: v.startParam, p_user_club: known.data?.club_id ?? null });
     if (pick.error) return json({ error: 'login_club', detail: pick.error.message }, 500);
     const got = (pick.data ?? {}) as { club?: string; error?: string };
-    if (!got.club) return json({ error: got.error ?? 'no_club_invite' }, 403);
-    club = got.club;
+    if (got.club) club = got.club;
+    // Владелец приложения (0450, docs/APP_OWNER_ADMIN_ACCEPTANCE.md, В1): входит в общий бот со своим аккаунтом другого клуба, клуб не меняется.
+    // Нет 0450 или сбой проверки — прежний отказ.
+    else if (!(v.shared && got.error === 'other_club' && (await admin.rpc('app_owner_ok', { p_telegram_id: v.user.id })).data === true)) {
+      return json({ error: got.error ?? 'no_club_invite' }, 403);
+    }
   }
   if (!known.data && !(await hit('new_users', NEW_USERS))) return json({ error: 'rate_limited' }, 429, { 'Retry-After': String(NEW_USERS.seconds) });
 

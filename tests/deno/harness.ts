@@ -66,6 +66,8 @@ export interface SupabaseState {
   exportFile: Uint8Array | null;
   // tg-auth, ссылка new_<код> (rpc/club_invite_ok и rpc/club_self_create, 0446); inviteOk null — миграции нет
   inviteOk: boolean | null;
+  // tg-auth, владелец приложения в общем боте (rpc/app_owner_ok, 0450); null — миграции нет
+  appOwnerOk: boolean | null;
   selfCreateError: { code: string; message: string } | null;
   // tg-notify: бот клуба получателя (rpc/notify_bots, 0362); null — всем «kicksapp»
   notifyBots: Record<string, string | null> | null;
@@ -127,6 +129,7 @@ function freshState(): SupabaseState {
     exportUploadStatus: 200,
     exportFile: null,
     inviteOk: true,
+    appOwnerOk: false,
     selfCreateError: null,
     notifyBots: null,
     notifyBotsError: null,
@@ -311,6 +314,9 @@ export function createSupabaseFake() {
 
     if (url.pathname === "/rest/v1/rpc/club_invite_ok") {
       return state.inviteOk === null ? json({ code: "PGRST202", message: "no function" }, 404) : json(state.inviteOk);
+    }
+    if (url.pathname === "/rest/v1/rpc/app_owner_ok") {
+      return state.appOwnerOk === null ? json({ code: "PGRST202", message: "no function" }, 404) : json(state.appOwnerOk);
     }
     if (url.pathname === "/rest/v1/rpc/club_self_create") {
       if (state.selfCreateError) return json(state.selfCreateError, 400);

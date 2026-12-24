@@ -53,15 +53,11 @@ describe('«Новые клубы»', () => {
     expect(screen.getByText(LINK)).toBeInTheDocument();
   });
 
-  it.each([['kicksapp', true], ['myfcapp_bot', false]])('П1: пункт меню у владельца клуба с ботом %s: %s', async (bot, shown) => {
+  it('0450 П3: в разделе «Владелец» пункта нет и у владельца Kickstart', async () => {
     fake.rpc.owner_me = () => ({ is_owner: true });
-    fake.rpc.club_profile = () => [{ club_id: 'c', title: 'Клуб', bot_username: bot, branches: [] }];
+    fake.rpc.club_profile = () => [{ club_id: 'c', title: 'Клуб', bot_username: 'kicksapp', branches: [] }];
     render(<NavProvider initial="more"><NavRoot root="more"><More groups={[]} bar={[]} onMenuChanged={() => undefined} /></NavRoot></NavProvider>);
     await screen.findByText('Администраторы и касса филиалов');
-    if (shown) expect(await screen.findByText('Новые клубы')).toBeInTheDocument();
-    else {
-      await waitFor(() => expect(fake.rpcCalls('club_profile').length).toBeGreaterThan(0));
-      expect(screen.queryByText('Новые клубы')).toBeNull();
-    }
+    expect(screen.queryByText('Новые клубы')).toBeNull();
   });
 });

@@ -9,7 +9,7 @@ import { useConfirm } from '../ui/ConfirmSheet';
 import { EmptyState, Pill } from '../ui/components';
 import { Failure, Loading } from './Message';
 
-// «Новые клубы» (0446): владелец Kickstart дает одноразовую ссылку, по ней тренер сам создает клуб в общем боте.
+// «Новые клубы» (0446): владелец приложения дает одноразовую ссылку, по ней тренер сам создает клуб в общем боте (вкладка «Приглашения», 0450).
 // Условия: docs/CLUB_SELF_CREATE_ACCEPTANCE.md. Кто может приглашать, решает сервер.
 export interface ClubInvite { id: string; note: string | null; created_at: string; expires_at: string; used_at: string | null; club: string | null; state: 'active' | 'used' | 'revoked' | 'expired' }
 
