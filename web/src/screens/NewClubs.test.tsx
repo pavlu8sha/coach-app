@@ -34,6 +34,46 @@ describe('«Новые клубы»', () => {
     vi.unstubAllGlobals();
   });
 
+  it('#1526: сбой списка после создания не прячет ссылку; повтор читает только список', async () => {
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+    const list = fake.rpc.club_invite_list;
+    fake.rpc.club_invite_create = () => { fake.rpc.club_invite_list = () => ({ error: { message: 'boom' } }); return { id: 'i9', token: TOKEN }; };
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(<NewClubs />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Создать ссылку' }));
+    expect(await screen.findByText('Не удалось загрузить ссылки')).toBeInTheDocument();
+    expect(screen.getByText(LINK)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Отозвать/ })).toBeNull(); // список мог устареть
+    fireEvent.click(screen.getByRole('button', { name: 'Скопировать' }));
+    expect(await screen.findByRole('button', { name: 'Скопировано' })).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith(LINK);
+    fake.rpc.club_invite_list = () => [...list({}), inv({ id: 'i9', note: 'Петр' })];
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText('Петр')).toBeInTheDocument();
+    expect(screen.getByText(LINK)).toBeInTheDocument();
+    expect(screen.queryByText('Не удалось загрузить ссылки')).toBeNull();
+    expect(fake.rpcCalls('club_invite_create')).toHaveLength(1);
+    vi.unstubAllGlobals();
+  });
+
+  it('#1526: сбой первого чтения: формы нет, повтор открывает экран; после возврата прежняя ссылка не видна', async () => {
+    const list = fake.rpc.club_invite_list;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    fake.rpc.club_invite_list = () => ({ error: { message: 'boom' } });
+    const { unmount } = render(<NewClubs />);
+    expect(await screen.findByText('Не удалось загрузить ссылки')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Создать ссылку' })).toBeNull();
+    fake.rpc.club_invite_list = list;
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Создать ссылку' }));
+    expect(await screen.findByText(LINK)).toBeInTheDocument();
+    unmount();
+    render(<NewClubs />);
+    expect(await screen.findByRole('button', { name: 'Создать ссылку' })).toBeInTheDocument();
+    expect(screen.queryByText(LINK)).toBeNull();
+  });
+
   it('П4: состояния; отозвать можно только ждущую', async () => {
     render(<NewClubs />);
     expect(await screen.findByText('Клуб Мечта · 24.12.2026')).toBeInTheDocument();
