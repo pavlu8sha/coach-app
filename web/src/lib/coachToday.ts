@@ -92,3 +92,36 @@ export async function loadToday<T>(block: TodayBlock, clubId: string | null | un
   }
   return { data: res.data, error: res.error ? asFailure(res.error) : null, legacy: true };
 }
+
+export type WeekItem = {
+  type: 'training' | 'match'; day: string; time: string | null; name: string; location: string | null; mine: boolean;
+  end?: string | null; original?: string | null; kind?: string; coaches?: string | null; cancelled?: boolean;
+  to_day?: string | null; to_time?: string | null; from_day?: string | null; unscheduled?: boolean; opponent?: string | null;
+};
+export type WeekReport = { club_id: string; time_zone: string; day: string; from: string; to: string; linked: boolean; items: WeekItem[] };
+const text = (v: unknown) => v === null || v === undefined || typeof v === 'string';
+function validWeek(value: unknown, clubId: string): value is WeekReport {
+  if (!value || typeof value !== 'object') return false;
+  const v = value as WeekReport;
+  return v.club_id === clubId && date(v.day) && date(v.from) && date(v.to) && v.from <= v.to &&
+    Date.parse(v.to) - Date.parse(v.from) <= 6 * 86400000 && typeof v.linked === 'boolean' && Array.isArray(v.items) &&
+    v.items.every(i => i && (i.type === 'training' || i.type === 'match') && date(i.day) && i.day >= v.from && i.day <= v.to &&
+      typeof i.name === 'string' && typeof i.mine === 'boolean' &&
+      [i.time, i.end, i.original, i.location, i.coaches, i.opponent, i.to_time].every(text) &&
+      [i.to_day, i.from_day].every(d => d === null || d === undefined || date(d)));
+}
+
+/** Неделя тренера (0448): те же проверки входа и клуба, что у «Сегодня». */
+export async function loadWeek(next: boolean, scope: TodayReadScope, current: () => boolean): Promise<{ data: WeekReport | null; error: Failure | null }> {
+  try {
+    const auth = await authorizeToday(scope, current);
+    if (!auth || !scope.clubId) throw refused();
+    const res = await todayRequest(auth, () => supabase.rpc('coach_week', { p_club: scope.clubId, p_next: next }));
+    if (!auth.current()) throw refused();
+    if (res.error) return { data: null, error: asFailure(res.error) };
+    await verifyTodayClub(auth);
+    if (!auth.current()) throw refused();
+    if (!validWeek(res.data, scope.clubId)) return { data: null, error: { message: 'request failed' } };
+    return { data: res.data, error: null };
+  } catch (e) { return { data: null, error: asFailure(e) }; }
+}

@@ -412,7 +412,7 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
       {onBack && <BackNav onBack={onBack} managed />}
       <div className="ks-intro">
         <h1 aria-hidden={clubTitle ? undefined : true}>{clubTitle ?? '\u00a0'}</h1>
-        <p className="muted">{tr('Футбольная школа в Тбилиси.')} {!showTrial ? tr('Выберите раздел.') : tr('Запишитесь на пробную тренировку или выберите раздел.')}</p>
+        <p className="muted">{content === 'own' && `${tr('Футбольная школа в Тбилиси.')} `}{!showTrial ? tr('Выберите раздел.') : tr('Запишитесь на пробную тренировку или выберите раздел.')}</p>
         {showTrial && <button type="button" className="ks-btn" onClick={() => setOpen('trial')}>{tr('Записаться на пробную')}</button>}
         <ClubLink kind="adminChat" className="ks-btn secondary">{tr('Написать администратору')}</ClubLink>
         {checkTrials && trials === 'some' && <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.inbox')}>{tr('Мои заявки')}</button>}

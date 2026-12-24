@@ -189,7 +189,7 @@ function DebtorsView({ withNext, switcher }: { withNext: boolean; switcher: Reac
       <div className="ks-card">
         <b>{tr('Показ долга родителям:')} {enabled ? tr('включен') : tr('выключен')}</b>
         <p className="ks-muted" style={{ margin: '6px 0 10px' }}>
-          {tr('Включение откроет родителям рассчитанные долги. Перед включением проверьте в Coach App скидки, суммы и этот список должников: у детей со скидкой иначе покажется неверный долг.')}
+          {tr('Включение откроет родителям рассчитанные долги. Перед включением проверьте скидки, суммы и этот список должников: у детей со скидкой иначе покажется неверный долг.')}
         </p>
         <button type="button" className="ks-btn secondary" disabled={busy === 'flag' || enabled === null} onClick={() => void toggleEnabled()}>
           {enabled ? tr('Выключить показ родителям') : tr('Включить показ родителям')}
