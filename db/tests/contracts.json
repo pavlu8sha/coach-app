@@ -1,31 +1,21 @@
 {
   "contracts": {
-    "public.club_event_get(uuid)": {
+    "public.schedule_day_change_set(uuid,date,uuid,time without time zone,time without time zone,text,boolean,text,boolean)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_club_event_cancelled_debt_test.sql",
+      "test": "rls_schedule_holiday_manual_test.sql",
+      "concurrency": "concurrency_schedule_day_change.sh",
       "legacy": true
-    },
-    "public.club_event_participants_list(uuid,text)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_club_event_cancelled_debt_test.sql",
-      "legacy": true
-    },
-    "public.club_event_pay(uuid,uuid,numeric,text,date,uuid)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_club_event_cancelled_debt_test.sql",
-      "concurrency": "concurrency_club_event_pay.sh",
-      "idempotent": true,
-      "legacy": true
-    },
-    "public.service_payments_event_guard()": {
-      "roles": []
     }
   },
-  "exceptions": []
+  "exceptions": [
+    {
+      "id": "public.schedule_day_change_set(uuid,date,uuid,time without time zone,time without time zone,text,boolean,text,boolean)",
+      "rule": "search-path",
+      "sha256": "059f9a438ee878d331dd65e04a20e0c1455327cf45b945ca0467bf10b67650eb",
+      "issue": "#951",
+      "reason": "Прежний search_path = public, pg_temp из 0280: 0435 добавляет одно присваивание holiday = false в действующее тело и не переписывает его. Права на создание объектов в public у клиентских ролей нет, доступ проверяют тесты direct и cross-club. Срок: вместе с остальными прежними функциями в #951."
+    }
+  ]
 }
