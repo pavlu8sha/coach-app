@@ -1,21 +1,19 @@
 {
   "contracts": {
-    "public.schedule_day_change_set(uuid,date,uuid,time without time zone,time without time zone,text,boolean,text,boolean)": {
+    "public.session_special_delete(uuid,boolean,uuid,text)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_schedule_holiday_manual_test.sql",
-      "concurrency": "concurrency_schedule_day_change.sh",
-      "legacy": true
+      "test": "rls_session_move_expected_test.sql",
+      "concurrency": "concurrency_session_move_expected.sh"
+    },
+    "public.session_move_relink(uuid,date,boolean,uuid,text)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_session_move_expected_test.sql",
+      "concurrency": "concurrency_session_move_expected.sh"
     }
   },
-  "exceptions": [
-    {
-      "id": "public.schedule_day_change_set(uuid,date,uuid,time without time zone,time without time zone,text,boolean,text,boolean)",
-      "rule": "search-path",
-      "sha256": "059f9a438ee878d331dd65e04a20e0c1455327cf45b945ca0467bf10b67650eb",
-      "issue": "#951",
-      "reason": "Прежний search_path = public, pg_temp из 0280: 0435 добавляет одно присваивание holiday = false в действующее тело и не переписывает его. Права на создание объектов в public у клиентских ролей нет, доступ проверяют тесты direct и cross-club. Срок: вместе с остальными прежними функциями в #951."
-    }
-  ]
+  "exceptions": []
 }

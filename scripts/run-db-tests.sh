@@ -91,6 +91,8 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     # 0351 validates its exact full predecessor; deliberately incomplete fixtures stop before it.
     # 0406 требует тела parent_dues из 0351, поэтому пропускается вместе с ней.
     [ "$f" = db/migrations/0406_guest_visit_waived_debt.sql ] && continue
+    # 0436 вызывает функции 0422 и без нее отказывается.
+    if [ "$f" = db/migrations/0436_session_move_expected.sql ] && [[ "$skip" =~ 0422_session_moved_unscheduled ]]; then continue; fi
     [ "$f" = db/migrations/0351_service_waive.sql ] && continue
     # 0324 requires the exact complete diary prerequisites and canonical lease; unrelated partial fixtures omit it.
     [ "$f" = db/migrations/0324_camp_diary.sql ] && continue
@@ -204,6 +206,8 @@ preflight_partial "без 0215, 0262 и 0340" '0215_my_children|0262_parent_matc
 preflight_partial "без 0231 и 0331" '0231_camp_refund_idempotency|0331_camp_refund_method' 0231_camp_refund_idempotency 0331_camp_refund_method
 # без одной 0331 (0231 применена): строка 0331 NOT_APPLIED, строка 0231 остаётся APPLIED (проверяется ниже в test).
 preflight_partial "без 0331" '0331_camp_refund_method' 0331_camp_refund_method
+# 0436 (#1444: действия из устаревшего окна переноса): на базе без нее строка NOT_APPLIED.
+preflight_partial "без 0436" '0436_session_move_expected' 0436_session_move_expected
 # 0216 (payment_set_method) самостоятельна: на базе без неё preflight не падает, строка 0216 даёт NOT_APPLIED.
 preflight_partial "без 0216" '0216_payment_set_method' 0216_payment_set_method
 # 0217 (my_link_requests, my_pending_consents) самостоятельна: на базе без неё preflight не падает, строка 0217 даёт NOT_APPLIED.
@@ -1406,6 +1410,8 @@ echo "== db/tests/concurrency_consent_claim.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_consent_claim.sh || fail=1
 echo "== db/tests/concurrency_revoke_consent_889.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_revoke_consent_889.sh || fail=1
+echo "== db/tests/concurrency_session_move_expected.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_session_move_expected.sh || fail=1
 echo "== db/tests/concurrency_link_pending_limit_762.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_link_pending_limit_762.sh || fail=1
 # Цикл 2c проверяет откат 0207 «до пересчётов»: идёт до скриптов, создающих заказы (с 0208 их создание оставляет запуски расчёта).

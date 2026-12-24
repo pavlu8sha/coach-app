@@ -505,6 +505,7 @@ export const EN: Record<string, string> = {
   'Экипировка': 'Equipment',
   'Индивидуальные и вратарские': 'Individual and goalkeeper',
   'Дополнительные тренировки': 'Extra trainings',
+  'Занятие уже изменили или удалили в другом окне. Список обновлен: проверьте и повторите.': 'This session was changed or deleted in another window. The list is up to date: check it and try again.',
   'Доп. посещения': 'Extra visits',
   'Оплата за визит': 'Pay per visit',
   '{n} {x}': '{n} {x}',
