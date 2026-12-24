@@ -55,17 +55,23 @@ describe('shared catalog staff ordering', () => {
       return <EquipmentSizeSuggestions sizes={['128', 'Единый']} value={size} label="Test" onChange={setSize} />;
     }
     render(<Fixture />);
-    const field = screen.getByRole('textbox', { name: 'Test' });
-    const choices = screen.getByRole('combobox');
-    expect(field).toHaveValue('старый');
-    expect(choices).toHaveValue('');
-    expect(screen.getByRole('option', { name: 'Единый' })).toBeInTheDocument();
+    const choices = screen.getByRole('combobox', { name: 'Test' });
+    const field = () => screen.getByRole('textbox', { name: 'Test — Другой' });
+    // Р3: размер не из списка не теряется
+    expect(field()).toHaveValue('старый');
+    expect(screen.getByRole('option', { name: 'Другой', selected: true })).toBeInTheDocument();
+    // Р2: выбран размер из списка — ручного поля нет
     fireEvent.change(choices, { target: { value: '128' } });
-    expect(field).toHaveValue('128');
-    fireEvent.change(field, { target: { value: '' } });
+    expect(choices).toHaveValue('128');
+    expect(screen.queryByRole('textbox')).toBeNull();
+    fireEvent.change(choices, { target: { value: '' } });
     expect(choices).toHaveValue('');
-    expect(field).toHaveValue('');
-    fireEvent.change(field, { target: { value: 'иное' } });
-    expect(field).toHaveValue('иное');
+    expect(screen.queryByRole('textbox')).toBeNull();
+    fireEvent.change(choices, { target: { value: (screen.getByRole('option', { name: 'Другой' }) as HTMLOptionElement).value } });
+    expect(field()).toHaveValue('');
+    fireEvent.change(field(), { target: { value: '128' } }); // совпало со списком во время набора: поле остается
+    expect(field()).toHaveValue('128');
+    fireEvent.change(field(), { target: { value: '128-134' } });
+    expect(field()).toHaveValue('128-134');
   });
 });

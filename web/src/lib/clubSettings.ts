@@ -1,6 +1,8 @@
 import { settingsClub } from './settingWrite';
 import { useCallback, useEffect, useState } from 'react';
 import { BRAND_COLOR_KEY } from './clubColor';
+import { currentClubContent } from './clubProfile';
+import { clubCity, clubClock, clubDay } from './clubTime';
 import { maxAmount } from './currency';
 import { supabase } from './supabase';
 import { tr } from '../i18n';
@@ -22,6 +24,9 @@ export const EQUIPMENT_NOTIFY_PARENT_KEY = 'equipment.notify_parent';
 export const EQUIPMENT_PARENT_ORDER_KEY = 'equipment.parent_order';
 /** Длительность матча, если настройка не задана, не читается или недопустима. */
 export const MATCH_DURATION_DEFAULT = 90;
+
+// Подсказки Kickstart называют его группы и город; другому клубу показывается общий текст. Сводка (eq-digest) уходит в 05:00 UTC.
+const ownClub = () => currentClubContent() !== 'other';
 
 export interface SettingDef {
   key: string;
@@ -48,7 +53,7 @@ export interface SettingDef {
 export const SETTINGS: SettingDef[] = [
   { key: 'stats.lowPct', title: tr('Порог низкой посещаемости, %'), group: tr('Посещаемость'), kind: 'number', def: '50', min: 0, max: 100, hint: tr('Ниже этого процента посещаемость в статистике красная, выше и до порога хорошей желтая.') },
   { key: 'stats.highPct', title: tr('Порог хорошей посещаемости, %'), group: tr('Посещаемость'), kind: 'number', def: '80', min: 0, max: 100, hint: tr('От этого процента посещаемость в статистике зеленая. Не ниже порога низкой посещаемости.') },
-  { key: 'groups.order', title: tr('Порядок групп в листе посещаемости и в списке сбора (через запятую)'), group: tr('Посещаемость'), kind: 'list', def: '', emptyLabel: tr('U7→U13, Ortachala, Isani, затем новые группы, weekends, индивидуальные'), hint: tr('Новые группы идут после Isani и не теряются. Свой список полностью заменяет этот порядок.') },
+  { key: 'groups.order', title: tr('Порядок групп в листе посещаемости и в списке сбора (через запятую)'), group: tr('Посещаемость'), kind: 'list', def: '', get emptyLabel() { return ownClub() ? tr('U7→U13, Ortachala, Isani, затем новые группы, weekends, индивидуальные') : tr('U7→U13, затем остальные группы по алфавиту'); }, get hint() { return ownClub() ? tr('Новые группы идут после Isani и не теряются. Свой список полностью заменяет этот порядок.') : tr('Новые группы встают в конец и не теряются. Свой список полностью заменяет этот порядок.'); } },
   { key: 'payments.nextMonthDay', title: tr('С какого числа в «Оплатах» предлагать следующий месяц'), group: tr('Оплаты'), kind: 'number', def: '22', min: 1, max: 31, integer: true, hint: tr('С этого числа экран «Оплаты за месяц» открывается на следующем месяце.') },
   { key: 'ind.capIndividual', title: tr('Мест на индивидуальном занятии'), group: tr('Занятия'), kind: 'number', def: '6', min: 1, max: 100, integer: true, hint: tr('По умолчанию 6, как в старом приложении. Пустое поле возвращает это значение.') },
   { key: 'ind.capGoalkeepers', title: tr('Мест на вратарском занятии'), group: tr('Занятия'), kind: 'number', def: '7', min: 1, max: 100, integer: true, hint: tr('По умолчанию 7, как в старом приложении. Пустое поле возвращает это значение.') },
@@ -69,7 +74,7 @@ export const SETTINGS: SettingDef[] = [
   { key: BOOKING_NOTIFY_KEY, title: tr('Уведомления о записи на занятия'), group: tr('Запись на занятия'), kind: 'flag', def: 'off', flagLabel: tr('Включить уведомления о записи на занятия'), hint: tr('При включении родители получают сообщения о записи на индивидуальные, вратарские и дополнительные тренировки (подтверждение, лист ожидания, отмена), а администраторы об отмене записи. Родитель может отключить сообщения у себя.') },
   { key: SCHEDULE_NOTIFY_KEY, title: tr('Уведомления об изменении тренировки'), group: tr('Расписание'), kind: 'flag', def: 'off', flagLabel: tr('Включить уведомления об изменении тренировки'), hint: tr('При включении кнопка «Изменить и оповестить» отправляет родителям группы сообщение о новом времени или отмене тренировки на один день.') },
   { key: EQUIPMENT_PARENT_ORDER_KEY, title: tr('Заказ экипировки родителями'), group: tr('Экипировка'), kind: 'flag', ownerOnly: true, def: 'off', flagLabel: tr('Разрешить родителям заказывать экипировку'), hint: tr('При включении родитель сам оформляет заказ в приложении. При выключении заказы создает только администратор, прежние заказы остаются.') },
-  { key: EQUIPMENT_DIGEST_KEY, title: tr('Ежедневная сводка по заказам экипировки'), group: tr('Экипировка'), kind: 'flag', def: 'off', flagLabel: tr('Включить ежедневную сводку по заказам'), hint: tr('При включении администраторы каждый день в 09:00 по Тбилиси получают в Telegram сводку новых заказов родителей: позиция и размер.') },
+  { key: EQUIPMENT_DIGEST_KEY, title: tr('Ежедневная сводка по заказам экипировки'), group: tr('Экипировка'), kind: 'flag', def: 'off', flagLabel: tr('Включить ежедневную сводку по заказам'), get hint() { return ownClub() ? tr('При включении администраторы каждый день в 09:00 по Тбилиси получают в Telegram сводку новых заказов родителей: позиция и размер.') : tr('При включении администраторы каждый день в {t} ({city}) получают в Telegram сводку новых заказов родителей: позиция и размер.', { t: clubClock(`${clubDay()}T05:00:00Z`), city: clubCity() }); } },
   { key: EQUIPMENT_NOTIFY_EACH_KEY, title: tr('Сообщение о каждом заказе экипировки'), group: tr('Экипировка'), kind: 'flag', def: 'off', flagLabel: tr('Включить сообщение о каждом заказе'), hint: tr('При включении администраторы получают сообщение сразу после каждого заказа экипировки от родителя.') },
   { key: EQUIPMENT_NOTIFY_PARENT_KEY, title: tr('Сообщения родителям о заказе экипировки'), group: tr('Экипировка'), kind: 'flag', def: 'off', flagLabel: tr('Включить сообщения родителям о заказе'), hint: tr('При включении родитель получает сообщение, когда заказ принят, передан в пошив, готов, выдан, отменен, восстановлен или изменен.') },
 ];

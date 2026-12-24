@@ -247,16 +247,24 @@ export function unknownGroups(rows: ImportTable, fields: (Field | null)[], group
   return [...seen.values()];
 }
 
+/** Заголовок прямо называет порядок: «Фамилия и имя» или «Имя и фамилия». В «ФИО» и «Игрок» порядок не известен. */
+const nameOrder = (title: string): 'last' | 'first' | null =>
+  /^фамилия( и)? имя$/.test(norm(title)) ? 'last' : /^имя( и)? фамилия$/.test(norm(title)) ? 'first' : null;
+
 /** Строки для players_import. choice: незнакомая группа (groupKey) → id группы или '' («Без группы»). */
-export function buildRows(rows: ImportTable, fields: (Field | null)[], groups: { id: string; name: string }[], choice: Record<string, string>): BuiltRow[] {
+export function buildRows(rows: ImportTable, fields: (Field | null)[], groups: { id: string; name: string }[], choice: Record<string, string>, titles: string[] = []): BuiltRow[] {
   const out: BuiltRow[] = [];
+  const order = nameOrder(titles[fields.indexOf('name')] ?? '');
   for (const r of rows) {
     const get = (f: Field) => { const i = fields.indexOf(f); return i < 0 ? '' : (r.cells[i] ?? '').replace(/\s+/g, ' ').trim(); };
     if (!fields.some((f, i) => f && (r.cells[i] ?? '').trim())) continue;
     const row: PlayerRow = { n: r.n };
     const warn: BuiltRow['warn'] = [];
     const bad: BuiltRow['bad'] = [];
-    const last = get('last'), first = get('first'), name = get('name');
+    let last = get('last'), first = get('first');
+    const name = get('name');
+    const words = name.split(' ');
+    if (!last && !first && order && words.length === 2) [last, first] = order === 'last' ? words : [words[1], words[0]];
     if (last || first) { if (last) row.last = last; if (first) row.first = first; } else row.name = name;
     for (const f of ['birth', 'joined'] as const) {
       const v = get(f);
