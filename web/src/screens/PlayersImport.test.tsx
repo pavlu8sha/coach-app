@@ -43,7 +43,7 @@ describe('«Загрузить из таблицы»', () => {
     expect(calls().map(c => c.p_commit)).toEqual([false]);
     fireEvent.click(go);
     expect(await screen.findByText('Добавлено игроков: 2')).toBeInTheDocument();
-    expect(screen.getByText(/Абонементы не созданы/)).toBeInTheDocument();
+    expect(screen.getByText(/игроки уже видны в разделе/)).toBeInTheDocument();
     const c = calls();
     expect(c.map(x => x.p_commit)).toEqual([false, true]);
     expect(c[1].p_rows).toEqual([{ n: 2, name: 'Зайцев Лука', birth: '2018-03-04', group: 'g1' }, { n: 3, name: 'Белов Ян' }]);
