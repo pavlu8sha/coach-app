@@ -5,7 +5,7 @@ import { clearOwnerRequestKey, ownerRequestKey } from '../lib/ownerRequestKey';
 import { BackNav } from '../ui/nav';
 import { EmptyState, ListRow, Pill } from '../ui/components';
 import { Loading } from './Message';
-import { gel } from './MonthPayments';
+import { formatGroupedClubAmount as gel } from '../lib/currency';
 import { tr } from '../i18n';
 
 // Передача собранных наличных владельцу (#719, этап 1). Условия: docs/acceptance/cash-handover-719-2026-12-12.md (Н1–Н14).

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import App from '../App';
 import { fake, supabase } from '../test/fakeSupabase';
 import { mockShellAuth } from '../test/shellAuth';
-import { monthIso } from './MonthPayments';
+import { monthIso } from '../lib/monthFormat';
 import { today, addDays } from '../lib/coach';
 
 const adminA = 'cash-actor-a';
