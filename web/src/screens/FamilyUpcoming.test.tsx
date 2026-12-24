@@ -7,7 +7,7 @@ import FamilyUpcoming, { ChildUpcoming } from './FamilyUpcoming';
 
 const kids = [{ id: 'a', name: 'Аня' }, { id: 'b', name: 'Боря' }];
 const event = (title: string, event_date: string) => ({
-  event_id: title, title, event_date, event_type: 'training', event_time: '18:00', event_status: 'upcoming',
+  event_id: title, title, event_date, event_type: 'training', event_time: '23:59:59', event_status: 'upcoming',
 });
 
 it('после смены ребенка запоздалый ответ не заменяет его события', async () => {
