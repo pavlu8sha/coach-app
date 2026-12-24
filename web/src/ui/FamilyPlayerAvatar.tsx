@@ -42,11 +42,11 @@ export default function FamilyPlayerAvatar({ playerId, name, large = false, lazy
   const src = photo?.id === playerId ? photo.src : null;
   return <span className="ks-family-avatar" ref={wrapper} aria-hidden="true">
     <Avatar name={name} large={large} />
-    {src && <Portrait key={src} src={src} large={large} />}
+    {src && <PlayerAvatarPortrait key={src} src={src} large={large} />}
   </span>;
 }
 
-function Portrait({ src, large }: { src: string; large: boolean }) {
+export function PlayerAvatarPortrait({ src, large }: { src: string; large: boolean }) {
   const [state, setState] = useState<'loading' | 'loaded' | 'error'>('loading');
   if (state === 'error') return null;
   return <img className={`ks-avatar${large ? ' lg' : ''} ks-avatar-photo ks-family-avatar-image`}
