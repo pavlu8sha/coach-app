@@ -12,6 +12,7 @@ import ClubSettings from './ClubSettings';
 import Coaches from './Coaches';
 import CoachMatches from './CoachMatches';
 import Equipment from './Equipment';
+import FirstSteps from './FirstSteps';
 import Extra from './Extra';
 import Group from './Group';
 import Individual from './Individual';
@@ -42,7 +43,7 @@ import TrainerLog from './TrainerLog';
 // Экран раздела администратора: одинаков, лежит ли раздел на нижней панели или в «Еще»
 export default function AdminSection({ id, groups, mine, onMenuChanged, onGroupsChanged, canOpenGuardianCoverage = false, clubEventActor }: { id: SectionId | 'owner' | 'owner-access' | 'owner-export' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | 'owner-directions' | 'owner-other-income' | 'owner-clubs' | 'cash-handover'; groups: CoachGroup[]; mine?: CoachGroup[]; onMenuChanged: () => void; onGroupsChanged?: () => void; canOpenGuardianCoverage?: boolean; clubEventActor?: TodayMutationActor }) {
   switch (id) {
-    case 'sessions': return <Sessions groups={groups} admin />;
+    case 'sessions': return <Sessions groups={groups} admin intro={<FirstSteps />} />;
     case 'players': return <VerifiedPlayers />;
     case 'money': return <Money />;
     case 'cmatches': return <CoachMatches groups={groups} mine={mine} admin />;
