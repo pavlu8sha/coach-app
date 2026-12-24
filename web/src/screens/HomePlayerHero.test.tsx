@@ -162,7 +162,7 @@ describe('#1478 полноширинная карточка главной', () 
     await waitFor(()=>expect(fake.rpcCalls('player_photo_get')).toEqual([{p:'p1'}]));
     expect(one.querySelector('.ks-home-hero-photo')).toBeNull();
     expect(within(one).queryByText('17')).toBeNull();
-    expect(await within(one).findByText('осталось 2')).toBeVisible();
+    expect(await within(one).findByText('Еще 2 до бонуса')).toBeVisible();
   });
 
   it('нажатие открывает существующую портретную карточку и Назад возвращает к главным карточкам без повторного фонового запроса', async () => {
@@ -219,7 +219,9 @@ describe('#1478 полноширинная карточка главной', () 
       expect(container.querySelector('.ks-home-hero-photo')).toHaveAttribute('src','data:image/jpeg;base64,synthetic-after');
       expect(fake.rpcCalls('player_photo_remove')).toHaveLength(0);
     }
-    expect(fake.rpcCalls('player_photo_get').filter(a=>a.p===p1.id)).toHaveLength(2);
+    // One read per screen: home, profile header, existing card editor, returned profile header.
+    // Returning home still uses the existing callback, not a fifth background read.
+    expect(fake.rpcCalls('player_photo_get').filter(a=>a.p===p1.id)).toHaveLength(4);
   });
 
   it('Ф3.11: фон убран: на главной игрок без фона; без контура или при его сбое обычное фото', async () => {
