@@ -887,6 +887,12 @@ with m(migration, applied) as (values
     and not has_function_privilege('anon', to_regprocedure('public.player_training_history_start(uuid)'), 'execute')
     and not has_function_privilege('service_role', to_regprocedure('public.player_training_history_start(uuid)'), 'execute')
   ), false)),
+  ('0438_parent_event_signup', coalesce((
+    (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'club_events' and column_name in ('parent_signup', 'cancel_deadline')) = 2
+    and (select count(*) = 4 from pg_proc p where p.oid in (to_regprocedure('public.club_event_signup_set(uuid,boolean,timestamp without time zone)'), to_regprocedure('public.parent_events()'),
+        to_regprocedure('public.parent_event_join(uuid,uuid)'), to_regprocedure('public.parent_event_leave(uuid,uuid)'))
+      and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+  ), false)),
   ('0300_training_log_rpc_club_scope', coalesce((
     to_regprocedure('public.tl_legacy_admin_club()') is not null
     and not has_function_privilege('anon', to_regprocedure('public.tl_legacy_admin_club()'), 'execute')

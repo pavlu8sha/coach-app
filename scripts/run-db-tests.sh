@@ -98,6 +98,8 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     if [ "$f" = db/migrations/0437_subscription_thanks.sql ] && [[ "$skip" =~ (0240_owner_foundation|0402_notify_switches_in_app) ]]; then continue; fi
     # 0324 requires the exact complete diary prerequisites and canonical lease; unrelated partial fixtures omit it.
     [ "$f" = db/migrations/0324_camp_diary.sql ] && continue
+    # 0438 дополняет таблицы и функции мероприятий (0202, 0204).
+    if [ "$f" = db/migrations/0438_parent_event_signup.sql ] && [[ "$skip" =~ (0202_club_events|0204_club_event_participants) ]]; then continue; fi
     # 0420 and 0428 replace only the 0324 writer and refuse without it.
     [ "$f" = db/migrations/0420_camp_diary_parallel.sql ] && continue
     # 0347 правит функции из 0204, 0210 и 0211 и без них отказывает.
@@ -341,6 +343,8 @@ $PSQL -q -d postgres -c "drop database if exists $rb52"
 preflight_partial "без 0263" '0263_eq_sewing_sent' 0263_eq_sewing_sent
 # 0266 (сообщение «оформлен клубом»): на базе без неё строка 0266 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0266" '0266_eq_admin_created_notice' 0266_eq_admin_created_notice
+# 0438 (#1353, запись на мероприятия родителем): на базе без нее строка NOT_APPLIED.
+preflight_partial "без 0438" '0438_parent_event_signup' 0438_parent_event_signup
 # 0274 (серия матчей): на базе без неё строка 0274 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0274" '0274_match_series' 0274_match_series
 # Откат 0274: функции серии убраны, rsvp_matches_notify без признака серии; повторное применение возвращает их.
@@ -1435,6 +1439,8 @@ echo "== db/tests/concurrency_eq_parent_order.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_parent_order.sh || fail=1
 echo "== db/tests/concurrency_eq_parent_edit_cancel.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_parent_edit_cancel.sh || fail=1
+echo "== db/tests/concurrency_parent_event_signup.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_parent_event_signup.sh || fail=1
 echo "== db/tests/concurrency_eq_alerts.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_alerts.sh || fail=1
 echo "== db/tests/concurrency_eq_admin_edit_journal.sh"

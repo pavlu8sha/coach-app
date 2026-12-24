@@ -132,6 +132,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'cash_day_service',
         -- 0154: поиск игрока в кассе (админ — всех, локальный админ — только свои локации; проверка внутри)
         'cash_find_players',
+        -- 0438: настройку записи меняет администратор своего клуба, список и запись — родитель с действующим доступом к ребёнку (parent_access_ok внутри)
+        'club_event_signup_set', 'parent_events', 'parent_event_join', 'parent_event_leave',
         -- 0106: товарищеский матч команды без группы (только админ; проверка внутри)
         'save_match_team',
         -- 0109: причина и автор скидки на взносы (только админ; проверка внутри)

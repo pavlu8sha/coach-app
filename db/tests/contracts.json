@@ -1,10 +1,34 @@
 {
   "contracts": {
-    "public.payments": {
-      "test": "rls_subscription_thanks_test.sql"
+    "public.club_events": {
+      "test": "rls_parent_event_signup_test.sql"
     },
-    "public.club_settings": {
-      "test": "rls_subscription_thanks_test.sql"
+    "public.club_event_signup_set(uuid,boolean,timestamp without time zone)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_parent_event_signup_test.sql",
+      "concurrency": "concurrency_parent_event_signup.sh"
+    },
+    "public.parent_events()": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_parent_event_signup_test.sql"
+    },
+    "public.parent_event_join(uuid,uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_parent_event_signup_test.sql",
+      "concurrency": "concurrency_parent_event_signup.sh"
+    },
+    "public.parent_event_leave(uuid,uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_parent_event_signup_test.sql",
+      "concurrency": "concurrency_parent_event_signup.sh"
     }
   },
   "exceptions": []
