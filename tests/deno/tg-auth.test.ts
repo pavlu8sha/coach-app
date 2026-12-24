@@ -64,6 +64,60 @@ Deno.test("tg-auth 1236 этап 2: клуб при входе через два
       assert.equal(supa.state.users.length, 0);
       assert.equal(supa.state.requests.filter((q) => q.path.startsWith("/auth/v1/")).length, 0);
     });
+    const START = "new_" + "a".repeat(32);
+    const CLUB = { title: "Клуб", short_title: null, currency: "RUB", time_zone: "Europe/Moscow" };
+    const authCalls = () => supa.state.requests.filter((q) => q.path.startsWith("/auth/v1/")).length;
+    await t.step("0446 К1: рабочая ссылка new_ без формы — 403 create_club, аккаунта нет", async () => {
+      supa.reset();
+      const r = await send(await payload({ start_param: START }, SHARED));
+      assert.equal(r.res.status, 403);
+      assert.deepEqual(r.data, { error: "create_club" });
+      assert.deepEqual(rpcBody("club_invite_ok"), { p_start: START });
+      assert.equal(authCalls(), 0);
+    });
+    await t.step("0446 К4: недействующая ссылка — 403, даже с формой", async () => {
+      supa.reset();
+      supa.state.inviteOk = false;
+      const r = await send({ ...(await payload({ start_param: START }, SHARED)), create_club: CLUB });
+      assert.equal(r.res.status, 403);
+      assert.deepEqual(r.data, { error: "club_link_inactive" });
+      assert.equal(authCalls(), 0);
+    });
+    await t.step("0446 К2: форма создает клуб, telegram_id и бот из подписи, лишние поля не уходят", async () => {
+      supa.reset();
+      const r = await send({ ...(await payload({ start_param: START }, SHARED)), create_club: { ...CLUB, bot: "kicksapp" }, p_telegram_id: 7 });
+      assert.equal(r.res.status, 200);
+      assert.ok((r.data as { token_hash: string }).token_hash);
+      assert.deepEqual(rpcBody("club_self_create"), { p_bot: "shared_bot", p_start: START, p_user: AUTH_ID, p_telegram_id: 42, p_name: "Ivan Petrov", p: CLUB });
+      // К6: повтор после потерянного ответа — обычный вход, второй клуб не создается
+      supa.state.loginClub = { club: "club-new" };
+      const again = await send({ ...(await payload({ start_param: START }, SHARED)), create_club: CLUB });
+      assert.equal(again.res.status, 200);
+      assert.equal(supa.state.requests.filter((q) => q.path === "/rest/v1/rpc/club_self_create").length, 1);
+    });
+    for (const [code, status, error] of [["P0002", 403, "club_link_inactive"], ["22023", 400, "bad_club"], ["55000", 500, "club_create"]] as const) {
+      await t.step(`0446: отказ базы ${code} — ${status} ${error}`, async () => {
+        supa.reset();
+        supa.state.selfCreateError = { code, message: "x" };
+        const r = await send({ ...(await payload({ start_param: START }, SHARED)), create_club: CLUB });
+        assert.equal(r.res.status, status);
+        assert.equal((r.data as { error: string }).error, error);
+      });
+    }
+    await t.step("0446 К7: в боте Kickstart ссылка new_ клуб не создает", async () => {
+      supa.reset();
+      const r = await send({ ...(await payload({ start_param: START })), create_club: CLUB });
+      assert.equal(r.res.status, 200);
+      assert.equal(rpcBody("club_self_create"), undefined);
+      assert.equal(rpcBody("club_invite_ok"), undefined);
+    });
+    await t.step("0446 К10: миграции нет — прежний отказ no_club_invite", async () => {
+      supa.reset();
+      supa.state.inviteOk = null;
+      const r = await send(await payload({ start_param: START }, SHARED));
+      assert.equal(r.res.status, 403);
+      assert.deepEqual(r.data, { error: "no_club_invite" });
+    });
     await t.step("Л4/Р1: человек другого клуба — 403 other_club, клуб не меняется", async () => {
       supa.reset();
       supa.state.users = [{ id: AUTH_ID, telegram_id: 42, club_id: "club-k" }];
