@@ -214,7 +214,7 @@ export function scrollActiveTop(): void {
 }
 
 /** Экран-режим, открытый посреди прокрученной страницы, показывается с начала, без анимации. */
-export const showScreenTop = () => window.scrollTo(0, 0);
+export const showScreenTop = () => { window.scrollTo(0, 0); }; // без возврата: в свежем Chromium scrollTo отдает Promise, и useEffect принял бы его за функцию очистки
 
 /**
  * Вернуть прокрутку экрана, на которой пользователь ушел. Ждет ready (данные загружены), чтобы экран не открывался сверху.

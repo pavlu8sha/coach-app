@@ -23,6 +23,13 @@ beforeEach(() => {
 afterEach(() => { delete (window as unknown as { Telegram?: unknown }).Telegram; });
 
 describe('кадр фото', () => {
+  it('е: в свежем Chromium scrollTo возвращает обещание; закрытие экрана после этого не падает', () => {
+    vi.mocked(window.scrollTo).mockImplementation((() => Promise.resolve()) as never);
+    const { unmount } = open();
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+    expect(() => unmount()).not.toThrow();
+  });
+
   it('б: высокое фото по умолчанию с верхнего края', () => {
     open();
     expect(saved()).toEqual({ x: 0, y: 0, w: 1000 });
