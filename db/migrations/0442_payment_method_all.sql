@@ -161,11 +161,13 @@ begin
   for r in select * from (values ('public.match_cancel_payment(uuid)', 'match_payments', 'match_id'), ('public.event_cancel_payment(uuid)', 'tournament_payments', 'tournament_id')) v(sig, tbl, ref) loop
     f := to_regprocedure(r.sig);
     if f is null then raise exception '0442: нет функции %', r.sig using errcode = '55000'; end if;
-    def := pg_get_functiondef(f);
+    -- На рабочей базе тела функций с CRLF (вставка из Windows): переводы строк приводим к LF, иначе двухстрочный образец не найдется.
+    def := replace(pg_get_functiondef(f), chr(13), '');
     old_s := format($q$insert into public.%s (%s, player_id, amount, paid_on, comment, cancels)
     values (p.%s, p.player_id, -p.amount, current_date, 'Отмена оплаты', payid)$q$, r.tbl, r.ref, r.ref);
     new_s := format($q$insert into public.%s (%s, player_id, amount, paid_on, comment, cancels, method)
     values (p.%s, p.player_id, -p.amount, current_date, 'Отмена оплаты', payid, p.method)$q$, r.tbl, r.ref, r.ref);
+    old_s := replace(old_s, chr(13), ''); new_s := replace(new_s, chr(13), '');
     if position(new_s in def) = 0 then
       n := (length(def) - length(replace(def, old_s, ''))) / length(old_s);
       if n <> 1 then raise exception '0442: % изменена, запись отмены найдена % раз', r.sig, n using errcode = '55000'; end if;
