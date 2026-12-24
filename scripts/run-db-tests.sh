@@ -1470,6 +1470,8 @@ echo "== db/tests/concurrency_cash_settlement.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_cash_settlement.sh || fail=1
 echo "== db/tests/concurrency_owner_idempotency.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_owner_idempotency.sh || fail=1
+echo "== db/tests/concurrency_payment_method_all.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_payment_method_all.sh || fail=1
 echo "== db/tests/concurrency_club_event_seats.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_club_event_seats.sh || fail=1
 echo "== db/tests/concurrency_club_event_pay.sh"

@@ -937,7 +937,8 @@ with m(migration, applied) as (values
       to_regprocedure('public.match_fee_remove(uuid,uuid)'),
       to_regprocedure('public.rsvp_fee_drop(uuid,uuid[])'),
       to_regprocedure('public.rsvp_fee_resync(uuid,numeric,numeric)'))
-      and p.prosecdef and p.proconfig @> array['search_path=public, pg_temp'] and p.prosrc like '%for update%')
+      -- 0442 переводит match_cancel_payment и event_cancel_payment на пустой search_path
+      and p.prosecdef and (p.proconfig @> array['search_path=public, pg_temp'] or p.proconfig = array['search_path=""']) and p.prosrc like '%for update%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.event_set_fee(uuid,numeric)')
       and p.prosrc like '%for no key update%')
   ), false)),
@@ -1357,6 +1358,18 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.auth_login_club(text,text,uuid)')
       and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('service_role', p.oid, 'execute')
       and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+  ), false)),
+  ('0442_payment_method_all', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.payment_method_change(text,uuid,text,text)') and p.prosecdef and p.proconfig = array['search_path=""']
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and (select count(*) = 3 from pg_proc p where p.oid in (to_regprocedure('public.payment_method_source(text,uuid)'), to_regprocedure('public.payment_reversal_method_guard()'), to_regprocedure('public.camp_payments_history_guard()'))
+      and p.proconfig = array['search_path=""'] and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and (select count(*) = 2 from pg_proc p where p.oid in (to_regprocedure('public.match_cancel_payment(uuid)'), to_regprocedure('public.event_cancel_payment(uuid)'))
+      and p.proconfig = array['search_path=""'] and position('payid, p.method)' in p.prosrc) > 0)
+    and (select count(*) = 6 from pg_trigger t where not t.tgisinternal and t.tgenabled in ('O', 'A') and (
+      (t.tgfoid = to_regprocedure('public.payment_reversal_method_guard()') and t.tgname in ('camp_payments_reversal_method', 'match_payments_reversal_method', 'tournament_payments_reversal_method', 'service_payments_reversal_method'))
+      or (t.tgname = 'camp_payments_immutable' and t.tgfoid = to_regprocedure('public.camp_payments_history_guard()'))
+      or (t.tgname = 'camp_payments_history_audit' and t.tgfoid = to_regprocedure('public.payment_history_audit()'))))
   ), false)),
   ('0363_club_isolation_base', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.my_club()')

@@ -1,26 +1,48 @@
 {
   "contracts": {
-    "public.link_reminders": {
-      "test": "rls_link_reminder_test.sql"
-    },
-    "public.link_reminder_text()": {
+    "public.payment_method_source(text,uuid)": {
       "roles": []
     },
-    "public.link_reminder_block(uuid,uuid)": {
+    "public.camp_payments_history_guard()": {
       "roles": []
     },
-    "public.link_reminder_list()": {
+    "public.payment_reversal_method_guard()": {
+      "roles": []
+    },
+    "public.payment_method_change(text,uuid,text,text)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_link_reminder_test.sql"
+      "test": "rls_payment_method_all_test.sql",
+      "concurrency": "concurrency_payment_method_all.sh"
     },
-    "public.link_reminder_send(uuid,uuid)": {
+    "public.camp_payments": {
+      "test": "rls_payment_method_all_test.sql"
+    },
+    "public.match_payments": {
+      "test": "rls_payment_method_all_test.sql"
+    },
+    "public.tournament_payments": {
+      "test": "rls_payment_method_all_test.sql"
+    },
+    "public.service_payments": {
+      "test": "rls_payment_method_all_test.sql"
+    },
+    "public.match_cancel_payment(uuid)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_link_reminder_test.sql",
-      "concurrency": "concurrency_link_reminder.sh"
+      "test": "rls_payment_method_all_test.sql",
+      "concurrency": "concurrency_payment_method_all.sh",
+      "legacy": true
+    },
+    "public.event_cancel_payment(uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_payment_method_all_test.sql",
+      "concurrency": "concurrency_payment_method_all.sh",
+      "legacy": true
     }
   },
   "exceptions": []

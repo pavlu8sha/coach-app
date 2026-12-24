@@ -206,6 +206,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'my_pending_consents',
         -- 0218: ники родителей группы для тренера (набор из group_parents, проверка внутри); запись ника только Edge Function tg-auth
         'group_parent_usernames',
+        -- 0442 (#1322): способ оплаты у любой проводки; только администратор своего клуба (is_admin() и club_event_current_club внутри), без пользователя отказ 42501
+        'payment_method_change',
         -- 0219: перенос начала группы задним числом и пересчёт баллов; только администратор (is_admin() внутри), без пользователя forbidden
         'player_group_since',
         -- 0216: исправление способа оплаты абонемента; только администратор (is_admin() внутри), меняется только method, журнал пишет триггер 0179
