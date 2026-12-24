@@ -63,6 +63,7 @@ test('размер из Content-Range, без него из Content-Length', () 
 
 test('тексты базы наружу только из списка', () => {
   assert.deepEqual(rpcFailure({ code: '22023', message: 'consent required' }), { status: 400, error: 'consent required' });
+  assert.deepEqual(rpcFailure({ code: '22023', message: 'storage full' }), { status: 400, error: 'storage full' });
   assert.deepEqual(rpcFailure({ code: '22023', message: 'секрет' }), { status: 400, error: 'bad_request' });
   assert.deepEqual(rpcFailure({ code: '42501', message: 'x' }), { status: 403, error: 'forbidden' });
   assert.deepEqual(rpcFailure({ code: 'XX000', message: 'relation x' }), { status: 500, error: 'internal' });
