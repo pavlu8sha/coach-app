@@ -219,7 +219,7 @@ export default function Home({ isAdmin = false, onKids, onGuest, onChangeRole }:
         <h1 className="family-home-heading">{children.length > 1 ? tr('Мои дети') : tr('Мой ребенок')}</h1>
         {children.map(c => (
           <ChildCard c={c} key={c.id} data={cards[c.id]} loading={isLoading(c.id)} onCard={() => nav.push(cards[c.id] ? 'hm.card' : 'hm.profile', { pid: c.id })} onProfile={() => nav.push('hm.profile', { pid: c.id })} onQuarter={() => nav.push('hm.quarter', { pid: c.id })}
-            onHomework={homework ? () => nav.push('hm.homework', { pid: c.id }) : undefined} />
+            onHomework={homework(c.id) ? () => nav.push('hm.homework', { pid: c.id }) : undefined} />
         ))}
         {!isAdmin && !addMore && <FamilyUpcoming kids={children} />}
       </HideWhen>

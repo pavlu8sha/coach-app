@@ -120,6 +120,25 @@ select pg_temp.act('d1'); select homework_submit_begin(pg_temp.id('f1'), pg_temp
 select pg_temp.act('server'); select homework_submit_finish(pg_temp.sub(1, 3), true, 100);
 select is(pg_temp.snap(2), (select h from before2), '[public.homework_submit_finish(uuid,boolean,bigint)] cross-club');
 
+-- ===== 0413: приложение прежней версии. Списка групп нет: ответы и записи такие же, как до пробного запуска =====
+select pg_temp.act('d1');
+select is((select array_agg(k order by k) from jsonb_object_keys(homework_state() - 'groups' - 'players') k), array['admin', 'enabled', 'keep', 'pending', 'staff'],
+  '[public.homework_state()] legacy');
+select ok((homework_player(pg_temp.id('f1')) ->> 'enabled')::boolean and jsonb_array_length(homework_player(pg_temp.id('f1')) -> 'tasks') = 4, '[public.homework_player(uuid)] legacy');
+select is(homework_submit_begin(pg_temp.id('f1'), pg_temp.id('114'), 100, 'video/mp4') ->> 'id', pg_temp.sub(1, 4)::text, '[public.homework_submit_begin(uuid,uuid,bigint,text)] legacy');
+select pg_temp.act('server');
+select is(homework_submit_finish(pg_temp.sub(1, 4), true, 100), 'pending', '[public.homework_submit_finish(uuid,boolean,bigint)] legacy');
+reset role;
+delete from notifications where user_id in (pg_temp.id('d1'), pg_temp.id('d2'));
+select pg_temp.act('b1');
+select homework_review(pg_temp.sub(1, 4), true, 1, null);
+select homework_assign(pg_temp.id('113'), array[pg_temp.id('91')], null, null);
+reset role;
+select is((select count(*)::int from notifications where user_id = pg_temp.id('d1') and kind = 'homework_reviewed'), 1, '[public.homework_review(uuid,boolean,integer,text)] legacy');
+select is((select count(*)::int from notifications where user_id = pg_temp.id('d1') and kind = 'homework_assigned'), 1, '[public.homework_assign(uuid,uuid[],uuid,date)] legacy');
+select is((select count(*)::int from notifications where user_id = pg_temp.id('d2')), 0, 'семье другого клуба сообщений нет');
+select is(pg_temp.snap(2), (select h from before2), 'данные клуба 2 не изменились');
+
 -- ===== Таблицы: прямой доступ закрыт даже администратору, связи только внутри клуба =====
 create function pg_temp.closed(tab text) returns boolean language plpgsql as $$
 declare r text;
