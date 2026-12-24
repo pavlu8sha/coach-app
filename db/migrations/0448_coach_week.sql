@@ -64,11 +64,17 @@ begin
       left join public.sessions mv on s.nr = 1 and mv.group_id = s.group_id and mv.moved_from = s.day
     union all
     -- занятия, поставленные вместо другого дня или вне расписания
-    select t.at::date, t.at::time, null, t.at::time, g.name, 'Групповая', g.location, null,
-           exists (select 1 from own_groups o where o.group_id = g.id and t.at::date between o.valid_from and o.valid_to),
+    select t.at::date, t.at::time, null, t.at::time, g.name, 'Групповая', g.location, src.coaches,
+           coalesce(src.named, false) or exists (select 1 from own_groups o where o.group_id = g.id and t.at::date between o.valid_from and o.valid_to),
            false, null, s.moved_from, s.class = 'unscheduled'
       from public.sessions s join public.groups g on g.id = s.group_id and g.club_id = club
       cross join lateral (select s.starts_at at time zone tz as at) t
+      -- перенесенное занятие ведут те же, кто указан в исходном слоте: переносится первый слот дня, как в slots.nr = 1
+      left join lateral (
+        select p.coaches, p.named from plan p
+         where s.class = 'moved' and p.group_id = s.group_id and p.weekday = extract(isodow from s.moved_from) and p.kind = 'Групповая'
+         order by p.starts_at, p.id limit 1
+      ) src on true
      where s.kind = 'training' and s.class in ('moved', 'unscheduled')
        and s.starts_at >= d_from::timestamp at time zone tz and s.starts_at < (d_to + 1)::timestamp at time zone tz
     union all

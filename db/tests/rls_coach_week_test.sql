@@ -66,6 +66,16 @@ select is((select array[(r ->> 'from') = (r ->> 'day'), (r ->> 'day')::date = (n
 select ok(not exists (select 1 from jsonb_array_elements(coach_week(pg_temp.u(1)) -> 'items') v where (v ->> 'day')::date not between (now() at time zone 'Asia/Tbilisi')::date and pg_temp.mon() - 1), 'Н2: дней вне этой недели нет');
 select is((select string_agg(distinct k, ',' order by k) from jsonb_array_elements(coach_week(pg_temp.u(1), true) -> 'items') v, jsonb_object_keys(v) k),
   'cancelled,coaches,day,end,from_day,kind,location,mine,name,opponent,original,time,to_day,to_time,type,unscheduled', 'Н6: полей о детях и оплате нет');
+-- Н4 и Н5: перенос занятия, где тренер стоит по имени (замена): «мое» и в исходный день, и в новый; занятие с чужим именем остается чужим
+reset role;
+insert into sessions (group_id, starts_at, kind, class, moved_from) values
+  (pg_temp.u(22), (pg_temp.mon() + 3 + time '12:00') at time zone 'Asia/Tbilisi', 'training', 'moved', pg_temp.mon()),
+  (pg_temp.u(22), (pg_temp.mon() + 4 + time '12:00') at time zone 'Asia/Tbilisi', 'training', 'moved', pg_temp.mon() + 1);
+select pg_temp.login(11);
+select is(pg_temp.wk(true, 'mine'), '0 17:00 U10-A, 0 18:00 U12 >3@12:00, 0 20:00 U15, 1 19:15 U10-A, 2 17:00 U10-A X, 3 12:00 U12 <0, 3 17:00 U10-A >4@16:00, 4 16:00 U10-A <3, 5 00:00 U10, 5 11:00 Индивидуальная',
+  'Н4 и Н5: перенос занятия с заменой виден тренеру в обоих днях');
+select is((select jsonb_agg(v -> 'coaches' order by v ->> 'day') from jsonb_array_elements(coach_week(pg_temp.u(1), true) -> 'items') v where v ->> 'name' = 'U12' and v ->> 'from_day' is not null),
+  '["Гио,  паша", "Гио, Пашанян"]'::jsonb, 'Н5: у перенесенного занятия те же тренеры, что в расписании');
 select throws_ok($$select coach_week(pg_temp.u(2))$$, 'KS432', 'club changed', '[public.coach_week(uuid,boolean)] cross-club'); -- Н6
 select throws_ok($$select coach_week(null)$$, '22023', 'club required', 'клуб обязателен');
 select pg_temp.login(13);

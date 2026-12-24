@@ -1592,6 +1592,7 @@ with m(migration, applied) as (values
   ), false)),
   ('0448_coach_week', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.coach_week(uuid,boolean)')
+        and position('src.named' in p.prosrc) > 0 -- первая версия файла не показывала тренеру замены перенесенное занятие
         and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
         and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute'))
   ), false)),
