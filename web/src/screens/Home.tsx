@@ -18,6 +18,7 @@ import { endedQuarters, quarterLabel, todayTbilisi } from '../lib/quarter';
 import { hasQuarterData } from '../lib/quarterCard';
 import ParentCamps from './ParentCamps';
 import PlayerProfile from './PlayerProfile';
+import HomeworkFamily, { useHomeworkForFamily } from './HomeworkFamily';
 import PlayerCardImage from './PlayerCardImage';
 import HomePlayerHero, { FamilyHomeSkeleton, HomePlayerHeroSkeleton } from './HomePlayerHero';
 import { useHomeCards, type HomeCardData } from '../lib/homeCards';
@@ -35,7 +36,7 @@ interface Child {
 }
 
 // Карточка ребенка: имя, группа, сыгранные матчи и вход в профиль (баллы — во вкладке «Баллы» профиля). Других детей здесь нет.
-function ChildCard({ c, data, loading, onCard, onProfile, onQuarter }: { c: Child; data?: HomeCardData; loading: boolean; onCard: () => void; onProfile: () => void; onQuarter: () => void }) {
+function ChildCard({ c, data, loading, onCard, onProfile, onQuarter, onHomework }: { c: Child; data?: HomeCardData; loading: boolean; onCard: () => void; onProfile: () => void; onQuarter: () => void; onHomework?: () => void }) {
   return (
     <section className="ks-home-hero-stack ks-kid" aria-label={c.name}>
       {loading ? <HomePlayerHeroSkeleton /> : <HomePlayerHero playerId={c.id} name={c.name} group={c.group} data={data} onCard={onCard} onProfile={onProfile}/>}
@@ -48,6 +49,11 @@ function ChildCard({ c, data, loading, onCard, onProfile, onQuarter }: { c: Chil
       {c.quarter && (
         <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} onClick={onQuarter} aria-label={tr('Итоги: {period}, {name}', { period: quarterLabel(c.quarter), name: c.name })}>
           {tr('Итоги: {period}', { period: quarterLabel(c.quarter) })}
+        </button>
+      )}
+      {onHomework && (
+        <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} onClick={onHomework} aria-label={tr('Домашние задания: {name}', { name: c.name })}>
+          {tr('Домашние задания')}
         </button>
       )}
       </div>
@@ -75,6 +81,8 @@ export default function Home({ isAdmin = false, onKids, onGuest, onChangeRole }:
   const cardEntry = useSubEntry('hm.card');
   const { cards, isLoading, updatePhoto } = useHomeCards((children ?? []).map(c => c.id), reload);
   const quarterEntry = useSubEntry('hm.quarter'); // итоги ребенка за 3 месяца (0397)
+  const homeworkEntry = useSubEntry('hm.homework'); // домашние видеозадания выбранного ребенка (#265)
+  const homework = useHomeworkForFamily();
   const wasStatus = useRef(false);
   const retry = () => {
     setError(null);
@@ -172,6 +180,7 @@ export default function Home({ isAdmin = false, onKids, onGuest, onChangeRole }:
   }
   if (profileEntry?.params.pid) return <PlayerProfile key={profileEntry.params.pid} playerId={profileEntry.params.pid} onBack={() => nav.back()} onPhotoChange={(photo, cut) => updatePhoto(profileEntry.params.pid!, photo, cut)} />;
   if (quarterEntry?.params.pid) return <ChildQuarter key={quarterEntry.params.pid} playerId={quarterEntry.params.pid} onBack={() => nav.back()} />;
+  if (homeworkEntry?.params.pid) return <HomeworkFamily key={homeworkEntry.params.pid} playerId={homeworkEntry.params.pid} onBack={() => nav.back()} />;
   if (campsOpen) return <ParentCamps onBack={() => nav.back()} openSlug={campsEntry?.params.open ?? null} />;
 
   const waiting = reqs.filter(r => r.status === 'pending').length;
@@ -209,7 +218,8 @@ export default function Home({ isAdmin = false, onKids, onGuest, onChangeRole }:
       <HideWhen hide={policyOpen}>
         <h1 className="family-home-heading">{children.length > 1 ? tr('Мои дети') : tr('Мой ребенок')}</h1>
         {children.map(c => (
-          <ChildCard c={c} key={c.id} data={cards[c.id]} loading={isLoading(c.id)} onCard={() => nav.push(cards[c.id] ? 'hm.card' : 'hm.profile', { pid: c.id })} onProfile={() => nav.push('hm.profile', { pid: c.id })} onQuarter={() => nav.push('hm.quarter', { pid: c.id })} />
+          <ChildCard c={c} key={c.id} data={cards[c.id]} loading={isLoading(c.id)} onCard={() => nav.push(cards[c.id] ? 'hm.card' : 'hm.profile', { pid: c.id })} onProfile={() => nav.push('hm.profile', { pid: c.id })} onQuarter={() => nav.push('hm.quarter', { pid: c.id })}
+            onHomework={homework ? () => nav.push('hm.homework', { pid: c.id }) : undefined} />
         ))}
         {!isAdmin && !addMore && <FamilyUpcoming kids={children} />}
       </HideWhen>

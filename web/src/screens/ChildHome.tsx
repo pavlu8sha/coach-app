@@ -9,6 +9,7 @@ import { useHomeCards } from '../lib/homeCards';
 import PlayerCardImage from './PlayerCardImage';
 import PlayerProfile from './PlayerProfile';
 import { errMsg } from '../lib/coach';
+import HomeworkFamily, { useHomeworkForFamily } from './HomeworkFamily';
 import { tr } from '../i18n';
 
 export interface ChildPlayer { id: string; name: string; group: string | null }
@@ -61,6 +62,8 @@ export default function ChildHome({ player }: { player: ChildPlayer }) {
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const nav = useNav();
+  const homeworkOpen = Boolean(useSubEntry('hm.homework')); // домашние видеозадания (#265)
+  const homework = useHomeworkForFamily();
   const profileEntry = useSubEntry('ch.home.profile');
   const cardEntry = useSubEntry('ch.home.card');
   const { cards, isLoading, updatePhoto } = useHomeCards([player.id], reload);
@@ -80,6 +83,7 @@ export default function ChildHome({ player }: { player: ChildPlayer }) {
     return () => { live = false; };
   }, [player.id, reload]);
 
+  if (homeworkOpen) return <HomeworkFamily playerId={player.id} onBack={() => nav.back()} />;
   if (error) return <Failure title={tr('Не удалось загрузить данные')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   if (!t || t.playerId !== player.id) return <FamilyHomeSkeleton title={tr('Главная')} />;
   if (cardEntry && cards[player.id]) return <PlayerCardImage key={player.id} playerId={player.id} input={cards[player.id].input}
@@ -94,6 +98,7 @@ export default function ChildHome({ player }: { player: ChildPlayer }) {
         <section className="ks-card">
           <dl className="ks-home-kid-stats"><div><dt>{tr('Сыгранные матчи')}</dt><dd>{t.played}</dd></div><div><dt>{tr('Голы')}</dt><dd>{t.goals}</dd></div></dl>
         <AttendanceSeriesCard playerId={player.id} embedded />
+          {homework && <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} onClick={() => nav.push('hm.homework')}>{tr('Домашние задания')}</button>}
         </section>
       </div>
       <ChildUpcoming player={player.id}/>

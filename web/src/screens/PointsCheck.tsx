@@ -8,7 +8,7 @@ interface Drift { source_type: string; source_id: string; changes: number }
 interface Exc { kind: string; source_id: string; event_date: string; player_id?: string }
 interface Report { fix: boolean; checked: number; changes: number; drift: Drift[]; exceptions: Exc[] }
 
-const SOURCE: Record<string, string> = { group_session: tr('Групповое занятие'), individual: tr('Индивидуальное'), goalkeeper: tr('Вратарское'), extra: tr('Дополнительное'), match: tr('Матч'), series_bonus: tr('Серия') };
+const SOURCE: Record<string, string> = { group_session: tr('Групповое занятие'), individual: tr('Индивидуальное'), goalkeeper: tr('Вратарское'), extra: tr('Дополнительное'), match: tr('Матч'), series_bonus: tr('Серия'), homework: tr('Домашнее задание') };
 const KIND: Record<string, string> = {
   match_without_score: tr('Матч без счета: баллы не начислены'),
   ledger_without_group: tr('Начисление без группы'),

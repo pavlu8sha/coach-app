@@ -3,12 +3,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type
 import { tr } from '../i18n';
 import { fmtDate, type CoachGroup } from '../lib/coach';
 import { tbilisiToday } from '../lib/campAttention';
+import { loadHomeworkState } from '../lib/homework';
 import { supabase } from '../lib/supabase';
 import { clubChanged, loadToday, type TodayBlock, type TodayMatch, type TodayReport, type TodayReadScope } from '../lib/coachToday';
 import { TodayMutationScope } from '../lib/todayMutationScope';
 import { useNav, useNavState, useNavStore } from '../nav';
 import { ListRow, Pill, Segmented } from '../ui/components';
 import { BackNav } from '../ui/nav';
+import HomeworkStaff from './HomeworkStaff';
 import Sessions from './Sessions';
 import { CoachTodayMatch } from './CoachMatches';
 import './CoachToday.css';
@@ -136,6 +138,7 @@ export default function CoachToday({ groups, journalGroups = groups, isActorCurr
     ) : <Sessions groups={journalGroups} />}
     </OpenGate>
   </FocusFrame></TodayMutationScope.Provider>;
+  if (next?.screen === 'today.homework') return <FocusFrame><HomeworkStaff groups={groups} onBack={back} /></FocusFrame>;
   return <Dashboard groups={groups} anchor={anchor} isActorCurrent={isActorCurrent} clubId={clubId} onClubChanged={onClubChanged} readScope={readScope} />;
 }
 
@@ -154,6 +157,13 @@ function Dashboard({ groups, anchor, isActorCurrent, clubId, onClubChanged, read
   const pending = useBlock<Slot>('pending', revision, isActorCurrent, scope);
   const schedule = useBlock<Slot>('day', revision, isActorCurrent, scope);
   const match = useBlock<TodayMatch>(filter === 'club' ? 'club-match' : 'match', revision, isActorCurrent, scope);
+  // Домашние видеозадания (#265): строка есть, только если раздел доступен тренеру; сбой проверки ее просто не показывает
+  const [homework, setHomework] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    void loadHomeworkState().then(s => { if (live && isActorCurrent()) setHomework(s?.staff ? s.pending ?? 0 : null); });
+    return () => { live = false; };
+  }, [revision, isActorCurrent]);
   const main = useRef<HTMLElement>(null);
   const ready = [pending, schedule, match].every(block => block.settled);
   useEffect(() => {
@@ -252,6 +262,8 @@ function Dashboard({ groups, anchor, isActorCurrent, clubId, onClubChanged, read
         : <p className="muted">{pending.data?.assigned ? tr('Нет незакрытых занятий') : tr('Нет назначений для проверки')}</p>)}
       <button type="button" data-today-anchor="journal" className="ks-btn secondary" onClick={() => void journal('journal')}>{tr('Все отметки')}</button>
     </section>
+    {homework !== null && <div data-today-anchor="homework" style={{ marginTop: 12 }}><ListRow title={tr('Домашние задания')} sub={[homework ? tr('Видео на проверке: {n}', { n: homework }) : tr('Задания и проверка видео')]}
+      end={homework ? <Pill tone="warning">{homework}</Pill> : undefined} onClick={() => { if (!isActorCurrent()) return; anchor.current = 'homework'; nav.push('today.homework'); }} /></div>}
     <Segmented mode="filter" label={tr(clubId === undefined ? 'Тренировки и матчи' : 'Тренировки и матчи недели')} value={filter} onChange={value => { if (isActorCurrent()) setFilter(value); }}
       items={[{ value: 'mine', label: tr('Мои') }, { value: 'club', label: tr('Весь клуб') }]} />
     <section>

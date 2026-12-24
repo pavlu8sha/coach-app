@@ -71,6 +71,7 @@ order by 1;
 | `tg-auth` | `npx.cmd supabase@latest functions deploy tg-auth --no-verify-jwt --project-ref ypxbwhjsqkrciozdhajf` |
 | `tg-login` | `npx.cmd supabase@latest functions deploy tg-login --no-verify-jwt --project-ref ypxbwhjsqkrciozdhajf` |
 | `tg-notify` | `npx.cmd supabase@latest functions deploy tg-notify --no-verify-jwt --project-ref ypxbwhjsqkrciozdhajf` |
+| `homework-video` | `npx.cmd supabase@latest functions deploy homework-video --no-verify-jwt --project-ref ypxbwhjsqkrciozdhajf` |
 | `tg-bot` | `npx.cmd supabase@latest functions deploy tg-bot --no-verify-jwt --project-ref ypxbwhjsqkrciozdhajf` |
 | `club-export` | `npx.cmd supabase@latest functions deploy club-export --no-verify-jwt --project-ref ypxbwhjsqkrciozdhajf` (после миграции 0447; затем один раз `db/ops/club_export_cron.sql` в SQL Editor) |
 

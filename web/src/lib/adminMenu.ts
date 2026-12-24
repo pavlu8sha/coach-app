@@ -3,7 +3,7 @@ import { tr } from '../i18n';
 
 export type SectionId =
   | 'sessions' | 'players' | 'money' | 'cmatches' | 'clubevents' | 'requests' | 'ind' | 'extra' | 'schedule'
-  | 'equip' | 'camps' | 'photos' | 'content' | 'leads' | 'stats' | 'tlog' | 'points' | 'missed' | 'coaches'
+  | 'equip' | 'camps' | 'photos' | 'content' | 'leads' | 'stats' | 'tlog' | 'points' | 'missed' | 'homework' | 'coaches'
   | 'groups' | 'prices' | 'payinfo' | 'club' | 'pstart' | 'pcheck' | 'menu';
 
 /** shortLabel — подпись только для нижней панели (#718, N1); в «Еще», настройках меню и заголовках остается полный title. */
@@ -29,6 +29,7 @@ export const SECTIONS: Section[] = [
   { id: 'tlog', title: tr('Учет тренеров'), shortLabel: tr('Учет трен.'), sub: tr('Проведенные тренировки и часы по месяцам'), icon: 'clock', group: tr('Тренеры и игроки') },
   { id: 'points', title: tr('Баллы игроков'), shortLabel: tr('Баллы'), sub: tr('Ручные баллы, история, контакты родителей'), icon: 'star', group: tr('Тренеры и игроки') },
   { id: 'missed', title: tr('Давно не были'), shortLabel: tr('Не были'), sub: tr('Три пропуска подряд и больше, контакт родителя'), icon: 'user-minus', group: tr('Тренеры и игроки') },
+  { id: 'homework', title: tr('Домашние задания'), shortLabel: tr('Задания'), sub: tr('Видеозадания: библиотека, назначение, проверка'), icon: 'video', group: tr('Тренеры и игроки') },
   { id: 'coaches', title: tr('Тренеры'), sub: tr('Назначение групп тренерам'), icon: 'user-round-cog', group: tr('Тренеры и игроки') },
   { id: 'groups', title: tr('Группы'), sub: tr('Создать группу, площадка, есть ли абонемент'), icon: 'layers', group: tr('Настройки') },
   { id: 'prices', title: tr('Цены'), sub: tr('Абонемент и индивидуальные занятия по месяцам'), icon: 'tag', group: tr('Настройки') },
