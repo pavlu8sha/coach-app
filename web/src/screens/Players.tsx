@@ -11,6 +11,7 @@ import { createPlayerCardMemoScope, usePlayerMemoViewActive, type PlayerCardMemo
 import { useNav, useNavState } from '../nav';
 import { EmptyState, ListRow, Pill, SearchInput, type Tone } from '../ui/components';
 import { FilterSheet } from '../ui/FilterSheet';
+import StaffPlayerAvatar, { createStaffPhotoQueue } from '../ui/StaffPlayerAvatar';
 import { BackNav } from '../ui/nav';
 import { Failure, Loading } from './Message';
 import { paidInFull, tariffFor } from './MonthPayments';
@@ -110,6 +111,7 @@ export function VerifiedPlayers({ coverageBack }: { coverageBack?: () => void } 
 
 export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope } = {}) {
   const scopeActive = usePlayerMemoViewActive(memoScope);
+  const [photoQueue] = useState(createStaffPhotoQueue);
   const [players, setPlayers] = useState<Row[] | null>(null);
   const [hasJoinedColumn, setHasJoinedColumn] = useState(false); // 0251 применена: колонка players.joined_on читается
   const { sortGroups, groupByGroupName } = useGroupOrder();
@@ -335,6 +337,7 @@ export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope
                 <ListRow
                   key={p.id}
                   avatar={p.full_name}
+                  avatarContent={memoScope ? <StaffPlayerAvatar key={p.id} playerId={p.id} name={p.full_name} queue={photoQueue} isActive={scopeActive} /> : undefined}
                   title={p.full_name}
                   sub={[[p.external_id, p.birth_date ? tr('р. {x}', { x: fmtDate(p.birth_date) }) : null].filter(Boolean).join(' · ')].filter(Boolean)}
                   end={p.status !== 'active' ? <Pill tone={statusTone(p.status)}>{statusLabel(p.status)}</Pill> : <Pill tone={s.tone} dot>{s.label}</Pill>}
