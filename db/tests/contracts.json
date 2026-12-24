@@ -1,37 +1,40 @@
 {
   "contracts": {
-    "public.club_invite_create(text)": {
+    "public.club_export_begin()": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_club_self_create_test.sql",
-      "concurrency": "concurrency_club_self_create.sh"
+      "test": "rls_club_export_test.sql",
+      "concurrency": "concurrency_club_export.sh"
     },
-    "public.club_invite_list()": {
+    "public.club_export_section(uuid,text,integer)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_club_self_create_test.sql"
+      "test": "rls_club_export_test.sql"
     },
-    "public.club_invite_revoke(uuid)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_club_self_create_test.sql",
-      "concurrency": "concurrency_club_self_create.sh"
-    },
-    "public.club_invite_ok(text)": {
+    "public.club_export_finish(uuid,boolean)": {
       "roles": [
         "service_role"
       ],
-      "test": "rls_club_self_create_test.sql"
+      "test": "rls_club_export_test.sql",
+      "concurrency": "concurrency_club_export.sh"
     },
-    "public.club_self_create(text,text,uuid,bigint,text,jsonb)": {
+    "public.club_export_stale()": {
       "roles": [
         "service_role"
       ],
-      "test": "rls_club_self_create_test.sql",
-      "concurrency": "concurrency_club_self_create.sh"
+      "test": "rls_club_export_test.sql"
+    },
+    "public.club_export_removed(uuid[])": {
+      "roles": [
+        "service_role"
+      ],
+      "test": "rls_club_export_test.sql",
+      "concurrency": "concurrency_club_export.sh"
+    },
+    "public.club_exports": {
+      "test": "rls_club_export_test.sql"
     }
   },
   "exceptions": []
