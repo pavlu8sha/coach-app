@@ -47,7 +47,8 @@ select is(has_function_privilege(r, f, 'execute'), r = 'service_role', 'Г6: '||
 
 -- Г2, Г3
 set local role service_role;
-select is(club_guest_can_move(45700+n), n >= 21, '[public.club_guest_can_move(bigint)] direct, человек '||n) from generate_series(11,24) n;
+select is(club_guest_can_move(45721), true, '[public.club_guest_can_move(bigint)] direct');
+select is(club_guest_can_move(45700+n), n >= 21, 'Г2, Г3: человек '||n) from generate_series(11,24) n;
 select is(club_guest_can_move(t), false, 'Г2: неизвестный '||coalesce(t::text,'null')) from unnest(array[null,1]::bigint[]) t;
 select is(club_guest_can_move(45720), false, '[public.club_guest_can_move(bigint)] cross-club');
 reset role;
@@ -66,7 +67,8 @@ create function pg_temp.make(who int, link text, extra jsonb, zone text default 
 set local role service_role;
 
 -- Г3, Г6: отказы ничего не меняют
-select throws_ok(format($$select pg_temp.make(%s,'ok','{"move":true}')$$, n), '55000', 'user has club', '[public.club_self_create(text,text,uuid,bigint,text,jsonb)] cross-club '||n) from generate_series(11,20) n;
+select throws_ok(format($$select pg_temp.make(%s,'ok','{"move":true}')$$, n), '55000', 'user has club', 'Г3: отказ, человек '||n) from generate_series(11,19) n;
+select throws_ok($$select pg_temp.make(20,'ok','{"move":true}')$$, '55000', 'user has club', '[public.club_self_create(text,text,uuid,bigint,text,jsonb)] cross-club');
 select throws_ok(format($$select pg_temp.make(21,'ok',%L)$$, e), '55000', 'user has club', 'Г6: без подтверждения '||e) from unnest(array['{}','{"move":false}','{"move":"true"}','{"move":null}']) e;
 select throws_ok($$select pg_temp.make(21,'ok','{"move":true}','Mars/Base')$$, '22023', null, 'Г4: ошибка на середине');
 reset role;
@@ -93,9 +95,9 @@ select is((owner_me()->>'is_owner')::boolean, true, 'Г4: раздел «Вла�
 select is((select count(*) from users where club_id = '04570000-0000-0000-0000-000000000001'), 0::bigint, 'Г4: людей Kickstart не видит');
 select is((select count(*) from players where club_id = '04570000-0000-0000-0000-000000000001'), 0::bigint, 'Г4: игроков Kickstart не видит');
 reset role;
--- совсем новый человек по ссылке создает клуб как раньше, в том числе с лишним move
+-- совсем новый человек и прежний вызов без move создают клуб как раньше
 set local role service_role;
-select lives_ok($$select pg_temp.make(31,'old','{"move":true}')$$, 'К2: новый человек');
+select lives_ok($$select pg_temp.make(31,'old','{}')$$, '[public.club_self_create(text,text,uuid,bigint,text,jsonb)] legacy');
 reset role;
 select * from finish();
 rollback;
