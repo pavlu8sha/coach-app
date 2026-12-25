@@ -11,6 +11,7 @@ import { Failure, Loading } from './Message';
 import { AbsenceControl, absenceDate, useAbsenceDays } from './TrainingAbsence';
 import NoChildEmpty, { loadNoChildLink, type NoChildLink } from './NoChildEmpty';
 import { locale, tr } from '../i18n';
+import { upFirst } from '../lib/monthYear';
 
 interface Child {
   id: string;
@@ -60,7 +61,7 @@ const formatDate = (key: string) => dateFromKey(key).toLocaleDateString(locale()
 // Назад листаем до месяца первой отметки ребенка; если отметок нет, до начала сезона (сентябрь 2026): раньше расписание было другим.
 const MATCH_KIND_LABEL: Record<string, string> = { championship: tr('Матч чемпионата'), festival: tr('Матч фестиваля'), cup: tr('Матч кубка') };
 const SEASON_MONTH = new Date(2026, 8, 1);
-const upFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1); // textTransform: capitalize давал «Ноября 2026 Г.»: заглавной должна быть только первая буква
+// textTransform: capitalize давал «Ноября 2026 Г.»: заглавной должна быть только первая буква
 const formatMonth = (date: Date) => date.toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
 const formatTime = (time: string | null) => time ? time.slice(0, 5) : null;
 

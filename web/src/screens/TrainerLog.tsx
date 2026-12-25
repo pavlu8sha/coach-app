@@ -10,6 +10,7 @@ import { useNavState } from '../nav';
 import { tr } from '../i18n';
 import { splitCoaches as planCoaches, trainerLabel, useTrainerOptions } from '../lib/trainerOptions';
 import TrainerNamesError from '../ui/TrainerNamesError';
+import { monthYear } from '../lib/monthYear';
 
 interface Slot { weekday: number; starts_at: string; ends_at: string | null; location: string | null; coaches: string | null; kind: string; source_key: string | null; groups?: { name: string } | null }
 interface Log { id: string; held_on: string; coach: string; location: string | null; group_label: string; kind: string; starts_at: string | null; ends_at: string | null; hours: number | null; held: boolean }
@@ -19,11 +20,7 @@ const errText = (m: string) =>
   m.includes('date in the future') ? tr('Тренировку, которая еще не прошла, подтвердить нельзя.') : m.includes('coach already in') ? tr('Этот тренер уже записан на тренировку.') : m.includes('fields required') ? tr('Заполните все поля.') :
   m.includes('Could not find the function') || m.includes('tl_') ? tr('Функция еще не установлена в базе (миграция 0038).') : coachError(m);
 const monthIso = (iso: string) => iso.slice(0, 7);
-const monthName = (ym: string) => {
-  const [y, m] = ym.split('-').map(Number);
-  const s = new Date(y, m - 1, 1).toLocaleDateString('ru', { month: 'long', year: 'numeric' });
-  return s.charAt(0).toUpperCase() + s.slice(1);
-};
+const monthName = (iso: string) => monthYear(iso);
 // До применения миграции 0079 база отдает тренеру пустой журнал без ошибки, поэтому пустой экран объясняем.
 const EMPTY_HINT = tr(' Если тренировки были, а журнал пуст, доступ тренерам еще не открыт в базе (миграция 0079): сообщите администратору.');
 // Ключ импорта «день|время|группа»; у тренировки, добавленной в приложении, ключа нет: берем название группы.
