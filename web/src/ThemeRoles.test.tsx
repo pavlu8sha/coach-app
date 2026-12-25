@@ -14,6 +14,7 @@ const setup = (role: 'admin' | 'coach' | 'parent', linked = false) => {
 };
 const navButton = async (name: string | RegExp) =>
   within(await screen.findByRole('navigation', { name: /^(Разделы|Sections)$/ })).getByRole('button', { name });
+const openProfile = async () => fireEvent.click(await screen.findByRole('button', { name: /Мой профиль|My profile/ })); // тема тренера живет в профиле (#911, П3)
 const theme = async (label = 'Тема оформления') => within(await screen.findByRole('radiogroup', { name: label }));
 
 describe('личная тема в реальном интерфейсе приложения', () => {
@@ -59,6 +60,7 @@ describe('личная тема в реальном интерфейсе при�
     const groupItem = await navButton(/^(Группа|Group)$/);
     expect(groupItem.closest('nav')?.querySelectorAll('button')).toHaveLength(5);
     fireEvent.click(groupItem);
+    await openProfile();
     const picker = await theme('Appearance');
     expect(picker.getAllByRole('radio').map(radio => radio.closest('label')?.textContent)).toEqual(['Auto', 'Light', 'Dark']);
     fireEvent.click(picker.getByRole('radio', { name: 'Light' }));
@@ -70,13 +72,14 @@ describe('личная тема в реальном интерфейсе при�
     setup('coach', true);
     render(<App />);
     fireEvent.click(await navButton('Группа'));
+    await openProfile();
     fireEvent.click((await theme()).getByRole('radio', { name: 'Темная' }));
     fireEvent.click(screen.getByRole('button', { name: 'Кабинет родителя' }));
     fireEvent.click(await navButton('Профиль'));
     expect((await theme()).getByRole('radio', { name: 'Темная' })).toBeChecked();
     fireEvent.click((await theme()).getByRole('radio', { name: 'Светлая' }));
     fireEvent.click(screen.getByRole('button', { name: 'Вернуться к тренеру' }));
-    fireEvent.click(await navButton('Группа'));
+    fireEvent.click(await navButton('Группа')); // вкладка помнит открытый профиль
     expect((await theme()).getByRole('radio', { name: 'Светлая' })).toBeChecked();
     expect(html).toHaveAttribute('data-theme', 'light');
   });
@@ -92,6 +95,7 @@ describe('личная тема в реальном интерфейсе при�
     vi.stubGlobal('Telegram', { WebApp: app });
     render(<App />);
     fireEvent.click(await navButton('Группа'));
+    await openProfile();
     const picker = await theme();
     expect(picker.getByRole('radio', { name: 'Авто' })).toBeChecked();
     expect(html).toHaveAttribute('data-theme', 'dark');
