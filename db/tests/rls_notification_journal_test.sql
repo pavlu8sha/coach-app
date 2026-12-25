@@ -41,6 +41,8 @@ insert into notifications (id, user_id, kind, text, state, created_at, last_erro
   (pg_temp.k(206), pg_temp.k(17), 'lead', 'Ничей', 'failed', now() - interval '1 hour', null, null),
   (pg_temp.k(207), pg_temp.k(18), 'booking', 'До перехода', 'failed', now() - interval '1 hour', null, null),
   (pg_temp.k(208), pg_temp.k(14), 'bonus', 'Дошло', 'sent', now() - interval '1 hour', null, null);
+select is((select jsonb_agg(jsonb_build_array(n.club_id, n.player_ids, n.text) order by n.id) from notifications n where n.id in (pg_temp.k(204), pg_temp.k(208))),
+  jsonb_build_array(jsonb_build_array(pg_temp.k(2), array[pg_temp.k(32)], 'Про ребенка Б'), jsonb_build_array(pg_temp.k(1), null, 'Дошло')), 'Ж5: триггер ставит клуб и не меняет player_ids и текст');
 -- человек перешел в клуб Б уже после отправки
 update users set club_id = pg_temp.k(2) where id = pg_temp.k(18);
 
