@@ -74,6 +74,21 @@ export function startPayload(update) {
 }
 
 /**
+ * Адрес приложения для кнопок общего бота клубов: с отметкой app=clubs на заставке нет эмблемы KicksApp
+ * (docs/SHARED_BOT_SPLASH_ACCEPTANCE.md). Неверный адрес не трогаем.
+ * @param {string} appUrl
+ */
+export function clubsAppUrl(appUrl) {
+  try {
+    const u = new URL(appUrl);
+    u.searchParams.set('app', 'clubs');
+    return u.toString();
+  } catch {
+    return appUrl;
+  }
+}
+
+/**
  * @param {object} update  update от Telegram  @param {string} appUrl  адрес Mini App (https)
  * @param {ReturnType<typeof clubFromRow>} [club]  паспорт клуба (null — нейтральные тексты)
  * @param {{invite?: {bot: string, code: string} | null}} [opts]  приглашение в общий бот: «Открыть приложение» ведёт

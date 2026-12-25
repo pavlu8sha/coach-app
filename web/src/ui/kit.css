@@ -167,6 +167,7 @@ button.ks-row.selected { border-color: var(--ks-primary); box-shadow: 0 0 0 1px 
 
 /* Экран первой загрузки */
 .ks-splash { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: var(--ks-bg); color: var(--ks-text); font-family: var(--ks-font); }
+.ks-splash-name { font-size: 28px; line-height: 1.2; }
 .ks-splash img { width: 112px; height: 112px; border-radius: 25px; box-shadow: var(--ks-shadow); }
 /* Темная тема: эмблема на белом фоне (kickstart-kicksapp-dark), название есть на самой эмблеме; светлая тема: синяя плитка того же размера, без дублирующей подписи. Условия те же, что у токенов в tokens.css */
 .ks-splash .ks-logo-dark { display: none; }
