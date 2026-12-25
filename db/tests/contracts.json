@@ -1,10 +1,13 @@
 {
   "contracts": {
-    "public.request_link(uuid,text)": {
-      "roles": ["authenticated"],
-      "test": "rls_request_link_club_test.sql",
-      "concurrency": "concurrency_link_pending_limit_762.sh",
-      "legacy": true
+    "public.club_guest_can_move(bigint)": {
+      "roles": ["service_role"],
+      "test": "rls_guest_to_own_club_test.sql"
+    },
+    "public.club_self_create(text,text,uuid,bigint,text,jsonb)": {
+      "roles": ["service_role"],
+      "test": "rls_guest_to_own_club_test.sql",
+      "concurrency": "concurrency_club_self_create.sh"
     }
   },
   "exceptions": []

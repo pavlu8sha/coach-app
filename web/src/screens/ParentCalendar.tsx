@@ -3,6 +3,7 @@ import './ParentCalendar.css';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavState } from '../nav';
 import { canonicalLocation } from '../lib/branches';
+import { eventTitle } from '../lib/trainingTitle';
 import { tbilisiNow, trainingStarted } from '../lib/extraSessionPhase';
 import { loadMyChildren } from '../lib/myChildren';
 import { supabase } from '../lib/supabase';
@@ -358,11 +359,11 @@ export default function ParentCalendar({ heading = true, onOpenCamp }: { heading
               const Card = open ? 'button' : 'article';
               const away = absenceOf(event);
               return (
-                <Card key={event.event_id} {...(open ? { type: 'button' as const, onClick: open, 'aria-label': event.title } : {})}
+                <Card key={event.event_id} {...(open ? { type: 'button' as const, onClick: open, 'aria-label': eventTitle(event) } : {})}
                   className={open ? 'family-calendar-event family-calendar-open' : 'family-calendar-event'}>
                   <span className="family-calendar-row">
                     <span className="family-calendar-copy">
-                      <span className="family-calendar-name">{event.title}</span>
+                      <span className="family-calendar-name">{eventTitle(event)}</span>
                       <span className="family-calendar-meta">
                         {[event.event_type === 'camp' ? tr('Сбор') : event.event_type === 'club_event' ? tr('Мероприятие') : null,
                           eventTime(event), event.location ? canonicalLocation(event.location) : null].filter(Boolean).join(' · ') ||

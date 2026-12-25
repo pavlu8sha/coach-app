@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCall, classify } from '../../supabase/functions/tg-notify/notify-logic.js';
+import { buildCall, classify, clubsAppUrl } from '../../supabase/functions/tg-notify/notify-logic.js';
 
 test('сообщение уходит в нужный чат с кнопкой «Открыть приложение»', () => {
   const c = buildCall({ telegram_id: 123, text: 'Привет' }, 'https://app.example/');
@@ -72,4 +72,15 @@ test('link_reminder: кнопка «Привязать ребенка» с ?open
   const c = buildCall({ telegram_id: 1, text: 'x', kind: 'link_reminder' }, 'https://app.example/');
   assert.deepEqual(c.body.reply_markup.inline_keyboard, [[{ text: 'Привязать ребенка', web_app: { url: 'https://app.example/?open=link' } }]]);
   assert.equal(isBookingKind('link_reminder'), false);
+});
+
+test('З4: отметка общего бота сохраняется вместе с разделом', () => {
+  const app = clubsAppUrl('https://app.example/');
+  assert.equal(app, 'https://app.example/?app=clubs');
+  const url = kind => new URL(buildCall({ telegram_id: 1, text: 'x', kind }, app).body.reply_markup.inline_keyboard.at(-1)[0].web_app.url);
+  for (const [kind, open] of [['booking_open', 'booking'], ['link_reminder', 'link'], ['other', null]]) {
+    assert.equal(url(kind).searchParams.get('app'), 'clubs');
+    assert.equal(url(kind).searchParams.get('open'), open);
+  }
+  assert.equal(clubsAppUrl('не адрес'), 'не адрес');
 });

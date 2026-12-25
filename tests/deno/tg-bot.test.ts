@@ -312,6 +312,17 @@ Deno.test("tg-bot 1236 этап 2: общий бот — свой webhook, от�
       await shared({ message: { chat: { id: 5, type: "private" }, from: { id: 5 }, text: "/start club_nope" } });
       assert.deepEqual((telegram.state.calls[0].body?.reply_markup as { inline_keyboard: unknown }).inline_keyboard, [[{ text: "Далее ➡️", callback_data: "next" }]]);
     });
+    await t.step("З4: «Открыть приложение» без приглашения — отметка общего бота; у Kickstart адрес прежний", async () => {
+      const next = { callback_query: { id: "q", data: "next", from: { id: 5 }, message: { chat: { id: 5, type: "private" } } } };
+      const appUrl = () => (telegram.state.calls.at(-1)?.body?.reply_markup as { inline_keyboard: Array<Array<{ web_app?: { url: string } }>> })
+        .inline_keyboard.flat().find((b) => b.web_app)?.web_app?.url;
+      supa.reset(); telegram.reset();
+      await shared(next);
+      assert.equal(appUrl(), `${APP_URL}?app=clubs`);
+      telegram.reset();
+      await postJson(fn.url, next, { "x-telegram-bot-api-secret-token": WEBHOOK_SECRET });
+      assert.equal(appUrl(), APP_URL);
+    });
     await t.step("неверный секрет — 403, общий бот без всех трёх секретов не принимается", async () => {
       const r = await postJson(fn.url, update("/start"), { "x-telegram-bot-api-secret-token": "nope" });
       assert.equal(r.res.status, 403);

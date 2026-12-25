@@ -45,4 +45,14 @@ TOK=$({ echo "$OWNER"; echo "select 'tok=' || (club_invite_create('клуб')->>
 pair "$SERVICE" "club_self_create('conc_446_bot','new_$TOK','$N',4469912,'Новый','{\"title\":\"Клуб по ссылке 0446\",\"currency\":\"GEL\",\"time_zone\":\"Asia/Tbilisi\"}')" "$T/club"
 [ "$(q -c "select (select count(*) from club_profile where bot_username='conc_446_bot') || ':' || (select count(*) from users where telegram_id=4469912) || ':' || (select count(*) from owner_private.grants where user_id='$N' and role='owner')")" = 1:1:1 ] \
   && [ ! -s "$T/club.1" ] && grep -q 'club link inactive' "$T/club.2" && ok "К6: два одновременных запроса по одной ссылке создали один клуб" || bad "К6: клуб ($(cat "$T/club.1" "$T/club.2"))"
+# 0457 Г5: запрос на привязку, начатый раньше создания клуба, отменяет переход гостя Kickstart
+G=04460000-0000-0000-0000-00000000c013; P=04460000-0000-0000-0000-00000000c014
+q -c "insert into users (id, telegram_id, club_id, display_name) values ('$G', 4469913, '$C', 'Гость')" -c "insert into players (id, club_id, full_name, status) values ('$P', '$C', 'Ребенок 0457', 'active')"
+TOK=$({ echo "$OWNER"; echo "select 'tok=' || (club_invite_create('гость')->>'token');"; } | $PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" | sed -n 's/^tok=//p')
+echo "begin; insert into link_requests (user_id, player_id, consent_version, consent_given_at) select '$G', '$P', version, now() from consent_versions limit 1; select pg_sleep(1); commit;" | $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" >/dev/null 2>"$T/move.1" & R=$!
+sleep 0.4
+echo "$SERVICE select club_self_create('conc_446_bot','new_$TOK','$G',4469913,'Гость','{\"title\":\"Клуб гостя 0457\",\"currency\":\"GEL\",\"time_zone\":\"Asia/Tbilisi\",\"move\":true}');" | $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" >/dev/null 2>"$T/move.2" || true
+wait $R || true
+[ "$(q -c "select (select club_id = '$C' from users where id='$G') || ':' || (select count(*) from link_requests where user_id='$G') || ':' || (select count(*) from club_profile where title='Клуб гостя 0457')")" = true:1:0 ] \
+  && [ ! -s "$T/move.1" ] && grep -q 'user has club' "$T/move.2" && ok "Г5: запрос на привязку во время создания клуба отменяет переход" || bad "Г5: переход ($(cat "$T/move.1" "$T/move.2"))"
 exit $fail
