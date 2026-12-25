@@ -12,7 +12,7 @@
 
 ## 2. Общий бот
 1. @BotFather → `/newbot`: нейтральное имя, например «Football Club App», и адрес на `bot`. Токен сохранить у себя.
-2. @BotFather → `/mybots` → новый бот → Bot Settings → Configure Mini App → включить, адрес `https://coach-app-84b.pages.dev/`. Без этого ссылка-приглашение не откроет приложение.
+2. @BotFather → `/mybots` → новый бот → Bot Settings → Configure Mini App → включить, адрес `https://coach-app-84b.pages.dev/?app=clubs` (с отметкой `?app=clubs` на заставке нет эмблемы KicksApp). Без этого ссылка-приглашение не откроет приложение.
 3. Там же Menu Button: тот же адрес.
 4. Секреты (PowerShell; `<…>` заменить):
    ```powershell

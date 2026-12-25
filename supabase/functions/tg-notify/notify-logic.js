@@ -32,6 +32,21 @@ export function appUrlFor(kind, appUrl) {
 }
 
 /**
+ * Адрес приложения для кнопок общего бота клубов: с отметкой app=clubs на заставке нет эмблемы KicksApp
+ * (docs/SHARED_BOT_SPLASH_ACCEPTANCE.md). Неверный адрес не трогаем.
+ * @param {string} appUrl
+ */
+export function clubsAppUrl(appUrl) {
+  try {
+    const u = new URL(appUrl);
+    u.searchParams.set('app', 'clubs');
+    return u.toString();
+  } catch {
+    return appUrl;
+  }
+}
+
+/**
  * @param {{telegram_id: number|string, text: string, buttons?: {text: string, data: string}[][] | null, kind?: string | null}} n
  * @param {string} appUrl  адрес Mini App (https)
  * buttons — кнопки ответа (например, «Будет» / «Не будет» у матча, миграция 0137; «Записаться» у «Открыта запись», 0293):
@@ -83,9 +98,12 @@ export function notifyBotsFromEnv(get) {
   if (main) out.push({ name: botName(get('TELEGRAM_BOT_USERNAME')), token: main });
   const shared = String(get('TELEGRAM_SHARED_BOT_TOKEN') ?? '');
   const sharedName = botName(get('TELEGRAM_SHARED_BOT_USERNAME'));
-  if (shared && sharedName) out.push({ name: sharedName, token: shared });
+  if (shared && sharedName) out.push({ name: sharedName, token: shared, shared: true });
   return out;
 }
+
+/** Токен принадлежит общему боту клубов. */
+export const isSharedToken = (token, bots) => bots.some(b => b.shared === true && b.token === token);
 
 /** Выбирать ли бота по клубу получателя: только если у бота Kickstart задано имя (иначе всё как до этапа 2). */
 export const perClubBots = bots => bots.some(b => b.name);
