@@ -201,7 +201,7 @@ describe('Настройки клуба (#339)', () => {
     const section = await screen.findByRole('region', { name: 'Уведомления' });
     expect(within(section).getByRole('heading', { name: 'Кэмпы', level: 3 })).toBeInTheDocument();
     expect(within(section).getByRole('switch', { name: 'Включить уведомления' })).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getAllByRole('switch')).toHaveLength(11);
+    expect(screen.getAllByRole('switch')).toHaveLength(12);
     expect(within(section).getByRole('switch', { name: 'Включить уведомления о передаче наличных' })).toHaveAttribute('aria-checked', 'false');
     expect(within(section).queryByText(/Пока действует общая настройка/)).toBeNull();
     expect(fake.rpcCalls('club_setting_write')).toEqual([]);
@@ -401,6 +401,7 @@ describe('История настроек', () => {
     ['payments.thanks', 'Включить «Спасибо» за оплату', 'Спасибо за оплату абонемента'],
     ['camps.notify', 'Включить прочие уведомления по кэмпам', 'Прочие уведомления по кэмпам'],
     ['booking.notify', 'Включить уведомления о записи на занятия', 'Уведомления о записи на занятия'],
+    ['booking.weekend_reminder', 'Включить напоминание о местах на выходные', 'Напоминание о местах на выходные'],
     ['schedule.notify', 'Включить уведомления об изменении тренировки', 'Уведомления об изменении тренировки'],
     ['coach.notify_changes', 'Включить сообщения тренерам об изменениях', 'Тренерам: изменения расписания и матчей'],
     ['coach.notify_marks', 'Включить напоминание тренерам об отметках', 'Тренерам: напоминание об отметках'],
@@ -413,7 +414,7 @@ describe('История настроек', () => {
     render(<ClubSettings />);
     const section = await screen.findByRole('region', { name: 'Уведомления' });
     const switches = within(section).getAllByRole('switch');
-    expect(switches).toHaveLength(11);
+    expect(switches).toHaveLength(12);
     for (const sw of switches) expect(sw).toHaveAttribute('aria-checked', 'false');
     for (const h of ['Оплаты', 'Кэмпы', 'Передача наличных', 'Запись на занятия', 'Расписание', 'Тренеры', 'Экипировка'])
       expect(within(section).getByRole('heading', { name: h, level: 3 })).toBeInTheDocument();

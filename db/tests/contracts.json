@@ -1,56 +1,13 @@
 {
   "contracts": {
-    "public.coach_earnings(date)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_coach_earnings_test.sql"
-    },
-    "public.coach_earnings_access": {
-      "test": "rls_coach_earnings_test.sql"
-    },
-    "public.owner_coach_earnings_list()": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_coach_earnings_test.sql"
-    },
-    "public.owner_coach_earnings_set(uuid,integer,boolean)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_coach_earnings_test.sql",
-      "concurrency": "concurrency_coach_cabinet.sh",
-      "idempotent": true
-    },
-    "public.player_note_add(uuid,uuid,uuid,text)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_player_notes_test.sql",
-      "concurrency": "concurrency_coach_cabinet.sh",
-      "idempotent": true
-    },
-    "public.player_note_delete(uuid,uuid,uuid)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_player_notes_test.sql",
-      "concurrency": "concurrency_coach_cabinet.sh",
-      "idempotent": true
-    },
-    "public.player_notes": {
-      "test": "rls_player_notes_test.sql"
-    },
-    "public.player_notes_club(uuid,uuid)": {
+    "public.booking_weekend_remind(timestamp with time zone)": {
       "roles": [],
-      "test": "rls_player_notes_test.sql"
+      "test": "rls_weekend_places_reminder_test.sql"
     },
-    "public.player_notes_list(uuid,uuid)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_player_notes_test.sql"
+    "public.club_setting_history_key(text)": {
+      "roles": [],
+      "test": "rls_weekend_places_reminder_test.sql",
+      "legacy": true
     }
   },
   "exceptions": []
