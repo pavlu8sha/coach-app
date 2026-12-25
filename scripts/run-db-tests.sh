@@ -540,6 +540,8 @@ preflight_partial "без 0455" '0455_debt_notices' 0455_debt_notices
 preflight_partial "без 0454" '0454_request_link_club' 0454_request_link_club
 # 0456 (#1308, группа абонемента в разрезах владельца): без нее строка NOT_APPLIED, preflight не падает.
 preflight_partial "без 0456" '0456_income_sub_month_group' 0456_income_sub_month_group
+# 0460 (#1308, снимок филиала у записи на сбор): без нее строка NOT_APPLIED, preflight не падает.
+preflight_partial "без 0460" '0460_camp_branch_snapshot' 0460_camp_branch_snapshot
 preflight_partial "без 0365" '0365_guardian_coverage' 0365_guardian_coverage
 # 0369 (#893, отмененные матчи вне сводки): на базе без нее строка 0369 дает NOT_APPLIED, preflight не падает.
 preflight_partial "без 0369" '0369_match_stats_not_cancelled' 0369_match_stats_not_cancelled
@@ -1606,6 +1608,19 @@ echo "== rollback 0359 (db/ops/rollback-0359-club-profile.sql)"
 st359() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0359_club_profile" {print $3}'; }
 st360() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0360_club_profile_short_logo" {print $3}'; }
 st362() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0362_club_invite_login" {print $3}'; }
+# Откат 0460 (#1308, снимок филиала у сбора): триггер снят, разрезы как в 0456; 0456 остается APPLIED; повторное применение и тест проходят. Затем 0460 снимается перед остальными откатами.
+st460() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
+echo "== rollback 0460 (db/ops/rollback-0460-camp-branch-snapshot.sql)"
+if [ "$(st460 0460_camp_branch_snapshot)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0460-camp-branch-snapshot.sql >/dev/null 2>&1 \
+   && [ "$(st460 0460_camp_branch_snapshot)" = NOT_APPLIED ] && [ "$(st460 0456_income_sub_month_group)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0460_camp_branch_snapshot.sql >/dev/null 2>&1 \
+   && [ "$(st460 0460_camp_branch_snapshot)" = APPLIED ] && [ "$(st460 0456_income_sub_month_group)" = APPLIED ] \
+   && out460=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_camp_branch_snapshot_test.sql 2>&1) \
+   && ! printf '%s\n' "$out460" | grep -q '^not ok' && printf '%s\n' "$out460" | grep -q '^ok'; then
+  echo "ok - rollback 0460 снял триггер снимка и вернул разрезы 0456, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
+else echo "${out460:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0460 не отработал (0460=$(st460 0460_camp_branch_snapshot))"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0460-camp-branch-snapshot.sql >/dev/null 2>&1 || { echo "not ok - rollback 0460 перед остальными"; fail=1; }
 # Откат 0456 (#1308): разрезы владельца снова по текущей группе (тело 0243); 0243 остается APPLIED; повторное применение и тест проходят.
 st456() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
 echo "== rollback 0456 (db/ops/rollback-0456-income-sub-month-group.sql)"
