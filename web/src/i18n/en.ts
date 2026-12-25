@@ -3,6 +3,8 @@
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
  */
 export const EN: Record<string, string> = {
+  'Задолженности нет': 'No outstanding balance',
+  'На данный момент ничего к оплате': 'Nothing to pay at the moment',
   'Занятие изменилось или больше недоступно': 'The session has changed or is no longer available',
   'Перенос вместо {day}': 'Rescheduled from {day}',
   'Перенесено на {day} в {time}': 'Moved to {day} at {time}',

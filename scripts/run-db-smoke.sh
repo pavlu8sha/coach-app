@@ -121,7 +121,7 @@ tap() {
 }
 # Running preflight directly is not enough: the existing regression suite
 # stores the exact production query as a temporary VIEW on PostgreSQL.
-for suite in preflight_0176_test rls_definer_hardening_test rls_consent_claim_test rls_parent_calendar_match_invited_test rls_payment_history_guard_test; do
+for suite in preflight_0176_test rls_definer_hardening_test rls_consent_claim_test rls_parent_calendar_match_invited_test rls_payment_history_guard_test rls_parent_debt_status_test; do
   printf '%s: ' "$suite"
   tap "db/tests/$suite.sql"
 done
