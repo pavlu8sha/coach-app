@@ -92,6 +92,8 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
   for f in db/migrations/*.sql; do
     # 0351 validates its exact full predecessor; deliberately incomplete fixtures stop before it.
     # 0406 требует тела parent_dues из 0351, поэтому пропускается вместе с ней.
+    # 0453 использует канонические 0340/0349/0406: неполная база не является основанием для нулевого долга.
+    [ "$f" = db/migrations/0453_parent_debt_status.sql ] && continue
     [ "$f" = db/migrations/0406_guest_visit_waived_debt.sql ] && continue
     # 0436 вызывает функции 0422 и без нее отказывается.
     if [ "$f" = db/migrations/0436_session_move_expected.sql ] && [[ "$skip" =~ 0422_session_moved_unscheduled ]]; then continue; fi
@@ -2195,6 +2197,19 @@ if [ "$(st385 0449_player_photo_mask)" = APPLIED ] \
    && ! printf '%s\n' "$out449" | grep '^not ok' >/dev/null && printf '%s\n' "$out449" | grep '^ok' >/dev/null; then
   echo "ok - rollback 0449 убрал контуры, фото на месте, повторное применение дает APPLIED и тест проходит"
 else echo "${out449:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0449 не отработал"; fail=1; fi
+# 0453 — откат только подсказки, затем повторное применение.
+echo "== rollback 0453 (db/ops/rollback-0453-parent-debt-status.sql)"
+if [ "$(st385 0453_parent_debt_status)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb385" -f db/ops/rollback-0453-parent-debt-status.sql >/dev/null 2>&1 \
+   && [ "$(st385 0453_parent_debt_status)" = NOT_APPLIED ] \
+   && [ "$(st385 0406_guest_visit_waived_debt)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb385" -f db/migrations/0453_parent_debt_status.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb385" -f db/migrations/0453_parent_debt_status.sql >/dev/null 2>&1 \
+   && [ "$(st385 0453_parent_debt_status)" = APPLIED ] \
+   && out451=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$rb385" -f db/tests/rls_parent_debt_status_test.sql 2>&1) \
+   && ! printf '%s\n' "$out451" | grep '^not ok' >/dev/null && printf '%s\n' "$out451" | grep '^ok' >/dev/null; then
+  echo "ok - rollback 0453 убрал только подсказку, повторное применение дает APPLIED и тест проходит"
+else echo "${out451:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0453 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb385"
 # 0390 («Не придем»): на базе без неё строка NOT_APPLIED; откат убирает функции, но оставляет предупреждения; повторное применение дает APPLIED.
 preflight_partial "без 0412" '0412_parent_history_opening_balance' 0412_parent_history_opening_balance
