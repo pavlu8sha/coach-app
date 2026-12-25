@@ -4,7 +4,7 @@
  */
 export const EN: Record<string, string> = {
   'Задолженности нет': 'No outstanding balance',
-  'На данный момент ничего к оплате': 'Nothing to pay at the moment',
+  'Сейчас оплачивать ничего не нужно': 'Nothing to pay at the moment',
   'Занятие изменилось или больше недоступно': 'The session has changed or is no longer available',
   'Перенос вместо {day}': 'Rescheduled from {day}',
   'Перенесено на {day} в {time}': 'Moved to {day} at {time}',
@@ -5016,6 +5016,12 @@ export const EN: Record<string, string> = {
   'Срок вышел': 'Expired',
   'Действует до {d}': 'Valid until {d}',
   'Создана {d}': 'Created {d}',
+  'Новая ссылка': 'New link',
+  'Новая ссылка: {x}': 'New link: {x}',
+  'Сделать новую ссылку?': 'Create a new link?',
+  'Сделать новую': 'Create new',
+  'Прежняя ссылка перестанет работать. Отправьте человеку новую.': 'The previous link will stop working. Send the person the new one.',
+  'Прежняя ссылка отозвана, а новая не создалась.': 'The previous link was revoked, but the new one was not created.',
   'Отозвать ссылку: {x}': 'Revoke link: {x}',
   'Не удалось создать клуб. Попробуйте еще раз, а если не поможет, закройте приложение и откройте ссылку заново.': 'Could not create the club. Try again, and if that does not help, close the app and open the link again.',
   'Валюта': 'Currency',
@@ -5230,4 +5236,11 @@ export const EN: Record<string, string> = {
   'Уже началась': 'Already started',
   'В клубе не задана цена разового визита. Администратор задает ее в «Настройках клуба».': 'The club has no single visit price set. The administrator sets it in “Club settings”.',
   'Игроку, отмеченному в матче чемпионата или фестиваля, но не входящему в заявку события, при сохранении матча назначается этот взнос.': 'A player marked in a championship or festival match who is not on the event roster is charged this fee when the match is saved.',
+  'Тренировка по расписанию': 'Scheduled training',
+  'Перенесенная тренировка': 'Rescheduled training',
+  'Перенесенная тренировка (вместо {x})': 'Rescheduled training (instead of {x})',
+  'Тренировка перенесена на {x}': 'Training moved to {x}',
+  'Тренировка отменена': 'Training cancelled',
+  '{title}, время изменено (обычно {time})': '{title}, time changed (usually {time})',
+  '{title}, место изменено': '{title}, venue changed',
 };
