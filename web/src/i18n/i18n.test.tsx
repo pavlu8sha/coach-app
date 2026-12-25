@@ -355,9 +355,9 @@ describe('экран на английском', () => {
     const csv = equipmentCsv([{ id: '1', ordered_on: '2026-12-01', number: null, location: null, players: { full_name: 'A B' }, equipment_order_lines: [{ kit: 'x', size: null, quantity: 1 }] }], '');
     expect(csv.split('\r\n')[0]).toBe('\ufeffдата заказа;номер;игрок;группа;локация;вещь;размер;количество;id заказа');
   });
-  it('Я11: у тренера переключатель языка стоит на вкладке «Группа»', async () => {
-    const { default: GroupSrc } = await import('../screens/Group?raw');
-    expect(GroupSrc).toMatch(/\{notify && <LangSwitch \/>\}/);
+  it('Я11: у тренера переключатель языка стоит в «Мой профиль»', async () => {
+    const { default: ProfileSrc } = await import('../screens/CoachProfile?raw');
+    expect(ProfileSrc).toMatch(/<LangSwitch \/>/);
   });
 
   it('Я12: у администратора переключатель языка стоит в «Еще»', async () => {

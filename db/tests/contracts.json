@@ -1,21 +1,57 @@
 {
   "contracts": {
-    "public.debt_notice_log()": {
-      "roles": ["authenticated"],
-      "test": "rls_debt_notices_test.sql"
+    "public.coach_earnings(date)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_coach_earnings_test.sql"
     },
-    "public.debt_notice_preview(text[],uuid[],text[],text)": {
-      "roles": ["authenticated"],
-      "test": "rls_debt_notices_test.sql"
+    "public.coach_earnings_access": {
+      "test": "rls_coach_earnings_test.sql"
     },
-    "public.debt_notice_send(text[],uuid[],text[],text,uuid[],uuid)": {
-      "roles": ["authenticated"],
-      "test": "rls_debt_notices_test.sql",
-      "concurrency": "concurrency_debt_notices.sh",
+    "public.owner_coach_earnings_list()": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_coach_earnings_test.sql"
+    },
+    "public.owner_coach_earnings_set(uuid,integer,boolean)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_coach_earnings_test.sql",
+      "concurrency": "concurrency_coach_cabinet.sh",
       "idempotent": true
     },
-    "public.debt_reminder_recipients": { "test": "rls_debt_notices_test.sql" },
-    "public.debt_reminders": { "test": "rls_debt_notices_test.sql" }
+    "public.player_note_add(uuid,uuid,uuid,text)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_player_notes_test.sql",
+      "concurrency": "concurrency_coach_cabinet.sh",
+      "idempotent": true
+    },
+    "public.player_note_delete(uuid,uuid,uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_player_notes_test.sql",
+      "concurrency": "concurrency_coach_cabinet.sh",
+      "idempotent": true
+    },
+    "public.player_notes": {
+      "test": "rls_player_notes_test.sql"
+    },
+    "public.player_notes_club(uuid,uuid)": {
+      "roles": [],
+      "test": "rls_player_notes_test.sql"
+    },
+    "public.player_notes_list(uuid,uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_player_notes_test.sql"
+    }
   },
   "exceptions": []
 }
