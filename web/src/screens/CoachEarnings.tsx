@@ -56,13 +56,13 @@ export default function CoachEarnings({ back }: { back: () => void }) {
           <div className="ks-card"><b>{money(data.paid)}</b><span>{tr('Выплачено в этом месяце')}</span></div>
         </div>
         <p className="muted note">{tr('Начисления появляются после расчета владельца клуба. Если что-то не сходится, напишите ему.')}</p>
-        <h2>{tr('Начисления')}</h2>
+        <h2 className="ks-sub">{tr('Начисления')}</h2>
         {data.accruals.length === 0 && <p className="muted">{tr('Начислений за месяц нет.')}</p>}
         {data.accruals.map((a, i) => (
           <ListRow key={i} title={[a.day && fmtShort(a.day), a.title].filter(Boolean).join(' · ') || salaryKindName(a.kind)}
             sub={a.day || a.title ? [salaryKindName(a.kind)] : undefined} end={<b>{money(a.amount)}</b>} />
         ))}
-        <h2>{tr('Выплаты')}</h2>
+        <h2 className="ks-sub">{tr('Выплаты')}</h2>
         {data.payments.length === 0 && <p className="muted">{tr('Выплат за месяц нет.')}</p>}
         {data.payments.map((p, i) => (
           <ListRow key={i} title={fmtShort(p.day)} sub={[[tr(p.method), p.period ? tr('за {month}', { month: monthInText(p.period) }) : tr('аванс')].join(' · ')]} end={<b>{money(p.amount)}</b>} />
