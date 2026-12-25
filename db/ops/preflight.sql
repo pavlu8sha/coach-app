@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0457 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0464 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1910,6 +1910,11 @@ with m(migration, applied) as (values
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
   )),
+  ('0464_weekend_places_reminder', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.booking_weekend_remind(timestamptz)') and p.prosecdef and p.proconfig = array['search_path=""']
+        and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_setting_history_key(text)') and position('booking.weekend_reminder' in p.prosrc) > 0)
+  ), false)),
   ('0457_guest_to_own_club', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_guest_can_move(bigint)') and p.prosecdef and p.proconfig = array['search_path=""']
         and has_function_privilege('service_role', p.oid, 'execute') and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
