@@ -28,6 +28,10 @@ function setup(opts: { enabled?: boolean; orders?: ParentOrder[]; kids?: typeof 
 }
 const pick = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const openCreate = async () => { render(<ParentEquipment onBack={() => {}} />); fireEvent.click(await screen.findByRole('button', { name: 'Заказать экипировку' })); await screen.findByRole('form', { name: 'Новый заказ' }); };
+const confirmCreate = () => {
+  const review = screen.getByRole('dialog', { name: 'Подтверждение' });
+  fireEvent.click(within(review).getByRole('button', { name: 'Подтвердить' }));
+};
 
 describe('Р1. Видимость кнопок', () => {
   it('«Заказать экипировку» только при включенном приеме и наличии ребенка', async () => {
@@ -207,11 +211,73 @@ it('выбор по фото в двух секциях отправляет к�
   expect(screen.getByRole('form')).toHaveTextContent('370 ₾');
   fake.rpc.eq_parent_create_batch = () => ({ orders: [], duplicate: false });
   fireEvent.click(screen.getByRole('button', { name: 'Оформить заказ' }));
+  confirmCreate();
   await screen.findByText('Заказы оформлены');
   expect(fake.rpcCalls('eq_parent_create_batch')).toEqual([{ req: expect.stringMatching(UUID), items: [
     { player_id: 'p2', lines: [{ kit: 'Игровая форма', size: 'M', quantity: 1 }], inscription: '', number: '' },
     { player_id: 'p1', lines: [{ kit: 'Дождевик', size: 'L', quantity: 2 }], inscription: '', number: '' },
   ] }]);
+});
+
+it('review of both children is read-only; Back retains entries and a second review shows updated total', async () => {
+  setup({ kids: kids2 });
+  await openCreate();
+  pick('Позиция 1', 'Игровая форма'); pick('Размер 1', 'M');
+  fireEvent.change(screen.getByLabelText('Надпись'), { target: { value: 'Demo lettering' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Добавить еще ребенка' }));
+  pick('Боря: Позиция 1', 'Дождевик'); pick('Боря: Размер 1', 'L'); pick('Боря: Количество 1', '2');
+  fireEvent.change(screen.getByLabelText('Боря: Номер'), { target: { value: '8' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Оформить заказ' }));
+  let review = screen.getByRole('dialog', { name: 'Подтверждение' });
+  const first = within(review).getByRole('region', { name: 'Аня' });
+  const second = within(review).getByRole('region', { name: 'Боря' });
+  expect(first).toHaveTextContent('Размер: M');
+  expect(first).toHaveTextContent('Demo lettering');
+  const photo = first.querySelector('img')!;
+  expect(photo).toHaveAttribute('src', '/img/kit-game.jpg');
+  fireEvent.error(photo);
+  expect(first.querySelector('img')).toBeNull();
+  expect(first.querySelector('.ks-shop-photo svg')).not.toBeNull();
+  expect(second).toHaveTextContent('Количество: 2');
+  expect(second).toHaveTextContent('Номер: 8');
+  expect(review).toHaveTextContent('370 ₾');
+  expect(review).toHaveTextContent('Скидку за комплект посчитает клуб.');
+  expect(fake.rpcCalls('eq_parent_create_batch')).toHaveLength(0);
+  fireEvent.click(within(review).getByRole('button', { name: 'Назад' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByLabelText('Размер 1')).toHaveValue('M');
+  expect(screen.getByLabelText('Надпись')).toHaveValue('Demo lettering');
+  expect(screen.getByLabelText('Боря: Количество 1')).toHaveValue('2');
+  expect(screen.getByLabelText('Боря: Номер')).toHaveValue('8');
+  pick('Боря: Количество 1', '3');
+  fireEvent.click(screen.getByRole('button', { name: 'Оформить заказ' }));
+  review = screen.getByRole('dialog', { name: 'Подтверждение' });
+  expect(review).toHaveTextContent('480 ₾');
+  expect(review).not.toHaveTextContent('370 ₾');
+  expect(fake.rpcCalls('eq_parent_create_batch')).toHaveLength(0);
+  fake.rpc.eq_parent_create_batch = () => ({ orders: [], duplicate: false });
+  confirmCreate();
+  await screen.findByText('Заказы оформлены');
+  expect(fake.rpcCalls('eq_parent_create_batch')).toHaveLength(1);
+  expect(fake.rpcCalls('eq_parent_create_batch')[0].items[1].lines[0]).toMatchObject({ size: 'L', quantity: 3 });
+});
+
+it('unknown equipment gets a neutral placeholder, one-size and quantity remain readable in review', async () => {
+  setup();
+  fake.db.equipment_catalog = [{ kit: 'Demo custom item', price: 20, valid_from: '2026-01-01' }];
+  fake.rpc.eq_kit_sizes = () => [{ kit: 'Demo custom item', size: 'Единый', sort: 1 }];
+  await openCreate();
+  pick('Позиция 1', 'Demo custom item'); pick('Количество 1', '2');
+  fireEvent.click(screen.getByRole('button', { name: 'Оформить заказ' }));
+  const review = screen.getByRole('dialog', { name: 'Подтверждение' });
+  expect(review).toHaveTextContent('Один размер для всех');
+  expect(review).toHaveTextContent('Количество: 2');
+  expect(review).toHaveTextContent('40 ₾');
+  expect(review.querySelector('.ks-shop-photo svg')).not.toBeNull();
+  expect(review.querySelector('img')).toBeNull();
+  expect(fake.rpcCalls('eq_parent_create_order')).toHaveLength(0);
+  fireEvent.click(within(review).getByRole('button', { name: 'Назад' }));
+  expect(screen.getByLabelText('Количество 1')).toHaveValue('2');
 });
 
 describe('Р2–Р4, Р7. Создание заказа', () => {
@@ -234,6 +300,7 @@ describe('Р2–Р4, Р7. Создание заказа', () => {
     expect(screen.getByRole('form')).toHaveTextContent('300 ₾');
     fake.rpc.eq_parent_create_order = () => { st.orders = [order()]; return { order_id: 'o1', location_missing: false, duplicate: false }; };
     fireEvent.click(submit);
+    confirmCreate();
     expect(await screen.findByText('Заказ оформлен')).toBeInTheDocument();
     const calls = fake.rpcCalls('eq_parent_create_order');
     expect(calls).toHaveLength(1);
@@ -252,10 +319,12 @@ describe('Р2–Р4, Р7. Создание заказа', () => {
     pick('Позиция 1', 'Дождевик'); pick('Размер 1', 'L');
     fake.rpc.eq_parent_create_order = () => ({ error: { message: 'Failed to fetch' } });
     fireEvent.click(screen.getByRole('button', { name: 'Оформить заказ' }));
+    confirmCreate();
     expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось отправить, повторите');
     expect((screen.getByLabelText('Размер 1') as HTMLSelectElement).value).toBe('L');
     fake.rpc.eq_parent_create_order = () => ({ order_id: 'o1', location_missing: false, duplicate: true });
     fireEvent.click(screen.getByRole('button', { name: 'Оформить заказ' }));
+    confirmCreate();
     expect(await screen.findByText('Заказ оформлен')).toBeInTheDocument();
     const [a, b] = fake.rpcCalls('eq_parent_create_order');
     expect(a.req).toBe(b.req);
@@ -263,6 +332,7 @@ describe('Р2–Р4, Р7. Создание заказа', () => {
     await screen.findByRole('form', { name: 'Новый заказ' });
     pick('Позиция 1', 'Дождевик'); pick('Размер 1', 'L');
     fireEvent.click(screen.getByRole('button', { name: 'Оформить заказ' }));
+    confirmCreate();
     await waitFor(() => expect(fake.rpcCalls('eq_parent_create_order')).toHaveLength(3));
     expect(fake.rpcCalls('eq_parent_create_order')[2].req).not.toBe(a.req);
   });
@@ -275,7 +345,10 @@ describe('Р2–Р4, Р7. Создание заказа', () => {
     const gate = new Promise<void>(r => { release = r; });
     fake.rpc.eq_parent_create_order = async () => { await gate; return { order_id: 'o1', duplicate: false }; };
     const btn = screen.getByRole('button', { name: 'Оформить заказ' });
-    fireEvent.click(btn); fireEvent.click(btn);
+    fireEvent.click(btn);
+    const confirm = within(screen.getByRole('dialog', { name: 'Подтверждение' })).getByRole('button', { name: 'Подтвердить' });
+    expect(fake.rpcCalls('eq_parent_create_order')).toHaveLength(0);
+    fireEvent.click(confirm); fireEvent.click(confirm);
     await waitFor(() => expect(btn).toBeDisabled());
     release();
     await screen.findByText('Заказ оформлен');
@@ -289,6 +362,7 @@ describe('Р2–Р4, Р7. Создание заказа', () => {
     pick('Позиция 1', 'Дождевик'); pick('Размер 1', 'L');
     fake.rpc.eq_parent_create_order = () => ({ order_id: 'o1', duplicate: false });
     fireEvent.click(screen.getByRole('button', { name: 'Оформить заказ' }));
+    confirmCreate();
     await screen.findByText('Заказ оформлен');
     expect(fake.rpcCalls('eq_parent_create_order')[0].p).toBe('p2');
   });
@@ -319,6 +393,7 @@ describe('Р2–Р4, Р7. Создание заказа', () => {
     for (const [message, code, re] of cases) {
       fake.rpc.eq_parent_create_order = () => ({ error: { message, code } });
       fireEvent.click(screen.getByRole('button', { name: 'Оформить заказ' }));
+      confirmCreate();
       const alert = await screen.findByRole('alert');
       await waitFor(() => expect(alert).toHaveTextContent(re));
       expect(alert.textContent).not.toContain(message === 'forbidden' || message === 'parent order disabled' ? 'zzz' : message);

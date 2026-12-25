@@ -24,7 +24,10 @@ const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =
 
 // Лимиты (счётчики в таблице rate_limits, функция rate_limit_hit — миграция 0016).
 const PER_USER = { max: 10, seconds: 600 };   // входов с одного Telegram-аккаунта за 10 минут
-const NEW_USERS = { max: 30, seconds: 3600 }; // новых аккаунтов во всём клубе за час
+// Новые люди считаются отдельно по каждому клубу (docs/FIRST_CLUB_LIMITS_ACCEPTANCE.md): рассылка ссылки в одном клубе не закрывает вход другим.
+const NEW_USERS = { max: 30, seconds: 3600 };         // бот Kickstart: открыт без ссылки; ключ общий с tg-login
+const NEW_USERS_INVITED = { max: 120, seconds: 3600 }; // общий бот: войти можно только по ссылке клуба
+const NEW_CLUBS = { max: 30, seconds: 3600 };         // создание клубов по одноразовым ссылкам
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return json(null, 204);
@@ -83,7 +86,7 @@ async function handle(req: Request): Promise<Response> {
     if (ok.error) return ok.error.code === 'PGRST202' ? json({ error: 'no_club_invite' }, 403) : json({ error: 'login_club', detail: ok.error.message }, 500);
     if (ok.data !== true) return json({ error: 'club_link_inactive' }, 403);
     if (!newClub) return json({ error: 'create_club' }, 403);
-    if (!(await hit('new_users', NEW_USERS))) return json({ error: 'rate_limited' }, 429, { 'Retry-After': String(NEW_USERS.seconds) });
+    if (!(await hit('new_clubs', NEW_CLUBS))) return json({ error: 'rate_limited' }, 429, { 'Retry-After': String(NEW_CLUBS.seconds) });
     const auth = await openAuth();
     if (auth instanceof Response) return auth;
     const { title, short_title = null, currency, time_zone } = newClub;
@@ -111,7 +114,8 @@ async function handle(req: Request): Promise<Response> {
       return json({ error: got.error ?? 'no_club_invite' }, 403);
     }
   }
-  if (!known.data && !(await hit('new_users', NEW_USERS))) return json({ error: 'rate_limited' }, 429, { 'Retry-After': String(NEW_USERS.seconds) });
+  const newUsers = v.shared ? NEW_USERS_INVITED : NEW_USERS;
+  if (!known.data && !(await hit(club ? `new_users:${club}` : 'new_users', newUsers))) return json({ error: 'rate_limited' }, 429, { 'Retry-After': String(newUsers.seconds) });
 
   const auth = await openAuth();
   if (auth instanceof Response) return auth;

@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0453 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0455 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -685,8 +685,8 @@ with m(migration, applied) as (values
                 and conname = 'debt_reminder_recipients_reason_check' and pg_get_constraintdef(oid) like '%no_access%')
   ), false)),
   ('0437_subscription_thanks', coalesce((
-    to_regclass('owner_private.subscription_thanks') is not null
-    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('owner_private.subscription_thanks_event()') and p.prosecdef and p.proconfig = array['search_path=""']
+    to_regclass('public.subscription_thanks') is not null
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.subscription_thanks_event()') and p.prosecdef and p.proconfig = array['search_path=""']
       and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
     and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.payments') and tgname = 'subscription_thanks_ins' and tgdeferrable and tginitdeferred)
     and (select count(*) from pg_trigger where tgrelid = to_regclass('public.club_settings') and tgname in ('subscription_thanks_off_set', 'subscription_thanks_off_del')) = 2
@@ -1679,6 +1679,12 @@ with m(migration, applied) as (values
         and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
         and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute'))
   ), false)),
+  ('0452_coach_notify', coalesce((
+    to_regclass('public.coach_notice_events') is not null
+    and (select count(*) from pg_trigger t where t.tgname in ('coach_notify_slot', 'coach_notify_move', 'coach_notify_match', 'coach_notify_flush') and not t.tgisinternal and t.tgenabled = 'O') = 4
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.coach_marks_remind(timestamptz)') and p.prosecdef and not has_function_privilege('authenticated', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_setting_history_key(text)') and position('coach.notify_changes' in p.prosrc) > 0 and position('coach.notify_marks' in p.prosrc) > 0)
+  ), false)),
   ('0411_coach_squad_read', coalesce((
     exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.coach_squad(uuid,uuid)')
       and (select pg_catalog.count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='coach_squad')=1
@@ -1904,6 +1910,21 @@ with m(migration, applied) as (values
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
   )),
+  ('0455_debt_notices', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.debt_notice_preview(text[],uuid[],text[],text)'),
+          to_regprocedure('public.debt_notice_send(text[],uuid[],text[],text,uuid[],uuid)'), to_regprocedure('public.debt_notice_log()'))
+        and p.prosecdef and p.proconfig = array['search_path=""']
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 3
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.debt_notice_plan(uuid,text[],uuid[],text[],text)') and not has_function_privilege('authenticated', p.oid, 'execute'))
+    and exists (select 1 from pg_constraint k where k.conrelid = to_regclass('public.debt_reminders') and k.conname = 'debt_reminders_scope_check')
+    and exists (select 1 from pg_attribute a where a.attrelid = to_regclass('public.debt_reminder_recipients') and a.attname = 'debt_keys' and not a.attisdropped)
+  ), false)),
+  ('0454_request_link_club', coalesce((
+    select p.prosecdef and p.proconfig = array['search_path=""'] and position('club_id = public.my_club()' in p.prosrc) > 0
+        and position('link_pending_limit' in p.prosrc) > 0
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
+      from pg_proc p where p.oid = to_regprocedure('public.request_link(uuid,text)')
+  ), false)),
   ('0451_new_club_fixes', coalesce((
     (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.guest_visit_fee(uuid)'), to_regprocedure('public.own_visit_fee(uuid)'))
         and position('visit price not set' in p.prosrc) > 0) = 2
