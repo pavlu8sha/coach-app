@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0466 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0467 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1910,6 +1910,14 @@ with m(migration, applied) as (values
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
   )),
+  ('0467_order_branch_snapshot', coalesce((
+    select p.prosecdef and p.proconfig = array['search_path=""'] and position('branch_snap_at' in p.prosrc) > 0
+        and exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.equipment_orders') and t.tgname = 'equipment_orders_branch_snap'
+          and t.tgfoid = to_regprocedure('public.equipment_order_branch_snap()') and t.tgenabled = 'O' and not t.tgisinternal)
+        and exists (select 1 from pg_proc f where f.oid = to_regprocedure('owner_private.income_dims(uuid[],date,date)') and position('eo.branch_snap_at' in f.prosrc) > 0)
+        and not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r where has_function_privilege(r, p.oid, 'execute'))
+      from pg_proc p where p.oid = to_regprocedure('public.equipment_order_branch_snap()')
+  ), false)),
   ('0466_event_branch_snapshot', coalesce((
     select p.prosecdef and p.proconfig = array['search_path=""'] and position('branch_snap_at' in p.prosrc) > 0
         and exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.club_event_participants') and t.tgname = 'club_event_participants_branch_snap'
