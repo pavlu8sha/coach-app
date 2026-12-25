@@ -53,7 +53,7 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         -- 0448: неделя тренера, только чтение расписания своего клуба (без пользователя отказ 42501).
         ('public.coach_week(uuid,boolean)'),
         ('public.coach_squad(uuid,uuid)'),
-        -- 0457: только свои суммы и только после разрешения владельца; list и set только владельцу клуба.
+        -- 0459: только свои суммы и только после разрешения владельца; list и set только владельцу клуба.
         ('public.coach_earnings(date)'), ('public.owner_coach_earnings_list()'), ('public.owner_coach_earnings_set(uuid,integer,boolean)'),
         -- 0458: каждая проверяет player_notes_club (действующий тренер группы игрока), иначе 42501.
         ('public.player_notes_list(uuid,uuid)'), ('public.player_note_add(uuid,uuid,uuid,text)'), ('public.player_note_delete(uuid,uuid,uuid)'),

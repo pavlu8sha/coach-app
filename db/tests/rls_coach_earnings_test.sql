@@ -1,8 +1,8 @@
--- pgTAP 0457 (#911): заработок тренера. Условия: docs/acceptance/coach-profile-earnings-notes-911.md, З1–З7. Два вымышленных клуба.
+-- pgTAP 0459 (#911): заработок тренера. Условия: docs/acceptance/coach-profile-earnings-notes-911.md, З1–З7. Два вымышленных клуба.
 begin;
 create extension if not exists pgtap;
 select no_plan();
-create or replace function pg_temp.u(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0457-' || lpad(n::text, 12, '0'))::uuid $$;
+create or replace function pg_temp.u(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0459-' || lpad(n::text, 12, '0'))::uuid $$;
 create or replace function pg_temp.login(n int) returns void language plpgsql as $$
 begin
   perform set_config('role', 'authenticated', true);

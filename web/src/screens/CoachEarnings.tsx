@@ -21,7 +21,7 @@ const monthsOf = (d: Earnings) => {
   return [...new Set([...out, d.month])].sort().reverse();
 };
 
-/** Заработок самого тренера (0457). Чей он и открыт ли, решает сервер по сессии; экран передает только месяц. */
+/** Заработок самого тренера (0459). Чей он и открыт ли, решает сервер по сессии; экран передает только месяц. */
 export default function CoachEarnings({ back }: { back: () => void }) {
   const [month, setMonth] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);

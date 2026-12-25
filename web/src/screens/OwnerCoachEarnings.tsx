@@ -5,7 +5,7 @@ import { ListRow, SwitchRow } from '../ui/components';
 
 type Coach = { id: string; revision: number; name: string; staff: string | null; account: string | null; on: boolean };
 
-/** Кому из тренеров владелец показывает заработок (0457). По умолчанию никому. */
+/** Кому из тренеров владелец показывает заработок (0459). По умолчанию никому. */
 export default function OwnerCoachEarnings() {
   const [rows, setRows] = useState<Coach[] | null>(null);
   const [failed, setFailed] = useState(false);

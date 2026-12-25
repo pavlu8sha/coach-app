@@ -1,6 +1,6 @@
--- 0457 (#911): тренер видит свой заработок, если владелец клуба открыл доступ. Условия: docs/acceptance/coach-profile-earnings-notes-911.md, З1–З7.
+-- 0459 (#911): тренер видит свой заработок, если владелец клуба открыл доступ. Условия: docs/acceptance/coach-profile-earnings-notes-911.md, З1–З7.
 -- Требует 0257 и 0259 (owner_private.salary_*), 0386 (trainers.log_name), 0429 (club_tz). Начисления и выплаты не меняет.
--- Откат: db/ops/rollback-0457-coach-earnings.sql.
+-- Откат: db/ops/rollback-0459-coach-earnings.sql.
 
 create table if not exists public.coach_earnings_access (
   trainer_id uuid primary key,
