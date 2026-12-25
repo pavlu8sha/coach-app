@@ -60,5 +60,7 @@ export function takeOpenTarget(): OpenTarget | null {
   s.open = null;
   return v;
 }
+/** Открыта ссылка на создание клуба (new_<код>, 0446). Саму ссылку проверяет сервер по подписи Telegram. */
+export const openedByNewClubLink = (): boolean => readRaw()?.startsWith('new_') === true;
 /** Только для тестов. */
 export const resetStartParam = () => { state = null; };

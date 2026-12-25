@@ -83,7 +83,7 @@ $PSQL -q -d postgres -c "drop database if exists $db429"
 # Пакет второго клуба (#1236: 0359-0363, 0367, 0368, 0376-0384, 0387) пересоздаёт функции многих старых миграций.
 # Откат идёт от новых миграций к старым, поэтому откат старой миграции проверяется на базе без этого пакета;
 # откаты самого пакета проверяются ниже своими блоками.
-club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421|0423|0429|0425|0431|0432|0426|0439|0440|0446|0447|0450|0451|0452|0454|0455)_ ]]; }
+club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421|0423|0429|0425|0431|0432|0426|0439|0440|0446|0447|0450|0451|0452|0454|0455|0457)_ ]]; }
 preflight_partial() {  # $1 метка, $2 шаблон пропускаемых файлов (egrep), остальные аргументы: ожидаемые NOT_APPLIED строки
   local label=$1 skip=$2; shift 2
   local pdb="${DB}_pre"
@@ -299,7 +299,7 @@ preflight_partial "без 0236" '0236_revoke_consent_idempotent' 0236_revoke_con
 # 0239 (права service_role на сборы, #602) самостоятельна: на базе без неё preflight не падает (to_regclass, has_table_privilege), строка 0239 даёт NOT_APPLIED.
 preflight_partial "без 0239" '0239_camp_service_role_privileges' 0239_camp_service_role_privileges
 # 0240 (основа Owner, #269 PR-A) самостоятельна: на базе без неё схемы и функций нет (to_regnamespace/to_regclass/to_regprocedure), строка 0240 даёт NOT_APPLIED.
-preflight_partial "без 0240, 0242, 0243, 0250, 0256, 0257, 0258 и 0259" '0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0250_owner_expenses|0256_owner_expense_templates|0257_owner_salaries|0258_pay_rates|0259_salary_calc|0265_salary_period_close|0267_owner_report|0269_owner_event_budget|0272_owner_directions|0275_owner_other_income|0276_owner_income_import_not_money|0278_owner_request_id|0284_cash_handover|0290_rates_by_role|0325_cash_refund_issue|0326_cash_settlement|0395_cash_handover_notify|0446_club_self_create|0450_app_owner_admin' 0240_owner_foundation 0242_owner_income 0243_owner_income_breakdown 0250_owner_expenses 0256_owner_expense_templates 0257_owner_salaries 0258_pay_rates 0259_salary_calc 0265_salary_period_close 0267_owner_report 0269_owner_event_budget 0272_owner_directions 0275_owner_other_income 0276_owner_income_import_not_money 0278_owner_request_id 0284_cash_handover 0290_rates_by_role 0325_cash_refund_issue 0326_cash_settlement 0395_cash_handover_notify 0446_club_self_create
+preflight_partial "без 0240, 0242, 0243, 0250, 0256, 0257, 0258 и 0259" '0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0250_owner_expenses|0256_owner_expense_templates|0257_owner_salaries|0258_pay_rates|0259_salary_calc|0265_salary_period_close|0267_owner_report|0269_owner_event_budget|0272_owner_directions|0275_owner_other_income|0276_owner_income_import_not_money|0278_owner_request_id|0284_cash_handover|0290_rates_by_role|0325_cash_refund_issue|0326_cash_settlement|0395_cash_handover_notify|0446_club_self_create|0457_guest_to_own_club|0450_app_owner_admin' 0240_owner_foundation 0242_owner_income 0243_owner_income_breakdown 0250_owner_expenses 0256_owner_expense_templates 0257_owner_salaries 0258_pay_rates 0259_salary_calc 0265_salary_period_close 0267_owner_report 0269_owner_event_budget 0272_owner_directions 0275_owner_other_income 0276_owner_income_import_not_money 0278_owner_request_id 0284_cash_handover 0290_rates_by_role 0325_cash_refund_issue 0326_cash_settlement 0395_cash_handover_notify 0446_club_self_create
 # 0246 (сводка считает и заказы админа): на базе без неё строка 0246 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0246" '0246_eq_digest_admin_orders' 0246_eq_digest_admin_orders
 # Откат 0246: сводка снова считает только заказы родителей; повторное применение проходит без ошибок.
@@ -530,12 +530,13 @@ preflight_partial "без 0355 и 0411" '0355_parents_roster_links|0411_coach_sq
 preflight_partial "без 0423" '0423_club_currency|0429_club_time_zone|0439_price_period|0440_individual_holiday|0451_new_club_fixes' 0423_club_currency 0429_club_time_zone 0451_new_club_fixes
 preflight_partial "без 0429" '0429_club_time_zone|0439_price_period|0440_individual_holiday' 0429_club_time_zone 0439_price_period 0440_individual_holiday
 preflight_partial "без 0421" '0421_club_owner_setup|0425_owner_access_fixes' 0421_club_owner_setup 0425_owner_access_fixes
-preflight_partial "без 0446" '0446_club_self_create|0450_app_owner_admin' 0446_club_self_create 0450_app_owner_admin
+preflight_partial "без 0446" '0446_club_self_create|0450_app_owner_admin|0457_guest_to_own_club' 0446_club_self_create 0450_app_owner_admin 0457_guest_to_own_club
 preflight_partial "без 0450" '0450_app_owner_admin' 0450_app_owner_admin
 preflight_partial "без 0425" '0425_owner_access_fixes' 0425_owner_access_fixes
 preflight_partial "без 0426" '0426_players_import' 0426_players_import
 preflight_partial "без 0447" '0447_club_export' 0447_club_export
 preflight_partial "без 0451" '0451_new_club_fixes' 0451_new_club_fixes
+preflight_partial "без 0457" '0457_guest_to_own_club' 0457_guest_to_own_club
 preflight_partial "без 0455" '0455_debt_notices' 0455_debt_notices
 preflight_partial "без 0454" '0454_request_link_club' 0454_request_link_club
 preflight_partial "без 0365" '0365_guardian_coverage' 0365_guardian_coverage
@@ -1604,6 +1605,20 @@ echo "== rollback 0359 (db/ops/rollback-0359-club-profile.sql)"
 st359() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0359_club_profile" {print $3}'; }
 st360() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0360_club_profile_short_logo" {print $3}'; }
 st362() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0362_club_invite_login" {print $3}'; }
+# Откат 0457 (гость Kickstart создает свой клуб): 0446 остается APPLIED; повторное применение и тест проходят. Затем 0457 снимается перед остальными откатами.
+st457() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
+echo "== rollback 0457 (db/ops/rollback-0457-guest-to-own-club.sql)"
+if [ "$(st457 0457_guest_to_own_club)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0457-guest-to-own-club.sql >/dev/null 2>&1 \
+   && [ "$(st457 0457_guest_to_own_club)" = NOT_APPLIED ] && [ "$(st457 0446_club_self_create)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0457_guest_to_own_club.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0457_guest_to_own_club.sql >/dev/null 2>&1 \
+   && [ "$(st457 0457_guest_to_own_club)" = APPLIED ] \
+   && out457=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_guest_to_own_club_test.sql 2>&1) \
+   && ! printf '%s\n' "$out457" | grep '^not ok' >/dev/null && printf '%s\n' "$out457" | grep '^ok' >/dev/null; then
+  echo "ok - rollback 0457 вернул тело 0446, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
+else echo "${out457:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0457 не отработал (0457=$(st457 0457_guest_to_own_club))"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0457-guest-to-own-club.sql >/dev/null 2>&1 || { echo "not ok - rollback 0457 перед остальными"; fail=1; }
 # Откат 0455 (напоминания по всем видам долгов): 0288 остается APPLIED; повторное применение и тест проходят. Затем 0455 снимается перед остальными откатами.
 st455() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
 echo "== rollback 0455 (db/ops/rollback-0455-debt-notices.sql)"
