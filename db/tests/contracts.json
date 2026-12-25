@@ -1,13 +1,56 @@
 {
   "contracts": {
-    "public.club_guest_can_move(bigint)": {
-      "roles": ["service_role"],
-      "test": "rls_guest_to_own_club_test.sql"
+    "public.coach_earnings(date)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_coach_earnings_test.sql"
     },
-    "public.club_self_create(text,text,uuid,bigint,text,jsonb)": {
-      "roles": ["service_role"],
-      "test": "rls_guest_to_own_club_test.sql",
-      "concurrency": "concurrency_club_self_create.sh"
+    "public.coach_earnings_access": {
+      "test": "rls_coach_earnings_test.sql"
+    },
+    "public.owner_coach_earnings_list()": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_coach_earnings_test.sql"
+    },
+    "public.owner_coach_earnings_set(uuid,integer,boolean)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_coach_earnings_test.sql",
+      "concurrency": "concurrency_coach_cabinet.sh",
+      "idempotent": true
+    },
+    "public.player_note_add(uuid,uuid,uuid,text)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_player_notes_test.sql",
+      "concurrency": "concurrency_coach_cabinet.sh",
+      "idempotent": true
+    },
+    "public.player_note_delete(uuid,uuid,uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_player_notes_test.sql",
+      "concurrency": "concurrency_coach_cabinet.sh",
+      "idempotent": true
+    },
+    "public.player_notes": {
+      "test": "rls_player_notes_test.sql"
+    },
+    "public.player_notes_club(uuid,uuid)": {
+      "roles": [],
+      "test": "rls_player_notes_test.sql"
+    },
+    "public.player_notes_list(uuid,uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_player_notes_test.sql"
     }
   },
   "exceptions": []
