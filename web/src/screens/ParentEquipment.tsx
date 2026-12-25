@@ -2,7 +2,7 @@ import { clubDay, fromClubLocal } from '../lib/clubTime';
 import { currencySign } from '../lib/currency';
 import { useCallback, useEffect, useState } from 'react';
 import { BackNav } from '../ui/nav';
-import { EmptyState, NavSvg, Pill, type Tone } from '../ui/components';
+import { EmptyState, Pill, type Tone } from '../ui/components';
 import { supabase } from '../lib/supabase';
 import { errMsg, fmtDate } from '../lib/coach';
 import { canonicalLocation } from '../lib/branches';
@@ -11,7 +11,7 @@ import { Failure, Loading } from './Message';
 import ParentOrderForm, { ONE_SIZE, parentOrderError } from './ParentOrderForm';
 import { tr } from '../i18n';
 import { useClubContent } from '../lib/clubProfile';
-import { defaultPhoto } from '../lib/photos';
+import OrderLinePhoto from './OrderLinePhoto';
 import { equipmentPhotoKey } from './ParentEquipmentCatalog';
 import { isFormerChild, loadMyChildren } from '../lib/myChildren';
 
@@ -73,16 +73,6 @@ export function orderTimeline(o: ParentOrder): Item[] {
   const hasCreated = items.some(i => i.text === tr('Заказ создан'));
   if (!hasCreated && o.created_at) items.push({ key: 'c', ts: Date.parse(o.created_at), text: tr('Заказ создан') });
   return items.filter(i => Number.isFinite(i.ts)).sort((a, b) => a.ts - b.ts || a.key.localeCompare(b.key));
-}
-
-// Use only bundled product assets for the confirmed Kickstart club. An imported/custom
-// product or an unreadable photo keeps a neutral, fixed-size slot without a new request.
-function OrderLinePhoto({ photoKey }: { photoKey?: string }) {
-  const [failed, setFailed] = useState(false);
-  return <span className="ks-shop-photo" aria-hidden="true">
-    {photoKey && !failed ? <img src={defaultPhoto(photoKey)} alt="" width={56} height={56} loading="lazy" onError={() => setFailed(true)} />
-      : <NavSvg icon="package" size={24} />}
-  </span>;
 }
 
 function OrderCard({ o, enabled, onEdit, onDone, onStale }: { o: ParentOrder; enabled: boolean; onEdit: (o: ParentOrder) => void; onDone: (notice: string) => void; onStale: () => void }) {

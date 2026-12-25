@@ -23,7 +23,7 @@ const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =
 
 // Лимиты (счётчики в таблице rate_limits, функция rate_limit_hit — миграция 0016).
 const PER_USER = { max: 10, seconds: 600 };   // входов с одного Telegram-аккаунта за 10 минут
-const NEW_USERS = { max: 30, seconds: 3600 }; // новых аккаунтов во всём клубе за час
+const NEW_USERS = { max: 30, seconds: 3600 }; // новых аккаунтов клуба за час, ключ общий с tg-auth (docs/FIRST_CLUB_LIMITS_ACCEPTANCE.md, Л3)
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return json(null, 204);
@@ -71,7 +71,7 @@ async function handle(req: Request): Promise<Response> {
     if (!got.club) return json({ error: got.error ?? 'no_club_invite' }, 403);
     club = got.club;
   }
-  if (!known.data && !(await hit('new_users', NEW_USERS))) return json({ error: 'rate_limited' }, 429, { 'Retry-After': String(NEW_USERS.seconds) });
+  if (!known.data && !(await hit(club ? `new_users:${club}` : 'new_users', NEW_USERS))) return json({ error: 'rate_limited' }, 429, { 'Retry-After': String(NEW_USERS.seconds) });
 
   // 1) пользователь Auth: создаём, если нет (повторный вход получит ошибку «уже есть» — это нормально)
   const created = await admin.auth.admin.createUser({ email, email_confirm: true, user_metadata: { telegram_id: v.user.id, name } });

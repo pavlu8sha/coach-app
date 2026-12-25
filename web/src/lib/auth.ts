@@ -19,7 +19,7 @@ async function signInVia(fn: 'tg-auth' | 'tg-login', body: object): Promise<void
     headers: { 'Content-Type': 'application/json', apikey: key },
     body: JSON.stringify(body),
   });
-  const out = (await res.json().catch(() => ({}))) as { token_hash?: string; error?: string; reason?: string };
+  const out = (await res.json().catch(() => ({}))) as { token_hash?: string; error?: string; reason?: string; move?: boolean };
   if (res.status === 429) throw new AuthError(tr('Слишком много попыток входа. Подождите несколько минут и откройте приложение снова.'), 'rate_limited');
   // Общий бот клубов: отказ из-за клуба объясняется отдельным экраном (Э1/Э2, docs/SECOND_CLUB_BOTS_ACCEPTANCE.md).
   if (res.status === 403 && out.error === 'no_club_invite') {
@@ -29,7 +29,8 @@ async function signInVia(fn: 'tg-auth' | 'tg-login', body: object): Promise<void
     throw new AuthError(tr('Этот аккаунт Telegram уже подключен к другому клубу. Напишите администратору своего клуба.'), 'other_club', 'other_club', tr('Аккаунт уже в другом клубе'));
   }
   // Одноразовая ссылка на создание клуба (0446, docs/CLUB_SELF_CREATE_ACCEPTANCE.md)
-  if (res.status === 403 && out.error === 'create_club') throw new AuthError(tr('Создайте свой клуб'), 'create_club');
+  // move: это гость Kickstart, он переходит в свой клуб только с подтверждением (0457)
+  if (res.status === 403 && out.error === 'create_club') throw new AuthError(tr('Создайте свой клуб'), 'create_club', out.move === true ? 'move' : '');
   if (res.status === 403 && out.error === 'club_link_inactive') {
     throw new AuthError(tr('Клуб по этой ссылке уже создан, либо ее срок вышел. Попросите новую ссылку у того, кто ее прислал.'), 'club_link_inactive', 'club_link_inactive', tr('Ссылка больше не действует'));
   }
@@ -45,7 +46,7 @@ async function signInVia(fn: 'tg-auth' | 'tg-login', body: object): Promise<void
 /** Вход через Telegram Mini App: initData → Edge Function tg-auth → token_hash → сессия Supabase. */
 export const signInWithTelegram = (initData: string): Promise<void> => signInVia('tg-auth', { initData });
 
-export interface NewClub { title: string; short_title: string | null; currency: string; time_zone: string }
+export interface NewClub { title: string; short_title: string | null; currency: string; time_zone: string; move?: true }
 /** Создание клуба по одноразовой ссылке и вход его владельцем: клуб создает tg-auth после проверки подписи (0446). */
 export const createClubWithTelegram = (initData: string, club: NewClub): Promise<void> => signInVia('tg-auth', { initData, create_club: club });
 

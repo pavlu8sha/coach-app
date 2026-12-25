@@ -4,6 +4,7 @@ import { canonicalLocation, useBranchNames } from '../lib/branches';
 import { statusLabel, statusTone } from '../lib/playerStatus';
 import { supabase } from '../lib/supabase';
 import { EmptyState, Pill } from '../ui/components';
+import DebtNotices from './DebtNotices';
 import { Failure, Loading } from './Message';
 import { gel, monthName } from './MonthPayments';
 import { useNavState } from '../nav';
@@ -80,7 +81,7 @@ function readReport(value: unknown): DueRow[] {
 }
 
 // «Все долги»: все открытые долги клуба по всем направлениям в одном месте (#269, решение владельца 01.12.2026; docs/CLUB_DUES_ACCEPTANCE.md).
-// Только чтение: деньги принимаются в «Прием оплат», где у игрока те же строки.
+// Деньги принимаются в «Прием оплат», где у игрока те же строки; отсюда можно только напомнить через бота (0455).
 export default function AllDebts() {
   const [rows, setRows] = useState<DueRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -91,6 +92,7 @@ export default function AllDebts() {
   const [storedBranch, setBranch] = useNavState('ad.branch', '');
   // Старые названия филиалов распознаем; сохраненная площадка больше не фильтр.
   const branch = storedBranch === NO_BRANCH ? NO_BRANCH : branchNames.find(b => b === canonicalLocation(storedBranch)) ?? '';
+  const [picks, setPicks] = useState<string[]>([]); // отмеченные турниры, сборы, занятия внутри направления (Н16)
   const [open, setOpen] = useState<string | null>(null);
 
   useEffect(() => {
@@ -110,7 +112,9 @@ export default function AllDebts() {
     return () => { live = false; };
   }, [reload]);
 
-  const shown = useMemo(() => (rows ?? []).filter(r => (!kind || r.kind === kind) && (!group || groupOfRow(r) === group) && (!branch || branchOfRow(r, branchNames) === branch)), [rows, kind, group, branch, branchNames]);
+  const things = useMemo(() => (kind ? [...new Set((rows ?? []).filter(r => r.kind === kind).map(dueTitle))] : []), [rows, kind]);
+  const picked = useMemo(() => things.filter(t => picks.includes(t)), [things, picks]);
+  const shown = useMemo(() => (rows ?? []).filter(r => (!picked.length || picked.includes(dueTitle(r))) && (!kind || r.kind === kind) && (!group || groupOfRow(r) === group) && (!branch || branchOfRow(r, branchNames) === branch)), [rows, kind, picked, group, branch, branchNames]);
   const players = useMemo(() => {
     const m = new Map<string, { id: string; name: string; status: string; group: string | null; branch: string; debt: number; items: DueRow[] }>();
     shown.forEach(r => {
@@ -128,11 +132,12 @@ export default function AllDebts() {
   const groups = [...new Set(rows.map(groupOfRow))].sort((a, b) => (a === NO_GROUP ? 1 : b === NO_GROUP ? -1 : a.localeCompare(b)));
   const total = shown.reduce((s, r) => s + r.debt, 0);
   const byKind = totalsByKind(shown);
+  const scope = [kind ? kindLabel(kind) + (picked.length ? `: ${picked.join('; ')}` : '') : tr('Все направления'), group && (group === NO_GROUP ? tr('Без группы') : group), branch && (branch === NO_BRANCH ? tr('Филиал не определен') : branch)].filter(Boolean).join(', ');
 
   return (
     <div>
       <div className="two">
-        <select className="ks-select" aria-label={tr('Направление')} value={kind} onChange={e => setKind(e.target.value)}>
+        <select className="ks-select" aria-label={tr('Направление')} value={kind} onChange={e => { setKind(e.target.value); setPicks([]); }}>
           <option value="">{tr('Все направления')}</option>
           {KINDS.map(k => <option key={k} value={k}>{kindLabel(k)}</option>)}
         </select>
@@ -146,6 +151,17 @@ export default function AllDebts() {
         {branchNames.map(b => <option key={b} value={b}>{b}</option>)}
         <option value={NO_BRANCH}>{tr('Не определен')}</option>
       </select>
+      {things.length > 1 && (
+        <details className="ks-card ks-details" style={{ marginTop: 0, paddingTop: 0 }}>
+          <summary>{picked.length ? tr('Выбрано: {n} из {total}', { n: picked.length, total: things.length }) : tr('Что именно: все ({n})', { n: things.length })}</summary>
+          {things.map(t => (
+            <label className="ks-check" key={t}>
+              <input type="checkbox" checked={picked.includes(t)} onChange={e => setPicks(e.target.checked ? [...picked, t] : picked.filter(x => x !== t))} />
+              <span style={{ overflowWrap: 'anywhere', minWidth: 0 }}>{t}</span>
+            </label>
+          ))}
+        </details>
+      )}
       {players.length === 0 ? (
         <EmptyState icon="users" title={tr('Долгов нет')} text={tr('По выбранным условиям открытых долгов нет.')} />
       ) : (
@@ -163,6 +179,7 @@ export default function AllDebts() {
               </div>
             ))}
           </div>
+          <DebtNotices kind={kind} refs={picked.length ? [...new Set(shown.map(r => r.ref_id))] : null} onlyPlayers={group || branch ? players.map(p => p.id) : null} scope={scope} kindLabel={kindLabel} />
           {players.map(p => (
             <div className="ks-card" key={p.id}>
               <div className="ks-line">

@@ -6,7 +6,7 @@ import { supabase } from '../lib/supabase';
 import { useNavState } from '../nav';
 import { EmptyState, ListRow } from '../ui/components';
 import { Failure, Loading } from './Message';
-import { monthName, nextMonth } from './MonthPayments';
+import { monthName, nextMonth } from '../lib/monthFormat';
 import './CoachHistory.css';
 
 interface Training { day: string; time: string | null; group: string; kind: string; location: string | null }
