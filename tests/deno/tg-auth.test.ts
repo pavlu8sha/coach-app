@@ -207,6 +207,55 @@ Deno.test("tg-auth 1236 этап 2: клуб при входе через два
       assert.equal(((await send({ ...(await payload({}, SHARED)), username_only: true })).data as { shared: boolean }).shared, true);
       assert.equal(((await send({ ...(await payload()), username_only: true })).data as { shared: boolean }).shared, false);
     });
+    const guest = () => {
+      other();
+      supa.state.guestCanMove = true;
+    };
+    await t.step("0457 Г1, Г6: гостю Kickstart форма с отметкой перехода; без подтверждения клуб не создается", async () => {
+      guest();
+      for (const extra of [{}, { create_club: CLUB }, { create_club: { ...CLUB, move: "true" } }]) {
+        const r = await send({ ...(await payload({ start_param: START }, SHARED)), ...extra });
+        assert.equal(r.res.status, 403);
+        assert.deepEqual(r.data, { error: "create_club", move: true });
+      }
+      assert.deepEqual(rpcBody("club_guest_can_move"), { p_telegram_id: 42 });
+      assert.equal(rpcBody("club_self_create"), undefined);
+      assert.equal(authCalls(), 0);
+    });
+    await t.step("0457 Г4: с подтверждением клуб создается", async () => {
+      guest();
+      const r = await send({ ...(await payload({ start_param: START }, SHARED)), create_club: { ...CLUB, move: true } });
+      assert.equal(r.res.status, 200);
+      assert.deepEqual(rpcBody("club_self_create"), { p_bot: "shared_bot", p_start: START, p_user: AUTH_ID, p_telegram_id: 42, p_name: "Ivan Petrov", p: { ...CLUB, move: true } });
+    });
+    await t.step("0457 Г5: роль появилась, пока заполняли форму — 403 other_club", async () => {
+      guest();
+      supa.state.selfCreateError = { code: "55000", message: "user has club" };
+      const r = await send({ ...(await payload({ start_param: START }, SHARED)), create_club: { ...CLUB, move: true } });
+      assert.equal(r.res.status, 403);
+      assert.deepEqual(r.data, { error: "other_club" });
+    });
+    await t.step("0457: недействующая ссылка гостю — 403 club_link_inactive", async () => {
+      guest();
+      supa.state.inviteOk = false;
+      assert.deepEqual((await send(await payload({ start_param: START }, SHARED))).data, { error: "club_link_inactive" });
+    });
+    for (const [name, value] of [["Г3: есть роль или заявка", false], ["Г9: миграции 0457 нет", null]] as const) {
+      await t.step(`0457 ${name} — прежний 403 other_club`, async () => {
+        other();
+        supa.state.guestCanMove = value;
+        const r = await send({ ...(await payload({ start_param: START }, SHARED)), create_club: { ...CLUB, move: true } });
+        assert.equal(r.res.status, 403);
+        assert.deepEqual(r.data, { error: "other_club" });
+        assert.equal(rpcBody("club_self_create"), undefined);
+      });
+    }
+    await t.step("0457: без ссылки new_ и в боте Kickstart переход не проверяется", async () => {
+      guest();
+      await send(await payload({}, SHARED));
+      await send(await payload({ start_param: START }));
+      assert.equal(rpcBody("club_guest_can_move"), undefined);
+    });
     await t.step("С1: известный человек без клуба получает клуб", async () => {
       supa.reset();
       supa.state.users = [{ id: AUTH_ID, telegram_id: 42, club_id: null }];

@@ -18,6 +18,7 @@ import { useNavState } from '../nav';
 import { useClubSettings } from '../lib/clubSettings';
 import { nextMonthDueFor } from '../lib/nextMonth';
 import { tr } from '../i18n';
+import { monthForParents, monthYear, monthYearInText } from '../lib/monthYear';
 
 interface Row { group_name: string; player_id: string; full_name: string; tariff: number; paid: number; debt: number }
 interface Disc { id: string; player_id: string; players: { full_name: string } | null }
@@ -25,11 +26,7 @@ interface Disc { id: string; player_id: string; players: { full_name: string } |
 const DEFAULT_TPL = 'Добрый день\nУ вас не оплачен абонемент за {месяц}'; // текст родителям, остается русским
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ${currencySign()}`;
 const monthIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
-const monthName = (iso: string) => {
-  const [y, m] = iso.split('-').map(Number);
-  const s = new Date(y, m - 1, 1).toLocaleDateString('ru', { month: 'long', year: 'numeric' });
-  return s.charAt(0).toUpperCase() + s.slice(1);
-};
+const monthName = (iso: string) => monthYear(iso);
 // С N-го числа (по умолчанию с 22-го) в списке и следующий месяц: он считается долгом, а не оплатой «вперед» (0230)
 const monthsList = (withNext = false) => {
   const out: string[] = [];
@@ -139,7 +136,7 @@ function DebtorsView({ withNext, switcher }: { withNext: boolean; switcher: Reac
   };
   const writeOff = (r: { player_id: string; full_name: string; debt: number }) => closeDebt(r, 'forgiven');
   const changeTpl = (v: string) => { setTpl(v); try { localStorage.setItem('debtTpl', v); } catch { /* без сохранения шаблон работает на этом экране */ } };
-  const textFor = (name: string) => tpl.replace(/\{месяц\}/g, monthName(month).split(' ')[0].toLowerCase()).replace(/\{имя\}/g, name);
+  const textFor = (name: string) => tpl.replace(/\{месяц\}/g, monthForParents(month)).replace(/\{имя\}/g, name);
   const copy = async (text: string, what: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -196,7 +193,7 @@ function DebtorsView({ withNext, switcher }: { withNext: boolean; switcher: Reac
         </button>
       </div>
       <div className="ks-card">
-        <b>{tr('Абонементы на {toLowerCase}: подготовка к долгам', { toLowerCase: monthName(month).toLowerCase() })}</b>
+        <b>{tr('Абонементы на {toLowerCase}: подготовка к долгам', { toLowerCase: monthYearInText(month) })}</b>
         <p className="ks-muted" style={{ margin: '6px 0 10px' }}>
           {tr('Оплатить абонемент можно и без этой кнопки. Она нужна, чтобы по окончании месяца неплательщик остался в долге: прошлый месяц считается долгом только у игроков со строкой абонемента. Строки создаются сами 1-го числа каждого месяца; кнопка запасная (например, если игрока добавили посреди месяца). Повторное нажатие безопасно: уже созданное не меняется, дублей не будет.')}
         </p>
@@ -223,7 +220,7 @@ function DebtorsView({ withNext, switcher }: { withNext: boolean; switcher: Reac
       )}
       <p className="muted" style={{ margin: '4px 0 10px' }}>{shown.length > 0 ? tr('Должны: {shownN}, всего {x}', { shownN: shown.length, x: gel(total) }) : ''}</p>
       {shown.length > 0 && (
-        <DebtReminders month={month} monthLabel={monthName(month).split(' ')[0].toLowerCase()} tpl={tpl}
+        <DebtReminders month={month} monthLabel={monthForParents(month)} tpl={tpl}
           onlyPlayers={gname ? shown.map(r => r.player_id) : null} scope={gname || tr('Все группы')} />
       )}
       {shown.length === 0 ? (

@@ -114,3 +114,6 @@ export function trn(n: number, ru: [string, string, string], en: [string, string
 
 /** Локаль для дат и чисел: ru-RU, en-GB (день перед месяцем, как привычно в клубе) или ka-GE. */
 export const locale = (): string => ({ ru: 'ru-RU', en: 'en-GB', ka: 'ka-GE' } as const)[lang()];
+
+/** Язык страницы для браузера и программ чтения с экрана: в HTML записан ru (#1495). */
+export const applyDocumentLang = (): void => { document.documentElement.lang = lang(); };

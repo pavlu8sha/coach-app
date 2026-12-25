@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import ParentEquipment, { type ParentOrder } from './ParentEquipment';
@@ -22,6 +22,10 @@ function setup(orders: ParentOrder[] = []) {
 }
 const pick = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const openCreate = async () => { render(<ParentEquipment onBack={() => {}} />); fireEvent.click(await screen.findByRole('button', { name: 'Заказать экипировку' })); await screen.findByRole('form', { name: 'Новый заказ' }); };
+const confirmCreate = () => {
+  const review = screen.getByRole('dialog', { name: 'Подтверждение' });
+  fireEvent.click(within(review).getByRole('button', { name: 'Подтвердить' }));
+};
 
 describe('Позиции без размера', () => {
   it('О1–О3: шапка заказывается без выбора размера, размер «Единый» уходит на сервер; смена на обычную позицию требует размер', async () => {
@@ -39,6 +43,7 @@ describe('Позиции без размера', () => {
     expect(submit).not.toBeDisabled();
     fake.rpc.eq_parent_create_order = () => ({ order_id: 'o1', location_missing: false, duplicate: false });
     fireEvent.click(submit);
+    confirmCreate();
     await screen.findByText('Заказ оформлен');
     expect(fake.rpcCalls('eq_parent_create_order')[0]).toMatchObject({ p: 'p1', lines: [{ kit: 'Шапка', size: 'Единый', quantity: 1 }] });
   });

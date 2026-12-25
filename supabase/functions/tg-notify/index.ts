@@ -5,7 +5,7 @@
 // #1236 этап 2: с TELEGRAM_BOT_USERNAME каждое сообщение уходит от бота клуба получателя (notify_bots, 0362);
 // общий бот — TELEGRAM_SHARED_BOT_TOKEN и TELEGRAM_SHARED_BOT_USERNAME. Нет токена бота клуба — сообщение не отправляется.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { buildCall, classify, notifyBotsFromEnv, perClubBots, tokenFor } from './notify-logic.js';
+import { buildCall, classify, clubsAppUrl, isSharedToken, notifyBotsFromEnv, perClubBots, tokenFor } from './notify-logic.js';
 
 const APP_URL = Deno.env.get('MINI_APP_URL') ?? 'https://coach-app-84b.pages.dev/';
 const TELEGRAM_TIMEOUT_MS = Number(Deno.env.get('TELEGRAM_TIMEOUT_MS') ?? '15000');
@@ -121,8 +121,8 @@ Deno.serve(async (req: Request) => {
         released = await releaseFrom(idx, claimToken);
         break;
       }
-      const call = buildCall(n, APP_URL);
       const botToken = tokenFor(botOf.get(Number(n.telegram_id)) ?? null, bots);
+      const call = buildCall(n, isSharedToken(botToken, bots) ? clubsAppUrl(APP_URL) : APP_URL);
       let res: { ok: boolean; giveUp: boolean; stop: boolean; error: string | null };
       if (!botToken) {
         // у клуба получателя нет бота с токеном: от чужого бота не отправляем, строку закрываем с причиной
