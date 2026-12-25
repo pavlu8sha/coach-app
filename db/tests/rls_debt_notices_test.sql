@@ -68,13 +68,14 @@ select ok(pg_temp.pv()::text not like '%Зоя%', '[public.debt_notice_preview(t
 reset role;
 insert into tournaments (id, club_id, team, name, kind, fee, status, starts_on) values
   (pg_temp.id('cup1'), pg_temp.id('club'), 'U9', 'Winter cup', 'cup', 120, 'active', tbilisi_day(now())), (pg_temp.id('cup2'), pg_temp.id('club'), 'U9', 'Другой кубок', 'cup', 120, 'active', tbilisi_day(now())),
-  (pg_temp.id('cup3'), pg_temp.id('club'), 'U9', 'Отмененный кубок', 'cup', 120, 'cancelled', tbilisi_day(now()));
+  (pg_temp.id('cup3'), pg_temp.id('club'), 'U9', 'Отмененный кубок', 'cup', 120, 'active', tbilisi_day(now()));
 insert into tournament_fees (tournament_id, player_id, amount) select pg_temp.id(c), pg_temp.id('petya'), 120 from unnest(array['cup1', 'cup2', 'cup3']) c;
+update tournaments set status = 'cancelled' where id = pg_temp.id('cup3');
 select pg_temp.actor('admin');
 select is((select j->>'count' || '|' || (j->'rows'->0->>'message') from (select pg_temp.pv(array['event'], null, array[pg_temp.id('cup1')::text]) j) x), E'1|Привет!\nПетя:\n• Взнос за турнир: Winter cup: 120 ₾\nИтого: 120 ₾', 'Н16. только выбранный турнир');
 select is(pg_temp.fam(pg_temp.pv(array['event']), 'papa')->>'debt', '240.00', 'Н16. без выбора все турниры, кроме отмененного');
 reset role;
-delete from tournament_fees where player_id = pg_temp.id('petya');
+delete from tournament_fees where player_id = pg_temp.id('petya') and tournament_id <> pg_temp.id('cup3');
 select pg_temp.actor('admin');
 
 -- Н4: текст

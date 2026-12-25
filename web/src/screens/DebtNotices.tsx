@@ -30,6 +30,7 @@ export default function DebtNotices({ kind, onlyPlayers, refs, scope, kindLabel 
   const { ask, dialog } = useConfirm();
   const [tpl, setTpl] = useState(() => { try { return localStorage.getItem(TPL_KEY) || NOTICE_TPL; } catch { return NOTICE_TPL; } });
   const [plan, setPlan] = useState<NoticeRow[] | null>(null);
+  const [shownMsg, setShownMsg] = useState<number | null>(null); // строка с раскрытым текстом
   const [off, setOff] = useState<string[]>([]); // с кого сняли галочку
   const [log, setLog] = useState<LogRow[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -66,7 +67,7 @@ export default function DebtNotices({ kind, onlyPlayers, refs, scope, kindLabel 
     if (my !== gen.current) return;
     setBusy(false);
     if (r.error) return setMsg({ ok: false, text: failText(r.error) });
-    try { setPlan(readPlan(r.data)); setOff([]); setKey(newFeeKey()); } catch (e) { setMsg({ ok: false, text: errMsg(e) }); }
+    try { setPlan(readPlan(r.data)); setOff([]); setShownMsg(null); setKey(newFeeKey()); } catch (e) { setMsg({ ok: false, text: errMsg(e) }); }
   };
 
   const bot = plan?.filter(r => r.channel === 'bot') ?? [];
@@ -147,15 +148,15 @@ export default function DebtNotices({ kind, onlyPlayers, refs, scope, kindLabel 
                 {[gel(r.debt), r.parent_name, reasonText(r)].filter(Boolean).join(' · ')}{r.channel === 'recent' && r.last_sent_at ? ` (${when(r.last_sent_at)})` : ''}
               </div>
               {r.channel !== 'recent' && (
-                <details style={{ fontSize: 13, marginTop: 4 }}>
-                  <summary>{tr('Показать сообщение')}</summary>
-                  <p style={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere', margin: '4px 0' }}>{r.message}</p>
-                </details>
+                <button type="button" className="ks-btn secondary sm" style={{ marginTop: 4, marginRight: 8 }} aria-expanded={shownMsg === i} onClick={() => setShownMsg(shownMsg === i ? null : i)}>
+                  {shownMsg === i ? tr('Свернуть') : tr('Показать сообщение')}
+                </button>
               )}
+              {shownMsg === i && <p style={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere', margin: '6px 0', fontSize: 14 }}>{r.message}</p>}
               {r.channel === 'manual' && <button type="button" className="ks-btn secondary sm" style={{ marginTop: 4 }} onClick={() => void copy(r.message)}>{tr('Скопировать сообщение')}</button>}
             </div>
           ))}
-          <div className="ks-actions" style={{ marginTop: 8 }}>
+          <div className="ks-actions" style={{ flexWrap: 'wrap', marginTop: 8 }}>
             <button type="button" className="ks-btn" disabled={busy || chosen.length === 0} onClick={() => void send()}>{tr('Отправить через бота: {n}', { n: chosen.length })}</button>
             <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => setPlan(null)}>{tr('Свернуть')}</button>
           </div>

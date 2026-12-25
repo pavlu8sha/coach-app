@@ -33,6 +33,7 @@ const confirm = async () => { await act(async () => { fireEvent.click(within(awa
 describe('«Все долги»: напоминание через бота (0455)', () => {
   it('Н2, Н9: виден каждый получатель, текст сервера и причина ручной отправки; без подтверждения ничего не уходит', async () => {
     await start(); await preview();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Показать сообщение' })[0]);
     expect(screen.getByText((_, e) => e?.tagName === 'P' && e.textContent === MSG)).toBeInTheDocument();
     expect(screen.getByText(/Родителя нет в приложении/)).toBeInTheDocument();
     expect(screen.getByText(/Уже напоминали меньше суток назад/)).toBeInTheDocument();
