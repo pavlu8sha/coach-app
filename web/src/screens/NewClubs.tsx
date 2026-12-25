@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDirtyGuard } from '../nav';
 import { tr } from '../i18n';
 import { clubDay } from '../lib/clubTime';
@@ -30,6 +30,9 @@ export default function NewClubs() {
   const { ask, dialog } = useConfirm();
   const [list, setList] = useState<ClubInvite[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  // Экран уже открывался: дальше сбой списка виден только на месте списка, форма и новая ссылка остаются (#1526).
+  const [opened, setOpened] = useState(false);
+  const run = useRef(0);
   const [note, setNote] = useState('');
   const [link, setLink] = useState<{ id: unknown; url: string } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -38,10 +41,13 @@ export default function NewClubs() {
   useDirtyGuard(note.trim() !== '');
 
   const load = useCallback(async () => {
+    const n = ++run.current;
     const r = await call('club_invite_list');
+    if (n !== run.current) return; // уже идет более свежее чтение
     if (r.error || !Array.isArray(r.data)) return setFailed(errText(r.error ?? 'bad answer'));
     setFailed(null);
     setList(r.data as ClubInvite[]);
+    setOpened(true);
   }, []);
   useEffect(() => { void load(); }, [load]);
 
@@ -61,6 +67,7 @@ export default function NewClubs() {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(link?.url ?? '');
+      setError(null);
       setCopied(true);
     } catch {
       setError(tr('Не получилось скопировать. Выделите ссылку и скопируйте вручную.'));
@@ -77,8 +84,8 @@ export default function NewClubs() {
     void load();
   };
 
-  if (failed) return <Failure title={tr('Не удалось загрузить ссылки')} text={failed} onRetry={() => { setFailed(null); void load(); }} />;
-  if (!list) return <Loading title={tr('Новые клубы')} card />;
+  const listFailure = failed && <Failure embedded={opened} title={tr('Не удалось загрузить ссылки')} text={failed} onRetry={() => { setFailed(null); setList(null); void load(); }} />;
+  if (!opened) return listFailure || <Loading title={tr('Новые клубы')} card />;
   return (
     <main className="page">
       <h1>{tr('Новые клубы')}</h1>
@@ -98,17 +105,19 @@ export default function NewClubs() {
         {error && <p className="error" role="alert">{error}</p>}
       </form>
       <div style={{ height: 12 }} />
-      {list.length === 0 && <EmptyState icon="users" title={tr('Ссылок пока нет')} text={tr('Здесь будет видно, кто уже создал клуб.')} />}
-      {list.map(i => (
-        <article className="ks-card" key={i.id}>
-          <div className="ks-line pin-end">
-            <b style={{ overflowWrap: 'anywhere' }}>{i.note ?? tr('Без пометки')}</b>
-            <Pill tone={i.state === 'used' ? 'primary' : undefined}>{i.state === 'used' ? tr('Клуб создан') : i.state === 'active' ? tr('Ждет') : i.state === 'revoked' ? tr('Отозвана') : tr('Срок вышел')}</Pill>
-          </div>
-          <div className="ks-muted">{i.state === 'used' ? [i.club, day(i.used_at ?? i.created_at)].filter(Boolean).join(' · ') : i.state === 'active' ? tr('Действует до {d}', { d: day(i.expires_at) }) : tr('Создана {d}', { d: day(i.created_at) })}</div>
-          {i.state === 'active' && <button type="button" className="ks-btn secondary sm" style={{ marginTop: 10 }} disabled={busy} aria-label={tr('Отозвать ссылку: {x}', { x: i.note ?? day(i.created_at) })} onClick={() => void revoke(i)}>{tr('Отозвать')}</button>}
-        </article>
-      ))}
+      {listFailure || (!list ? <Loading rows={3} card /> : <>
+        {list.length === 0 && <EmptyState icon="users" title={tr('Ссылок пока нет')} text={tr('Здесь будет видно, кто уже создал клуб.')} />}
+        {list.map(i => (
+          <article className="ks-card" key={i.id}>
+            <div className="ks-line pin-end">
+              <b style={{ overflowWrap: 'anywhere' }}>{i.note ?? tr('Без пометки')}</b>
+              <Pill tone={i.state === 'used' ? 'primary' : undefined}>{i.state === 'used' ? tr('Клуб создан') : i.state === 'active' ? tr('Ждет') : i.state === 'revoked' ? tr('Отозвана') : tr('Срок вышел')}</Pill>
+            </div>
+            <div className="ks-muted">{i.state === 'used' ? [i.club, day(i.used_at ?? i.created_at)].filter(Boolean).join(' · ') : i.state === 'active' ? tr('Действует до {d}', { d: day(i.expires_at) }) : tr('Создана {d}', { d: day(i.created_at) })}</div>
+            {i.state === 'active' && <button type="button" className="ks-btn secondary sm" style={{ marginTop: 10 }} disabled={busy} aria-label={tr('Отозвать ссылку: {x}', { x: i.note ?? day(i.created_at) })} onClick={() => void revoke(i)}>{tr('Отозвать')}</button>}
+          </article>
+        ))}
+      </>)}
       {dialog}
     </main>
   );
