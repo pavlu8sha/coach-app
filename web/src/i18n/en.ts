@@ -3,6 +3,8 @@
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
  */
 export const EN: Record<string, string> = {
+  'Задолженности нет': 'No outstanding balance',
+  'На данный момент ничего к оплате': 'Nothing to pay at the moment',
   'Занятие изменилось или больше недоступно': 'The session has changed or is no longer available',
   'Перенос вместо {day}': 'Rescheduled from {day}',
   'Перенесено на {day} в {time}': 'Moved to {day} at {time}',
@@ -4977,6 +4979,10 @@ export const EN: Record<string, string> = {
   'игроков: {n}': 'players: {n}',
   'После сохранения отчеты и касса филиала считают эту группу по новой площадке.': 'After saving, reports and the branch cash desk count this group under the new venue.',
   'Создайте свой клуб': 'Create your club',
+  'Вы перейдете из Kickstart в свой клуб?': 'Move from Kickstart to your own club?',
+  'Один аккаунт Telegram работает только в одном клубе. Войти в Kickstart с этого аккаунта больше не получится.': 'One Telegram account works in one club only. You will no longer be able to sign in to Kickstart with this account.',
+  'Перейти и создать клуб': 'Move and create the club',
+  'Сейчас вы гость Kickstart. После создания клуба вы перейдете в него.': 'You are a Kickstart guest now. Once the club is created, you will move to it.',
   'Клуб по этой ссылке уже создан, либо ее срок вышел. Попросите новую ссылку у того, кто ее прислал.': 'A club has already been created with this link, or it has expired. Ask the person who sent it for a new one.',
   'Ссылка больше не действует': 'This link no longer works',
   'Выберите валюту.': 'Choose a currency.',

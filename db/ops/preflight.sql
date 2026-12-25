@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0456 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0457 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1860,6 +1860,14 @@ with m(migration, applied) as (values
     and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.player_card_link_create(uuid,jsonb)') and prosrc like '%show_photo%')
     and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.player_card_link_get(uuid)') and prosrc like '%show_photo%')
   )),
+  ('0453_parent_debt_status', coalesce((
+    select p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
+      and p.prosrc like '%public.my_children()%' and p.prosrc like '%public.parent_debts()%'
+      and p.prosrc like '%public.parent_dues_with_payment_status()%' and p.prosrc like '%parent_debt_enabled%'
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
+      and not has_function_privilege('service_role', p.oid, 'execute')
+    from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.parent_debt_status()')
+  ), false)),
   ('0449_player_photo_mask', (
     to_regclass('public.player_photo_masks') is not null
     and exists (select from pg_catalog.pg_trigger where tgrelid = to_regclass('public.player_photos') and tgname = 'player_photo_mask_clear' and tgenabled = 'O')
@@ -1902,6 +1910,12 @@ with m(migration, applied) as (values
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
   )),
+  ('0457_guest_to_own_club', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_guest_can_move(bigint)') and p.prosecdef and p.proconfig = array['search_path=""']
+        and has_function_privilege('service_role', p.oid, 'execute') and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    -- Повтор 0446 возвращает прежнее тело: применить 0457 еще раз (она повторяемая)
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_self_create(text,text,uuid,bigint,text,jsonb)') and position('club_guest_can_move' in p.prosrc) > 0)
+  ), false)),
   ('0456_income_sub_month_group', coalesce((
     select p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
         and position('public.subscriptions' in p.prosrc) > 0 and position('pay_month' in p.prosrc) > 0
@@ -2082,6 +2096,10 @@ overrides(migration, status) as (
   union all select '0389_player_card_link_photo', case
     when coalesce((select applied from m where migration='0389_player_card_link_photo'),false) then 'APPLIED'
     when exists (select from pg_catalog.pg_attribute where attrelid = to_regclass('public.player_card_links') and attname = 'show_photo' and not attisdropped) then 'UNKNOWN'
+    else 'NOT_APPLIED' end
+  union all select '0453_parent_debt_status', case
+    when coalesce((select applied from m where migration='0453_parent_debt_status'),false) then 'APPLIED'
+    when to_regprocedure('public.parent_debt_status()') is not null then 'UNKNOWN'
     else 'NOT_APPLIED' end
   union all select '0449_player_photo_mask', case
     when coalesce((select applied from m where migration='0449_player_photo_mask'),false) then 'APPLIED'
