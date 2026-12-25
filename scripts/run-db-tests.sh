@@ -534,6 +534,8 @@ preflight_partial "без 0426" '0426_players_import' 0426_players_import
 preflight_partial "без 0447" '0447_club_export' 0447_club_export
 preflight_partial "без 0451" '0451_new_club_fixes' 0451_new_club_fixes
 preflight_partial "без 0454" '0454_request_link_club' 0454_request_link_club
+# 0456 (#1308, группа абонемента в разрезах владельца): без нее строка NOT_APPLIED, preflight не падает.
+preflight_partial "без 0456" '0456_income_sub_month_group' 0456_income_sub_month_group
 preflight_partial "без 0365" '0365_guardian_coverage' 0365_guardian_coverage
 # 0369 (#893, отмененные матчи вне сводки): на базе без нее строка 0369 дает NOT_APPLIED, preflight не падает.
 preflight_partial "без 0369" '0369_match_stats_not_cancelled' 0369_match_stats_not_cancelled
@@ -1598,6 +1600,19 @@ echo "== rollback 0359 (db/ops/rollback-0359-club-profile.sql)"
 st359() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0359_club_profile" {print $3}'; }
 st360() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0360_club_profile_short_logo" {print $3}'; }
 st362() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0362_club_invite_login" {print $3}'; }
+# Откат 0456 (#1308): разрезы владельца снова по текущей группе (тело 0243); 0243 остается APPLIED; повторное применение и тест проходят.
+st456() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
+echo "== rollback 0456 (db/ops/rollback-0456-income-sub-month-group.sql)"
+if [ "$(st456 0456_income_sub_month_group)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0456-income-sub-month-group.sql >/dev/null 2>&1 \
+   && [ "$(st456 0456_income_sub_month_group)" = NOT_APPLIED ] && [ "$(st456 0243_owner_income_breakdown)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0456_income_sub_month_group.sql >/dev/null 2>&1 \
+   && [ "$(st456 0456_income_sub_month_group)" = APPLIED ] && [ "$(st456 0243_owner_income_breakdown)" = APPLIED ] \
+   && out456=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_owner_income_sub_month_group_test.sql 2>&1) \
+   && ! printf '%s\n' "$out456" | grep -q '^not ok' && printf '%s\n' "$out456" | grep -q '^ok'; then
+  echo "ok - rollback 0456 вернул тело 0243, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
+else echo "${out456:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0456 не отработал (0456=$(st456 0456_income_sub_month_group))"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0456-income-sub-month-group.sql >/dev/null 2>&1 || { echo "not ok - rollback 0456 перед остальными"; fail=1; }
 # Откат 0454 (запрос на привязку только в своем клубе): 0342 остается APPLIED; повторное применение и тест проходят. Затем 0454 снимается перед остальными откатами.
 st454() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
 echo "== rollback 0454 (db/ops/rollback-0454-request-link-club.sql)"

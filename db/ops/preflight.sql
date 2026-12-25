@@ -1902,6 +1902,12 @@ with m(migration, applied) as (values
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
   )),
+  ('0456_income_sub_month_group', coalesce((
+    select p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
+        and position('public.subscriptions' in p.prosrc) > 0 and position('pay_month' in p.prosrc) > 0
+        and not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r where has_function_privilege(r, p.oid, 'execute'))
+      from pg_proc p where p.oid = to_regprocedure('owner_private.income_dims(uuid[],date,date)')
+  ), false)),
   ('0454_request_link_club', coalesce((
     select p.prosecdef and p.proconfig = array['search_path=""'] and position('club_id = public.my_club()' in p.prosrc) > 0
         and position('link_pending_limit' in p.prosrc) > 0
