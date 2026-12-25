@@ -80,19 +80,23 @@ async function handle(req: Request): Promise<Response> {
     return { authId: link.data.user.id, token: link.data.properties.hashed_token };
   };
 
-  // Общий бот, человек без клуба, ссылка new_<код> (0446, docs/CLUB_SELF_CREATE_ACCEPTANCE.md): он создаёт свой клуб и становится владельцем.
-  if (v.shared && !known.data?.club_id && v.startParam?.startsWith('new_')) {
+  // Общий бот, ссылка new_<код> (0446, docs/CLUB_SELF_CREATE_ACCEPTANCE.md): человек без клуба создаёт свой клуб и становится владельцем.
+  // Гость Kickstart без ролей и заявок (0457, раздел Г) тоже, но с подтверждением перехода. Нет 0457 или сбой проверки — прежний отказ.
+  const byLink = v.shared && v.startParam?.startsWith('new_') === true;
+  const moving = byLink && Boolean(known.data?.club_id) && (await admin.rpc('club_guest_can_move', { p_telegram_id: v.user.id })).data === true;
+  if (byLink && (moving || !known.data?.club_id)) {
     const ok = await admin.rpc('club_invite_ok', { p_start: v.startParam });
     if (ok.error) return ok.error.code === 'PGRST202' ? json({ error: 'no_club_invite' }, 403) : json({ error: 'login_club', detail: ok.error.message }, 500);
     if (ok.data !== true) return json({ error: 'club_link_inactive' }, 403);
-    if (!newClub) return json({ error: 'create_club' }, 403);
+    if (!newClub || (moving && newClub.move !== true)) return json({ error: 'create_club', ...(moving ? { move: true } : {}) }, 403);
     if (!(await hit('new_clubs', NEW_CLUBS))) return json({ error: 'rate_limited' }, 429, { 'Retry-After': String(NEW_CLUBS.seconds) });
     const auth = await openAuth();
     if (auth instanceof Response) return auth;
     const { title, short_title = null, currency, time_zone } = newClub;
-    const made = await admin.rpc('club_self_create', { p_bot: v.bot, p_start: v.startParam, p_user: auth.authId, p_telegram_id: v.user.id, p_name: name, p: { title, short_title, currency, time_zone } });
+    const made = await admin.rpc('club_self_create', { p_bot: v.bot, p_start: v.startParam, p_user: auth.authId, p_telegram_id: v.user.id, p_name: name, p: { title, short_title, currency, time_zone, ...(moving ? { move: true } : {}) } });
     if (made.error) {
       if (made.error.code === 'P0002') return json({ error: 'club_link_inactive' }, 403);
+      if (moving && made.error.code === '55000') return json({ error: 'other_club' }, 403); // за время заполнения формы появилась роль или запрос
       if (made.error.code === '22023') return json({ error: 'bad_club', reason: made.error.message }, 400);
       return json({ error: 'club_create', detail: made.error.message }, 500);
     }

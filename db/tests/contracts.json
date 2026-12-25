@@ -1,8 +1,13 @@
 {
   "contracts": {
-    "public.parent_debt_status()": {
-      "roles": ["authenticated"],
-      "test": "rls_parent_debt_status_test.sql"
+    "public.club_guest_can_move(bigint)": {
+      "roles": ["service_role"],
+      "test": "rls_guest_to_own_club_test.sql"
+    },
+    "public.club_self_create(text,text,uuid,bigint,text,jsonb)": {
+      "roles": ["service_role"],
+      "test": "rls_guest_to_own_club_test.sql",
+      "concurrency": "concurrency_club_self_create.sh"
     }
   },
   "exceptions": []
