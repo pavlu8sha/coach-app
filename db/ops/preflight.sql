@@ -1927,6 +1927,12 @@ with m(migration, applied) as (values
     -- Повтор 0446 возвращает прежнее тело: применить 0457 еще раз (она повторяемая)
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_self_create(text,text,uuid,bigint,text,jsonb)') and position('club_guest_can_move' in p.prosrc) > 0)
   ), false)),
+  ('0456_income_sub_month_group', coalesce((
+    select p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
+        and position('public.subscriptions' in p.prosrc) > 0 and position('pay_month' in p.prosrc) > 0
+        and not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r where has_function_privilege(r, p.oid, 'execute'))
+      from pg_proc p where p.oid = to_regprocedure('owner_private.income_dims(uuid[],date,date)')
+  ), false)),
   ('0455_debt_notices', coalesce((
     (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.debt_notice_preview(text[],uuid[],text[],text)'),
           to_regprocedure('public.debt_notice_send(text[],uuid[],text[],text,uuid[],uuid)'), to_regprocedure('public.debt_notice_log()'))

@@ -10,10 +10,14 @@ import { formatGroupedClubAmount as gel } from '../lib/currency';
 import { monthIso, monthName } from '../lib/monthFormat';
 import { tbilisiToday } from './OwnerExpenses';
 import { ownerRequestKey, clearOwnerRequestKey } from '../lib/ownerRequestKey';
-import { monthInText, SALARY_KINDS, salaryKindName } from '../lib/salary';
+import { SALARY_KINDS, salaryKindName } from '../lib/salary';
 import { tr } from '../i18n';
 import OwnerCoachEarnings from './OwnerCoachEarnings';
 import OwnerEventRates from './OwnerEventRates';
+import { monthYearInText } from '../lib/monthYear';
+
+/** Месяц внутри фразы: по-русски со строчной, по-английски как есть («Close December»). */
+const monthInText = monthYearInText;
 
 // Экран владельца клуба (#269, шаг 2, этап 2а): зарплаты. Начислено, выплачено, остаток по сотруднику и месяцу.
 // Условия: docs/acceptance/owner-finance-269-salaries-2026-12-05.md. Данные и право доступа дает сервер (owner_salary_*; 0257).

@@ -3,7 +3,8 @@ import { tr } from '../i18n';
 import { fmtShort } from '../lib/coach';
 import { formatGroupedClubAmount as money } from '../lib/currency';
 import { monthName, nextMonth } from '../lib/monthFormat';
-import { monthInText, salaryKindName } from '../lib/salary';
+import { monthYearInText } from '../lib/monthYear';
+import { salaryKindName } from '../lib/salary';
 import { supabase } from '../lib/supabase';
 import { EmptyState, ListRow } from '../ui/components';
 import { BackNav } from '../ui/nav';
@@ -65,7 +66,7 @@ export default function CoachEarnings({ back }: { back: () => void }) {
         <h2 className="ks-sub">{tr('Выплаты')}</h2>
         {data.payments.length === 0 && <p className="muted">{tr('Выплат за месяц нет.')}</p>}
         {data.payments.map((p, i) => (
-          <ListRow key={i} title={fmtShort(p.day)} sub={[[tr(p.method), p.period ? tr('за {month}', { month: monthInText(p.period) }) : tr('аванс')].join(' · ')]} end={<b>{money(p.amount)}</b>} />
+          <ListRow key={i} title={fmtShort(p.day)} sub={[[tr(p.method), p.period ? tr('за {month}', { month: monthYearInText(p.period) }) : tr('аванс')].join(' · ')]} end={<b>{money(p.amount)}</b>} />
         ))}
       </>}
     </>;
