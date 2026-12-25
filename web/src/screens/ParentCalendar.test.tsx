@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
+import { setLangForTests } from '../i18n';
 // @ts-expect-error в проекте нет типов node; vitest читает файл напрямую (CSS через ?raw в тестах пустой)
 import { readFileSync } from 'node:fs';
 import ParentCalendar from './ParentCalendar';
@@ -323,4 +324,20 @@ it('Сегодня пересчитывает месяц и день после 
   await waitFor(() => expect(fake.rpcCalls('parent_calendar').at(-1)).toEqual({
     p_player: 'p', p_from: TBILISI_DAY, p_to: TBILISI_MONTH_END,
   }));
+});
+
+// docs/acceptance/calendar-titles-i18n-2026-12-25.md
+it('НТ5: по-английски названия тренировок переведены, статус «Время изменено» сохраняется', async () => {
+  fake.reset();
+  fake.db.player_guardians = [{ user_id: 'u', player_id: 'p1', consent_revoked_at: null, players: { id: 'p1', full_name: 'Anna', groups: { name: 'U9' } } }];
+  const row = (id: string, title: string) => ({ event_id: id, event_date: TBILISI_DAY, event_time: '18:30:00', event_type: 'training', title, location: null, event_status: 'upcoming', attendance_status: null });
+  fake.rpc.parent_calendar = () => [row('schedule:a', 'Тренировка по расписанию'), row('schedule:b', 'Тренировка по расписанию, время изменено (обычно 17:00)')];
+  setLangForTests('en');
+  try {
+    render(<ParentCalendar />);
+    expect(await screen.findByText('Scheduled training')).toBeInTheDocument();
+    expect(screen.getByText('As scheduled')).toBeInTheDocument();
+    expect(screen.getByText('Scheduled training, time changed (usually 17:00)')).toBeInTheDocument();
+    expect(screen.getByText('Time changed')).toBeInTheDocument();
+  } finally { setLangForTests(null); }
 });

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { EmptyState, SkeletonRows } from '../ui/components';
 import { tr } from '../i18n';
+import { sharedBotAddress } from '../lib/sharedBotAddress';
 
 export default function Message(props: { title: string; text?: string; action?: { label: string; run: () => void } }) {
   return (
@@ -16,12 +17,18 @@ export default function Message(props: { title: string; text?: string; action?: 
   );
 }
 
-/** Экран первой загрузки: логотип и индикатор по центру. */
+/** Экран первой загрузки: логотип и индикатор по центру. В общем боте клубов вместо эмблемы KicksApp название приложения. */
 export function Splash() {
   return (
     <main className="ks-splash" role="status" aria-label={tr('Загрузка')}>
-      <img className="ks-logo-light" src="/icon-192.png" alt="" width="112" height="112" />
-      <img className="ks-logo-dark" src="/logo-dark.png" alt="" width="112" height="112" />
+      {sharedBotAddress() ? (
+        <b className="ks-splash-name">MyFCApp</b>
+      ) : (
+        <>
+          <img className="ks-logo-light" src="/icon-192.png" alt="" width="112" height="112" />
+          <img className="ks-logo-dark" src="/logo-dark.png" alt="" width="112" height="112" />
+        </>
+      )}
       <span className="ks-spinner" aria-hidden="true" />
     </main>
   );

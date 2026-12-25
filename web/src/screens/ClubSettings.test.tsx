@@ -201,7 +201,7 @@ describe('Настройки клуба (#339)', () => {
     const section = await screen.findByRole('region', { name: 'Уведомления' });
     expect(within(section).getByRole('heading', { name: 'Кэмпы', level: 3 })).toBeInTheDocument();
     expect(within(section).getByRole('switch', { name: 'Включить уведомления' })).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getAllByRole('switch')).toHaveLength(9);
+    expect(screen.getAllByRole('switch')).toHaveLength(11);
     expect(within(section).getByRole('switch', { name: 'Включить уведомления о передаче наличных' })).toHaveAttribute('aria-checked', 'false');
     expect(within(section).queryByText(/Пока действует общая настройка/)).toBeNull();
     expect(fake.rpcCalls('club_setting_write')).toEqual([]);
@@ -402,18 +402,20 @@ describe('История настроек', () => {
     ['camps.notify', 'Включить прочие уведомления по кэмпам', 'Прочие уведомления по кэмпам'],
     ['booking.notify', 'Включить уведомления о записи на занятия', 'Уведомления о записи на занятия'],
     ['schedule.notify', 'Включить уведомления об изменении тренировки', 'Уведомления об изменении тренировки'],
+    ['coach.notify_changes', 'Включить сообщения тренерам об изменениях', 'Тренерам: изменения расписания и матчей'],
+    ['coach.notify_marks', 'Включить напоминание тренерам об отметках', 'Тренерам: напоминание об отметках'],
     ['equipment.digest', 'Включить ежедневную сводку по заказам', 'Ежедневная сводка по заказам экипировки'],
     ['equipment.notify_each', 'Включить сообщение о каждом заказе', 'Сообщение о каждом заказе экипировки'],
     ['equipment.notify_parent', 'Включить сообщения родителям о заказе', 'Сообщения родителям о заказе экипировки'],
   ];
 
-  it('Н1: в разделе «Уведомления» девять переключателей, все по умолчанию выключены, чтение ничего не пишет', async () => {
+  it('Н1: в разделе «Уведомления» все переключатели, все по умолчанию выключены, чтение ничего не пишет', async () => {
     render(<ClubSettings />);
     const section = await screen.findByRole('region', { name: 'Уведомления' });
     const switches = within(section).getAllByRole('switch');
-    expect(switches).toHaveLength(9);
+    expect(switches).toHaveLength(11);
     for (const sw of switches) expect(sw).toHaveAttribute('aria-checked', 'false');
-    for (const h of ['Оплаты', 'Кэмпы', 'Передача наличных', 'Запись на занятия', 'Расписание', 'Экипировка'])
+    for (const h of ['Оплаты', 'Кэмпы', 'Передача наличных', 'Запись на занятия', 'Расписание', 'Тренеры', 'Экипировка'])
       expect(within(section).getByRole('heading', { name: h, level: 3 })).toBeInTheDocument();
     expect(fake.rpcCalls('club_setting_write')).toEqual([]);
     expect(fake.writes('club_settings', 'upsert')).toEqual([]);

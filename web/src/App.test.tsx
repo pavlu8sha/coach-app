@@ -509,6 +509,50 @@ describe('первый вход: выбор роли и переход в гос
       send();
       expect(await screen.findByRole('heading', { name: 'Ссылка больше не действует' })).toBeInTheDocument();
     });
+
+    // 0457, раздел Г: гость Kickstart с сохраненной сессией
+    const byLink = () => vi.stubGlobal('Telegram', { WebApp: { initData: 'signed', initDataUnsafe: { start_param: `new_${'a'.repeat(32)}` }, ready: () => undefined, expand: () => undefined, themeParams: {} } });
+
+    it('Г1, Г7: гость Kickstart с живой сессией видит форму, подтверждает переход и только потом создает клуб', async () => {
+      const mock = answers([403, { error: 'create_club', move: true }], [200, { token_hash: 't' }]);
+      byLink();
+      render(<App />);
+      expect(await screen.findByText('Сейчас вы гость Kickstart. После создания клуба вы перейдете в него.')).toBeInTheDocument();
+      await fill();
+      send();
+      fireEvent.click(within(await screen.findByRole('dialog', { name: 'Вы перейдете из Kickstart в свой клуб?' })).getByRole('button', { name: 'Отмена' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(mock).toHaveBeenCalledTimes(1);
+      expect(screen.getByLabelText('Название клуба')).toHaveValue(' Клуб Мечта ');
+      send();
+      fireEvent.click(await screen.findByRole('button', { name: 'Перейти и создать клуб' }));
+      await waitFor(() => expect(screen.queryByRole('heading', { name: 'Создайте свой клуб' })).toBeNull());
+      expect(JSON.parse(String(mock.mock.calls[1][1]?.body))).toEqual({ initData: 'signed', create_club: { title: 'Клуб Мечта', short_title: null, currency: 'RUB', time_zone: 'Europe/Moscow', move: true } });
+    });
+
+    it('Г3: тренер Kickstart с живой сессией по ссылке видит отказ', async () => {
+      answers([403, { error: 'other_club' }]);
+      byLink();
+      render(<App />);
+      expect(await screen.findByRole('heading', { name: 'Аккаунт уже в другом клубе' })).toBeInTheDocument();
+    });
+
+    it('Г7: сервер недоступен — открывается прежняя сессия', async () => {
+      const mock = answers([500, { error: 'internal' }]);
+      byLink();
+      fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'parent' }];
+      render(<App />);
+      expect(await screen.findByRole('heading', { name: 'Подключите профиль ребенка' })).toBeInTheDocument();
+      expect(JSON.parse(String(mock.mock.calls[0][1]?.body))).toEqual({ initData: 'signed' });
+    });
+
+    it('Г7: без ссылки new_ живая сессия открывается без нового входа', async () => {
+      const mock = answers([403, { error: 'create_club', move: true }]);
+      fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'parent' }];
+      render(<App />);
+      expect(await screen.findByRole('heading', { name: 'Подключите профиль ребенка' })).toBeInTheDocument();
+      expect(mock.mock.calls.map(c => JSON.parse(String(c[1]?.body)))).not.toContainEqual({ initData: 'signed' });
+    });
   });
 
   it('строки профиля нет и восстановить вход нечем: ошибка профиля, а не первый вход', async () => {

@@ -3,6 +3,7 @@ import './ParentCalendar.css';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavState } from '../nav';
 import { canonicalLocation } from '../lib/branches';
+import { eventTitle } from '../lib/trainingTitle';
 import { tbilisiNow, trainingStarted } from '../lib/extraSessionPhase';
 import { loadMyChildren } from '../lib/myChildren';
 import { supabase } from '../lib/supabase';
@@ -138,9 +139,15 @@ export default function ParentCalendar({ heading = true, onOpenCamp }: { heading
     return () => { cancelled = true; };
   }, [retry]);
 
+  // Мероприятия/сборы загружаются независимо. Их ответ не должен перезапускать
+  // чтение сведений о тех же матчах. Новый ответ основной доски, ребенок или месяц
+  // по-прежнему заставляют перечитать сведения, даже если состав матчей совпал.
+  const matchIdsKey = JSON.stringify([...new Set(events.filter(event => event.event_type === 'match').map(event => event.event_id.replace(/^match:/, '')))].sort());
+  const missingTimeIdsKey = JSON.stringify([...new Set(events.filter(event => event.event_type === 'match' && !event.event_time).map(event => event.event_id.replace(/^match:/, '')))].sort());
+
   // тип матча по настоящему виду: товарищеский, чемпионат, фестиваль, кубок (как на экране «Матчи»)
   useEffect(() => {
-    const ids = [...new Set(events.filter(event => event.event_type === 'match').map(event => event.event_id.replace(/^match:/, '')))];
+    const ids = JSON.parse(matchIdsKey) as string[];
     if (!ids.length) { setMatchLabels(new Map()); return; }
     let cancelled = false;
     void (async () => {
@@ -155,7 +162,7 @@ export default function ParentCalendar({ heading = true, onOpenCamp }: { heading
       setMatchLabels(labels);
     })().catch(() => { if (!cancelled) { setMatchLabels(new Map()); } });
     return () => { cancelled = true; };
-  }, [events]);
+  }, [baseEvents, baseScope, matchIdsKey]);
 
   // самая ранняя отметка ребенка задает, с какого месяца показывать календарь
   useEffect(() => {
@@ -215,7 +222,7 @@ export default function ParentCalendar({ heading = true, onOpenCamp }: { heading
   // время начала матча: RPC календаря его не отдает, берем из самого матча (родитель видит матчи своей команды)
   const [matchTimes, setMatchTimes] = useState<Map<string, string>>(new Map());
   useEffect(() => {
-    const ids = events.filter(event => event.event_type === 'match' && !event.event_time).map(event => event.event_id.replace(/^match:/, ''));
+    const ids = JSON.parse(missingTimeIdsKey) as string[];
     if (ids.length === 0) { setMatchTimes(new Map()); return; }
     let cancelled = false;
     void (async () => {
@@ -229,7 +236,7 @@ export default function ParentCalendar({ heading = true, onOpenCamp }: { heading
       setMatchTimes(times);
     })().catch(() => { if (!cancelled) { setMatchTimes(new Map()); } });
     return () => { cancelled = true; };
-  }, [events]);
+  }, [baseEvents, baseScope, missingTimeIdsKey]);
 
   // «Не придем» (0390): только предстоящая групповая тренировка; дни и право менять считает сервер
   const absence = useAbsenceDays(playerId, monthKey, keyOf(new Date(month.getFullYear(), month.getMonth() + 1, 0)));
@@ -351,11 +358,11 @@ export default function ParentCalendar({ heading = true, onOpenCamp }: { heading
               const Card = open ? 'button' : 'article';
               const away = absenceOf(event);
               return (
-                <Card key={event.event_id} {...(open ? { type: 'button' as const, onClick: open, 'aria-label': event.title } : {})}
+                <Card key={event.event_id} {...(open ? { type: 'button' as const, onClick: open, 'aria-label': eventTitle(event) } : {})}
                   className={open ? 'family-calendar-event family-calendar-open' : 'family-calendar-event'}>
                   <span className="family-calendar-row">
                     <span className="family-calendar-copy">
-                      <span className="family-calendar-name">{event.title}</span>
+                      <span className="family-calendar-name">{eventTitle(event)}</span>
                       <span className="family-calendar-meta">
                         {[event.event_type === 'camp' ? tr('Сбор') : event.event_type === 'club_event' ? tr('Мероприятие') : null,
                           eventTime(event), event.location ? canonicalLocation(event.location) : null].filter(Boolean).join(' · ') ||
