@@ -4,6 +4,7 @@ import { canonicalLocation, useBranchNames } from '../lib/branches';
 import { statusLabel, statusTone } from '../lib/playerStatus';
 import { supabase } from '../lib/supabase';
 import { EmptyState, Pill } from '../ui/components';
+import DebtNotices from './DebtNotices';
 import { Failure, Loading } from './Message';
 import { gel, monthName } from './MonthPayments';
 import { useNavState } from '../nav';
@@ -80,7 +81,7 @@ function readReport(value: unknown): DueRow[] {
 }
 
 // «Все долги»: все открытые долги клуба по всем направлениям в одном месте (#269, решение владельца 01.12.2026; docs/CLUB_DUES_ACCEPTANCE.md).
-// Только чтение: деньги принимаются в «Прием оплат», где у игрока те же строки.
+// Деньги принимаются в «Прием оплат», где у игрока те же строки; отсюда можно только напомнить через бота (0455).
 export default function AllDebts() {
   const [rows, setRows] = useState<DueRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -128,6 +129,7 @@ export default function AllDebts() {
   const groups = [...new Set(rows.map(groupOfRow))].sort((a, b) => (a === NO_GROUP ? 1 : b === NO_GROUP ? -1 : a.localeCompare(b)));
   const total = shown.reduce((s, r) => s + r.debt, 0);
   const byKind = totalsByKind(shown);
+  const scope = [kind ? kindLabel(kind) : tr('Все направления'), group && (group === NO_GROUP ? tr('Без группы') : group), branch && (branch === NO_BRANCH ? tr('Филиал не определен') : branch)].filter(Boolean).join(', ');
 
   return (
     <div>
@@ -163,6 +165,7 @@ export default function AllDebts() {
               </div>
             ))}
           </div>
+          <DebtNotices kind={kind} onlyPlayers={group || branch ? players.map(p => p.id) : null} scope={scope} kindLabel={kindLabel} />
           {players.map(p => (
             <div className="ks-card" key={p.id}>
               <div className="ks-line">

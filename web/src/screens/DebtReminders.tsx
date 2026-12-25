@@ -11,21 +11,21 @@ import { tr } from '../i18n';
 // пересчитывает долги в момент отправки и не повторяет сообщение родителю чаще раза в сутки.
 export interface PlanRow { user_id: string | null; parent_name: string; player_ids: string[]; names: string; debt: number; channel: 'bot' | 'manual' | 'recent'; reason: string | null; last_sent_at: string | null }
 interface LogRow { reminder_id: string; created_at: string; created_by: string; template: string; bot: number; delivered: number; failed: number; manual: number; recent: number }
-interface RecRow { user_id: string | null; parent_name: string; names: string; text: string; channel: PlanRow['channel']; reason: string | null; state: string | null }
+export interface RecRow { user_id: string | null; parent_name: string; names: string; text: string; channel: PlanRow['channel']; reason: string | null; state: string | null }
 
-const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ${currencySign()}`;
-const when = (iso: string) => new Date(iso).toLocaleString('ru', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+export const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ${currencySign()}`;
+export const when = (iso: string) => new Date(iso).toLocaleString('ru', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const failText = (e: { message: string }) =>
   e.message.includes('Could not find the function') ? tr('Напоминания еще не установлены в базе (миграция 0288).') : errMsg(e);
 const fill = (tpl: string, monthLabel: string, names: string) => tpl.replace(/\{месяц\}/g, monthLabel).replace(/\{имя\}/g, names);
 
-const reasonText = (r: { channel: string; reason: string | null }) =>
+export const reasonText = (r: { channel: string; reason: string | null }) =>
   r.channel === 'recent' ? tr('Уже напоминали меньше суток назад')
     : r.reason === 'notifications_off' ? tr('Родитель отключил уведомления')
     : r.reason === 'no_parent' ? tr('Родителя нет в приложении')
     : r.reason === 'no_access' ? tr('Нет действующего доступа родителя для отправки через бота')
     : '';
-const stateText = (s: string | null) =>
+export const stateText = (s: string | null) =>
   s === 'sent' ? tr('доставлено') : s === 'pending' ? tr('в очереди') : s === 'skipped' ? tr('нет согласия, не отправлено') : s === 'failed' ? tr('не доставлено') : '';
 
 export default function DebtReminders({ month, monthLabel, tpl, onlyPlayers, scope }: {
