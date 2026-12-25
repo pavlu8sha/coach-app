@@ -568,7 +568,7 @@ describe('«Убрать фон» (Ф3)', () => {
     expect(cutoutMask.buildMask).not.toHaveBeenCalled();
     fireEvent.click(await toggle());
     await waitFor(() => expect(drawn).toContain(CUT));
-    expect(cutoutMask.buildMask).toHaveBeenCalledWith(PHOTO);
+    expect(cutoutMask.buildMask).toHaveBeenCalledWith(PHOTO, expect.any(AbortSignal));
     expect(fake.rpcCalls('player_photo_mask_set')).toEqual([{ p: 'p1', mask: 'MASK', rev: 'rev-1' }]);
     await waitFor(async () => expect(await toggle()).toBeEnabled());
     expect(await toggle()).toBeChecked();
@@ -597,6 +597,77 @@ describe('«Убрать фон» (Ф3)', () => {
     expect(fake.rpcCalls('player_photo_mask_set')).toHaveLength(0);
     fireEvent.click(await toggle());
     await waitFor(() => expect(drawn).toContain(CUT));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  /** Обработка, которая ждет: заканчивается только отменой, как настоящий worker. */
+  const hang = () => vi.mocked(cutoutMask.buildMask).mockImplementationOnce((_p, signal) => new Promise((_ok, no) => signal!.addEventListener('abort', () => no(new cutoutMask.CutCancelled()))));
+
+  it('#1509: обработку можно отменить: прежний вид, без ошибки, ничего не сохранено, повтор работает', async () => {
+    hang();
+    open();
+    fireEvent.click(await toggle());
+    fireEvent.click(await screen.findByRole('button', { name: 'Не убирать фон' }));
+    await waitFor(async () => expect(await toggle()).toBeEnabled());
+    expect(await toggle()).not.toBeChecked();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Не убирать фон' })).toBeNull();
+    expect(fake.rpcCalls('player_photo_mask_set')).toHaveLength(0);
+    fireEvent.click(await toggle());
+    await waitFor(() => expect(drawn).toContain(CUT));
+    expect(await toggle()).toBeChecked();
+  });
+
+  it('#1509: когда контур уже сохраняется, отмены нет', async () => {
+    let done!: (v: null) => void;
+    fake.rpc.player_photo_mask_set = () => new Promise(r => { done = r; });
+    open();
+    fireEvent.click(await toggle());
+    expect(await screen.findByText('Сохраняю фото…')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Не убирать фон' })).toBeNull();
+    await act(async () => done(null));
+    await waitFor(async () => expect(await toggle()).toBeEnabled());
+    expect(await toggle()).toBeChecked();
+  });
+
+  it('#1509: уход с экрана прекращает обработку, контур не сохраняется', async () => {
+    hang();
+    const { unmount } = open();
+    fireEvent.click(await toggle());
+    await waitFor(() => expect(cutoutMask.buildMask).toHaveBeenCalled());
+    const signal = vi.mocked(cutoutMask.buildMask).mock.calls.at(-1)![1]!;
+    await act(async () => unmount());
+    expect(signal.aborted).toBe(true);
+    expect(fake.rpcCalls('player_photo_mask_set')).toHaveLength(0);
+  });
+
+  it.each([['ответ с ошибкой', () => ({ error: { message: 'сбой' } })], ['исключение', () => { throw new Error('сбой'); }]] as const)('#1509: возврат фона не удался (%s): вид прежний, ошибка видна, кнопки работают, повтор не трогает фото', async (_n, fail) => {
+    mask = 'MASK';
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const ok = fake.rpc.player_photo_mask_set;
+    fake.rpc.player_photo_mask_set = fail;
+    open();
+    expect(await toggle()).toBeChecked();
+    fireEvent.click(await toggle());
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    await waitFor(async () => expect(await toggle()).toBeEnabled());
+    expect(await toggle()).toBeChecked();
+    fake.rpc.player_photo_mask_set = ok;
+    fireEvent.click(await toggle());
+    await waitFor(async () => expect(await toggle()).not.toBeChecked());
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(fake.rpcCalls('player_photo_set')).toHaveLength(0);
+    expect(fake.rpcCalls('player_photo_remove')).toHaveLength(0);
+  });
+
+  it('#1509: ответ потерялся, но сервер фон вернул: показано действующее состояние без ошибки', async () => {
+    mask = 'MASK';
+    fake.rpc.player_photo_mask_set = () => { mask = null; throw new Error('Failed to fetch'); };
+    open();
+    expect(await toggle()).toBeChecked();
+    fireEvent.click(await toggle());
+    await waitFor(async () => expect(await toggle()).not.toBeChecked());
+    await waitFor(async () => expect(await toggle()).toBeEnabled());
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
