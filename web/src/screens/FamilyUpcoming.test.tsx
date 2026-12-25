@@ -156,3 +156,19 @@ it('ребенок различает ошибку и пустой календ�
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.getByText('Нет запланированных событий')).toBeVisible();
 });
+
+// docs/acceptance/calendar-titles-i18n-2026-12-25.md
+it.each([['en', 'Scheduled training'], ['ka', 'ვარჯიში განრიგის მიხედვით']] as const)('НТ5: «Тренировка по расписанию» переведена у родителя и ребенка (%s)', async (l, text) => {
+  setLangForTests(l);
+  try {
+    const rows = ({ p_from }: { p_from: string }) => [event('Тренировка по расписанию', p_from)];
+    fake.rpc.parent_calendar = rows;
+    fake.rpc.child_calendar = rows;
+    const parent = render(<FamilyUpcoming kids={kids} />);
+    expect(await screen.findByText(text)).toBeVisible();
+    parent.unmount();
+    render(<ChildUpcoming player="a" />);
+    expect(await screen.findByText(text)).toBeVisible();
+    expect(screen.queryByText('Тренировка по расписанию')).toBeNull();
+  } finally { setLangForTests(null); }
+});

@@ -93,6 +93,56 @@ describe('«Новые клубы»', () => {
     expect(screen.getByText(LINK)).toBeInTheDocument();
   });
 
+  const replace = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Новая ссылка: Иван' }));
+    expect(fake.rpcCalls('club_invite_revoke')).toEqual([]);
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Сделать новую' }));
+  };
+
+  it('П6: новая ссылка отзывает прежнюю, видна в карточке и копируется сама', async () => {
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+    const order: string[] = [];
+    fake.rpc.club_invite_revoke = () => { order.push('revoke'); return null; };
+    fake.rpc.club_invite_create = () => { order.push('create'); return { id: 'i9', token: TOKEN }; };
+    fake.rpc.club_invite_list = () => (order.length ? [inv({ id: 'i9' }), inv({ state: 'revoked' })] : [inv({})]);
+    render(<NewClubs />);
+    await replace();
+    const box = await screen.findByText(LINK);
+    expect(within(box.closest('article')!).getByText('Ждет')).toBeInTheDocument();
+    expect(order).toEqual(['revoke', 'create']);
+    expect(fake.rpcCalls('club_invite_create')).toEqual([{ p_note: 'Иван' }]);
+    expect(await screen.findByRole('button', { name: 'Скопировано' })).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith(LINK);
+    vi.unstubAllGlobals();
+  });
+
+  it('П6: телефон не дал скопировать сам, ошибки нет, остается кнопка', async () => {
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText: async () => { throw new Error('NotAllowed'); } } }));
+    render(<NewClubs />);
+    await replace();
+    await screen.findByText(LINK);
+    expect(screen.getByRole('button', { name: 'Скопировать' })).toBeEnabled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it('П6: по прежней ссылке клуб уже создан, новая не создается', async () => {
+    fake.rpc.club_invite_revoke = () => { throw new Error('invite used'); };
+    render(<NewClubs />);
+    await replace();
+    expect(await screen.findByRole('alert')).toHaveTextContent('клуб уже создан');
+    expect(fake.rpcCalls('club_invite_create')).toEqual([]);
+  });
+
+  it('П6: прежняя отозвана, новая не создалась: сказано прямо, пометка в поле', async () => {
+    fake.rpc.club_invite_create = () => { throw new Error('boom'); };
+    render(<NewClubs />);
+    await replace();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Прежняя ссылка отозвана, а новая не создалась.');
+    expect(screen.getByLabelText('Для кого ссылка')).toHaveValue('Иван');
+  });
+
   it('0450 П3: в разделе «Владелец» пункта нет и у владельца Kickstart', async () => {
     fake.rpc.owner_me = () => ({ is_owner: true });
     fake.rpc.club_profile = () => [{ club_id: 'c', title: 'Клуб', bot_username: 'kicksapp', branches: [] }];

@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useOrderCatalog } from './useOrderCatalog';
 import { tr } from '../i18n';
 import { ParentEquipmentCatalog } from './ParentEquipmentCatalog';
+import ParentOrderReview from './ParentOrderReview';
 
 // Форма заказа экипировки родителем (#652, этап 7б; docs/acceptance/eq-652-stage7b-parent-order-forms-2026-12-05.md).
 // Цену, итог, скидку за комплект, площадку и статус считает сервер (eq_parent_create_order, eq_parent_edit_order); здесь только выбор позиций, размеров и количества.
@@ -52,6 +53,15 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
   const [num, setNum] = useState(order?.number ?? '');
   const [extra, setExtra] = useState<ExtraKid[]>([]); // дополнительные дети в одном заказе (только при создании)
   const [busy, setBusy] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const reviewTrigger = useRef<HTMLButtonElement>(null);
+  const restoreReviewFocus = useRef(false);
+  useEffect(() => {
+    if (!reviewing && restoreReviewFocus.current) {
+      restoreReviewFocus.current = false;
+      reviewTrigger.current?.focus();
+    }
+  }, [reviewing]);
   const [err, setErr] = useState<string | null>(null);
   const busyRef = useRef(false);
   const req = useRef(newReq()); // ключ запроса: прежний до успеха или закрытия формы (повтор после сбоя не создает второй заказ)
@@ -154,7 +164,13 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
   });
 
   return (
-    <form className="ks-card" aria-label={order ? tr('Изменить заказ') : tr('Новый заказ')} style={{ padding: 14, display: 'grid', gap: 10 }} onSubmit={e => { e.preventDefault(); void submit(); }}>
+    <>
+    <form className="ks-card" inert={reviewing} aria-label={order ? tr('Изменить заказ') : tr('Новый заказ')} style={{ padding: 14, display: 'grid', gap: 10 }} onSubmit={e => {
+      e.preventDefault();
+      if (busyRef.current || !complete || reviewing) return;
+      if (order) void submit();
+      else setReviewing(true);
+    }}>
       <b>{order ? tr('Изменить заказ') : tr('Новый заказ')}</b>
       {order ? <div className="ks-muted">{kidName}</div> : kids.length > 1
         ? <label className="field">{tr('Ребенок')}<select aria-label={tr('Ребенок')} value={player} onChange={e => setPlayer(e.target.value)}>{kids.map(k => <option key={k.id} value={k.id} disabled={extra.some(x => x.player === k.id)}>{k.name}</option>)}</select></label>
@@ -187,9 +203,27 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
       {extra.length > 0 && !complete && <div role="status" className="ks-muted">{tr('Заполните вещи и размеры:')} {[{ id: player, ls: lines }, ...extra.map(x => ({ id: x.player, ls: x.lines }))].filter(k => !doneLines(k.ls)).map(k => nameOf(k.id)).join(', ')}.</div>}
       {err && <div role="alert">{err}</div>}
       <div className="ks-shop-actions">
-        <button type="submit" className="ks-btn" disabled={busy || !complete}>{order ? tr('Сохранить') : tr('Оформить заказ')}</button>
+        <button ref={reviewTrigger} type="submit" className="ks-btn" disabled={busy || !complete}>{order ? tr('Сохранить') : tr('Оформить заказ')}</button>
         <button type="button" className="ks-btn secondary" disabled={busy} onClick={onClose}>{tr('Закрыть')}</button>
       </div>
     </form>
+    {reviewing && (
+      <ParentOrderReview
+        childrenOrders={[{ player, lines, insc, num }, ...extra].map(x => ({ ...x, name: nameOf(x.player) }))}
+        amountOf={l => money(price(l.kit) * l.quantity)}
+        amountByOrder={ls => money(sumLines(ls))}
+        total={money(total)}
+        confirmDisabled={busy || !complete}
+        onBack={() => {
+          restoreReviewFocus.current = true;
+          setReviewing(false);
+        }}
+        onConfirm={() => {
+          setReviewing(false);
+          void submit();
+        }}
+      />
+    )}
+    </>
   );
 }
