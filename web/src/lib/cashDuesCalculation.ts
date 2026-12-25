@@ -4,7 +4,8 @@ import { fmtDate } from './coach';
 import { afterLeftMonthTest, pausedMonthTest, type StatusLogPoint } from './playerStatus';
 import { DEBT_START } from './debtSeason';
 import { perVisitMonth, type PayMode } from './payMode';
-import { monthIso, monthName, nextMonth, tariffFor } from '../screens/MonthPayments';
+import { monthIso, monthName, nextMonth } from './monthFormat';
+import { tariffFor } from '../screens/MonthPayments';
 import { tr } from '../i18n';
 
 export interface Pl { id: string; full_name: string; group_id: string | null; groups: { name: string; has_subscription?: boolean | null } | null; external_id?: string | null; birth_date?: string | null; status?: string }

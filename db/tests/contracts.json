@@ -1,12 +1,10 @@
 {
   "contracts": {
-    "public.club_setting_history_key(text)": {
-      "roles": [],
-      "test": "rls_booking_settings_test.sql",
+    "public.request_link(uuid,text)": {
+      "roles": ["authenticated"],
+      "test": "rls_request_link_club_test.sql",
+      "concurrency": "concurrency_link_pending_limit_762.sh",
       "legacy": true
-    },
-    "public.club_settings": {
-      "test": "rls_booking_settings_test.sql"
     }
   },
   "exceptions": []

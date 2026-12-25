@@ -1,4 +1,8 @@
-import { currencySign, maxAmount } from '../lib/currency';
+import { formatGroupedClubAmount as gel, maxAmount } from '../lib/currency';
+import { monthIso, monthName, nextMonth } from '../lib/monthFormat';
+// Compatibility for consumers whose independent branches still import through this screen.
+export { formatGroupedClubAmount as gel } from '../lib/currency';
+export { monthIso, monthName, nextMonth } from '../lib/monthFormat';
 import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { monthPaymentPages } from '../lib/monthPaymentPages';
 import { tbilisiToday } from '../lib/campAttention';
@@ -17,7 +21,6 @@ import { CLOSURE_LABELS, closureFlags, useClosure, type ClosureKind } from '../u
 import { Failure, Loading } from './Message';
 import { useNavState } from '../nav';
 import { tr } from '../i18n';
-import { monthYear } from '../lib/monthYear';
 
 interface Group { id: string; name: string; has_subscription?: boolean | null }
 export interface Player { id: string; full_name: string }
@@ -26,17 +29,6 @@ interface Price { group_id: string | null; amount: number; valid_from: string; v
 const LEGACY_REASON = tr('до 02.11.2026');
 export interface Sub { player_id: string; discount: boolean; written_off: boolean; closed_kind?: ClosureKind | null; closed_reason?: string | null }
 
-// Сумма с пробелом между тысячами: «23 038 ₾».
-export const gel = (n: number) => {
-  const [whole, frac] = (Number.isInteger(n) ? String(n) : n.toFixed(2)).split('.');
-  return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0')}${frac ? `.${frac}` : ''} ${currencySign()}`;
-};
-export const monthIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
-export const monthName = (iso: string) => monthYear(iso);
-export const nextMonth = (iso: string) => {
-  const [y, m] = iso.split('-').map(Number);
-  return monthIso(new Date(y, m, 1));
-};
 /** Цена абонемента на месяц: своя цена группы важнее общей, берется последняя из действующих (как tariff_for в базе). */
 export function tariffFor(prices: Price[], group: string, month: string): number | null {
   const ok = prices.filter(p => p.valid_from <= month && (!p.valid_to || p.valid_to >= month) && (p.group_id === group || p.group_id === null));
