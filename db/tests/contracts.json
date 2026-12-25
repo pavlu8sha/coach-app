@@ -4,11 +4,11 @@
       "roles": ["authenticated"],
       "test": "rls_debt_notices_test.sql"
     },
-    "public.debt_notice_preview(text[],uuid[],text)": {
+    "public.debt_notice_preview(text[],uuid[],text[],text)": {
       "roles": ["authenticated"],
       "test": "rls_debt_notices_test.sql"
     },
-    "public.debt_notice_send(text[],uuid[],text,uuid[],uuid)": {
+    "public.debt_notice_send(text[],uuid[],text[],text,uuid[],uuid)": {
       "roles": ["authenticated"],
       "test": "rls_debt_notices_test.sql",
       "concurrency": "concurrency_debt_notices.sh",

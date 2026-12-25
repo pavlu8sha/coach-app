@@ -49,7 +49,7 @@ describe('«Все долги»: напоминание через бота (045
     await confirm();
     expect(screen.getByText('В очереди бота: 1. Вручную: 1. Уже напоминали недавно: 0.')).toBeInTheDocument();
     const [a] = fake.rpcCalls('debt_notice_send');
-    expect(a).toMatchObject({ p_kinds: null, p_players: null, p_users: ['u1'], tpl: NOTICE_TPL });
+    expect(a).toMatchObject({ p_kinds: null, p_players: null, p_refs: null, p_users: ['u1'], tpl: NOTICE_TPL });
     expect(a.req).toMatch(/^[0-9a-f-]{36}$/);
   });
 
@@ -68,6 +68,26 @@ describe('«Все долги»: напоминание через бота (045
     fireEvent.change(screen.getByRole('combobox', { name: 'Группа' }), { target: { value: 'U11' } });
     await preview();
     expect(fake.rpcCalls('debt_notice_preview')[1]).toMatchObject({ p_kinds: ['ind'], p_players: ['p2'] });
+  });
+
+  it('Н16: напоминание только по отмеченным кубкам; смена направления сбрасывает выбор', async () => {
+    fake.rpc.club_dues_home_branch = () => {
+      const cup = (p: string, name: string, ref: string, detail: string) => due({ player_id: p, full_name: name, kind: 'event', ref_id: ref, detail, extra: 'cup', on_date: '2026-12-23', due: 120, debt: 120 });
+      const rows = [cup('p1', 'Аня', 't1', 'Winter cup'), cup('p2', 'Гоша', 't2', 'Winter cup #2'), cup('p3', 'Петя', 't3', 'Другой'), due({ player_id: 'p4', full_name: 'Ева' })];
+      return { count: rows.length, rows };
+    };
+    await start();
+    expect(screen.queryByText(/Что именно/)).toBeNull();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Направление' }), { target: { value: 'event' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Winter cup · / }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Winter cup #2 · / }));
+    expect(screen.queryByText('Петя')).toBeNull();
+    await preview();
+    expect(fake.rpcCalls('debt_notice_preview')[0]).toMatchObject({ p_kinds: ['event'], p_players: null, p_refs: ['t1', 't2'] });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Направление' }), { target: { value: '' } });
+    expect(screen.getByText('Петя')).toBeInTheDocument();
+    await preview();
+    expect(fake.rpcCalls('debt_notice_preview')[1]).toMatchObject({ p_kinds: null, p_refs: null });
   });
 
   it('Н14: поздний ответ прежнего фильтра не показывается', async () => {

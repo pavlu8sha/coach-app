@@ -47,8 +47,8 @@ returns text language sql immutable set search_path = '' as $$
     from (select to_char(d, 'DD.MM') as day) x
 $$;
 
--- Кому и что уйдет (без записи). Один проход: долги клуба считаются один раз. Только внутренний вызов.
-create or replace function public.debt_notice_plan(c uuid, p_kinds text[], p_players uuid[], tpl text)
+-- Кому и что уйдет (без записи). p_refs: выбранные турниры, сборы, матчи или занятия (ref_id из club_dues), null = все. Один проход: долги клуба считаются один раз. Только внутренний вызов.
+create or replace function public.debt_notice_plan(c uuid, p_kinds text[], p_players uuid[], p_refs text[], tpl text)
 returns table (user_id uuid, parent_name text, player_ids uuid[], names text, debt numeric, items int, channel text, reason text,
                last_sent_at timestamptz, message text, debt_keys text[])
 language plpgsql stable security definer set search_path = '' as $$
@@ -60,6 +60,7 @@ begin
            public.debt_notice_line(x.kind, x.detail, x.extra, x.on_date, x.due, x.paid, x.debt, cur) as line
       from public.club_dues() x
      where (p_kinds is null or cardinality(p_kinds) = 0 or x.kind = any (p_kinds)) and (p_players is null or x.player_id = any (p_players))
+       and (p_refs is null or x.ref_id = any (p_refs))
   ), acc as materialized (
     select pg.user_id uid, pg.player_id pid, u.display_name, u.notifications_enabled
       from public.player_guardians pg join public.users u on u.id = pg.user_id
@@ -131,16 +132,16 @@ begin
   return c;
 end $$;
 
-create or replace function public.debt_notice_preview(p_kinds text[], p_players uuid[], tpl text) returns jsonb
+create or replace function public.debt_notice_preview(p_kinds text[], p_players uuid[], p_refs text[], tpl text) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare c uuid := public.debt_notice_check(p_kinds, tpl);
 begin
   return (select jsonb_build_object('count', count(*), 'rows', coalesce(jsonb_agg(to_jsonb(p) - 'debt_keys' order by p.channel, p.names, p.user_id), '[]'::jsonb))
-            from public.debt_notice_plan(c, p_kinds, p_players, tpl) p);
+            from public.debt_notice_plan(c, p_kinds, p_players, p_refs, tpl) p);
 end $$;
 
 -- Отправить отмеченным родителям. p_users: кого администратор видел в списке и оставил отмеченным.
-create or replace function public.debt_notice_send(p_kinds text[], p_players uuid[], tpl text, p_users uuid[], req uuid) returns jsonb
+create or replace function public.debt_notice_send(p_kinds text[], p_players uuid[], p_refs text[], tpl text, p_users uuid[], req uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare c uuid := public.debt_notice_check(p_kinds, tpl); rid uuid; r record; nid uuid;
 begin
@@ -158,7 +159,7 @@ begin
     select dr.id into rid from public.debt_reminders dr where dr.request_id = req and dr.club_id = c and dr.month is null;
     if rid is null then raise exception 'forbidden' using errcode = '42501'; end if;
   else
-    for r in select * from public.debt_notice_plan(c, p_kinds, p_players, tpl) p where p.channel <> 'bot' or p.user_id = any (p_users) loop
+    for r in select * from public.debt_notice_plan(c, p_kinds, p_players, p_refs, tpl) p where p.channel <> 'bot' or p.user_id = any (p_users) loop
       nid := null;
       if r.channel = 'bot' then
         insert into public.notifications (user_id, kind, text, player_ids)
@@ -200,10 +201,10 @@ begin
 end $$;
 
 revoke all on function public.debt_notice_line(text, text, text, date, numeric, numeric, numeric, text), public.debt_notice_money(numeric, text),
-  public.debt_notice_plan(uuid, text[], uuid[], text), public.debt_notice_check(text[], text),
-  public.debt_notice_preview(text[], uuid[], text), public.debt_notice_send(text[], uuid[], text, uuid[], uuid), public.debt_notice_log()
+  public.debt_notice_plan(uuid, text[], uuid[], text[], text), public.debt_notice_check(text[], text),
+  public.debt_notice_preview(text[], uuid[], text[], text), public.debt_notice_send(text[], uuid[], text[], text, uuid[], uuid), public.debt_notice_log()
   from public, anon, authenticated, service_role;
-grant execute on function public.debt_notice_preview(text[], uuid[], text), public.debt_notice_send(text[], uuid[], text, uuid[], uuid),
+grant execute on function public.debt_notice_preview(text[], uuid[], text[], text), public.debt_notice_send(text[], uuid[], text[], text, uuid[], uuid),
   public.debt_notice_log() to authenticated;
 
 commit;

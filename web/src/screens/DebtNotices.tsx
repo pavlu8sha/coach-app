@@ -24,8 +24,8 @@ function readPlan(v: unknown): NoticeRow[] {
   return (rows as NoticeRow[]).map(r => ({ ...r, debt: Number(r.debt) }));
 }
 
-export default function DebtNotices({ kind, onlyPlayers, scope, kindLabel }: {
-  kind: string; onlyPlayers: string[] | null; scope: string; kindLabel: (k: string) => string;
+export default function DebtNotices({ kind, onlyPlayers, refs, scope, kindLabel }: {
+  kind: string; onlyPlayers: string[] | null; refs: string[] | null; scope: string; kindLabel: (k: string) => string;
 }) {
   const { ask, dialog } = useConfirm();
   const [tpl, setTpl] = useState(() => { try { return localStorage.getItem(TPL_KEY) || NOTICE_TPL; } catch { return NOTICE_TPL; } });
@@ -62,7 +62,7 @@ export default function DebtNotices({ kind, onlyPlayers, scope, kindLabel }: {
   const load = async () => {
     const my = ++gen.current;
     setBusy(true); setMsg(null);
-    const r = await supabase.rpc('debt_notice_preview', { p_kinds: kinds, p_players: onlyPlayers, tpl });
+    const r = await supabase.rpc('debt_notice_preview', { p_kinds: kinds, p_players: onlyPlayers, p_refs: refs, tpl });
     if (my !== gen.current) return;
     setBusy(false);
     if (r.error) return setMsg({ ok: false, text: failText(r.error) });
@@ -83,7 +83,7 @@ export default function DebtNotices({ kind, onlyPlayers, scope, kindLabel }: {
     });
     if (!ok || my !== gen.current) return;
     setBusy(true); setMsg(null);
-    const r = await supabase.rpc('debt_notice_send', { p_kinds: kinds, p_players: onlyPlayers, tpl, p_users: chosen.map(x => x.user_id), req: key });
+    const r = await supabase.rpc('debt_notice_send', { p_kinds: kinds, p_players: onlyPlayers, p_refs: refs, tpl, p_users: chosen.map(x => x.user_id), req: key });
     setReload(n => n + 1);
     if (my !== gen.current) return;
     setBusy(false);

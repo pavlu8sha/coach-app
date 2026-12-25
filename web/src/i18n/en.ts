@@ -4041,6 +4041,8 @@ export const EN: Record<string, string> = {
   'Выбрано': "Selected",
   'Загружаем…': "Loading…",
   'Напоминания по всем долгам еще не установлены в базе (миграция 0455).': "Reminders for all debts are not installed in the database yet (migration 0455).",
+  'Выбрано: {n} из {total}': 'Selected: {n} of {total}',
+  'Что именно: все ({n})': 'Which ones: all ({n})',
   'Уже напоминали меньше суток назад': 'Already reminded less than a day ago',
   'Родитель отключил уведомления': 'The parent turned notifications off',
   'Родителя нет в приложении': 'No parent in the app',

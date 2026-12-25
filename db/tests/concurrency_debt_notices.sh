@@ -20,7 +20,7 @@ out=$(mktemp); trap 'rm -f "$out"' EXIT
 press() {
   $PSQL -q -t -A -d "$DB" >>"$out" 2>&1 <<SQL
 select set_config('role','authenticated',false), set_config('request.jwt.claims', json_build_object('sub','$AD','role','authenticated')::text, false);
-select 'R:' || (j->>'bot') || '|' || (j->>'recent') from public.debt_notice_send(array['extra'], null, '{долги}', (select array_agg(('04550000-0000-0000-0001-' || lpad(g::text, 12, '0'))::uuid) from generate_series(1, 100) g), '$(id "$1")') j;
+select 'R:' || (j->>'bot') || '|' || (j->>'recent') from public.debt_notice_send(array['extra'], null, null, '{долги}', (select array_agg(('04550000-0000-0000-0001-' || lpad(g::text, 12, '0'))::uuid) from generate_series(1, 100) g), '$(id "$1")') j;
 SQL
 }
 press 1001 & A=$!; press 1001 & B=$!; press 1002 & C=$!; press 1003 & D=$!

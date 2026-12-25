@@ -59,7 +59,7 @@ insert into g_direct values
   ('rsvp_notify_series(uuid[])'),                      -- одно сообщение на все дни серии матчей (0274)
   ('waitlist_notify(text,uuid,boolean)'),              -- waitlist_offer, waitlist_moved
   ('camp_broadcast_send(uuid,text,text,integer,text)'), -- reminder адресный, info общий: столбец player_ids в INSERT обязателен
-  ('debt_notice_send(text[],uuid[],text,uuid[],uuid)'), -- 0455: напоминание по всем видам долгов, адресное
+  ('debt_notice_send(text[],uuid[],text[],text,uuid[],uuid)'), -- 0455: напоминание по всем видам долгов, адресное
   ('debt_reminder_send(date,text,text,uuid[],uuid)');   -- 0288 (#988): напоминание должникам, адресное, с детьми в player_ids
 -- Прямой INSERT без player_ids допустим (общий путь: администраторы, тренеры, link_decided, data_request_done, гости, camp_document):
 create temp table g_direct_exempt (sig regprocedure primary key) on commit drop;
