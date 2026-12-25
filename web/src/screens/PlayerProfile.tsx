@@ -9,6 +9,7 @@ import { firstRecordDate, participation, resultKind, type Part } from '../lib/pa
 import MatchResultRow, { ResultTiles } from '../ui/MatchResultRow';
 import { teamNames, tourLabel, type Tour } from './Matches';
 import { groupInOrder } from '../lib/coach';
+import { trainingTitle } from '../lib/trainingTitle';
 import { supabase } from '../lib/supabase';
 import { BackNav } from '../ui/nav';
 import { EmptyState, Pill, Segmented, type Tone } from '../ui/components';
@@ -88,7 +89,7 @@ function Trainings(props: { rows: TrainingRow[] | null; error: string | null; bu
           {rows.map((r, i) => (
             <li key={`${r.day}|${r.starts_at ?? ''}|${r.kind}|${i}`} className="ks-slot">
               <span className="ks-slot-main">
-                {r.title}
+                {trainingTitle(r.title)}
                 <span className="ks-muted">{[fmtDate(r.day), ...(r.starts_at ? [r.starts_at.slice(0, 5)] : []), ...(r.group_name && r.kind === 'group' ? [r.group_name] : [])].join(' · ')}</span>
               </span>
               <Pill tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Pill>

@@ -238,7 +238,7 @@ export default function Payments() {
           {!hasDebt && !debtError && !debtRetrying && noDebt.has(k.id) && (
             <div className="ks-parent-debt-clear">
               <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
-              <p><strong>{tr('Задолженности нет')}</strong><br/><span>{tr('На данный момент ничего к оплате')}</span></p>
+              <p><strong>{tr('Задолженности нет')}</strong><br/><span>{tr('Сейчас оплачивать ничего не нужно')}</span></p>
             </div>
           )}
           {hasDebt && (
