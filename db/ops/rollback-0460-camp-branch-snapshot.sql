@@ -32,7 +32,7 @@ language sql stable security definer set search_path = '' as $$
     left join public.groups g on g.id = case
       when r.source <> 'subscription' then pl.group_id
       when sub.has_sub then sub.group_id
-      when pay.pay_month > date_trunc('month', public.tbilisi_day(public.club_tz_of(r.club_id), now()))::date then pl.group_id
+      when pay.pay_month > date_trunc('month', pay.paid_on)::date then pl.group_id
     end
 $$;
 revoke all on function owner_private.income_dims(uuid[], date, date) from public, anon, authenticated, service_role;
