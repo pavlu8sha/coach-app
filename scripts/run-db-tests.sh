@@ -1144,6 +1144,23 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0452-coach-notify.sql
    && [[ "$($PSQL -qAt -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0452_coach_notify" {print $3}')" == APPLIED ]]; then
   echo "ok - rollback 0452 убрал сообщения тренерам, повторное применение проходит"
 else echo "not ok - rollback 0452 не отработал"; fail=1; fi
+# 0458 и 0459 (#911, заработок тренера и заметки об игроке): без них строки NOT_APPLIED; откат убирает только свое.
+preflight_partial "без 0459" '0459_coach_earnings' 0459_coach_earnings
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0459-coach-earnings.sql >/dev/null 2>&1 \
+   && [[ "$($PSQL -qAt -d "$DB" -c "select to_regclass('public.coach_earnings_access') is null and to_regprocedure('public.coach_earnings(date)') is null and to_regclass('owner_private.salary_accruals') is not null")" == t ]] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0459_coach_earnings.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0459_coach_earnings.sql >/dev/null 2>&1 \
+   && [[ "$($PSQL -qAt -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0459_coach_earnings" {print $3}')" == APPLIED ]]; then
+  echo "ok - rollback 0459 закрыл заработок, начисления на месте, повторное применение проходит"
+else echo "not ok - rollback 0459 не отработал"; fail=1; fi
+preflight_partial "без 0458" '0458_player_notes' 0458_player_notes
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0458-player-notes.sql >/dev/null 2>&1 \
+   && [[ "$($PSQL -qAt -d "$DB" -c "select to_regclass('public.player_notes') is null and to_regprocedure('public.player_notes_club(uuid,uuid)') is null and to_regclass('public.player_month_notes') is not null")" == t ]] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0458_player_notes.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0458_player_notes.sql >/dev/null 2>&1 \
+   && [[ "$($PSQL -qAt -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0458_player_notes" {print $3}')" == APPLIED ]]; then
+  echo "ok - rollback 0458 убрал заметки, повторное применение проходит"
+else echo "not ok - rollback 0458 не отработал"; fail=1; fi
 preflight_partial "без 0310" '0310_parent_calendar_cancelled_slot|0353_parent_calendar_invited_matches|0422_session_moved_unscheduled|0432_coach_today_club|0452_coach_notify' 0310_parent_calendar_cancelled_slot 0432_coach_today_club
 # 0364 (перевод игрока в другую группу): на базе без неё строка 0364 даёт NOT_APPLIED, preflight не падает.
 # 0401 дополняет тело player_transfer_group из 0364: без 0364 ее тоже нет; без одной 0401 строка 0364 остается APPLIED.
@@ -1472,6 +1489,8 @@ echo "== db/tests/concurrency_eq_create_order.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_create_order.sh || fail=1
 echo "== db/tests/concurrency_subscription_thanks.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_subscription_thanks.sh || fail=1
+echo "== db/tests/concurrency_coach_cabinet.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_coach_cabinet.sh || fail=1
 echo "== db/tests/concurrency_eq_sizes_save.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_sizes_save.sh || fail=1
 echo "== db/tests/concurrency_eq_parent_order.sh"
