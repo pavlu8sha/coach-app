@@ -10,7 +10,7 @@ import { tr } from '../i18n';
 
 // 0455: напоминание через бота по любым долгам («Все долги»). Условия: docs/acceptance/debt-notices-2026-12-25.md.
 // Кому и что уйдет, решает и пишет сервер: на экране тот же текст, что получит родитель.
-interface NoticeRow extends PlanRow { message: string }
+interface NoticeRow extends PlanRow { text: string }
 interface LogRow { reminder_id: string; created_at: string; created_by: string; kinds: string[]; bot: number; delivered: number; failed: number; manual: number; recent: number }
 
 export const NOTICE_TPL = 'Добрый день!\nНапоминаем об оплате:\n\n{долги}\n\nИтого: {сумма}\nЕсли вы уже оплатили, напишите администратору клуба.'; // текст родителям, остается русским
@@ -21,7 +21,7 @@ const failText = (e: { message: string }) =>
 function readPlan(v: unknown): NoticeRow[] {
   const { count, rows } = (v ?? {}) as { count?: unknown; rows?: unknown };
   if (!Array.isArray(rows) || count !== rows.length) throw new Error('incomplete plan');
-  return (rows as NoticeRow[]).map(r => ({ ...r, debt: Number(r.debt) }));
+  return (rows as (PlanRow & { message: string })[]).map(({ message, ...r }) => ({ ...r, text: message, debt: Number(r.debt) }));
 }
 
 export default function DebtNotices({ kind, onlyPlayers, refs, scope, kindLabel }: {
@@ -152,8 +152,8 @@ export default function DebtNotices({ kind, onlyPlayers, refs, scope, kindLabel 
                   {shownMsg === i ? tr('Свернуть') : tr('Показать сообщение')}
                 </button>
               )}
-              {shownMsg === i && <p style={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere', margin: '6px 0', fontSize: 14 }}>{r.message}</p>}
-              {r.channel === 'manual' && <button type="button" className="ks-btn secondary sm" style={{ marginTop: 4 }} onClick={() => void copy(r.message)}>{tr('Скопировать сообщение')}</button>}
+              {shownMsg === i && <p style={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere', margin: '6px 0', fontSize: 14 }}>{r.text}</p>}
+              {r.channel === 'manual' && <button type="button" className="ks-btn secondary sm" style={{ marginTop: 4 }} onClick={() => void copy(r.text)}>{tr('Скопировать сообщение')}</button>}
             </div>
           ))}
           <div className="ks-actions" style={{ flexWrap: 'wrap', marginTop: 8 }}>
