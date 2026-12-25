@@ -25,7 +25,7 @@ describe('#1519 подтвержденное отсутствие долга', (
     render(<Payments />);
     const title = await screen.findByText({ru: 'Задолженности нет', en: 'No outstanding balance', ka: 'დავალიანება არ არის'}[lang]);
     expect(title.closest('section')).toHaveTextContent('Тестовый игрок 1');
-    expect(title.closest('.ks-parent-debt-clear')).toHaveTextContent({ru: 'На данный момент ничего к оплате', en: 'Nothing to pay at the moment', ka: 'ამჟამად გადასახდელი არაფერია'}[lang]);
+    expect(title.closest('.ks-parent-debt-clear')).toHaveTextContent({ru: 'Сейчас оплачивать ничего не нужно', en: 'Nothing to pay at the moment', ka: 'ამჟამად გადასახდელი არაფერია'}[lang]);
   });
   it('два ребенка: желтый и зеленый отдельно', async () => {
     fake.db.player_guardians.push({ user_id: 'u', players: { id: 'p2', full_name: 'Тестовый игрок 2' } });

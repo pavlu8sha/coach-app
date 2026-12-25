@@ -4,7 +4,7 @@
  */
 export const EN: Record<string, string> = {
   'Задолженности нет': 'No outstanding balance',
-  'На данный момент ничего к оплате': 'Nothing to pay at the moment',
+  'Сейчас оплачивать ничего не нужно': 'Nothing to pay at the moment',
   'Занятие изменилось или больше недоступно': 'The session has changed or is no longer available',
   'Перенос вместо {day}': 'Rescheduled from {day}',
   'Перенесено на {day} в {time}': 'Moved to {day} at {time}',
@@ -5236,4 +5236,11 @@ export const EN: Record<string, string> = {
   'Уже началась': 'Already started',
   'В клубе не задана цена разового визита. Администратор задает ее в «Настройках клуба».': 'The club has no single visit price set. The administrator sets it in “Club settings”.',
   'Игроку, отмеченному в матче чемпионата или фестиваля, но не входящему в заявку события, при сохранении матча назначается этот взнос.': 'A player marked in a championship or festival match who is not on the event roster is charged this fee when the match is saved.',
+  'Тренировка по расписанию': 'Scheduled training',
+  'Перенесенная тренировка': 'Rescheduled training',
+  'Перенесенная тренировка (вместо {x})': 'Rescheduled training (instead of {x})',
+  'Тренировка перенесена на {x}': 'Training moved to {x}',
+  'Тренировка отменена': 'Training cancelled',
+  '{title}, время изменено (обычно {time})': '{title}, time changed (usually {time})',
+  '{title}, место изменено': '{title}, venue changed',
 };
