@@ -8,7 +8,8 @@ import { useDirtyGuard } from '../nav';
 import { BackNav } from '../ui/nav';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { Failure, Loading } from './Message';
-import { lang, tr, trn } from '../i18n';
+import { tr, trn } from '../i18n';
+import { monthYear } from '../lib/monthYear';
 
 // Цена абонемента на период: несколько групп, месяцы «с» и «по», потом прежняя цена возвращается сама
 // (0439, docs/PRICE_PERIOD_ACCEPTANCE.md). Режим экрана «Цены»: закрывается через BackNav. Права и пересчет решает база.
@@ -21,15 +22,11 @@ interface Result { groups: number; rows: number }
 interface Period { key: string; ids: string[]; names: string[]; amount: number; from: string; to: string }
 
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)}\u00a0${currencySign()}`;
-const monthLabel = (iso: string) => {
-  const [y, m] = iso.split('-').map(Number);
-  const s = new Date(y, m - 1, 1).toLocaleDateString(lang() === 'en' ? 'en' : 'ru', { month: 'long', year: 'numeric' }).replace(/\sг\.$/, '');
-  return s.charAt(0).toUpperCase() + s.slice(1);
-};
+const monthLabel = (iso: string) => monthYear(iso).replace(/\sг\.$/, '');
 const thisMonth = () => clubDay().slice(0, 7);
 const rangeLabel = (from: string, to: string) => (from.slice(0, 7) === to.slice(0, 7) ? monthLabel(from) : `${monthLabel(from)} – ${monthLabel(to)}`);
-const subs = (n: number) => trn(n, ['абонемент', 'абонемента', 'абонементов'], ['subscription', 'subscriptions']);
-const playersWord = (n: number) => trn(n, ['игрок', 'игрока', 'игроков'], ['player', 'players']);
+const subs = (n: number) => trn(n, ['абонемент', 'абонемента', 'абонементов'], ['subscription', 'subscriptions'], 'აბონემენტი');
+const playersWord = (n: number) => trn(n, ['игрок', 'игрока', 'игроков'], ['player', 'players'], 'მოთამაშე');
 const hasSubscription = (g: Group) => g.has_subscription ?? g.name.toLowerCase() !== 'индивидуальные / вратарские';
 
 const known = (m: string): string | null => {
