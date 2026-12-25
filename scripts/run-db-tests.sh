@@ -111,6 +111,9 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     # 0455 требует 0286, 0288, 0291 и 0423 и без них отказывает.
     if [ "$f" = db/migrations/0455_debt_notices.sql ] &&
        [[ "$skip" =~ (0286_club_dues|0288_debt_reminders|0291_debt_reminder_no_access|0423_club_currency) ]]; then continue; fi
+    # 0456 пересоздает income_dims из 0243 поверх income_rows из 0242 и 0276 и без них не применяется.
+    if [ "$f" = db/migrations/0456_income_sub_month_group.sql ] &&
+       [[ "$skip" =~ (0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0276_owner_income_import_not_money) ]]; then continue; fi
     # 0435 дополняет функции 0280 и 0396 и требует sessions.moved_from из 0422.
     if [ "$f" = db/migrations/0435_schedule_holiday_manual_resume.sql ] &&
        [[ "$skip" =~ (0280_schedule_day_change|0396_schedule_holiday|0422_session_moved_unscheduled) ]]; then continue; fi
