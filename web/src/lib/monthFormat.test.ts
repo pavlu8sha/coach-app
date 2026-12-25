@@ -31,9 +31,12 @@ describe('Shared formatting helpers (#1515)', () => {
     expect(nextMonth('2028-02-29')).toBe('2028-03-01');
     expect(nextMonth('2027-01-01')).toBe('2027-02-01');
   });
-  it('preserves the existing Russian month/year presentation regardless of app language', () => {
-    localStorage.setItem('ks.lang', 'en');
+  it('names the month in the app language (#1495)', () => {
+    localStorage.setItem('ks.lang', 'ru');
     expect(monthName('2026-12-01')).toBe('Декабрь 2026 г.');
     expect(monthName('2027-01-31')).toBe('Январь 2027 г.');
+    localStorage.setItem('ks.lang', 'en');
+    expect(monthName('2026-12-01')).toBe('December 2026');
+    localStorage.removeItem('ks.lang');
   });
 });

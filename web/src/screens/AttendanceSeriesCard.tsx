@@ -46,8 +46,8 @@ async function loadAward(playerId: string, s: Series): Promise<Award | null> {
 }
 
 const seriesTitle = () => tr('Серия тренировок');
-const trainingWord = (n: number) => trn(n, ['тренировка', 'тренировки', 'тренировок'], ['training session', 'training sessions']);
-const pointWord = (n: number) => trn(n, ['балл', 'балла', 'баллов'], ['point', 'points']);
+const trainingWord = (n: number) => trn(n, ['тренировка', 'тренировки', 'тренировок'], ['training session', 'training sessions'], 'ვარჯიში');
+const pointWord = (n: number) => trn(n, ['балл', 'балла', 'баллов'], ['point', 'points'], 'ქულა');
 
 function SeriesIcon() {
   return <span className="ks-series-icon" aria-hidden="true">
@@ -75,7 +75,7 @@ function SeriesHeading({ record }: { record?: number }) {
 }
 
 function SeriesGoal({ current, next }: { current: number; next: NonNullable<Series['next']> }) {
-  const label = tr('До бонуса за {target} {sessions} (+{bonus})', { target: next.count, sessions: trn(next.count, ['тренировку', 'тренировки', 'тренировок'], ['training session', 'training sessions']), bonus: next.bonus });
+  const label = tr('До бонуса за {target} {sessions} (+{bonus})', { target: next.count, sessions: trn(next.count, ['тренировку', 'тренировки', 'тренировок'], ['training session', 'training sessions'], 'ვარჯიში'), bonus: next.bonus });
   return <div className="ks-series-goal">
     <div className="ks-series-goal-line">
       <b className="ks-series-goal-title">{tr('Еще {n} до бонуса', { n: next.remaining })}</b>
@@ -88,7 +88,7 @@ function SeriesGoal({ current, next }: { current: number; next: NonNullable<Seri
         : <div className="ks-series-track" aria-hidden="true"><span style={{ width: `${100 * current / next.count}%` }}/></div>}
     </div>
     <div className="ks-series-goal-line ks-series-goal-footer">
-      <b>{tr('{current} из {target} {sessions}', { current, target: next.count, sessions: trn(next.count, ['тренировки', 'тренировок', 'тренировок'], ['session', 'sessions']) })}</b>
+      <b>{tr('{current} из {target} {sessions}', { current, target: next.count, sessions: trn(next.count, ['тренировки', 'тренировок', 'тренировок'], ['session', 'sessions'], 'ვარჯიში') })}</b>
       <span>{tr('Ближайшая цель: {n}', { n: next.count })}</span>
     </div>
   </div>;

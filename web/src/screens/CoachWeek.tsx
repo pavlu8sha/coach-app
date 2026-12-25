@@ -7,6 +7,7 @@ import { clubChanged, loadWeek, type TodayReadScope, type WeekItem, type WeekRep
 import { useNavState } from '../nav';
 import { ListRow, Pill, Segmented } from '../ui/components';
 import './CoachToday.css';
+import { upFirst } from '../lib/monthYear';
 
 type Which = 'this' | 'next';
 type State = { scope: TodayReadScope; which: Which; data?: WeekReport; error?: 'missing' | 'failed' };
@@ -16,7 +17,7 @@ const solid = (name: string) => name.replace(/-(?=[A-Z]$)/, '\u2060-\u2060');
 
 const weekday = (day: string) => {
   const name = new Date(day + 'T12:00:00Z').toLocaleDateString(lang(), { weekday: 'long', timeZone: 'UTC' });
-  return name[0].toUpperCase() + name.slice(1);
+  return upFirst(name);
 };
 
 /** Расписание тренера на неделю, только чтение. Условия: docs/acceptance/coach-week-911.md. */
