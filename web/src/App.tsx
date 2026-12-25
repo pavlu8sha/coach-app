@@ -60,7 +60,7 @@ import Stats from './screens/Stats';
 import TrainerLog from './screens/TrainerLog';
 import { DirtyGuardHost, NavProvider, clearNavStorage, useActiveRoot, useNavScope, useNavStore } from './nav';
 import { equipmentWanted, forgetEquipment, rememberEquipment } from './lib/equipmentLink';
-import { peekCampSlug, peekOpenTarget, takeCampSlug, takeOpenTarget } from './lib/startParam';
+import { openedByNewClubLink, peekCampSlug, peekOpenTarget, takeCampSlug, takeOpenTarget } from './lib/startParam';
 import { tr } from './i18n';
 
 const MODE_KEY = 'ks.parentMode';
@@ -79,7 +79,7 @@ function writeParentMode(on: boolean) {
   }
 }
 
-type State = { kind: 'loading' } | { kind: 'ready' } | { kind: 'outside' } | { kind: 'config' } | { kind: 'create-club' } | { kind: 'error'; text: string; title?: string };
+type State = { kind: 'loading' } | { kind: 'ready' } | { kind: 'outside' } | { kind: 'config' } | { kind: 'create-club'; move: boolean } | { kind: 'error'; text: string; title?: string };
 
 type Tab = 'about' | 'home' | 'schedule' | 'matches' | 'payments' | 'profile' | 'more' | 'group' | 'attendance' | 'ledger' | 'cash' | SectionId;
 
@@ -662,6 +662,16 @@ export default function App() {
     if (!configured) return setState({ kind: 'config' });
     try {
       if (await hasSession()) {
+        const signed = openedByNewClubLink() ? initData() : null;
+        if (signed) {
+          // Сохраненная сессия Kickstart не должна закрывать ссылку на создание клуба (0457, Г7): кто и куда входит, решает сервер.
+          try {
+            await signInWithTelegram(signed);
+          } catch (e) {
+            if (e instanceof AuthError && ['create_club', 'other_club', 'club_link_inactive'].includes(e.code)) throw e;
+            console.error('ссылка на создание клуба', e);
+          }
+        }
         void syncTelegramUsername(); // ник для связи тренера с родителем; сбой не мешает входу
         await restoreClubColor();
         return setState({ kind: 'ready' });
@@ -672,7 +682,7 @@ export default function App() {
       await restoreClubColor();
       setState({ kind: 'ready' });
     } catch (e) {
-      setState(e instanceof AuthError && e.code === 'create_club' ? { kind: 'create-club' } : loginError(e));
+      setState(e instanceof AuthError && e.code === 'create_club' ? { kind: 'create-club', move: e.detail === 'move' } : loginError(e));
     }
   }, []);
 
@@ -698,7 +708,7 @@ export default function App() {
         />
       );
     case 'create-club':
-      return <CreateClub onDone={() => setState({ kind: 'ready' })} onRefused={e => setState(loginError(e))} />;
+      return <CreateClub move={state.move} onDone={() => setState({ kind: 'ready' })} onRefused={e => setState(loginError(e))} />;
     case 'error':
       return <Message title={state.title ?? tr('Не получилось войти')} text={state.text} action={{ label: tr('Повторить'), run: () => void start() }} />;
     case 'ready':

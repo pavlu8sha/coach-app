@@ -1921,6 +1921,12 @@ with m(migration, applied) as (values
         and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 3
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.player_notes_club(uuid,uuid)') and not has_function_privilege('authenticated', p.oid, 'execute'))
   ), false)),
+  ('0457_guest_to_own_club', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_guest_can_move(bigint)') and p.prosecdef and p.proconfig = array['search_path=""']
+        and has_function_privilege('service_role', p.oid, 'execute') and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    -- Повтор 0446 возвращает прежнее тело: применить 0457 еще раз (она повторяемая)
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_self_create(text,text,uuid,bigint,text,jsonb)') and position('club_guest_can_move' in p.prosrc) > 0)
+  ), false)),
   ('0455_debt_notices', coalesce((
     (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.debt_notice_preview(text[],uuid[],text[],text)'),
           to_regprocedure('public.debt_notice_send(text[],uuid[],text[],text,uuid[],uuid)'), to_regprocedure('public.debt_notice_log()'))
