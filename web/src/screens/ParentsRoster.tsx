@@ -67,7 +67,7 @@ export default function ParentsRoster() {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
-  const [rem, setRem] = useState<LinkReminders | 'error' | null>(null); // null: функций в базе еще нет, кнопок нет
+  const [rem, setRem] = useState<LinkReminders | 'loading' | 'error' | null>(null); // null: функций в базе еще нет, кнопок нет
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const keys = useRef(new Map<string, string>()); // ключ запроса живет до ответа базы: повтор после сбоя не создаст второе сообщение
@@ -99,14 +99,21 @@ export default function ParentsRoster() {
         const uid = before.data.user?.id;
         if (before.error || !uid) throw new InvalidRoster();
         actor.current = uid;
-        const [res, reminders] = await Promise.all([supabase.rpc('parents_roster_snapshot'), loadLinkReminders()]);
+        // Напоминания дополняют список: читаем их рядом, но сам список их не ждет (#1498).
+        setRem('loading');
+        const extra = loadLinkReminders();
+        const res = await supabase.rpc('parents_roster_snapshot');
         if (n !== seq.current) return;
         const after = await supabase.auth.getUser();
         if (n !== seq.current) return;
         if (after.error || after.data.user?.id !== uid) throw new InvalidRoster();
         if (res.error) { setData(null); setError(errMsg(res.error)); return; }
         setData(parse(res.data, uid));
-        setRem(reminders);
+        const reminders = await extra;
+        if (n !== seq.current) return;
+        // Пока ждали, мог войти другой человек: чужие напоминания не показываем.
+        const now = await supabase.auth.getUser().catch(() => null);
+        if (n === seq.current) setRem(now && !now.error && now.data.user?.id === uid ? reminders : 'error');
       } catch (e) {
         if (n === seq.current) {
           setData(null);
@@ -132,13 +139,13 @@ export default function ParentsRoster() {
   const orphans = data.players.filter(p => !withParent.has(p.id)).sort((a, b) => a.full_name.localeCompare(b.full_name));
   const label = (x: U) => x.display_name ?? (x.telegram_id === null ? tr('Без имени') : `Telegram ${x.telegram_id}`);
 
-  const remOf = (uid: string) => (rem && rem !== 'error' ? rem.parents.get(uid) : undefined);
+  const remOf = (uid: string) => (rem && typeof rem === 'object' ? rem.parents.get(uid) : undefined);
   const refresh = async (n: number) => {
     const next = await loadLinkReminders();
     if (n === seq.current) setRem(next);
   };
   const remind = async (x: U) => {
-    if (busy || !rem || rem === 'error') return;
+    if (busy || !rem || typeof rem !== 'object') return;
     const n = seq.current;
     setMsg(null);
     if (!(await ask({ title: tr('Напомнить: {x}?', { x: label(x) }), note: rem.text, confirmLabel: tr('Отправить') })) || n !== seq.current) return;
@@ -180,7 +187,8 @@ export default function ParentsRoster() {
       <details className="ks-group">
         <summary><div className="ks-line"><b>{tr('Вошли, но ребенка не привязали')}</b><span className="muted">{notLinked.length}</span></div></summary>
         {notLinked.length === 0 && <EmptyState icon="users" title={tr('Таких нет')} />}
-        {rem === 'error' && <p className="muted">{tr('Напоминания не загрузились.')} <button type="button" className="ks-link" onClick={() => void refresh(seq.current)}>{tr('Повторить')}</button></p>}
+        {rem === 'loading' && <p className="muted" role="status">{tr('Загружаю напоминания…')}</p>}
+        {rem === 'error' && <p className="muted">{tr('Напоминания не загрузились.')} <button type="button" className="ks-link" onClick={() => { setRem('loading'); void refresh(seq.current); }}>{tr('Повторить')}</button></p>}
         {msg && <p role={msg.ok ? 'status' : 'alert'} className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
         {notLinked.map(linkRow)}
       </details>
