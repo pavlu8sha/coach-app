@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EN } from './en';
 import { KA } from './ka';
-import { lang, locale, relaunch, setLangForTests, tr, trn } from './index';
+import { monthForParents, monthYear, monthYearInText } from '../lib/monthYear';
+import { updatedLabel } from '../lib/paymentInfo';
+import { applyDocumentLang, lang, locale, relaunch, setLangForTests, tr, trn } from './index';
 
 // Условия приемки: docs/I18N_ACCEPTANCE.md
 const SOURCES = import.meta.glob(['../**/*.ts', '../**/*.tsx', '!../**/*.test.ts', '!../**/*.test.tsx', '!./en.ts', '!./ka.ts', '!./index.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
@@ -385,5 +387,41 @@ describe('экран на английском', () => {
       expect(new Set(labels).size).toBe(labels.length);
     }
     expect(tr('Отметки')).not.toBe(tr('Посещаемость'));
+  });
+});
+
+describe('#1495: даты и формы слов на языке приложения', () => {
+  it('у каждого trn() есть грузинское слово', () => {
+    const miss: string[] = [];
+    for (const [file, src] of Object.entries(SOURCES)) {
+      for (const m of src.matchAll(/\btrn\(/g)) {
+        let depth = 0;
+        let i = m.index + 3;
+        do { if ('(['.includes(src[i])) depth++; else if (')]'.includes(src[i])) depth--; i++; } while (depth > 0 && i < src.length);
+        const call = src.slice(m.index, i);
+        if (!/[\u10d0-\u10ff]/.test(call)) miss.push(`${file}: ${call}`);
+      }
+    }
+    expect(miss).toEqual([]);
+  });
+  it('месяц и год: русский, английский, грузинский без чужих заглавных; текст родителям всегда русский', () => {
+    for (const [l, name, inText] of [['ru', 'Декабрь 2026 г.', 'декабрь 2026 г.'], ['en', 'December 2026', 'December 2026']] as const) {
+      setLangForTests(l);
+      expect(monthYear('2026-12-01')).toBe(name);
+      expect(monthYearInText('2026-12')).toBe(inText);
+      expect(monthForParents('2026-12-01')).toBe('декабрь');
+    }
+    setLangForTests('ka');
+    expect(monthYear('2026-12-01')).toMatch(/^დეკემბერი,? 2026$/);
+    expect(monthYearInText('2026-12-01')).toMatch(/^დეკემბერი,? 2026$/);
+    expect(monthForParents('2026-12-01')).toBe('декабрь');
+    expect(updatedLabel('2026-11-02')).not.toMatch(/[а-я]/i);
+  });
+  it('lang у страницы совпадает с выбранным языком', () => {
+    for (const l of ['ka', 'en', 'ru'] as const) {
+      setLangForTests(l);
+      applyDocumentLang();
+      expect(document.documentElement.lang).toBe(l);
+    }
   });
 });
