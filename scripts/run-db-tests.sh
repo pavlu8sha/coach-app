@@ -83,7 +83,7 @@ $PSQL -q -d postgres -c "drop database if exists $db429"
 # Пакет второго клуба (#1236: 0359-0363, 0367, 0368, 0376-0384, 0387) пересоздаёт функции многих старых миграций.
 # Откат идёт от новых миграций к старым, поэтому откат старой миграции проверяется на базе без этого пакета;
 # откаты самого пакета проверяются ниже своими блоками.
-club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421|0423|0429|0425|0431|0432|0426|0439|0440|0446|0447|0450|0451|0452|0454|0455)_ ]]; }
+club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421|0423|0429|0425|0431|0432|0426|0439|0440|0446|0447|0450|0451|0452|0454|0455|0457)_ ]]; }
 preflight_partial() {  # $1 метка, $2 шаблон пропускаемых файлов (egrep), остальные аргументы: ожидаемые NOT_APPLIED строки
   local label=$1 skip=$2; shift 2
   local pdb="${DB}_pre"
@@ -92,12 +92,16 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
   for f in db/migrations/*.sql; do
     # 0351 validates its exact full predecessor; deliberately incomplete fixtures stop before it.
     # 0406 требует тела parent_dues из 0351, поэтому пропускается вместе с ней.
+    # 0453 использует канонические 0340/0349/0406: неполная база не является основанием для нулевого долга.
+    [ "$f" = db/migrations/0453_parent_debt_status.sql ] && continue
     [ "$f" = db/migrations/0406_guest_visit_waived_debt.sql ] && continue
     # 0436 вызывает функции 0422 и без нее отказывается.
     if [ "$f" = db/migrations/0436_session_move_expected.sql ] && [[ "$skip" =~ 0422_session_moved_unscheduled ]]; then continue; fi
     [ "$f" = db/migrations/0351_service_waive.sql ] && continue
     # 0437 дополняет список ключей из 0402.
     if [ "$f" = db/migrations/0437_subscription_thanks.sql ] && [[ "$skip" =~ (0240_owner_foundation|0402_notify_switches_in_app) ]]; then continue; fi
+    # 0464 дополняет тот же список ключей.
+    if [ "$f" = db/migrations/0464_weekend_places_reminder.sql ] && [[ "$skip" =~ (0240_owner_foundation|0402_notify_switches_in_app) ]]; then continue; fi
     # 0324 requires the exact complete diary prerequisites and canonical lease; unrelated partial fixtures omit it.
     [ "$f" = db/migrations/0324_camp_diary.sql ] && continue
     # 0438 дополняет таблицы и функции мероприятий (0202, 0204).
@@ -111,6 +115,9 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     # 0455 требует 0286, 0288, 0291 и 0423 и без них отказывает.
     if [ "$f" = db/migrations/0455_debt_notices.sql ] &&
        [[ "$skip" =~ (0286_club_dues|0288_debt_reminders|0291_debt_reminder_no_access|0423_club_currency) ]]; then continue; fi
+    # 0456 пересоздает income_dims из 0243 поверх income_rows из 0242 и 0276 и без них не применяется.
+    if [ "$f" = db/migrations/0456_income_sub_month_group.sql ] &&
+       [[ "$skip" =~ (0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0276_owner_income_import_not_money) ]]; then continue; fi
     # 0435 дополняет функции 0280 и 0396 и требует sessions.moved_from из 0422.
     if [ "$f" = db/migrations/0435_schedule_holiday_manual_resume.sql ] &&
        [[ "$skip" =~ (0280_schedule_day_change|0396_schedule_holiday|0422_session_moved_unscheduled) ]]; then continue; fi
@@ -237,6 +244,17 @@ preflight_partial "без 0222 и 0247" '0222_is_admin_pg_temp_hardening|0247_de
 # 0223 (оценка тренера за матч) самостоятельна: на базе без неё preflight не падает (information_schema, to_regprocedure), строка 0223 даёт NOT_APPLIED.
 # Строка 0224 (версия правил от 2026-12-01): на пустой базе без клуба версии нет, статус NOT_APPLIED; её проверяет db/tests/migration_match_rating.sh (нет версии, старая, новая).
 preflight_partial "без 0223" '0223_match_rating_points' 0223_match_rating_points
+# 0464 (#556, пятничное напоминание о местах): без нее строка NOT_APPLIED; откат убирает функцию и свой ключ, повторное применение проходит.
+preflight_partial "без 0464" '0464_weekend_places_reminder' 0464_weekend_places_reminder
+st464() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0464_weekend_places_reminder" {print $3}'; }
+if [ "$(st464)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0464-weekend-places-reminder.sql >/dev/null 2>&1 \
+   && [ "$(st464)" = NOT_APPLIED ] \
+   && [ "$($PSQL -qAt -d "$DB" -c "select to_regprocedure('public.booking_weekend_remind(timestamptz)') is null and not public.club_setting_history_key('booking.weekend_reminder') and public.club_setting_history_key('booking.notify') and public.club_setting_history_key('coach.notify_marks')")" = t ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0464_weekend_places_reminder.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0464_weekend_places_reminder.sql >/dev/null 2>&1 \
+   && [ "$(st464)" = APPLIED ]; then echo "ok - rollback 0464 убрал напоминание о местах, прочие ключи на месте, повторное применение проходит"
+else echo "not ok - rollback 0464 не отработал"; fail=1; fi
 # 0437 (#1120, «Спасибо» за оплату абонемента): на базе без нее строка NOT_APPLIED.
 preflight_partial "без 0437" '0437_subscription_thanks' 0437_subscription_thanks
 # 0225 (remove_match_player с проверкой клуба) пересоздаёт функцию 0192/0223: на базе без 0225 функция есть со старым телом, строка 0225 даёт NOT_APPLIED, preflight не падает.
@@ -299,7 +317,7 @@ preflight_partial "без 0236" '0236_revoke_consent_idempotent' 0236_revoke_con
 # 0239 (права service_role на сборы, #602) самостоятельна: на базе без неё preflight не падает (to_regclass, has_table_privilege), строка 0239 даёт NOT_APPLIED.
 preflight_partial "без 0239" '0239_camp_service_role_privileges' 0239_camp_service_role_privileges
 # 0240 (основа Owner, #269 PR-A) самостоятельна: на базе без неё схемы и функций нет (to_regnamespace/to_regclass/to_regprocedure), строка 0240 даёт NOT_APPLIED.
-preflight_partial "без 0240, 0242, 0243, 0250, 0256, 0257, 0258 и 0259" '0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0250_owner_expenses|0256_owner_expense_templates|0257_owner_salaries|0258_pay_rates|0259_salary_calc|0265_salary_period_close|0267_owner_report|0269_owner_event_budget|0272_owner_directions|0275_owner_other_income|0276_owner_income_import_not_money|0278_owner_request_id|0284_cash_handover|0290_rates_by_role|0325_cash_refund_issue|0326_cash_settlement|0395_cash_handover_notify|0446_club_self_create|0450_app_owner_admin' 0240_owner_foundation 0242_owner_income 0243_owner_income_breakdown 0250_owner_expenses 0256_owner_expense_templates 0257_owner_salaries 0258_pay_rates 0259_salary_calc 0265_salary_period_close 0267_owner_report 0269_owner_event_budget 0272_owner_directions 0275_owner_other_income 0276_owner_income_import_not_money 0278_owner_request_id 0284_cash_handover 0290_rates_by_role 0325_cash_refund_issue 0326_cash_settlement 0395_cash_handover_notify 0446_club_self_create
+preflight_partial "без 0240, 0242, 0243, 0250, 0256, 0257, 0258 и 0259" '0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0250_owner_expenses|0256_owner_expense_templates|0257_owner_salaries|0258_pay_rates|0259_salary_calc|0265_salary_period_close|0267_owner_report|0269_owner_event_budget|0272_owner_directions|0275_owner_other_income|0276_owner_income_import_not_money|0278_owner_request_id|0284_cash_handover|0290_rates_by_role|0325_cash_refund_issue|0326_cash_settlement|0395_cash_handover_notify|0446_club_self_create|0457_guest_to_own_club|0450_app_owner_admin' 0240_owner_foundation 0242_owner_income 0243_owner_income_breakdown 0250_owner_expenses 0256_owner_expense_templates 0257_owner_salaries 0258_pay_rates 0259_salary_calc 0265_salary_period_close 0267_owner_report 0269_owner_event_budget 0272_owner_directions 0275_owner_other_income 0276_owner_income_import_not_money 0278_owner_request_id 0284_cash_handover 0290_rates_by_role 0325_cash_refund_issue 0326_cash_settlement 0395_cash_handover_notify 0446_club_self_create
 # 0246 (сводка считает и заказы админа): на базе без неё строка 0246 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0246" '0246_eq_digest_admin_orders' 0246_eq_digest_admin_orders
 # Откат 0246: сводка снова считает только заказы родителей; повторное применение проходит без ошибок.
@@ -530,14 +548,17 @@ preflight_partial "без 0355 и 0411" '0355_parents_roster_links|0411_coach_sq
 preflight_partial "без 0423" '0423_club_currency|0429_club_time_zone|0439_price_period|0440_individual_holiday|0451_new_club_fixes' 0423_club_currency 0429_club_time_zone 0451_new_club_fixes
 preflight_partial "без 0429" '0429_club_time_zone|0439_price_period|0440_individual_holiday' 0429_club_time_zone 0439_price_period 0440_individual_holiday
 preflight_partial "без 0421" '0421_club_owner_setup|0425_owner_access_fixes' 0421_club_owner_setup 0425_owner_access_fixes
-preflight_partial "без 0446" '0446_club_self_create|0450_app_owner_admin' 0446_club_self_create 0450_app_owner_admin
+preflight_partial "без 0446" '0446_club_self_create|0450_app_owner_admin|0457_guest_to_own_club' 0446_club_self_create 0450_app_owner_admin 0457_guest_to_own_club
 preflight_partial "без 0450" '0450_app_owner_admin' 0450_app_owner_admin
 preflight_partial "без 0425" '0425_owner_access_fixes' 0425_owner_access_fixes
 preflight_partial "без 0426" '0426_players_import' 0426_players_import
 preflight_partial "без 0447" '0447_club_export' 0447_club_export
 preflight_partial "без 0451" '0451_new_club_fixes' 0451_new_club_fixes
+preflight_partial "без 0457" '0457_guest_to_own_club' 0457_guest_to_own_club
 preflight_partial "без 0455" '0455_debt_notices' 0455_debt_notices
 preflight_partial "без 0454" '0454_request_link_club' 0454_request_link_club
+# 0456 (#1308, группа абонемента в разрезах владельца): без нее строка NOT_APPLIED, preflight не падает.
+preflight_partial "без 0456" '0456_income_sub_month_group' 0456_income_sub_month_group
 preflight_partial "без 0365" '0365_guardian_coverage' 0365_guardian_coverage
 # 0369 (#893, отмененные матчи вне сводки): на базе без нее строка 0369 дает NOT_APPLIED, preflight не падает.
 preflight_partial "без 0369" '0369_match_stats_not_cancelled' 0369_match_stats_not_cancelled
@@ -1126,6 +1147,23 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0452-coach-notify.sql
    && [[ "$($PSQL -qAt -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0452_coach_notify" {print $3}')" == APPLIED ]]; then
   echo "ok - rollback 0452 убрал сообщения тренерам, повторное применение проходит"
 else echo "not ok - rollback 0452 не отработал"; fail=1; fi
+# 0458 и 0459 (#911, заработок тренера и заметки об игроке): без них строки NOT_APPLIED; откат убирает только свое.
+preflight_partial "без 0459" '0459_coach_earnings' 0459_coach_earnings
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0459-coach-earnings.sql >/dev/null 2>&1 \
+   && [[ "$($PSQL -qAt -d "$DB" -c "select to_regclass('public.coach_earnings_access') is null and to_regprocedure('public.coach_earnings(date)') is null and to_regclass('owner_private.salary_accruals') is not null")" == t ]] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0459_coach_earnings.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0459_coach_earnings.sql >/dev/null 2>&1 \
+   && [[ "$($PSQL -qAt -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0459_coach_earnings" {print $3}')" == APPLIED ]]; then
+  echo "ok - rollback 0459 закрыл заработок, начисления на месте, повторное применение проходит"
+else echo "not ok - rollback 0459 не отработал"; fail=1; fi
+preflight_partial "без 0458" '0458_player_notes' 0458_player_notes
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0458-player-notes.sql >/dev/null 2>&1 \
+   && [[ "$($PSQL -qAt -d "$DB" -c "select to_regclass('public.player_notes') is null and to_regprocedure('public.player_notes_club(uuid,uuid)') is null and to_regclass('public.player_month_notes') is not null")" == t ]] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0458_player_notes.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0458_player_notes.sql >/dev/null 2>&1 \
+   && [[ "$($PSQL -qAt -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0458_player_notes" {print $3}')" == APPLIED ]]; then
+  echo "ok - rollback 0458 убрал заметки, повторное применение проходит"
+else echo "not ok - rollback 0458 не отработал"; fail=1; fi
 preflight_partial "без 0310" '0310_parent_calendar_cancelled_slot|0353_parent_calendar_invited_matches|0422_session_moved_unscheduled|0432_coach_today_club|0452_coach_notify' 0310_parent_calendar_cancelled_slot 0432_coach_today_club
 # 0364 (перевод игрока в другую группу): на базе без неё строка 0364 даёт NOT_APPLIED, preflight не падает.
 # 0401 дополняет тело player_transfer_group из 0364: без 0364 ее тоже нет; без одной 0401 строка 0364 остается APPLIED.
@@ -1454,6 +1492,8 @@ echo "== db/tests/concurrency_eq_create_order.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_create_order.sh || fail=1
 echo "== db/tests/concurrency_subscription_thanks.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_subscription_thanks.sh || fail=1
+echo "== db/tests/concurrency_coach_cabinet.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_coach_cabinet.sh || fail=1
 echo "== db/tests/concurrency_eq_sizes_save.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_sizes_save.sh || fail=1
 echo "== db/tests/concurrency_eq_parent_order.sh"
@@ -1604,6 +1644,33 @@ echo "== rollback 0359 (db/ops/rollback-0359-club-profile.sql)"
 st359() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0359_club_profile" {print $3}'; }
 st360() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0360_club_profile_short_logo" {print $3}'; }
 st362() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0362_club_invite_login" {print $3}'; }
+# Откат 0457 (гость Kickstart создает свой клуб): 0446 остается APPLIED; повторное применение и тест проходят. Затем 0457 снимается перед остальными откатами.
+st457() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
+echo "== rollback 0457 (db/ops/rollback-0457-guest-to-own-club.sql)"
+if [ "$(st457 0457_guest_to_own_club)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0457-guest-to-own-club.sql >/dev/null 2>&1 \
+   && [ "$(st457 0457_guest_to_own_club)" = NOT_APPLIED ] && [ "$(st457 0446_club_self_create)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0457_guest_to_own_club.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0457_guest_to_own_club.sql >/dev/null 2>&1 \
+   && [ "$(st457 0457_guest_to_own_club)" = APPLIED ] \
+   && out457=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_guest_to_own_club_test.sql 2>&1) \
+   && ! printf '%s\n' "$out457" | grep '^not ok' >/dev/null && printf '%s\n' "$out457" | grep '^ok' >/dev/null; then
+  echo "ok - rollback 0457 вернул тело 0446, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
+else echo "${out457:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0457 не отработал (0457=$(st457 0457_guest_to_own_club))"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0457-guest-to-own-club.sql >/dev/null 2>&1 || { echo "not ok - rollback 0457 перед остальными"; fail=1; }
+# Откат 0456 (#1308): разрезы владельца снова по текущей группе (тело 0243); 0243 остается APPLIED; повторное применение и тест проходят.
+st456() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
+echo "== rollback 0456 (db/ops/rollback-0456-income-sub-month-group.sql)"
+if [ "$(st456 0456_income_sub_month_group)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0456-income-sub-month-group.sql >/dev/null 2>&1 \
+   && [ "$(st456 0456_income_sub_month_group)" = NOT_APPLIED ] && [ "$(st456 0243_owner_income_breakdown)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0456_income_sub_month_group.sql >/dev/null 2>&1 \
+   && [ "$(st456 0456_income_sub_month_group)" = APPLIED ] && [ "$(st456 0243_owner_income_breakdown)" = APPLIED ] \
+   && out456=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_owner_income_sub_month_group_test.sql 2>&1) \
+   && ! printf '%s\n' "$out456" | grep -q '^not ok' && printf '%s\n' "$out456" | grep -q '^ok'; then
+  echo "ok - rollback 0456 вернул тело 0243, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
+else echo "${out456:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0456 не отработал (0456=$(st456 0456_income_sub_month_group))"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0456-income-sub-month-group.sql >/dev/null 2>&1 || { echo "not ok - rollback 0456 перед остальными"; fail=1; }
 # Откат 0455 (напоминания по всем видам долгов): 0288 остается APPLIED; повторное применение и тест проходят. Затем 0455 снимается перед остальными откатами.
 st455() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
 echo "== rollback 0455 (db/ops/rollback-0455-debt-notices.sql)"
@@ -2176,6 +2243,19 @@ if [ "$(st385 0449_player_photo_mask)" = APPLIED ] \
    && ! printf '%s\n' "$out449" | grep '^not ok' >/dev/null && printf '%s\n' "$out449" | grep '^ok' >/dev/null; then
   echo "ok - rollback 0449 убрал контуры, фото на месте, повторное применение дает APPLIED и тест проходит"
 else echo "${out449:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0449 не отработал"; fail=1; fi
+# 0453 — откат только подсказки, затем повторное применение.
+echo "== rollback 0453 (db/ops/rollback-0453-parent-debt-status.sql)"
+if [ "$(st385 0453_parent_debt_status)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb385" -f db/ops/rollback-0453-parent-debt-status.sql >/dev/null 2>&1 \
+   && [ "$(st385 0453_parent_debt_status)" = NOT_APPLIED ] \
+   && [ "$(st385 0406_guest_visit_waived_debt)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb385" -f db/migrations/0453_parent_debt_status.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb385" -f db/migrations/0453_parent_debt_status.sql >/dev/null 2>&1 \
+   && [ "$(st385 0453_parent_debt_status)" = APPLIED ] \
+   && out451=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$rb385" -f db/tests/rls_parent_debt_status_test.sql 2>&1) \
+   && ! printf '%s\n' "$out451" | grep '^not ok' >/dev/null && printf '%s\n' "$out451" | grep '^ok' >/dev/null; then
+  echo "ok - rollback 0453 убрал только подсказку, повторное применение дает APPLIED и тест проходит"
+else echo "${out451:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0453 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb385"
 # 0390 («Не придем»): на базе без неё строка NOT_APPLIED; откат убирает функции, но оставляет предупреждения; повторное применение дает APPLIED.
 preflight_partial "без 0412" '0412_parent_history_opening_balance' 0412_parent_history_opening_balance

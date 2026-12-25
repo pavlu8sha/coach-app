@@ -53,6 +53,10 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         -- 0448: неделя тренера, только чтение расписания своего клуба (без пользователя отказ 42501).
         ('public.coach_week(uuid,boolean)'),
         ('public.coach_squad(uuid,uuid)'),
+        -- 0459: только свои суммы и только после разрешения владельца; list и set только владельцу клуба.
+        ('public.coach_earnings(date)'), ('public.owner_coach_earnings_list()'), ('public.owner_coach_earnings_set(uuid,integer,boolean)'),
+        -- 0458: каждая проверяет player_notes_club (действующий тренер группы игрока), иначе 42501.
+        ('public.player_notes_list(uuid,uuid)'), ('public.player_note_add(uuid,uuid,uuid,text)'), ('public.player_note_delete(uuid,uuid,uuid)'),
         -- 0385: только цвет клуба вошедшего, без остальных настроек.
         ('public.club_brand_color()'),
         -- 0394: код цвета клуба по действующему токену публичной карточки.
@@ -67,6 +71,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         ('public.trainer_names()'), ('public.trainer_options()'), ('public.trainer_set_log_name(uuid,integer,text)'),
         -- 0351: только проверенная staff-проекция причин и платежей из одного снимка.
         ('public.service_waive_state(text,uuid[],boolean,boolean)'),
+        -- 0453: подтвержденный статус только уже доступных семье начислений.
+        ('public.parent_debt_status()'),
         ('public.guardian_coverage()')) t(signature) where to_regprocedure(t.signature) = p.oid)
       and p.proname not in (
         'award_bonus', 'booking_info_pending', 'booking_info_seen', 'first_wave_add', 'first_wave_friday', 'first_wave_list', 'first_wave_remove', 'booking_conflicts', 'waitlist_board', 'waitlist_claim', 'waitlist_join', 'waitlist_leave', 'waitlist_session', 'can_see_team', 'champ_guest_ids', 'cancel_link', 'child_linked', 'create_child_code', 'debtors', 'decide_link', 'delete_match',

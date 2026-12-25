@@ -3,6 +3,7 @@ import './ParentCalendar.css';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavState } from '../nav';
 import { canonicalLocation } from '../lib/branches';
+import { eventTitle } from '../lib/trainingTitle';
 import { tbilisiNow, trainingStarted } from '../lib/extraSessionPhase';
 import { loadMyChildren } from '../lib/myChildren';
 import { supabase } from '../lib/supabase';
@@ -11,6 +12,7 @@ import { Failure, Loading } from './Message';
 import { AbsenceControl, absenceDate, useAbsenceDays } from './TrainingAbsence';
 import NoChildEmpty, { loadNoChildLink, type NoChildLink } from './NoChildEmpty';
 import { locale, tr } from '../i18n';
+import { upFirst } from '../lib/monthYear';
 
 interface Child {
   id: string;
@@ -60,7 +62,7 @@ const formatDate = (key: string) => dateFromKey(key).toLocaleDateString(locale()
 // Назад листаем до месяца первой отметки ребенка; если отметок нет, до начала сезона (сентябрь 2026): раньше расписание было другим.
 const MATCH_KIND_LABEL: Record<string, string> = { championship: tr('Матч чемпионата'), festival: tr('Матч фестиваля'), cup: tr('Матч кубка') };
 const SEASON_MONTH = new Date(2026, 8, 1);
-const upFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1); // textTransform: capitalize давал «Ноября 2026 Г.»: заглавной должна быть только первая буква
+// textTransform: capitalize давал «Ноября 2026 Г.»: заглавной должна быть только первая буква
 const formatMonth = (date: Date) => date.toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
 const formatTime = (time: string | null) => time ? time.slice(0, 5) : null;
 
@@ -357,11 +359,11 @@ export default function ParentCalendar({ heading = true, onOpenCamp }: { heading
               const Card = open ? 'button' : 'article';
               const away = absenceOf(event);
               return (
-                <Card key={event.event_id} {...(open ? { type: 'button' as const, onClick: open, 'aria-label': event.title } : {})}
+                <Card key={event.event_id} {...(open ? { type: 'button' as const, onClick: open, 'aria-label': eventTitle(event) } : {})}
                   className={open ? 'family-calendar-event family-calendar-open' : 'family-calendar-event'}>
                   <span className="family-calendar-row">
                     <span className="family-calendar-copy">
-                      <span className="family-calendar-name">{event.title}</span>
+                      <span className="family-calendar-name">{eventTitle(event)}</span>
                       <span className="family-calendar-meta">
                         {[event.event_type === 'camp' ? tr('Сбор') : event.event_type === 'club_event' ? tr('Мероприятие') : null,
                           eventTime(event), event.location ? canonicalLocation(event.location) : null].filter(Boolean).join(' · ') ||

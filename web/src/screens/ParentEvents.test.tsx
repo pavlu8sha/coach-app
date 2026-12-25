@@ -42,6 +42,21 @@ describe('Мероприятия родителя', () => {
     await waitFor(() => expect(fake.rpcCalls('parent_event_leave')).toEqual([{ p_event: 'e1', p_player: 'p1' }]));
   });
 
+  it('Р6, #1493: своя отмена видна после повторного открытия, записать можно снова', async () => {
+    let state = 'left';
+    fake.rpc.parent_events = () => [state === 'left' ? row({ state: 'left' }) : row({ state, can_join: false, can_leave: true }),
+      row({ player_id: 'p2', player_name: 'Боря М', state: 'cancelled_by_club', can_join: false, block: 'cancelled by club' }), row({ player_id: 'p3', player_name: 'Вера М' })];
+    fake.rpc.parent_event_join = () => { state = 'joined'; return { applied: true }; };
+    render(<ParentEvents onBack={() => {}} />);
+    expect(within(await kid('Аня М')).getByText('Запись отменена')).toBeInTheDocument();
+    expect(within(await kid('Боря М')).queryByText('Запись отменена')).toBeNull();
+    expect(within(await kid('Вера М')).queryByText('Запись отменена')).toBeNull();
+    fireEvent.click(within(await kid('Аня М')).getByRole('button', { name: 'Записать' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Записать' }));
+    expect(await screen.findByText('Записан(а)')).toBeInTheDocument();
+    expect(screen.queryByText('Запись отменена')).toBeNull();
+  });
+
   it('место заняли раньше: понятный отказ и свежий список', async () => {
     let full = false;
     fake.rpc.parent_events = () => [full ? row({ can_join: false, block: 'event full', free_places: 0 }) : row({ free_places: 1 })];

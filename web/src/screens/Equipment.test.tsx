@@ -404,6 +404,35 @@ describe('«Экипировка»', () => {
     expect(fake.rpcCalls('eq_edit_line')).toHaveLength(0);
   });
 
+  it('исчезнувшая вещь: выбор, сделанный сразу после появления сообщения, не стирается отложенным сбросом', async () => {
+    seed();
+    fake.rpc.eq_kit_sizes = () => ({ error: { message: 'offline' } }); // показывает кнопку «Повторить»
+    render(<Equipment />);
+    fireEvent.click(await screen.findByText('Сидоров Ян'));
+    const choose = await screen.findByLabelText<HTMLSelectElement>('Вещь');
+    await waitFor(() => expect(within(choose).getByRole('option', { name: /Форма/ })).toBeInTheDocument());
+    fireEvent.change(choose, { target: { value: 'Форма' } });
+    fake.db.equipment_catalog = [{ kit: 'Шапка', price: 20, valid_from: '2026-08-01' }];
+    const gone = 'Выбранная вещь больше недоступна. Выберите другую вещь.';
+    // Наблюдатель срабатывает сразу после отрисовки сообщения, раньше отложенных эффектов React.
+    // Событие отправляем без fireEvent: он обернут в act и сам выполнил бы эти эффекты до выбора.
+    let picked = false;
+    const observer = new MutationObserver(() => {
+      if (picked || !screen.queryByText(gone)) return;
+      picked = true;
+      choose.value = 'Шапка';
+      choose.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    try {
+      fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }));
+      await waitFor(() => expect(picked).toBe(true));
+    } finally { observer.disconnect(); }
+    await waitFor(() => expect(screen.queryByText(gone)).not.toBeInTheDocument());
+    expect(choose).toHaveValue('Шапка');
+    expect(screen.getByRole('button', { name: 'Добавить в заказ' })).toBeEnabled();
+  });
+
   it('после создания заказа остаемся на списке экипировки, а не уходим на «Еще» (правка 24.11)', async () => {
     seed();
     fake.rpc.eq_create_order = () => 'new-order';

@@ -9,15 +9,34 @@ import { useNavStore } from '../nav';
 import { EmptyState, Pill, SkeletonRows } from '../ui/components';
 import PaymentInfo from './PaymentInfo';
 import { errMsg } from '../lib/coach';
-import { locale, tr } from '../i18n';
+import { tr } from '../i18n';
 
 import ParentPaymentHistory from './ParentPaymentHistory';
+import { monthYear } from '../lib/monthYear';
 
 interface Kid { id: string; name: string; months: { month: string; sum: number }[]; pay?: PayMode | null }
 interface Debt { player_id: string; month: string; tariff: number; paid: number; debt: number }
 // match, event, club_event: с 0292 (взносы матчей и событий, мероприятия клуба), подписи как в «Все долги»
 interface Due { player_id: string; kind: 'eq' | 'ind' | 'extra' | 'visit' | 'own_visit' | 'camp' | 'match' | 'event' | 'club_event'; title: string; on_date: string | null; due: number; paid: number; debt: number; confirmed_paid?: number | null; historical_paid?: number | null; waived?: number | null }
-interface PaymentSnapshot { userId: string; kids: Kid[]; debts: Debt[]; dues: Due[]; debtError: boolean }
+interface PaymentSnapshot { userId: string; kids: Kid[]; debts: Debt[]; dues: Due[]; debtError: boolean; noDebt: Set<string> }
+// 0451 подтверждает ноль независимо от наличия строк. Не принимаем null, обрезанный
+// список или некорректный остаток как полный ответ. 1000 — текущий предел списков.
+function completeDebtRows(value: unknown, ids: Set<string>): boolean {
+  return Array.isArray(value) && value.length < 1000 && value.every(row => row && ids.has(row.player_id)
+    && (typeof row.debt === 'number' || (typeof row.debt === 'string' && row.debt.trim() !== ''))
+    && Number.isFinite(Number(row.debt)) && Number(row.debt) >= 0);
+}
+function confirmedClear(value: unknown, me: string, ids: Set<string>): Set<string> {
+  if (!Array.isArray(value) || value.length !== ids.size || value.length >= 1000) return new Set();
+  const seen = new Set<string>(), clear = new Set<string>();
+  for (const row of value) {
+    if (!row || row.actor_id !== me || !ids.has(row.player_id) || seen.has(row.player_id)
+      || !['clear', 'due', 'unavailable'].includes(row.status)) return new Set();
+    seen.add(row.player_id);
+    if (row.status === 'clear') clear.add(row.player_id);
+  }
+  return clear;
+}
 const KIND_NAME: Record<Due['kind'], string> = { eq: tr('Экипировка'), ind: tr('Индивидуальные и вратарские'), extra: tr('Дополнительные тренировки'), visit: tr('Доп. посещения'), own_visit: tr('Оплата за визит'), camp: tr('Сборы'), match: tr('Взносы матчей'), event: tr('Взносы событий'), club_event: tr('Мероприятия') };
 const TYPES_WITH_PAYMENT_STATUS = new Set<Due['kind']>(['ind', 'extra', 'visit', 'own_visit', 'match', 'event']);
 const confirmedPaid = (d: Due) => TYPES_WITH_PAYMENT_STATUS.has(d.kind) ? Number(d.confirmed_paid ?? 0) : d.paid;
@@ -39,21 +58,17 @@ function payModeLine(pm: PayMode | null | undefined, today: string): string | nu
   return null;
 }
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ${currencySign()}`;
-const monthName = (iso: string) => {
-  const [y, m] = iso.split('-').map(Number);
-  const s = new Date(y, m - 1, 1).toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
-  return s.charAt(0).toUpperCase() + s.slice(1);
-};
+const monthName = (iso: string) => monthYear(iso);
 
 // Оплаты ребенка по месяцам (внесенные суммы) и долг по абонементу (docs/DEBT_RULES.md), если администратор включил его показ.
 export default function Payments() {
   useEffect(watchLandscapePaymentSwipes, []);
   const [snapshot, setSnapshot] = useState<PaymentSnapshot | null>(null);
-  const { kids, debts, dues, debtError } = snapshot ?? { kids: null, debts: [], dues: [], debtError: false };
+  const { kids, debts, dues, debtError, noDebt } = snapshot ?? { kids: null, debts: [], dues: [], debtError: false, noDebt: new Set<string>() };
   const [error, setError] = useState<string | null>(null);
   const [debtRetrying, setDebtRetrying] = useState(false);
   const debtRetryInFlight = useRef(false);
-  const history = useRef<{ userId: string; monthsByChild: Map<string, Kid['months']> } | null>(null);
+  const history = useRef<{ userId: string; monthsByChild: Map<string, Kid['months']>; complete: boolean } | null>(null);
   const [reload, setReload] = useState(0);
   const navStore = useNavStore();
   // долг по экипировке: переход в «Профиль → Экипировка» (запись стека профиля, «Назад» возвращает в профиль)
@@ -89,7 +104,7 @@ export default function Payments() {
       const list: Kid[] = (links.kids ?? []).map(k => ({ id: k.player_id, name: k.full_name, months: [] }));
       if (!list.length) {
         clearHistory();
-        setSnapshot({ userId: me, kids: [], debts: [], dues: [], debtError: false });
+        setSnapshot({ userId: me, kids: [], debts: [], dues: [], debtError: false, noDebt: new Set() });
         return;
       }
 
@@ -100,11 +115,12 @@ export default function Payments() {
         [...ids].every(id => previous.monthsByChild.has(id)) ? previous.monthsByChild : null;
       if (!reused) clearHistory();
 
-      const [paymentResult, modeResult, debtResult, duesResult] = await Promise.allSettled([
+      const [paymentResult, modeResult, debtResult, duesResult, statusResult] = await Promise.allSettled([
         reused ? null : supabase.from('payments').select('player_id, amount, paid_on, pay_month').in('player_id', [...ids]).order('paid_on', { ascending: false }).limit(1000),
         Promise.allSettled(list.map(k => loadPayMode(k.id))),
         supabase.rpc('parent_debts'),
         supabase.rpc('parent_dues_with_payment_status'),
+        supabase.rpc('parent_debt_status'),
       ] as const);
       if (!live) return;
 
@@ -132,14 +148,29 @@ export default function Payments() {
 
       const d = debtResult.status === 'fulfilled' ? debtResult.value : null;
       const o = duesResult.status === 'fulfilled' ? duesResult.value : null;
-      history.current = { userId: me, monthsByChild: new Map(list.map(k => [k.id, k.months])) };
+      const historyComplete = reused ? previous?.complete === true : Array.isArray(payment?.data) && rows.length < 1000;
+      const status = statusResult.status === 'fulfilled' ? statusResult.value : null;
+      const snapshotError = !d || !o || Boolean(d.error || o.error || payFailed);
+      let clear = !snapshotError && historyComplete && completeDebtRows(d?.data, ids) && completeDebtRows(o?.data, ids)
+        && status && !status.error ? confirmedClear(status.data, me, ids) : new Set<string>();
+      // Shell перемонтирует экран при смене пользователя; отдельная проверка завершенного
+      // снимка не подтверждает ноль после смены аккаунта во время запросов.
+      if (clear.size) {
+        try {
+          const latest = await supabase.auth.getUser();
+          if (latest.error || latest.data.user?.id !== me) clear = new Set();
+        } catch { clear = new Set(); }
+        if (!live) return;
+      }
+      history.current = { userId: me, monthsByChild: new Map(list.map(k => [k.id, k.months])), complete: historyComplete };
       // Первый показ и повтор обновляют экран одним снимком, без промежуточных пустых сумм.
       setSnapshot({
         userId: me,
         kids: list,
         debts: d && !d.error ? ((d.data ?? []) as Debt[]).map(r => ({ ...r, tariff: Number(r.tariff), paid: Number(r.paid), debt: Number(r.debt) })).filter(r => r.debt > 0) : [],
         dues: o && !o.error ? ((o.data ?? []) as Due[]).map(x => ({ ...x, due: Number(x.due), paid: Number(x.paid), debt: Number(x.debt), waived: Number(x.waived ?? 0) })) : [],
-        debtError: !d || !o || Boolean(d.error || o.error || payFailed),
+        debtError: snapshotError,
+        noDebt: clear,
       });
     };
     void load().catch(e => { if (live) fail(errMsg(e)); }).finally(() => {
@@ -174,6 +205,7 @@ export default function Payments() {
       )}
       {kids.map(k => {
         const modeLine = payModeLine(k.pay, new Date().toLocaleDateString('en-CA'));
+        const hasDebt = debts.some(d => d.player_id === k.id) || dues.some(d => d.player_id === k.id && d.debt > 0);
         // визиты за плату по месяцам занятия: число, начислено, внесено (parent_dues вида own_visit)
         const byMonth = new Map<string, { n: number; due: number; confirmed: number; historical: number; debt: number; waived: number }>();
         for (const d of dues) {
@@ -200,7 +232,13 @@ export default function Payments() {
         <section className="ks-card" key={JSON.stringify([snapshot?.userId, k.id])}>
           <h2>{k.name}</h2>
           {modeLine && <p className="muted">{modeLine}</p>}
-          {(debts.some(d => d.player_id === k.id) || dues.some(d => d.player_id === k.id && d.debt > 0)) && (
+          {!hasDebt && !debtError && !debtRetrying && noDebt.has(k.id) && (
+            <div className="ks-parent-debt-clear">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
+              <p><strong>{tr('Задолженности нет')}</strong><br/><span>{tr('Сейчас оплачивать ничего не нужно')}</span></p>
+            </div>
+          )}
+          {hasDebt && (
             <div className="debt">
               <p>
                 <strong>{tr('К оплате:')} {gel(debts.filter(d => d.player_id === k.id).reduce((s, d) => s + d.debt, 0) + dues.filter(d => d.player_id === k.id).reduce((s, d) => s + d.debt, 0))}</strong>

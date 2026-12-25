@@ -18,6 +18,7 @@ import { useConfirm } from '../ui/ConfirmSheet';
 import { MoreMenu } from '../ui/MoreMenu';
 import { tr } from '../i18n';
 import { ratingLetter } from '../lib/rating';
+import { useServerTimeReached } from '../lib/serverClock';
 
 interface Match { id: string; club_id?: string; series_id?: string | null; team: string; played_on: string; opponent: string | null; goals_for: number | null; goals_against: number | null; technical?: boolean; lifecycle_status?: string; starts_at?: string | null }
 // Матч с подтверждением участия (PR 2–4 по #274): он открывается единым экраном матча («Состав и ответы» и «Результат»); отдельного раздела «Матчи с подтверждением» больше нет (PR 3)
@@ -35,6 +36,13 @@ const matchNewestFirst = (a: Match, b: Match) => a.played_on === b.played_on
   : a.played_on < b.played_on ? 1 : -1;
 
 const hasMatchScore = (m: Match) => m.goals_for != null && m.goals_against != null;
+
+/** Матч без счета: до времени начала «Предстоит», после «Без счета». Без времени начала решает только день (futureDay). */
+function NoScorePill({ startsAt, futureDay }: { startsAt?: string | null; futureDay: boolean }) {
+  const started = useServerTimeReached(startsAt);
+  const timed = Boolean(startsAt) && Number.isFinite(Date.parse(startsAt!));
+  return <Pill tone="primary">{(timed ? !started : futureDay) ? tr('Предстоит') : tr('Без счета')}</Pill>;
+}
 
 type TimedMatch = { match: Match; day: string; at: number };
 type MatchBlock = { key: string; team: string; title: string; items: Match[]; event?: EventRow; standalone?: boolean };
@@ -466,8 +474,6 @@ export default function CoachMatches({ groups, admin = false, allTeams = false, 
   const renderMatch = (m: Match, standalone: boolean, upcomingDay?: string, when?: string) => {
     const ungrouped = standalone ? tours.get(m.id) : undefined;
     const cupName = ungrouped?.match_kind !== 'friendly' ? ungrouped?.tournament_name : null;
-    const isFuture = Boolean(upcomingDay && upcomingDay > clubDay);
-    const statusLabel = isFuture ? tr('Предстоит') : tr('Без счета');
     return <ListRow
       key={m.id}
       title={m.opponent ?? tr('Соперник не указан')}
@@ -476,7 +482,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false, 
         : m.technical && !hasMatchScore(m) ? <Pill tone="neutral">{tr('Технический результат')}</Pill>
         : m.lifecycle_status === 'draft' && (standalone || !hasMatchScore(m)) ? <Pill tone="warning">{tr('Черновик')}</Pill>
         : hasMatchScore(m) ? <span className="ks-score">{m.goals_for}:{m.goals_against}{m.technical ? tr(' (тех.)') : ''}</span>
-        : <Pill tone="primary">{statusLabel}</Pill>}
+        : <NoScorePill startsAt={m.starts_at} futureDay={Boolean(upcomingDay && upcomingDay > clubDay)} />}
       onClick={() => nav.push('form', { id: m.id })}
     />;
   };

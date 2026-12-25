@@ -8,7 +8,7 @@ import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useDirtyGuard } from '../nav';
 import { useEffect, useRef, useState } from 'react';
 import { useApplyGroupOrder, useRefreshGroupOrder } from '../lib/groupOrder';
-import { CAMPS_SIGNUP_NOTIFY_KEY, CHAMP_FEE_KEY, MATCH_DURATION_KEY, SETTINGS, campSignupNotifyOn, settingError, settingFlagOn, settingText, useClubSettings, type SettingDef, type SettingValues } from '../lib/clubSettings';
+import { CAMPS_SIGNUP_NOTIFY_KEY, CHAMP_FEE_KEY, MATCH_DURATION_KEY, SETTINGS, campSignupNotifyOn, settingError, settingToSave, settingFlagOn, settingText, useClubSettings, type SettingDef, type SettingValues } from '../lib/clubSettings';
 import { useIsOwner } from '../lib/ownerAccess';
 import { writeSetting } from '../lib/settingWrite';
 import { Pill, SwitchRow } from '../ui/components';
@@ -52,10 +52,11 @@ function Row({ def, scope = '', title, saved, clubId, resetLabel = tr('По ум
     onSaved();
   };
   const save = async () => {
-    const text = value.trim();
-    if (text === '') return void remove(showDefault ? tr('Действует значение по умолчанию.') : tr('Значение убрано.'));
-    const bad = settingError(def, text);
+    const raw = value.trim();
+    if (raw === '') return void remove(showDefault ? tr('Действует значение по умолчанию.') : tr('Значение убрано.'));
+    const bad = settingError(def, raw);
     if (bad) return setMsg({ ok: false, text: bad });
+    const text = settingToSave(def, raw);
     setBusy(true);
     setMsg(null);
     const r = await writeSetting(clubId, def.key, scope, text);
@@ -154,7 +155,7 @@ function TeamValues({ settingKey, labels, clubId, teams, onSaved }: { settingKey
     if (bad || fee.trim() === '') return setMsg({ ok: false, text: bad ?? tr('Нужно число.') });
     setBusy(true);
     setMsg(null);
-    const r = await writeSetting(clubId, settingKey, t, fee.trim());
+    const r = await writeSetting(clubId, settingKey, t, settingToSave(def, fee));
     setBusy(false);
     if (r.error) return setMsg({ ok: false, text: tr('Не удалось сохранить.') });
     setTeam('');
