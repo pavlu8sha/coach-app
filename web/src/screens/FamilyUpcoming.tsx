@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { dirtyGuard, useNavState, useNavStore } from '../nav';
 import { supabase } from '../lib/supabase';
 import { canonicalLocation } from '../lib/branches';
+import { eventTitle } from '../lib/trainingTitle';
 import { tbilisiNow, trainingStarted } from '../lib/extraSessionPhase';
 import { locale, tr } from '../i18n';
 import { Loading } from './Message';
@@ -86,10 +87,10 @@ function Agenda({ player, today, child = false, onOpenDay }: { player: string; t
             e.location && canonicalLocation(e.location),
           ].filter(Boolean).join(' · ');
           return onOpenDay ? <button key={e.event_date + e.event_id} type="button" className="family-event-link" onClick={() => onOpenDay(e.event_date)}>
-            <span><strong>{e.title}</strong><span className="family-event-detail">{detail}</span></span>
+            <span><strong>{eventTitle(e)}</strong><span className="family-event-detail">{detail}</span></span>
             <span aria-hidden="true" className="family-event-chevron">›</span>
           </button> : <div key={e.event_date + e.event_id}>
-            <strong>{e.title}</strong><p>{detail}</p>
+            <strong>{eventTitle(e)}</strong><p>{detail}</p>
           </div>;
         })}
       </div>;
