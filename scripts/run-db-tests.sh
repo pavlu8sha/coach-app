@@ -100,6 +100,8 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     [ "$f" = db/migrations/0351_service_waive.sql ] && continue
     # 0437 дополняет список ключей из 0402.
     if [ "$f" = db/migrations/0437_subscription_thanks.sql ] && [[ "$skip" =~ (0240_owner_foundation|0402_notify_switches_in_app) ]]; then continue; fi
+    # 0464 дополняет тот же список ключей.
+    if [ "$f" = db/migrations/0464_weekend_places_reminder.sql ] && [[ "$skip" =~ (0240_owner_foundation|0402_notify_switches_in_app) ]]; then continue; fi
     # 0324 requires the exact complete diary prerequisites and canonical lease; unrelated partial fixtures omit it.
     [ "$f" = db/migrations/0324_camp_diary.sql ] && continue
     # 0438 дополняет таблицы и функции мероприятий (0202, 0204).
@@ -242,6 +244,17 @@ preflight_partial "без 0222 и 0247" '0222_is_admin_pg_temp_hardening|0247_de
 # 0223 (оценка тренера за матч) самостоятельна: на базе без неё preflight не падает (information_schema, to_regprocedure), строка 0223 даёт NOT_APPLIED.
 # Строка 0224 (версия правил от 2026-12-01): на пустой базе без клуба версии нет, статус NOT_APPLIED; её проверяет db/tests/migration_match_rating.sh (нет версии, старая, новая).
 preflight_partial "без 0223" '0223_match_rating_points' 0223_match_rating_points
+# 0464 (#556, пятничное напоминание о местах): без нее строка NOT_APPLIED; откат убирает функцию и свой ключ, повторное применение проходит.
+preflight_partial "без 0464" '0464_weekend_places_reminder' 0464_weekend_places_reminder
+st464() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0464_weekend_places_reminder" {print $3}'; }
+if [ "$(st464)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0464-weekend-places-reminder.sql >/dev/null 2>&1 \
+   && [ "$(st464)" = NOT_APPLIED ] \
+   && [ "$($PSQL -qAt -d "$DB" -c "select to_regprocedure('public.booking_weekend_remind(timestamptz)') is null and not public.club_setting_history_key('booking.weekend_reminder') and public.club_setting_history_key('booking.notify') and public.club_setting_history_key('coach.notify_marks')")" = t ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0464_weekend_places_reminder.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0464_weekend_places_reminder.sql >/dev/null 2>&1 \
+   && [ "$(st464)" = APPLIED ]; then echo "ok - rollback 0464 убрал напоминание о местах, прочие ключи на месте, повторное применение проходит"
+else echo "not ok - rollback 0464 не отработал"; fail=1; fi
 # 0437 (#1120, «Спасибо» за оплату абонемента): на базе без нее строка NOT_APPLIED.
 preflight_partial "без 0437" '0437_subscription_thanks' 0437_subscription_thanks
 # 0225 (remove_match_player с проверкой клуба) пересоздаёт функцию 0192/0223: на базе без 0225 функция есть со старым телом, строка 0225 даёт NOT_APPLIED, preflight не падает.
