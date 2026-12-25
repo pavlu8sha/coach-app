@@ -41,9 +41,10 @@ end $$;
 
 create or replace function public.player_notes_list(g uuid, p uuid) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
-declare club uuid := public.player_notes_club(g, p); tz text := public.club_tz();
+declare club uuid := public.player_notes_club(g, p);
 begin
-  return coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'body', n.body, 'day', public.tbilisi_day(tz, n.created_at),
+  -- пояс только такой записью: повтор 0429 переписывает любой другой вызов tbilisi_day
+  return coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'body', n.body, 'day', public.tbilisi_day((select public.club_tz()), n.created_at),
       'author', coalesce((select t.display_name from public.trainers t where t.club_id = club and t.user_id = n.author_id order by t.status, t.id limit 1), u.display_name))
       order by n.created_at desc, n.id)
     from public.player_notes n left join public.users u on u.id = n.author_id where n.player_id = p and n.club_id = club), '[]'::jsonb);
