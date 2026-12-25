@@ -2,7 +2,7 @@
 // @ts-expect-error в проекте нет типов node; vitest читает файл напрямую
 import { readFileSync } from 'node:fs';
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { Splash } from './Message';
 
 const css: string = readFileSync('src/ui/kit.css', 'utf8');
@@ -30,5 +30,26 @@ describe('заставка: эмблемы по темам', () => {
     expect(css).toMatch(/\.ks-splash \.ks-logo-dark \{ display: none;/);
     expect(css).toMatch(/prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme='light'\]\) \.ks-splash \.ks-logo-light[^}]*\}\s*:root:not\(\[data-theme='light'\]\) \.ks-splash \.ks-logo-dark \{ display: block; \}/);
     expect(css).toMatch(/:root\[data-theme='dark'\] \.ks-splash \.ks-logo-dark \{ display: block; \}/);
+  });
+});
+
+// docs/SHARED_BOT_SPLASH_ACCEPTANCE.md
+describe('заставка в общем боте клубов', () => {
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  it('З1: с отметкой ?app=clubs название MyFCApp, эмблем KicksApp нет', () => {
+    window.history.replaceState(null, '', '/?app=clubs#tgWebAppData=x');
+    const { container } = render(<Splash />);
+    expect(screen.getByRole('status', { name: 'Загрузка' })).toBeInTheDocument();
+    expect(screen.getByText('MyFCApp')).toBeInTheDocument();
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.querySelector('.ks-spinner')).not.toBeNull();
+  });
+
+  it.each(['/', '/?app=other', '/?open=booking'])('З2: адрес %s показывает прежние эмблемы', url => {
+    window.history.replaceState(null, '', url);
+    const { container } = render(<Splash />);
+    expect(container.querySelectorAll('img')).toHaveLength(2);
+    expect(screen.queryByText('MyFCApp')).toBeNull();
   });
 });

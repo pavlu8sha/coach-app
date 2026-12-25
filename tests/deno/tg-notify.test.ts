@@ -407,6 +407,9 @@ Deno.test("tg-notify 1236 этап 2: сообщение уходит от бо�
       assert.equal(r.res.status, 200);
       assert.deepEqual(r.data, { claimed: 2, sent: 2, failed: 0, released: 0 });
       assert.deepEqual(telegram.state.tokens, [TOKEN, SHARED]);
+      // З4 (docs/SHARED_BOT_SPLASH_ACCEPTANCE.md): отметка общего бота в адресе приложения только у его получателя
+      const urls = telegram.state.calls.map((c) => (c.body?.reply_markup as { inline_keyboard: { web_app: { url: string } }[][] }).inline_keyboard.at(-1)![0].web_app.url);
+      assert.deepEqual(urls, [APP_URL, `${APP_URL}?app=clubs`]);
       const q = supa.state.requests.find((x) => x.path === "/rest/v1/rpc/notify_bots");
       assert.deepEqual(q?.body, { p_tg: [42, 43] });
     });
