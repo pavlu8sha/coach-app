@@ -17,22 +17,35 @@ export { PlayerDues } from './cash/PlayerDues';
 export default function CashDesk({ mainAdmin = true }: { mainAdmin?: boolean } = {}) {
   // Выбранный игрок, поиск, день и способ оплаты возвращаются при смене вкладок. Введенные суммы (черновики) не сохраняются.
   const [q, setQ] = useNavState('cd.q', '');
-  const [found, setFound] = useState<Pl[]>([]);
+  // Результат относится только к строке, по которой искали. Пока ждем debounce/ответ,
+  // прежние строки не показываем и не выдаем ожидание или ошибку за пустой список.
+  const [search, setSearch] = useState<{ q: string; rows: Pl[] | null } | null>(null);
+  const [searchTry, setSearchTry] = useState(0);
+  const query = q.trim();
+  const currentSearch = query.length >= 2 && search?.q === q ? search : null;
+  const found = currentSearch?.rows ?? [];
   const [player, setPlayer] = useNavState<Pl | null>('cd.player', null);
   const [day, setDay] = useNavState('cd.day', today());
   const [payMethod, setPayMethod] = useNavState('cd.method', '');
   useEffect(() => {
-    if (q.trim().length < 2) return setFound([]);
+    if (query.length < 2) return;
+    let live = true;
     const t = setTimeout(() => {
       // поиск через cash_find_players (0154): только игроки, у которых пользователь может принимать оплаты
-      void supabase.rpc('cash_find_players', { q: q.trim() }).then(r => {
-        if (r.error) return;
-        const rows = (r.data ?? []) as { id: string; full_name: string; group_id: string | null; external_id: string | null; birth_date: string | null; status: string; group_name: string | null }[];
-        setFound(rows.map(x => ({ id: x.id, full_name: x.full_name, group_id: x.group_id, external_id: x.external_id, birth_date: x.birth_date, status: x.status, groups: x.group_name ? { name: x.group_name } : null })));
-      });
+      void (async () => {
+        try {
+          const r = await supabase.rpc('cash_find_players', { q: query });
+          if (!live) return;
+          if (r.error) return setSearch({ q, rows: null });
+          const rows = (r.data ?? []) as { id: string; full_name: string; group_id: string | null; external_id: string | null; birth_date: string | null; status: string; group_name: string | null }[];
+          setSearch({ q, rows: rows.map(x => ({ id: x.id, full_name: x.full_name, group_id: x.group_id, external_id: x.external_id, birth_date: x.birth_date, status: x.status, groups: x.group_name ? { name: x.group_name } : null })) });
+        } catch {
+          if (live) setSearch({ q, rows: null });
+        }
+      })();
     }, 250);
-    return () => clearTimeout(t);
-  }, [q]);
+    return () => { live = false; clearTimeout(t); };
+  }, [q, query, searchTry]);
 
   const { cashDay, cancelErr, dialog, refresh, retry, cancelPay, changeMethod } = useCashDayReport(day, player);
   return (
@@ -57,12 +70,16 @@ export default function CashDesk({ mainAdmin = true }: { mainAdmin?: boolean } =
         </>
       ) : (
         <>
-          <SearchInput label={tr('Игрок (введите ФИ и выберите из списка)')} placeholder={tr('Фамилия или имя (от 2 букв)')} value={q} onChange={setQ} suggestions={found.map(f => f.full_name)} />
-          {q.trim().length >= 2 && found.length === 0 ? (
-            <EmptyState icon="search" title={tr('Никого не найдено')} text={tr('Проверьте написание.')} />
-          ) : (
-            found.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} sub={[p.groups?.name ?? tr('без группы')]} onClick={() => setPlayer(p)} />)
+          <SearchInput label={tr('Игрок (введите ФИ и выберите из списка)')} placeholder={tr('Фамилия или имя (от 2 букв)')} value={q} onChange={value => { setSearch(null); setQ(value); }} suggestions={found.map(f => f.full_name)} />
+          {query.length >= 2 && !currentSearch && <p className="muted" role="status">{tr('Поиск…')}</p>}
+          {currentSearch?.rows === null && (
+            <div role="alert" className="ks-card">
+              <p className="ks-error">{tr('Не удалось выполнить поиск')}</p>
+              <button type="button" className="ks-btn secondary" onClick={() => { setSearch(null); setSearchTry(n => n + 1); }}>{tr('Повторить поиск')}</button>
+            </div>
           )}
+          {currentSearch?.rows?.length === 0 && <EmptyState icon="search" title={tr('Никого не найдено')} text={tr('Проверьте написание.')} />}
+          {found.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} sub={[p.groups?.name ?? tr('без группы')]} onClick={() => setPlayer(p)} />)}
         </>
       )}
       <CashDayList day={day} onDayChange={setDay} cashDay={cashDay} retry={retry} cancelPay={cancelPay} changeMethod={mainAdmin ? changeMethod : undefined} />
