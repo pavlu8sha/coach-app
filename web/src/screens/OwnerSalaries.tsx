@@ -10,12 +10,10 @@ import { formatGroupedClubAmount as gel } from '../lib/currency';
 import { monthIso, monthName } from '../lib/monthFormat';
 import { tbilisiToday } from './OwnerExpenses';
 import { ownerRequestKey, clearOwnerRequestKey } from '../lib/ownerRequestKey';
+import { monthInText, SALARY_KINDS, salaryKindName } from '../lib/salary';
 import { tr } from '../i18n';
+import OwnerCoachEarnings from './OwnerCoachEarnings';
 import OwnerEventRates from './OwnerEventRates';
-import { monthYearInText } from '../lib/monthYear';
-
-/** Месяц внутри фразы: по-русски со строчной, по-английски как есть («Close December»). */
-const monthInText = monthYearInText;
 
 // Экран владельца клуба (#269, шаг 2, этап 2а): зарплаты. Начислено, выплачено, остаток по сотруднику и месяцу.
 // Условия: docs/acceptance/owner-finance-269-salaries-2026-12-05.md. Данные и право доступа дает сервер (owner_salary_*; 0257).
@@ -32,11 +30,6 @@ interface CalcRow { staff: string; trainings: number; matches: number; amount: n
 interface CalcExc { source: 'training' | 'match'; work_date: string; staff: string; title: string; reason: string }
 interface Calc { rows: CalcRow[]; totals: { trainings: number; matches: number; amount: number; done: number }; exceptions: CalcExc[] }
 
-const KINDS: [string, string][] = [
-  ['fixed', tr('Фиксированная оплата')], ['training', tr('За тренировки')], ['match', tr('За матчи')], ['initiative', tr('Инициатива')],
-  ['bonus', tr('Премия')], ['compensation', tr('Компенсация за отмененное занятие')], ['correction', tr('Корректировка')],
-];
-const kindName = (k: string) => KINDS.find(([v]) => v === k)?.[1] ?? k;
 const ERR: [string, string][] = [
   ['bad staff', tr('Укажите имя сотрудника (до 80 символов).')],
   ['bad period', tr('Месяц указан неверно.')],
@@ -308,7 +301,7 @@ export default function OwnerSalaries() {
               </label>
               <label className="field">{tr('Вид')}
                 <select value={acc.kind} onChange={e => setAcc({ ...acc, kind: e.target.value })}>
-                  {KINDS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+                  {SALARY_KINDS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
                 </select>
               </label>
               <label className="field">{tr('Сумма, ₾')}
@@ -397,12 +390,12 @@ export default function OwnerSalaries() {
                   {detail.accruals.length === 0 && <p className="ks-muted" role="note">{tr('Начислений за месяц нет.')}</p>}
                   {detail.accruals.map(a => (
                     <div key={a.id}>
-                      <ListRow title={kindName(a.kind)}
+                      <ListRow title={salaryKindName(a.kind)}
                         sub={[[a.voided ? tr('Отменено') : null, a.basis].filter(Boolean).join(' · '), a.voided && a.void_reason ? tr('Причина: {void_reason}', { void_reason: a.void_reason }) : null].filter(Boolean) as string[]}
                         end={<Pill tone="neutral">{gel(a.amount)}</Pill>} />
                       {!a.voided && !closedAt && (
                         <div className="ks-btns">
-                          <button type="button" className="ks-btn secondary sm" aria-label={tr('Отменить начисление {x} {x2}', { x: kindName(a.kind), x2: gel(a.amount) })} onClick={() => { setAcc(null); setPay(null); setFormErr(null); setReason(''); setVoidT({ kind: 'acc', id: a.id }); }}>{tr('Отменить начисление')}</button>
+                          <button type="button" className="ks-btn secondary sm" aria-label={tr('Отменить начисление {x} {x2}', { x: salaryKindName(a.kind), x2: gel(a.amount) })} onClick={() => { setAcc(null); setPay(null); setFormErr(null); setReason(''); setVoidT({ kind: 'acc', id: a.id }); }}>{tr('Отменить начисление')}</button>
                         </div>
                       )}
                     </div>
@@ -426,6 +419,7 @@ export default function OwnerSalaries() {
               )}
             </div>
           ))}
+          <OwnerCoachEarnings />
         </>
       )}
     </main>

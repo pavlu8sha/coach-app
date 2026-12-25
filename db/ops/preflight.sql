@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0457 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0459 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1910,6 +1910,17 @@ with m(migration, applied) as (values
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
   )),
+  ('0459_coach_earnings', coalesce((
+    exists (select 1 from pg_class c where c.oid = to_regclass('public.coach_earnings_access') and c.relrowsecurity and not has_table_privilege('authenticated', c.oid, 'select'))
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.coach_earnings(date)'), to_regprocedure('public.owner_coach_earnings_list()'), to_regprocedure('public.owner_coach_earnings_set(uuid,integer,boolean)'))
+        and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 3
+  ), false)),
+  ('0458_player_notes', coalesce((
+    exists (select 1 from pg_class c where c.oid = to_regclass('public.player_notes') and c.relrowsecurity and not has_table_privilege('authenticated', c.oid, 'select'))
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.player_notes_list(uuid,uuid)'), to_regprocedure('public.player_note_add(uuid,uuid,uuid,text)'), to_regprocedure('public.player_note_delete(uuid,uuid,uuid)'))
+        and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 3
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.player_notes_club(uuid,uuid)') and not has_function_privilege('authenticated', p.oid, 'execute'))
+  ), false)),
   ('0457_guest_to_own_club', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_guest_can_move(bigint)') and p.prosecdef and p.proconfig = array['search_path=""']
         and has_function_privilege('service_role', p.oid, 'execute') and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
