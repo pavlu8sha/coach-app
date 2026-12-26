@@ -1980,6 +1980,13 @@ with m(migration, applied) as (values
         and not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r where has_function_privilege(r, p.oid, 'execute'))
       from pg_proc p where p.oid = to_regprocedure('owner_private.income_dims(uuid[],date,date)')
   ), false)),
+  ('0462_booking_weekend_preview', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.booking_weekend_preview(uuid)'))
+        and p.prosecdef and p.proconfig = array['search_path=""']
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
+        and not has_function_privilege('service_role', p.oid, 'execute')) = 1
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.booking_weekend_preview(uuid)') and p.provolatile = 's' and position('club_tz_of' in p.prosrc) > 0)
+  ), false)),
   ('0455_debt_notices', coalesce((
     (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.debt_notice_preview(text[],uuid[],text[],text)'),
           to_regprocedure('public.debt_notice_send(text[],uuid[],text[],text,uuid[],uuid)'), to_regprocedure('public.debt_notice_log()'))

@@ -1,19 +1,8 @@
 {
   "contracts": {
-    "public.notification_journal_detail(uuid)": {
+    "public.booking_weekend_preview(uuid)": {
       "roles": ["authenticated"],
-      "test": "rls_notification_journal_test.sql"
-    },
-    "public.notification_journal_page(date,date,text,text,uuid,boolean,text,jsonb,integer)": {
-      "roles": ["authenticated"],
-      "test": "rls_notification_journal_test.sql"
-    },
-    "public.notifications": {
-      "test": "rls_notification_journal_test.sql"
-    },
-    "public.notifications_failed_recent()": {
-      "roles": ["authenticated"],
-      "test": "rls_notification_journal_test.sql"
+      "test": "rls_booking_weekend_preview_test.sql"
     }
   },
   "exceptions": []

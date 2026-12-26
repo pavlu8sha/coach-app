@@ -201,6 +201,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         -- 0455: то же по всем видам долгов
         'debt_notice_preview', 'debt_notice_send', 'debt_notice_log',
         'debt_reminder_preview', 'debt_reminder_send', 'debt_reminder_log', 'debt_reminder_recipients_list',
+        -- 0462 (#556): предпросмотр мест на выходных, только чтение; администратор или владелец именно этого клуба (проверка внутри)
+        'booking_weekend_preview',
         -- 0211 (#677): скрытие черновика мероприятия (только администратор своего клуба, проверка внутри)
         'club_event_delete_draft',
         -- 0270: отмена, возврат и удаление события (чемпионат, фестиваль, кубок); только администратор (проверка внутри)
