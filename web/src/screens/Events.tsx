@@ -3,7 +3,7 @@ import { fmtWhen, moneyTyping } from '../lib/matchRsvp';
 import { coachError, fmtDate, matchTeam, today, type CoachGroup, errMsg } from '../lib/coach';
 import { champFeeFor, useClubSettings } from '../lib/clubSettings';
 import { supabase } from '../lib/supabase';
-import { EmptyState, ListRow, Pill, Segmented, NameDatalist, searchFocusProps } from '../ui/components';
+import { EmptyState, ListRow, Pill, SearchInput, Segmented } from '../ui/components';
 import { BackNav } from '../ui/nav';
 import { useConfirm } from '../ui/ConfirmSheet';
 import EventFees from './EventFees';
@@ -111,12 +111,13 @@ export function EventScreen({ event, groups, admin = false, onBack, onAddMatch, 
 
   useEffect(() => {
     if (q.trim().length < 2) return setFound([]);
+    let live = true; // ответ на прежний запрос не показываем
     const t = setTimeout(() => {
       void supabase.from('players').select('id, full_name').ilike('full_name', `%${q.trim()}%`).order('full_name').limit(8).then(r => {
-        if (!r.error) setFound((r.data ?? []) as Player[]);
+        if (live && !r.error) setFound((r.data ?? []) as Player[]);
       });
     }, 250);
-    return () => clearTimeout(t);
+    return () => { live = false; clearTimeout(t); };
   }, [q]);
 
   const run = async (p: PromiseLike<{ error: { message: string } | null }>, ok?: string) => {
@@ -219,7 +220,7 @@ export function EventScreen({ event, groups, admin = false, onBack, onAddMatch, 
       )}
       {!cancelledEv && <>
       <h2 className="ks-sub">{tr('Добавить игрока')}</h2>
-      <input className="ks-input" value={q} onChange={e => setQ(e.target.value)} placeholder={tr('Фамилия или имя (от 2 букв)')} aria-label={tr('Найти игрока')} list="ks-found-names" autoComplete="off" {...searchFocusProps} /><NameDatalist id="ks-found-names" names={found.map(f => f.full_name)} />
+      <SearchInput label={tr('Найти игрока')} placeholder={tr('Фамилия или имя (от 2 букв)')} value={q} onChange={setQ} suggestions={found.map(f => f.full_name)} />
       {found.filter(f => !roster.some(r => r.player_id === f.id)).map(f => (
         <ListRow key={f.id} avatar={f.full_name} title={f.full_name} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} disabled={busy} onClick={() => { setQ(''); setFound([]); void add([f.id]); }}>{tr('Добавить')}</button>} />
       ))}
