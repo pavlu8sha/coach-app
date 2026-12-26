@@ -130,7 +130,7 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     if [ "$f" = db/migrations/0467_order_branch_snapshot.sql ] && [[ "$skip" =~ (0202_club_events|0204_club_event_participants|0456_income_sub_month_group|0460_camp_branch_snapshot|0465_match_fee_branch_snapshot|0466_event_branch_snapshot) ]]; then continue; fi
     if [ "$f" = db/migrations/0467_order_branch_snapshot.sql ] && [[ "$skip" =~ (0460_camp_branch_snapshot|0465_match_fee_branch_snapshot|0466_event_branch_snapshot) ]]; then continue; fi
     # 0468 берет тело income_dims из 0467 (снимки сбора, матча, мероприятия и заказа) и без их колонок не применяется.
-    if [ "$f" = db/migrations/0468_training_branch_snapshot.sql ] && [[ "$skip" =~ (0460_camp_branch_snapshot|0465_match_fee_branch_snapshot|0466_event_branch_snapshot|0467_order_branch_snapshot) ]]; then continue; fi
+    if [ "$f" = db/migrations/0468_training_branch_snapshot.sql ] && [[ "$skip" =~ (0202_club_events|0204_club_event_participants|0456_income_sub_month_group|0460_camp_branch_snapshot|0465_match_fee_branch_snapshot|0466_event_branch_snapshot|0467_order_branch_snapshot) ]]; then continue; fi
     # 0435 дополняет функции 0280 и 0396 и требует sessions.moved_from из 0422.
     if [ "$f" = db/migrations/0435_schedule_holiday_manual_resume.sql ] &&
        [[ "$skip" =~ (0280_schedule_day_change|0396_schedule_holiday|0422_session_moved_unscheduled) ]]; then continue; fi
