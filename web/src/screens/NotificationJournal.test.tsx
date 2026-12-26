@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { fake } from '../test/fakeSupabase';
+import { setLangForTests } from '../i18n';
 import NotificationJournal from './NotificationJournal';
 
 const created = '2026-05-02T12:10Z';
@@ -127,4 +128,37 @@ it('rolling period preset sends both dates as null, and a calendar day is explic
   await click('Сегодня');
   await click('Применить');
   await waitFor(() => expect(fake.rpcCalls('notification_journal_page').at(-1)).toMatchObject({ from_day: expect.any(String), to_day: expect.any(String) }));
+});
+it('#1569: known coach and equipment kinds get their own names in the list, details and filter; unknown stays neutral', async () => {
+  const kinds = ['coach_changes', 'coach_marks', 'eq_digest', 'future_kind'];
+  const rows = kinds.map((kind, i) => ({ ...row, id: `n${i}`, kind, preview: `Preview ${i}` }));
+  fake.rpc.notification_journal_page = () => ({ ...page, rows, kinds });
+  fake.rpc.notification_journal_detail = () => ({ ...detail, ...rows[2] });
+  render(<NotificationJournal />);
+  await screen.findByText('Preview 0');
+  await click('Фильтры');
+  const select = screen.getByRole('option', { name: 'Другой тип' }).closest('select')!;
+  const options = Array.from(select.options).map((o) => o.textContent);
+  expect(options).toEqual(['Все', 'Изменения у групп тренера', 'Неотмеченные тренировки', 'Сводка заказов экипировки', 'Другой тип']);
+  for (const name of ['Изменения у групп тренера', 'Неотмеченные тренировки', 'Сводка заказов экипировки', 'Другой тип']) {
+    expect(screen.getAllByText(name).length).toBeGreaterThanOrEqual(2); // строка списка и пункт фильтра
+  }
+  fireEvent.click(screen.getByText('Preview 2'));
+  await screen.findByText('Winter Cup details');
+  expect(screen.getAllByText('Сводка заказов экипировки').length).toBeGreaterThanOrEqual(1); // в деталях тоже свое название
+});
+it('#1569: the names are translated to English and Georgian', async () => {
+  const kinds = ['coach_changes', 'coach_marks', 'eq_digest'];
+  fake.rpc.notification_journal_page = () => ({ ...page, rows: kinds.map((kind, i) => ({ ...row, id: `n${i}`, kind, preview: `P${i}` })), kinds });
+  try {
+    for (const [lang, names] of [['en', ['Changes in coach’s groups', 'Unmarked training sessions', 'Equipment order digest']], ['ka', ['ცვლილებები მწვრთნელის ჯგუფებში', 'მოუნიშნავი ვარჯიშები', 'ეკიპირების შეკვეთების მიმოხილვა']]] as const) {
+      setLangForTests(lang);
+      const { unmount } = render(<NotificationJournal />);
+      await screen.findByText('P0');
+      for (const n of names) expect(screen.getByText(n)).toBeInTheDocument();
+      unmount();
+    }
+  } finally {
+    setLangForTests('ru');
+  }
 });

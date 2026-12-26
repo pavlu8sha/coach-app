@@ -113,6 +113,9 @@ function kind(k: string) {
     camp_diary: tr('Дневник сборов'),
     subscription_thanks: tr('Благодарность за оплату'),
     link_reminder: tr('Напоминание о привязке'),
+    coach_changes: tr('Изменения у групп тренера'),
+    coach_marks: tr('Неотмеченные тренировки'),
+    eq_digest: tr('Сводка заказов экипировки'),
   };
   return Object.hasOwn(names, k) ? names[k] : tr('Другой тип');
 }
