@@ -8,6 +8,8 @@ import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 
 type Note = { id: string; body: string; day: string; author: string | null };
 const MAX = 500;
+// #1577: до первого ответа место под форму занято карточкой той же высоты, чтобы блок и история ниже не прыгали.
+const LOADING_HEIGHT = 200;
 
 /** Заметки тренеров об игроке (0458). Кто их видит, решает база: действующие тренеры группы игрока. */
 export default function PlayerNotes({ gid, playerId }: { gid: string; playerId: string }) {
@@ -15,6 +17,7 @@ export default function PlayerNotes({ gid, playerId }: { gid: string; playerId: 
   const [notes, setNotes] = useState<Note[] | null>(null);
   const [missing, setMissing] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [reading, setReading] = useState(true);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -24,8 +27,10 @@ export default function PlayerNotes({ gid, playerId }: { gid: string; playerId: 
   useDirtyGuard(body !== '');
 
   const load = useCallback(async () => {
+    setReading(true);
     const r = await Promise.resolve(supabase.rpc('player_notes_list', { g: gid, p: playerId })).catch(() => null);
     if (!alive.current) return;
+    setReading(false);
     if (r?.error?.code === 'PGRST202') return setMissing(true);
     const ok = r && !r.error && Array.isArray(r.data);
     setFailed(!ok);
@@ -61,6 +66,17 @@ export default function PlayerNotes({ gid, playerId }: { gid: string; playerId: 
   };
 
   if (missing) return null;
+  const retry = <button type="button" className="ks-back" disabled={reading} onClick={() => void load()}>{tr('Повторить')}</button>;
+  // #1577: пока заметки не прочитаны, формы нет: при недоступном блоке она не мелькает, при медленном ответе ничего не сдвигается.
+  if (!notes) return (
+    <section aria-label={tr('Заметки тренеров')}>
+      <h2 className="ks-sub">{tr('Заметки тренеров')}</h2>
+      <div className="ks-card" style={{ minHeight: LOADING_HEIGHT }}>
+        {failed ? <p className="muted" role="alert" style={{ margin: 0 }}>{tr('Не удалось загрузить заметки.')}{' '}{retry}</p>
+          : <p className="muted" role="status" style={{ margin: 0 }}>{tr('Загрузка…')}</p>}
+      </div>
+    </section>
+  );
   return (
     <section aria-label={tr('Заметки тренеров')}>
       <h2 className="ks-sub">{tr('Заметки тренеров')}</h2>
@@ -68,11 +84,10 @@ export default function PlayerNotes({ gid, playerId }: { gid: string; playerId: 
         <ExpandableTextarea label={tr('Новая заметка')} rows={3} maxLength={MAX} value={text} readOnly={busy} onChange={setText} />
         <p className="ks-muted" style={{ margin: '6px 0 10px' }}>{tr('Видят только тренеры этой группы, родители не видят. Не пишите диагнозы и сведения о здоровье.')}</p>
         {error && <p role="alert" className="error">{error}</p>}
-        <button type="button" className="ks-btn" disabled={busy || !body || !notes} onClick={add}>{busy ? tr('Сохраняю…') : tr('Добавить заметку')}</button>
+        <button type="button" className="ks-btn" disabled={busy || !body} onClick={add}>{busy ? tr('Сохраняю…') : tr('Добавить заметку')}</button>
       </div>
-      {failed && <p className="muted" role="alert">{tr('Не удалось загрузить заметки.')}{' '}<button type="button" className="ks-back" onClick={() => void load()}>{tr('Повторить')}</button></p>}
-      {!notes ? !failed && <p className="muted" role="status">{tr('Загрузка…')}</p>
-        : notes.length === 0 ? <p className="muted">{tr('Заметок пока нет.')}</p>
+      {failed && <p className="muted" role="alert">{tr('Не удалось загрузить заметки.')}{' '}{retry}</p>}
+      {notes.length === 0 ? <p className="muted">{tr('Заметок пока нет.')}</p>
         : notes.map(n => (
           <article className="ks-card" key={n.id}>
             <p style={{ margin: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{n.body}</p>
