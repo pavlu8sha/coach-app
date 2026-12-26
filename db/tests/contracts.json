@@ -1,13 +1,19 @@
 {
   "contracts": {
-    "public.booking_weekend_remind(timestamp with time zone)": {
-      "roles": [],
-      "test": "rls_weekend_places_reminder_test.sql"
+    "public.notification_journal_detail(uuid)": {
+      "roles": ["authenticated"],
+      "test": "rls_notification_journal_test.sql"
     },
-    "public.club_setting_history_key(text)": {
-      "roles": [],
-      "test": "rls_weekend_places_reminder_test.sql",
-      "legacy": true
+    "public.notification_journal_page(date,date,text,text,uuid,boolean,text,jsonb,integer)": {
+      "roles": ["authenticated"],
+      "test": "rls_notification_journal_test.sql"
+    },
+    "public.notifications": {
+      "test": "rls_notification_journal_test.sql"
+    },
+    "public.notifications_failed_recent()": {
+      "roles": ["authenticated"],
+      "test": "rls_notification_journal_test.sql"
     }
   },
   "exceptions": []

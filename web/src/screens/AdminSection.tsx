@@ -20,6 +20,7 @@ import Leads from './Leads';
 import MenuSettings from './MenuSettings';
 import MissedTrainings from './MissedTrainings';
 import Money from './Money';
+import NotificationJournal from './NotificationJournal';
 import OwnerAccess from './OwnerAccess';
 import OwnerExpenses from './OwnerExpenses';
 import OwnerPayRates from './OwnerPayRates';
@@ -44,6 +45,7 @@ export default function AdminSection({ id, groups, mine, onMenuChanged, onGroups
   switch (id) {
     case 'sessions': return <Sessions groups={groups} admin intro={<FirstSteps />} />;
     case 'players': return <VerifiedPlayers />;
+    case 'journal': return <NotificationJournal />;
     case 'money': return <Money />;
     case 'cmatches': return <CoachMatches groups={groups} mine={mine} admin />;
     case 'clubevents': return <ClubEvents actor={clubEventActor} />;

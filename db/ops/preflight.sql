@@ -1989,6 +1989,16 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_constraint k where k.conrelid = to_regclass('public.debt_reminders') and k.conname = 'debt_reminders_scope_check')
     and exists (select 1 from pg_attribute a where a.attrelid = to_regclass('public.debt_reminder_recipients') and a.attname = 'debt_keys' and not a.attisdropped)
   ), false)),
+  ('0461_notification_journal', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.notification_journal_page(date,date,text,text,uuid,boolean,text,jsonb,integer)'), to_regprocedure('public.notification_journal_detail(uuid)'))
+        and p.prosecdef and p.proconfig = array['search_path=""']
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
+        and not has_function_privilege('service_role', p.oid, 'execute')) = 2
+    -- Повтор 0336 возвращает прежнее тело счетчика: применить 0461 еще раз (она повторяемая)
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.notifications_failed_recent()') and position('notification_club_rows' in p.prosrc) > 0)
+    and exists (select 1 from pg_trigger g where g.tgrelid = to_regclass('public.notifications') and g.tgname = 'notifications_set_club' and g.tgenabled = 'O')
+    and not coalesce(has_function_privilege('authenticated', to_regprocedure('public.notification_club_rows(uuid,timestamptz,timestamptz)'), 'execute'), true)
+  ), false)),
   ('0454_request_link_club', coalesce((
     select p.prosecdef and p.proconfig = array['search_path=""'] and position('club_id = public.my_club()' in p.prosrc) > 0
         and position('link_pending_limit' in p.prosrc) > 0

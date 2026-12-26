@@ -165,13 +165,15 @@ describe('блок в «Еще»', () => {
     expect(within(b).getByText('Ждут первого контакта')).toBeInTheDocument();
   });
 
-  it('«Уведомления не дошли»: число видно, экрана журнала пока нет, нажатие никуда не ведет', async () => {
+  it('«Уведомления не дошли»: число видно, нажатие открывает журнал failed', async () => {
     more();
     const b = await block();
     const row = await within(b).findByText('Уведомления не дошли');
     expect(within(b).getByText('3')).toBeInTheDocument();
+    fake.rpc.notification_journal_page = () => ({ updated: '2026-12-25T12:00Z', summary: { total: 3, failed: 3, pending: 0, sent: 0, skipped: 0, old: 0, stalled: 0 }, rows: [], kinds: [], people: [], next_cursor: null });
     fireEvent.click(row);
-    expect(screen.getByRole('heading', { name: 'Еще' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Журнал уведомлений' })).toBeInTheDocument();
+    await waitFor(() => expect(fake.rpcCalls('notification_journal_page').at(-1)).toMatchObject({ from_day: null, to_day: null, p_state: 'failed' }));
   });
 
   it('ДН-08: «Давно не были» считает только непредупредивших и открывает раздел', async () => {
@@ -213,9 +215,21 @@ describe('блок в «Еще»', () => {
     expect(await screen.findByText('Гоша Отмена', { exact: false })).toBeInTheDocument();
   });
 
+  it('из счетчика открывается именно failed за последние 7 суток, из меню — сегодня и все', async () => {
+    fake.rpc.notification_journal_page = () => ({ updated: '2026-12-25T12:00Z', summary: { total: 3, failed: 3, pending: 0, sent: 0, skipped: 0, old: 0, stalled: 0 }, rows: [], kinds: [], people: [], next_cursor: null });
+    more();
+    fireEvent.click(await within(await block()).findByText('Уведомления не дошли'));
+    expect(await screen.findByRole('heading', { name: 'Журнал уведомлений' })).toBeInTheDocument();
+    await waitFor(() => expect(fake.rpcCalls('notification_journal_page').at(-1)).toMatchObject({ from_day: null, to_day: null, p_state: 'failed', p_cursor: null }));
+    expect(screen.getByText(/Последние 7 дней/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Еще' }));
+    fireEvent.click(await screen.findByText('Журнал уведомлений'));
+    await waitFor(() => expect(fake.rpcCalls('notification_journal_page').at(-1)).toMatchObject({ from_day: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), to_day: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), p_state: null, p_cursor: null }));
+  });
+
   it('уведомления: переход в журнал появляется, только когда раздел «Журнал уведомлений» есть в меню', () => {
     expect(notifyTarget(() => false)).toBeUndefined();
-    expect(notifyTarget(id => id === 'journal')).toEqual({ section: 'journal', ui: [] });
+    expect(notifyTarget(id => id === 'journal')).toEqual({ section: 'journal', ui: [{ key: 'journal.origin', value: 'failed7', entry: 'section' }] });
     expect(TARGETS.notify).toEqual(notifyTarget());
   });
 });
