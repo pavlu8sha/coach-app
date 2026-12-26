@@ -233,9 +233,21 @@ begin
   return null;
 end $$;
 revoke all on function public.player_manual_telegram_policy_changed() from public, anon, authenticated, service_role;
+-- Только ключ consent.mode: запись остальных настроек клуба не оставляет отложенных событий.
 drop trigger if exists player_manual_telegram_mode_changed on public.club_settings;
 create constraint trigger player_manual_telegram_mode_changed
-  after insert or update or delete on public.club_settings deferrable initially deferred for each row
+  after update on public.club_settings deferrable initially deferred for each row
+  when (old.key = 'consent.mode' or new.key = 'consent.mode')
+  execute function public.player_manual_telegram_policy_changed();
+drop trigger if exists player_manual_telegram_mode_added on public.club_settings;
+create constraint trigger player_manual_telegram_mode_added
+  after insert on public.club_settings deferrable initially deferred for each row
+  when (new.key = 'consent.mode')
+  execute function public.player_manual_telegram_policy_changed();
+drop trigger if exists player_manual_telegram_mode_removed on public.club_settings;
+create constraint trigger player_manual_telegram_mode_removed
+  after delete on public.club_settings deferrable initially deferred for each row
+  when (old.key = 'consent.mode')
   execute function public.player_manual_telegram_policy_changed();
 drop trigger if exists player_manual_telegram_test_parent_changed on public.consent_test_parents;
 create constraint trigger player_manual_telegram_test_parent_changed
@@ -284,6 +296,8 @@ begin
       public.player_manual_telegram_consent_deleted,
       public.player_manual_telegram_player_changed,
       public.player_manual_telegram_mode_changed,
+      public.player_manual_telegram_mode_added,
+      public.player_manual_telegram_mode_removed,
       public.player_manual_telegram_test_parent_changed,
       public.player_manual_telegram_legacy_version_changed,
       public.player_manual_telegram_doc_changed immediate;
@@ -294,6 +308,8 @@ begin
       public.player_manual_telegram_consent_deleted,
       public.player_manual_telegram_player_changed,
       public.player_manual_telegram_mode_changed,
+      public.player_manual_telegram_mode_added,
+      public.player_manual_telegram_mode_removed,
       public.player_manual_telegram_test_parent_changed,
       public.player_manual_telegram_legacy_version_changed,
       public.player_manual_telegram_doc_changed deferred;

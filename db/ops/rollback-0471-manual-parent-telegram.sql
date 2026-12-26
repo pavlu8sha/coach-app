@@ -24,7 +24,7 @@ begin
         ('public.player_manual_telegram_advance(uuid,uuid,boolean,text)', '37decfc4f5e506959bebf1bfa085fd944a779e8134813573a642c435e8279f42', true, 'void', false),
         ('public.player_manual_telegram_source_changed()', 'ddbf6c2d9727ab83725f392b8ee2d0defc08df5784037cb0d1ef4f8766400f91', true, 'trigger', false),
         ('public.player_manual_telegram_policy_changed()', '91ef6cd9d85f370ebefc761b31ce0bc80d26bd7b101eb70a970a2d559530a1e6', true, 'trigger', false),
-        ('public.player_manual_telegram_contact(uuid,text,text,boolean,text)', '6172cb3479d23ca3be6a867237074faf2f9446ceebe1c064a6151e04339e8df0', true, 'jsonb', true)
+        ('public.player_manual_telegram_contact(uuid,text,text,boolean,text)', '2d3907f786f6cbea734d16721cb0155d1ff3429d9210b16f3f7ee63e6663aa49', true, 'jsonb', true)
       ) e(sig,digest,definer,rettype,api) where not exists (
         select from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure(e.sig)
           and p.prosecdef=e.definer and p.prokind='f' and p.provolatile='v' and not p.proretset and not p.proisstrict
@@ -49,7 +49,9 @@ begin
         ('public.parental_consents','player_manual_telegram_consent_revoked','public.player_manual_telegram_source_changed()',21,true,true),
         ('public.parental_consents','player_manual_telegram_consent_deleted','public.player_manual_telegram_source_changed()',9,true,true),
         ('public.players','player_manual_telegram_player_changed','public.player_manual_telegram_source_changed()',17,true,true),
-        ('public.club_settings','player_manual_telegram_mode_changed','public.player_manual_telegram_policy_changed()',29,true,false),
+        ('public.club_settings','player_manual_telegram_mode_changed','public.player_manual_telegram_policy_changed()',17,true,true),
+        ('public.club_settings','player_manual_telegram_mode_added','public.player_manual_telegram_policy_changed()',5,true,true),
+        ('public.club_settings','player_manual_telegram_mode_removed','public.player_manual_telegram_policy_changed()',9,true,true),
         ('public.consent_test_parents','player_manual_telegram_test_parent_changed','public.player_manual_telegram_policy_changed()',29,true,false),
         ('public.consent_versions','player_manual_telegram_legacy_version_changed','public.player_manual_telegram_policy_changed()',29,true,false),
         ('public.consent_doc_versions','player_manual_telegram_doc_changed','public.player_manual_telegram_policy_changed()',29,true,false)
@@ -70,6 +72,8 @@ drop trigger if exists player_manual_telegram_consent_revoked on public.parental
 drop trigger if exists player_manual_telegram_player_changed on public.players;
 drop trigger if exists player_manual_telegram_consent_deleted on public.parental_consents;
 drop trigger if exists player_manual_telegram_mode_changed on public.club_settings;
+drop trigger if exists player_manual_telegram_mode_added on public.club_settings;
+drop trigger if exists player_manual_telegram_mode_removed on public.club_settings;
 drop trigger if exists player_manual_telegram_test_parent_changed on public.consent_test_parents;
 drop trigger if exists player_manual_telegram_legacy_version_changed on public.consent_versions;
 drop trigger if exists player_manual_telegram_doc_changed on public.consent_doc_versions;

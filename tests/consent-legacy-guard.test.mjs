@@ -26,7 +26,7 @@ const MIGRATION_DATA_ONLY = {
 // Условием доступа оно быть не должно, поэтому исключение привязано к точным проверенным телам двух функций, а не к числу вхождений.
 const MANUAL_CONTACT_MIGRATION = '0471_manual_parent_telegram.sql';
 const SOURCE_CHANGE_BODY = 'ddbf6c2d9727ab83725f392b8ee2d0defc08df5784037cb0d1ef4f8766400f91';
-const CONTACT_BODY = '6172cb3479d23ca3be6a867237074faf2f9446ceebe1c064a6151e04339e8df0';
+const CONTACT_BODY = '2d3907f786f6cbea734d16721cb0155d1ff3429d9210b16f3f7ee63e6663aa49';
 const CHANGE_CLAUSE = 'elsif (old.consent_version, old.consent_revoked_at) is distinct from (new.consent_version, new.consent_revoked_at) then\n      perform public.player_manual_telegram_advance(new.player_id, new.user_id, true, null);';
 const digest = body => createHash('sha256').update(body).digest('hex');
 function migrationLegacyAllowed(file, sql) {
