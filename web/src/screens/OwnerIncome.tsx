@@ -8,6 +8,7 @@ import { Loading } from './Message';
 import OwnerSubsGroups from './OwnerSubsGroups';
 import { gel, monthIso, monthName } from './MonthPayments';
 import { tr } from '../i18n';
+import { monthYearInText } from '../lib/monthYear';
 
 // Экран владельца клуба (#269, PR-C): подтвержденные поступления за период, только чтение.
 // Данные и право доступа дает сервер (owner_income_summary, owner_income_list; 0242): клуб и пользователь в вызов не передаются.
@@ -203,7 +204,7 @@ function SubsBlock({ month }: { month: string }) {
     <>
       <section className="ks-card ks-income-basis" aria-labelledby="oi-subscription-basis">
         <h2 id="oi-subscription-basis">{tr('За месяц абонемента')}</h2>
-        <p>{tr('Абонементы за {x}', { x: monthName(month).toLowerCase() })} · {info.count}</p>
+        <p>{tr('Абонементы за {x}', { x: monthYearInText(month) })} · {info.count}</p>
         <div className="ks-tiles">
           <div className="ks-tile"><b>{tr('Начислено')}</b>{gel(Number(info.due_sum))}</div>
           <div className="ks-tile"><b>{tr('Оплачено')}</b>{gel(Number(info.paid_sum))}</div>
@@ -248,7 +249,7 @@ function ServicesBlock({ month }: { month: string }) {
   if (info.individual.count + info.extra.count === 0) return null;
   return (
     <>
-      <h2 className="ks-list-head"><span>{tr('Занятия за {x}', { x: monthName(month).toLowerCase() })}</span><span>{`${info.individual.count + info.extra.count}`}</span></h2>
+      <h2 className="ks-list-head"><span>{tr('Занятия за {x}', { x: monthYearInText(month) })}</span><span>{`${info.individual.count + info.extra.count}`}</span></h2>
       {kinds.filter(([, k]) => k.count > 0).map(([name, k]) => (
         <div key={name}>
           <h2 className="ks-list-head"><span>{name}</span><span>{`${k.count}`}</span></h2>

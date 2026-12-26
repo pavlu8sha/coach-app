@@ -5,7 +5,7 @@
 -- Ограничение: динамический SQL (execute) страж не видит; отдельная проверка требует, чтобы такого обращения к notifications не было.
 begin;
 create extension if not exists pgtap;
-select plan(58);
+select plan(60);
 
 -- ===== разбор исходника =====
 -- g_clean: убирает комментарии (-- и /* */) и содержимое строк '...', чтобы текст в них не давал ложных срабатываний.
@@ -59,6 +59,7 @@ insert into g_direct values
   ('rsvp_notify_series(uuid[])'),                      -- одно сообщение на все дни серии матчей (0274)
   ('waitlist_notify(text,uuid,boolean)'),              -- waitlist_offer, waitlist_moved
   ('camp_broadcast_send(uuid,text,text,integer,text)'), -- reminder адресный, info общий: столбец player_ids в INSERT обязателен
+  ('booking_weekend_remind(timestamptz)'),             -- 0464: свободные места на выходных, адресное
   ('debt_notice_send(text[],uuid[],text[],text,uuid[],uuid)'), -- 0455: напоминание по всем видам долгов, адресное
   ('debt_reminder_send(date,text,text,uuid[],uuid)');   -- 0288 (#988): напоминание должникам, адресное, с детьми в player_ids
 -- Прямой INSERT без player_ids допустим (общий путь: администраторы, тренеры, link_decided, data_request_done, гости, camp_document):
@@ -120,13 +121,17 @@ create function g_unclassified_general_callers() returns text language sql stabl
 $$;
 
 -- ===== 1. классификация согласована с базой =====
-select is((select count(*)::int from pg_proc p join g_direct d on p.oid = d.sig::oid where p.pronamespace = 'public'::regnamespace), 7, 'К2. прямых адресных функций 7, все в схеме public');
+select is((select count(*)::int from pg_proc p join g_direct d on p.oid = d.sig::oid where p.pronamespace = 'public'::regnamespace), 8, 'К2. прямых адресных функций 8, все в схеме public');
 select is((select count(*)::int from g_indirect i join pg_proc p on p.oid = i.sig::oid), 3, 'К3. косвенных адресных функций 3');
 select is((select count(*)::int from g_general_callers i join pg_proc p on p.oid = i.sig::oid), 17, 'К4. функций с сознательным общим вызовом 17');
 select is((select count(*)::int from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('enqueue_notification', 'enqueue_direction_notification')), 4, 'К5. перегрузок enqueue_notification и enqueue_direction_notification две и две: новая перегрузка требует пересмотра стража');
 select is((select count(*)::int from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('rsvp_notify_parent', 'waitlist_notify', 'camp_broadcast_send', 'enqueue_to_guardians', 'booking_family_notice')), 5, 'К6. у остальных адресных функций нет перегрузок (сигнатура однозначна)');
 select is((select count(*)::int from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.prosrc ~* 'execute[^;]*notifications')), 0, 'К7. динамического SQL с notifications нет (страж его не видит)');
-select is((select count(*)::int from pg_trigger t where not t.tgisinternal and t.tgrelid = 'notifications'::regclass and t.tgtype & 4 = 4), 0, 'К8. на notifications нет INSERT-триггеров, подменяющих player_ids');
+select is((select count(*)::int from pg_trigger t where not t.tgisinternal and t.tgrelid = 'notifications'::regclass and t.tgtype & 4 = 4 and t.tgname <> 'notifications_set_club'), 0, 'К8. на notifications нет INSERT-триггеров, подменяющих player_ids');
+-- 0461: единственное исключение, триггер клуба. Он присваивает только club_id, остальные поля строки не трогает.
+select is((select string_agg(distinct lower(m[1]), ',') from pg_proc p, regexp_matches(p.prosrc, '\mnew\.(\w+)\s*:=', 'gi') m where p.oid = to_regprocedure('public.notifications_set_club()')), 'club_id',
+  'К8а. notifications_set_club присваивает только club_id');
+select ok((select p.prosrc !~* '\minto\s+new\M|\mnew\s*:=|return\s+(null|old)' from pg_proc p where p.oid = to_regprocedure('public.notifications_set_club()')), 'К8б. и не подменяет и не отбрасывает строку целиком');
 
 -- ===== 2. настоящие определения проходят =====
 select is(g_unclassified_inserters(), '', 'Г1. нет неклассифицированных функций с прямым INSERT в notifications');

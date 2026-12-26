@@ -38,7 +38,7 @@ function Clubs() {
       {list.map(c => (
         <article className="ks-card" key={c.id}>
           <b style={{ overflowWrap: 'anywhere' }}>{c.title}</b>
-          <div className="ks-muted">{c.players} {trn(c.players, ['игрок', 'игрока', 'игроков'], ['player', 'players'])} · {c.groups} {trn(c.groups, ['группа', 'группы', 'групп'], ['group', 'groups'])}</div>
+          <div className="ks-muted">{c.players} {trn(c.players, ['игрок', 'игрока', 'игроков'], ['player', 'players'], 'მოთამაშე')} · {c.groups} {trn(c.groups, ['группа', 'группы', 'групп'], ['group', 'groups'], 'ჯგუფი')}</div>
           <div className="ks-muted">{c.last_training ? tr('Последняя тренировка с отметками: {d}', { d: day(c.last_training) }) : tr('Тренировок с отметками еще нет')}</div>
           <div className="ks-muted">{tr('Клуб создан {d}', { d: day(c.created_on) })}</div>
           {c.owners.length === 0 && <div className="ks-muted">{tr('Владелец не назначен')}</div>}

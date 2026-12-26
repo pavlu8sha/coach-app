@@ -102,6 +102,8 @@ export default function ParentEvents({ onBack }: { onBack: () => void }) {
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
                   <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><b>{r.player_name}</b> · {num(r.price) > 0 ? gel(r.price) : tr('Бесплатно')}</span>
                   {r.state === 'joined' && <Pill tone="success">{tr('Записан(а)')}</Pill>}
+                  {/* Свою отмену видно и после повторного открытия (Р6); отмену клубом объясняет blockText */}
+                  {r.state === 'left' && <Pill>{tr('Запись отменена')}</Pill>}
                   {r.can_join && <button type="button" className="ks-btn sm" disabled={busy} onClick={() => void act(r, true)}>{tr('Записать')}</button>}
                   {r.can_leave && <button type="button" className="ks-btn secondary sm" disabled={busy} onClick={() => void act(r, false)}>{tr('Отменить запись')}</button>}
                 </div>
