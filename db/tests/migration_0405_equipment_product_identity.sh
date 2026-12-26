@@ -29,6 +29,8 @@ legacy() {
     )::text)"
 }
 [ "$(pf)" = APPLIED ]
+# 0472 (фото товара) стоит на 0405: на этой копии она пустая и откатывается первой.
+q -f db/ops/rollback-0472-equipment-product-photo.sql
 q -f db/ops/rollback-0405-equipment-product-identity.sql
 [ "$(pf)" = NOT_APPLIED ]
 q <<'SQL'
