@@ -642,6 +642,7 @@ export const EN: Record<string, string> = {
   'Запрос отправлен, но список статусов пока не обновился. Повторно отправлять не нужно.': 'The request was sent, but the status list has not updated yet. No need to send it again.',
   'Обновить статусы': 'Refresh statuses',
   'Повторить поиск': 'Search again',
+  'Очистить поиск': 'Clear search',
   'Ничего не найдено': 'Nothing found',
   'Проверьте написание: имя и фамилию лучше вводить латиницей, порядок слов не важен. Ребенка, на которого уже отправлен запрос, в поиске нет: смотрите «Статус запросов». Если не получается, напишите администратору клуба.': 'Check the spelling: it is better to enter the first and last name in Latin letters, word order does not matter. A child you already sent a request for is not shown in the search: see «Request status». If it does not work, write to the club administrator.',
   'Написать администратору клуба': 'Write to the club administrator',

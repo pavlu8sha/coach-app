@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
-import { ListRow, NameDatalist, searchFocusProps } from './components';
+import { ListRow, SearchInput } from './components';
 import { tr } from '../i18n';
 
 export interface FoundPlayer { id: string; full_name: string }
@@ -39,9 +39,7 @@ export function PlayerSearch({ id, label, ariaLabel, placeholder, exclude, onPic
   return (
     <div>
       {label && <label className="ks-label" htmlFor={id}>{label}</label>}
-      <input id={id} className="ks-input" value={q} onChange={e => setQ(e.target.value)} placeholder={placeholder} aria-label={ariaLabel}
-        list={datalist ? `${id}-names` : undefined} autoComplete="off" {...searchFocusProps} />
-      {datalist && <NameDatalist id={`${id}-names`} names={rows?.map(f => f.full_name) ?? []} />}
+      <SearchInput id={id} label={label ? undefined : ariaLabel} placeholder={placeholder} value={q} onChange={setQ} suggestions={datalist ? rows?.map(f => f.full_name) ?? [] : undefined} />
       {query.length >= 2 && !now && <p className="muted" role="status">{tr('Поиск…')}</p>}
       {now && now.rows === null && (
         <div role="alert" className="ks-card">
