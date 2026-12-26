@@ -137,9 +137,9 @@ function Breakdowns({ bd, branchNote }: { bd: Breakdown; branchNote: boolean }) 
       {noBranchAtAll && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Филиалов в данных нет: все записи без филиала.')}</p>}
       {rows(loc)}
       {loc.some(x => x.unknown) && !noBranchAtAll && (
-        <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('«{NO_BRANCH}»: взносы за матчи и турниры, индивидуальные занятия и мероприятия филиала не имеют, к филиалу их никто не приписывает.', { NO_BRANCH })}</p>
+        <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('«{NO_BRANCH}»: оплаты абонемента за текущий или прошлый месяц без сохраненной группы абонемента, взносы за турниры, старые записи на матчи, мероприятия и индивидуальные занятия (до сохранения филиала), а также записи ребенка без группы. К филиалу их никто не приписывает.', { NO_BRANCH })}</p>
       )}
-      {branchNote && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Здесь филиал абонемента определяется по текущей группе игрока. В кассовом отчете используется филиал на момент приема платежа.')}</p>}
+      {branchNote && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Здесь абонемент относится к филиалу группы абонемента того месяца, за который платят. При оплате вперед, пока абонемента нет, берется текущая группа игрока. В кассовом отчете используется филиал на момент приема платежа.')}</p>}
       <h2 className="ks-list-head"><span>{tr('Группы')}</span></h2>
       {rows(grp)}
       <h2 className="ks-list-head"><span>{tr('Способ оплаты')}</span></h2>

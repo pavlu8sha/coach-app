@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { NavProvider, NavRoot } from '../nav';
 import { today } from '../lib/coach';
 import { fake } from '../test/fakeSupabase';
+import { setLangForTests } from '../i18n';
 import AdminSection from './AdminSection';
 import More from './More';
 import OwnerIncome, { lastDay, previousPeriod, rowKind } from './OwnerIncome';
@@ -418,8 +419,33 @@ describe('Экран «Поступления»: разрезы (PR-D)', () => {
     expect(screen.getByText('Isani')).toBeInTheDocument();      // два написания слились в одну строку
     expect(screen.getAllByText('Isani')).toHaveLength(1);
     expect(screen.getByText('Филиал не определен')).toBeInTheDocument();
-    expect(screen.getByText(/по текущей группе игрока/)).toHaveTextContent('на момент приема платежа');
-    expect(screen.getByText(/индивидуальные занятия и мероприятия филиала не имеют/)).toBeInTheDocument();
+    expect(screen.getByText(/группы абонемента того месяца, за который платят/)).toHaveTextContent('на момент приема платежа');
+    expect(screen.getByText(/группы абонемента того месяца/)).toHaveTextContent('При оплате вперед, пока абонемента нет, берется текущая группа игрока');
+    expect(screen.queryByText(/по текущей группе игрока/)).toBeNull();
+    expect(screen.getByText(/без сохраненной группы абонемента/)).toHaveTextContent('взносы за турниры');
+    expect(screen.getByText(/без сохраненной группы абонемента/)).toHaveTextContent('записи ребенка без группы');
+  });
+  it('#1572: пояснения филиала абонемента и неопределенного филиала на EN и KA по правилу месяца абонемента', async () => {
+    try {
+      setLangForTests('en');
+      setup();
+      fake.rpc.owner_income_breakdown = () => bdata();
+      open();
+      await screen.findByText(/subscription group for the month being paid/);
+      expect(screen.queryByText(/current branch/)).toBeNull();
+      expect(screen.getByText(/no saved subscription group/)).toHaveTextContent('tournament fees');
+    } finally { setLangForTests('ru'); }
+  });
+  it('#1572: пояснения на грузинском', async () => {
+    try {
+      setLangForTests('ka');
+      setup();
+      fake.rpc.owner_income_breakdown = () => bdata();
+      open();
+      await screen.findByText(/იმ თვის აბონემენტის ჯგუფის ფილიალს/);
+      expect(screen.queryByText(/მოთამაშის მიმდინარე ჯგუფით/)).toBeNull();
+      expect(screen.getByText(/შენახული აბონემენტის ჯგუფის გარეშე/)).toBeInTheDocument();
+    } finally { setLangForTests('ru'); }
   });
   it('Р11: если во всех строках филиала нет, экран пишет, что филиалов в данных нет', async () => {
     setup();
