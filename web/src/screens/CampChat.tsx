@@ -7,7 +7,15 @@ import { tr } from '../i18n';
 // Ссылка на чат сбора (#989, 0443). Условия Ч1-Ч8: docs/CAMP_CHAT_LINK_ACCEPTANCE.md. Кому показать ссылку, решает база.
 
 type Chat = { state: 'loading' } | { state: 'ready'; url: string | null } | { state: 'absent' } | { state: 'error'; text: string };
-const isHttps = (u: string) => /^https:\/\/\S+$/.test(u) && u.length <= 300;
+const isHttps = (u: string) => /^https:\/\/\S+$/.test(u) && u.length <= 300; // то же правило, что в базе (0443)
+/** Полный адрес: после https:// есть имя сайта с точкой (#1487). База проверяет только начало и пробелы. */
+const hasSite = (u: string) => {
+  if (!/^https:\/\/[^\s/?#\\]/.test(u)) return false;
+  try { return /[^.]\.[^.]/.test(new URL(u).hostname); } catch { return false; }
+};
+const chatUrlError = (u: string): string | null =>
+  u === '' ? null : !isHttps(u) ? tr('Ссылка должна начинаться с https:// и быть без пробелов.')
+    : !hasSite(u) ? tr('Укажите полный адрес с именем сайта, например https://t.me/…') : null;
 
 function useCampChat(campId: string) {
   const [chat, setChat] = useState<Chat>({ state: 'loading' });
@@ -60,7 +68,7 @@ export function CampChatSettings({ campId }: { campId: string }) {
   const saved = chat.state === 'ready' ? chat.url ?? '' : '';
   const value = draft ?? saved;
   const clean = value.trim();
-  const valid = clean === '' || isHttps(clean);
+  const bad = chatUrlError(clean);
 
   const save = async () => {
     if (busy) return;
@@ -92,11 +100,11 @@ export function CampChatSettings({ campId }: { campId: string }) {
       )}
       {chat.state === 'ready' && (
         <>
-          <label className="field">{tr('Ссылка на чат')}<input type="url" inputMode="url" value={value} maxLength={300} placeholder="https://t.me/…" onChange={e => { setDraft(e.target.value); setMsg(null); }} /></label>
+          <label className="field">{tr('Ссылка на чат')}<input type="url" inputMode="url" value={value} maxLength={300} disabled={busy} placeholder="https://t.me/…" onChange={e => { setDraft(e.target.value); setMsg(null); }} /></label>
           <p className="muted" style={{ margin: '4px 0' }}>{tr('Кнопку «Перейти в чат сбора» видят только родители с действующей записью. Пусто: кнопки нет.')}</p>
-          {!valid && <p className="error">{tr('Ссылка должна начинаться с https:// и быть без пробелов.')}</p>}
+          {bad && <p className="error">{bad}</p>}
           {msg && <p className={msg.ok ? 'muted' : 'error'} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p>}
-          <button type="button" className="ks-btn" disabled={busy || !valid || clean === saved} onClick={() => void save()}>{tr('Сохранить ссылку на чат')}</button>
+          <button type="button" className="ks-btn" disabled={busy || bad !== null || clean === saved} onClick={() => void save()}>{tr('Сохранить ссылку на чат')}</button>
         </>
       )}
     </>

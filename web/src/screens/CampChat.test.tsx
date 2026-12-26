@@ -76,6 +76,35 @@ describe('администратор', () => {
     expect(screen.getByText('Ссылка должна начинаться с https:// и быть без пробелов.')).toBeInTheDocument();
     expect(save()).toBeDisabled();
   });
+  it.each(['https:///', 'https://', 'https://?x=1', 'https://chat', 'https://https://t.me/abc'])('#1487: незавершенный адрес %s не отправляется', async bad => {
+    fake.rpc.camp_chat_get = () => TG;
+    render(<CampChatSettings campId="c1" />);
+    fireEvent.change(await field(), { target: { value: bad } });
+    expect(screen.getByText(/^(Укажите полный адрес с именем сайта|Ссылка должна начинаться с https)/)).toBeInTheDocument();
+    expect(save()).toBeDisabled();
+    fireEvent.change(await field(), { target: { value: 'https://chat.whatsapp.com/xyz' } });
+    expect(screen.queryByText(/Укажите полный адрес/)).toBeNull();
+    expect(save()).toBeEnabled();
+  });
+  it('#1487: пока ссылка сохраняется, поле закрыто; после отказа и повтора работает', async () => {
+    let answer!: (x: unknown) => void;
+    fake.rpc.camp_chat_get = () => null;
+    fake.rpc.camp_chat_set = () => new Promise(ok => { answer = ok; });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(<CampChatSettings campId="c1" />);
+    fireEvent.change(await field(), { target: { value: TG } });
+    fireEvent.click(save());
+    await waitFor(() => expect(answer).toBeDefined());
+    expect(await field()).toBeDisabled();
+    answer({ error: { message: 'boom' } });
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(await field()).toBeEnabled();
+    expect(await field()).toHaveValue(TG);
+    fake.rpc.camp_chat_set = ({ u }: { u: string }) => u;
+    fireEvent.click(save());
+    expect(await screen.findByText('Ссылка сохранена. Ее видят записанные родители.')).toBeInTheDocument();
+    expect(await field()).toBeEnabled();
+  });
   it('Ч7: пока ссылка не прочитана, поля и кнопки сохранения нет', async () => {
     fake.rpc.camp_chat_get = () => ({ error: { message: 'boom' } });
     vi.spyOn(console, 'error').mockImplementation(() => {});

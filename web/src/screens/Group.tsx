@@ -1,4 +1,6 @@
 import { CampDiary, DiaryLinks } from './CampDiary';
+import CoachEarnings from './CoachEarnings';
+import CoachProfile, { type ProfileInfo } from './CoachProfile';
 import CoachWorkspace from './CoachWorkspace';
 import CoachSquadRead from './CoachSquadRead';
 import ParentContacts from './ParentContacts';
@@ -10,15 +12,12 @@ import { tgApp } from '../lib/telegram';
 import { useNav, useNavState } from '../nav';
 import { EmptyState, ListRow, Pill, Segmented, SkeletonRows } from '../ui/components';
 import { GroupPicker } from '../ui/coach';
-import NotifyToggle from '../ui/NotifyToggle';
 import { BackNav } from '../ui/nav';
 import { Failure } from './Message';
 import QuarterNotes from './QuarterNotes';
 import { noteQuarters, todayTbilisi } from '../lib/quarter';
 import PlayerProgress from './PlayerProgress';
 import PointsLedger from './PointsLedger';
-import LangSwitch from '../ui/LangSwitch';
-import ThemePreference from '../ui/ThemePreference';
 import { tr } from '../i18n';
 
 interface Player { id: string; full_name: string }
@@ -31,8 +30,11 @@ type GroupProps = { groups: CoachGroup[]; notify?: boolean };
 
 export default function Group(props: GroupProps) {
   const nav = useNav();
+  const [info, setInfo] = useState<ProfileInfo | null>(null); // живет дольше экрана: «Назад» в профиль не мигает загрузкой
   if (props.notify && nav.top.screen === 'diary.staff' && nav.top.params.id) return <CampDiary key={nav.top.params.id} cid={nav.top.params.id} />;
   if (props.notify && nav.top.screen === 'myGroups') return <CoachWorkspace back={() => nav.back()} />;
+  if (props.notify && nav.top.screen === 'myEarnings') return <CoachEarnings back={() => nav.back()} />;
+  if (props.notify && nav.top.screen === 'coachMe') return <CoachProfile info={info} onInfo={setInfo} back={() => nav.back()} />;
   const squad = props.notify && nav.top.screen === 'coachSquad' ? props.groups.find(g => g.id === nav.top.params.gid) : undefined;
   if (squad) return <CoachSquadRead key={squad.id} gid={squad.id} groupName={squad.name} back={() => nav.back()} />;
   const noted = nav.top.screen === 'quarterNotes' ? props.groups.find(g => g.id === nav.top.params.gid) : undefined;
@@ -75,9 +77,8 @@ function GroupRoster({ groups, notify = false }: GroupProps) {
     return () => { current = false; };
   }, [gid, reload, inPlayer]);
 
-  const assignments = notify && <button type="button" className="ks-btn secondary" style={{ marginBottom: 12 }}
-    onClick={() => nav.push('myGroups')}>{tr('Мои группы')}</button>;
-  if (error?.gid === gid) return <Failure back={assignments} title={tr('Не удалось загрузить группу')} text={error.text} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
+  const profile = notify && <div style={{ marginBottom: 12 }}><ListRow icon="user" title={tr('Мой профиль')} sub={[tr('Группы, уведомления, тема, язык')]} onClick={() => nav.push('coachMe')} /></div>;
+  if (error?.gid === gid) return <Failure back={profile} title={tr('Не удалось загрузить группу')} text={error.text} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   const current = roster?.gid === gid ? roster : null;
   const players = current?.players;
   const totals = current?.totals;
@@ -88,8 +89,7 @@ function GroupRoster({ groups, notify = false }: GroupProps) {
   return (
     <main className="page ks-group-roster">
       <h1>{tr('Группа')}</h1>
-      {notify && <ThemePreference />}
-      {assignments}
+      {profile}
       {notify && <DiaryLinks />}
       <GroupPicker groups={groups} value={gid} onChange={setGid} />
       {notify && gid && <div><ListRow title={tr('Состав и посещаемость')} sub={[tr('Посещаемость за 30 дней')]} onClick={() => nav.push('coachSquad', { gid })} /></div>}
@@ -122,8 +122,6 @@ function GroupRoster({ groups, notify = false }: GroupProps) {
           ));
         })()
       )}
-      {notify && <NotifyToggle hint={tr('Бот пришлет сообщение, когда вам назначат группу, а если клуб включил, и об изменениях расписания, матчах и неотмеченных тренировках. Чтобы сообщения приходили, один раз нажмите «Старт» в чате с ботом клуба.')} />}
-      {notify && <LangSwitch />}
     </main>
   );
 }

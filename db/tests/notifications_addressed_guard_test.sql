@@ -59,6 +59,7 @@ insert into g_direct values
   ('rsvp_notify_series(uuid[])'),                      -- одно сообщение на все дни серии матчей (0274)
   ('waitlist_notify(text,uuid,boolean)'),              -- waitlist_offer, waitlist_moved
   ('camp_broadcast_send(uuid,text,text,integer,text)'), -- reminder адресный, info общий: столбец player_ids в INSERT обязателен
+  ('booking_weekend_remind(timestamptz)'),             -- 0464: свободные места на выходных, адресное
   ('debt_notice_send(text[],uuid[],text[],text,uuid[],uuid)'), -- 0455: напоминание по всем видам долгов, адресное
   ('debt_reminder_send(date,text,text,uuid[],uuid)');   -- 0288 (#988): напоминание должникам, адресное, с детьми в player_ids
 -- Прямой INSERT без player_ids допустим (общий путь: администраторы, тренеры, link_decided, data_request_done, гости, camp_document):
@@ -120,7 +121,7 @@ create function g_unclassified_general_callers() returns text language sql stabl
 $$;
 
 -- ===== 1. классификация согласована с базой =====
-select is((select count(*)::int from pg_proc p join g_direct d on p.oid = d.sig::oid where p.pronamespace = 'public'::regnamespace), 7, 'К2. прямых адресных функций 7, все в схеме public');
+select is((select count(*)::int from pg_proc p join g_direct d on p.oid = d.sig::oid where p.pronamespace = 'public'::regnamespace), 8, 'К2. прямых адресных функций 8, все в схеме public');
 select is((select count(*)::int from g_indirect i join pg_proc p on p.oid = i.sig::oid), 3, 'К3. косвенных адресных функций 3');
 select is((select count(*)::int from g_general_callers i join pg_proc p on p.oid = i.sig::oid), 17, 'К4. функций с сознательным общим вызовом 17');
 select is((select count(*)::int from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('enqueue_notification', 'enqueue_direction_notification')), 4, 'К5. перегрузок enqueue_notification и enqueue_direction_notification две и две: новая перегрузка требует пересмотра стража');
