@@ -121,7 +121,7 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     # 0460 берет тело income_dims из 0456 (группа оплаченного месяца): без 0456 ее не применяем, иначе 0456 выглядит APPLIED.
     if [ "$f" = db/migrations/0460_camp_branch_snapshot.sql ] && [[ "$skip" =~ 0456_income_sub_month_group ]]; then continue; fi
     # 0465 берет тело income_dims из 0460 (снимок сбора) и без ее колонок не применяется.
-    if [ "$f" = db/migrations/0465_match_fee_branch_snapshot.sql ] && [[ "$skip" =~ 0460_camp_branch_snapshot ]]; then continue; fi
+    if [ "$f" = db/migrations/0465_match_fee_branch_snapshot.sql ] && [[ "$skip" =~ (0456_income_sub_month_group|0460_camp_branch_snapshot) ]]; then continue; fi
     # 0435 дополняет функции 0280 и 0396 и требует sessions.moved_from из 0422.
     if [ "$f" = db/migrations/0435_schedule_holiday_manual_resume.sql ] &&
        [[ "$skip" =~ (0280_schedule_day_change|0396_schedule_holiday|0422_session_moved_unscheduled) ]]; then continue; fi
