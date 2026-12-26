@@ -1,3 +1,4 @@
+// @ts-expect-error node:fs в тестах без типов node
 import { readdirSync, readFileSync } from 'node:fs';
 import { useState } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
