@@ -118,7 +118,10 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     # 0456, 0460, 0465 и 0466 пересоздают income_dims из 0243 поверх income_rows из 0242 и 0276 и без них не применяются.
     if { [ "$f" = db/migrations/0456_income_sub_month_group.sql ] || [ "$f" = db/migrations/0460_camp_branch_snapshot.sql ] || [ "$f" = db/migrations/0465_match_fee_branch_snapshot.sql ] || [ "$f" = db/migrations/0466_event_branch_snapshot.sql ]; } &&
        [[ "$skip" =~ (0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0276_owner_income_import_not_money) ]]; then continue; fi
+    # 0460 берет тело income_dims из 0456 (группа оплаченного месяца): без 0456 ее не применяем, иначе 0456 выглядит APPLIED.
+    if [ "$f" = db/migrations/0460_camp_branch_snapshot.sql ] && [[ "$skip" =~ 0456_income_sub_month_group ]]; then continue; fi
     # 0465 берет тело income_dims из 0460 (снимок сбора) и без ее колонок не применяется.
+    if [ "$f" = db/migrations/0465_match_fee_branch_snapshot.sql ] && [[ "$skip" =~ (0456_income_sub_month_group|0460_camp_branch_snapshot) ]]; then continue; fi
     if [ "$f" = db/migrations/0465_match_fee_branch_snapshot.sql ] && [[ "$skip" =~ 0460_camp_branch_snapshot ]]; then continue; fi
     # 0466 берет тело income_dims из 0465 (снимки сбора и взноса за матч) и без их колонок не применяется.
     if [ "$f" = db/migrations/0466_event_branch_snapshot.sql ] && [[ "$skip" =~ (0460_camp_branch_snapshot|0465_match_fee_branch_snapshot) ]]; then continue; fi
