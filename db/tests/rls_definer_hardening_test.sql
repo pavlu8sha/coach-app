@@ -53,6 +53,10 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         -- 0448: неделя тренера, только чтение расписания своего клуба (без пользователя отказ 42501).
         ('public.coach_week(uuid,boolean)'),
         ('public.coach_squad(uuid,uuid)'),
+        -- 0459: только свои суммы и только после разрешения владельца; list и set только владельцу клуба.
+        ('public.coach_earnings(date)'), ('public.owner_coach_earnings_list()'), ('public.owner_coach_earnings_set(uuid,integer,boolean)'),
+        -- 0458: каждая проверяет player_notes_club (действующий тренер группы игрока), иначе 42501.
+        ('public.player_notes_list(uuid,uuid)'), ('public.player_note_add(uuid,uuid,uuid,text)'), ('public.player_note_delete(uuid,uuid,uuid)'),
         -- 0385: только цвет клуба вошедшего, без остальных настроек.
         ('public.club_brand_color()'),
         -- 0394: код цвета клуба по действующему токену публичной карточки.
@@ -191,6 +195,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'club_dues',
         -- 0287: статистика посещаемости по датам состава группы, только чтение; администратор своего клуба (club_event_current_club, без клуба 42501) или тренер своих групп (coach_groups, roster_access_ok), иначе 42501
         'attendance_stats',
+        -- 0461 (#712): журнал уведомлений, только чтение; только администратор своего клуба (is_admin() и club_event_current_club внутри)
+        'notification_journal_page', 'notification_journal_detail',
         -- 0288 (#988): напоминания должникам (только администратор своего клуба, проверка внутри; отправка ставит сообщения в очередь бота)
         -- 0455: то же по всем видам долгов
         'debt_notice_preview', 'debt_notice_send', 'debt_notice_log',

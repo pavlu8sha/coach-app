@@ -115,6 +115,34 @@ describe('напоминание о привязке', () => {
     expect(screen.getAllByRole('button', { name: /^Напомнить/ })).toHaveLength(1);
   });
 
+  it('#1498: список родителей не ждет напоминаний; отказ и повтор только в их блоке', async () => {
+    let answer!: (x: unknown) => void;
+    fake.rpc.link_reminder_list = () => new Promise(ok => { answer = ok; });
+    await open();
+    expect(screen.getByText('Анна')).toBeInTheDocument();
+    expect(screen.getByText('Загружаю напоминания…')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Напомнить/ })).toBeNull();
+    await act(async () => answer({ error: { message: 'boom' } }));
+    expect(await screen.findByText('Напоминания не загрузились.')).toBeInTheDocument();
+    expect(screen.queryByText('Загружаю напоминания…')).toBeNull();
+    expect(screen.getByText('Анна')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText('Загружаю напоминания…')).toBeInTheDocument();
+    await act(async () => answer(list()()));
+    expect(await btn()).toBeEnabled();
+    expect(fake.rpcCalls('parents_roster_snapshot')).toHaveLength(1);
+  });
+
+  it('#1498: пока шли напоминания, вошел другой человек: их не показываем', async () => {
+    let answer!: (x: unknown) => void;
+    fake.rpc.link_reminder_list = () => new Promise(ok => { answer = ok; });
+    await open();
+    fake.user = { id: 'other' };
+    await act(async () => answer(list()()));
+    expect(await screen.findByText('Напоминания не загрузились.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Напомнить/ })).toBeNull();
+  });
+
   it('Н7: после отправки видно «в очереди», кнопка исчезает', async () => {
     fake.rpc.link_reminder_list = list();
     fake.rpc.link_reminder_send = () => { fake.rpc.link_reminder_list = list('recent', 'pending'); return { sent: true, block: null }; };
