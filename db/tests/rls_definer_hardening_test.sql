@@ -193,6 +193,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'club_event_pay',
         -- 0286 (#269, реестр долгов): сводка «Все долги», только чтение; только администратор (is_admin() внутри), без пользователя отказ 42501
         'club_dues',
+        -- 0463 (#1240): тестирования; сотрудник своей группы и клуба (testing_staff), история: ещё родитель с доступом и сам ребёнок (проверка внутри)
+        'testing_groups', 'testing_catalog', 'testing_create_definition', 'testing_open', 'testing_sheet', 'testing_save', 'testing_publish', 'testing_history',
         -- 0287: статистика посещаемости по датам состава группы, только чтение; администратор своего клуба (club_event_current_club, без клуба 42501) или тренер своих групп (coach_groups, roster_access_ok), иначе 42501
         'attendance_stats',
         -- 0461 (#712): журнал уведомлений, только чтение; только администратор своего клуба (is_admin() и club_event_current_club внутри)
