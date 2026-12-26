@@ -7,6 +7,7 @@ import { formatAvg, ratingLetter } from '../lib/rating';
 import { attendanceByMonth, ownTrend, ratedMatches, tournamentLine, type TournamentRow } from '../lib/progress';
 import { EmptyState, SkeletonRows } from '../ui/components';
 import { tr } from '../i18n';
+import TestHistory from './TestHistory';
 
 // Вкладка «Прогресс» профиля игрока (этап 3, условия П1-П7 в docs/MATCH_GRADES_PROGRESS_ACCEPTANCE.md).
 // Только данные этого игрока: оценки его матчей, рейтинги его турниров, его посещаемость; сравнение только с его собственным прошлым.
@@ -60,6 +61,10 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 
 export default function PlayerProgress({ playerId }: { playerId: string }) {
+  return <><ProgressSummary key={playerId} playerId={playerId} /><TestHistory key={'tests:' + playerId} playerId={playerId} /></>;
+}
+
+function ProgressSummary({ playerId }: { playerId: string }) {
   const [raw, setRaw] = useState<Raw | null>(() => cache.get(playerId) ?? null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
