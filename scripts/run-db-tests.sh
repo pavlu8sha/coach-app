@@ -118,6 +118,8 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     # 0461–0463 читают готовые функции клуба, записи и состава и без них отказывают.
     if [[ "$f" =~ /(0461|0462|0463)_ ]] &&
        [[ "$skip" =~ (0202_club_events|0240_owner_foundation|0247_definer_batch1|0248_player_added_date|0251_player_joined_on|0255_guest_joined_date|0289_ind_session_capacity|0336_attention_notify_failed|0423_club_currency|0429_club_time_zone) ]]; then continue; fi
+    # 0471 читает users.telegram_username из 0218 и без нее отказывает.
+    if [ "$f" = db/migrations/0471_manual_parent_telegram.sql ] && [[ "$skip" =~ 0218_parent_tg_username ]]; then continue; fi
     # 0456, 0460, 0465, 0466, 0467 и 0468 пересоздают income_dims из 0243 поверх income_rows из 0242 и 0276 и без них не применяются.
     if { [ "$f" = db/migrations/0456_income_sub_month_group.sql ] || [ "$f" = db/migrations/0460_camp_branch_snapshot.sql ] || [ "$f" = db/migrations/0465_match_fee_branch_snapshot.sql ] || [ "$f" = db/migrations/0466_event_branch_snapshot.sql ] || [ "$f" = db/migrations/0467_order_branch_snapshot.sql ] || [ "$f" = db/migrations/0468_training_branch_snapshot.sql ]; } &&
        [[ "$skip" =~ (0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0276_owner_income_import_not_money) ]]; then continue; fi
@@ -589,6 +591,8 @@ preflight_partial "без 0466" '0466_event_branch_snapshot' 0466_event_branch_s
 preflight_partial "без 0467" '0467_order_branch_snapshot' 0467_order_branch_snapshot
 # 0468 (#1308, снимок филиала у записи на доп. и индивидуальную тренировку): без нее строка NOT_APPLIED, preflight не падает.
 preflight_partial "без 0468" '0468_training_branch_snapshot' 0468_training_branch_snapshot
+# 0471 (#699, ручной контакт родителя): без нее строка NOT_APPLIED, preflight не падает.
+preflight_partial "без 0471" '0471_manual_parent_telegram' 0471_manual_parent_telegram
 preflight_partial "без 0365" '0365_guardian_coverage' 0365_guardian_coverage
 # 0369 (#893, отмененные матчи вне сводки): на базе без нее строка 0369 дает NOT_APPLIED, preflight не падает.
 preflight_partial "без 0369" '0369_match_stats_not_cancelled' 0369_match_stats_not_cancelled
@@ -1509,6 +1513,8 @@ echo "== db/tests/concurrency_revoke_consent_889.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_revoke_consent_889.sh || fail=1
 echo "== db/tests/concurrency_session_move_expected.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_session_move_expected.sh || fail=1
+echo "== db/tests/concurrency_manual_parent_telegram.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_manual_parent_telegram.sh || fail=1
 echo "== db/tests/concurrency_link_pending_limit_762.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_link_pending_limit_762.sh || fail=1
 # Цикл 2c проверяет откат 0207 «до пересчётов»: идёт до скриптов, создающих заказы (с 0208 их создание оставляет запуски расчёта).
@@ -1678,6 +1684,28 @@ echo "== rollback 0359 (db/ops/rollback-0359-club-profile.sql)"
 st359() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0359_club_profile" {print $3}'; }
 st360() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0360_club_profile_short_logo" {print $3}'; }
 st362() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0362_club_invite_login" {print $3}'; }
+# Откат 0471 (#699, ручной контакт родителя): с сохраненным контактом отказывает и ничего не меняет; пустой снимается, 0173 и 0218 остаются APPLIED;
+# повторное применение дважды дает APPLIED и тест проходит. Затем 0471 снимается перед остальными откатами: она ставит триггеры на таблицы согласий и игроков.
+echo "== rollback 0471 (db/ops/rollback-0471-manual-parent-telegram.sql)"
+st471() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
+if [ "$($PSQL -q -At -d "$DB" -c 'select count(*) > 0 from player_manual_telegram')" = t ]; then
+  if out471=$($PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0471-manual-parent-telegram.sql 2>&1); then echo "not ok - rollback 0471 удалил сохраненные контакты"; fail=1
+  elif [[ "$out471" == *'would erase stored confirmations'* ]] && [ "$(st471 0471_manual_parent_telegram)" = APPLIED ]; then echo "ok - rollback 0471 с сохраненным контактом отказывает, данные на месте"
+  else echo "$out471"; echo "not ok - rollback 0471 с контактом: неожиданный ответ"; fail=1; fi
+else echo "not ok - rollback 0471: нет контакта от concurrency_manual_parent_telegram.sh, отказ не проверен"; fail=1; fi
+# Контакты здесь только от теста одновременных действий.
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -c "delete from player_manual_telegram" || fail=1
+out471=
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0471-manual-parent-telegram.sql >/dev/null 2>&1 \
+   && [ "$(st471 0471_manual_parent_telegram)" = NOT_APPLIED ] && [ "$(st471 0173_consent_access)" = APPLIED ] && [ "$(st471 0218_parent_tg_username)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0471_manual_parent_telegram.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0471_manual_parent_telegram.sql >/dev/null 2>&1 \
+   && [ "$(st471 0471_manual_parent_telegram)" = APPLIED ] && [ "$(st471 0173_consent_access)" = APPLIED ] \
+   && out471=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_manual_parent_telegram_test.sql 2>&1) \
+   && ! printf '%s\n' "$out471" | grep '^not ok' >/dev/null && printf '%s\n' "$out471" | grep '^ok' >/dev/null; then
+  echo "ok - rollback 0471: NOT_APPLIED, 0173 и 0218 на месте; повторное применение дает APPLIED и тест проходит"
+else echo "${out471:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0471 не отработал ($(st471 0471_manual_parent_telegram))"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0471-manual-parent-telegram.sql >/dev/null 2>&1 || { echo "not ok - rollback 0471 перед остальными"; fail=1; }
 # Откаты 0463, 0462 и 0461: строка NOT_APPLIED, повторное применение дважды дает APPLIED и тест проходит. Затем они снимаются перед остальными откатами.
 # 0463 откатывается только пустой: с созданным тестом откат отказывает и данные на месте.
 st461() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
