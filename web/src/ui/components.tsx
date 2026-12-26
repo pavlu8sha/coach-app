@@ -317,6 +317,7 @@ const NAV_ICONS = {
       <path d="M14 8v1.5M14 11.25v1.5M14 14.5V16" />
     </>
   ),
+  bell: <path d="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20a2.5 2.5 0 0 0 4 0" />,
   dumbbell: <path d="M6 8v8M3.5 10v4M18 8v8M20.5 10v4M6 12h12" />,
   package: ICONS.box,
   tent: <path d="M3 20h18M12 5L4.5 20M12 5l7.5 15M10 20l2-5 2 5" />,
