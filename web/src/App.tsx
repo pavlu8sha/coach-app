@@ -21,6 +21,7 @@ import Home from './screens/Home';
 import { pointsAuthEvent } from './screens/PointsLedger';
 import { myKidsAuthEvent } from './screens/MyKids';
 import { progressAuthEvent } from './screens/PlayerProgress';
+import { testingAuthEvent } from './lib/testing';
 import { parentEquipmentAuthEvent } from './screens/ParentEquipment';
 import { attentionAuthEvent } from './screens/Attention';
 import { onCurrency, currency } from './lib/currency';
@@ -94,6 +95,7 @@ function resetUserCaches(ev: string, session: ShellSession) {
   photosAuthEvent(ev, session);
   myKidsAuthEvent(ev, session);
   progressAuthEvent(ev, session);
+  testingAuthEvent(ev, session);
   parentEquipmentAuthEvent(ev, session);
   attentionAuthEvent(ev, session);
   ownerRequestKeysAuthEvent(ev, session);
