@@ -115,8 +115,8 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     # 0455 требует 0286, 0288, 0291 и 0423 и без них отказывает.
     if [ "$f" = db/migrations/0455_debt_notices.sql ] &&
        [[ "$skip" =~ (0286_club_dues|0288_debt_reminders|0291_debt_reminder_no_access|0423_club_currency) ]]; then continue; fi
-    # 0456, 0460, 0465, 0466 и 0467 пересоздают income_dims из 0243 поверх income_rows из 0242 и 0276 и без них не применяются.
-    if { [ "$f" = db/migrations/0456_income_sub_month_group.sql ] || [ "$f" = db/migrations/0460_camp_branch_snapshot.sql ] || [ "$f" = db/migrations/0465_match_fee_branch_snapshot.sql ] || [ "$f" = db/migrations/0466_event_branch_snapshot.sql ] || [ "$f" = db/migrations/0467_order_branch_snapshot.sql ]; } &&
+    # 0456, 0460, 0465, 0466, 0467 и 0468 пересоздают income_dims из 0243 поверх income_rows из 0242 и 0276 и без них не применяются.
+    if { [ "$f" = db/migrations/0456_income_sub_month_group.sql ] || [ "$f" = db/migrations/0460_camp_branch_snapshot.sql ] || [ "$f" = db/migrations/0465_match_fee_branch_snapshot.sql ] || [ "$f" = db/migrations/0466_event_branch_snapshot.sql ] || [ "$f" = db/migrations/0467_order_branch_snapshot.sql ] || [ "$f" = db/migrations/0468_training_branch_snapshot.sql ]; } &&
        [[ "$skip" =~ (0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0276_owner_income_import_not_money) ]]; then continue; fi
     # 0460 берет тело income_dims из 0456 (группа оплаченного месяца): без 0456 ее не применяем, иначе 0456 выглядит APPLIED.
     if [ "$f" = db/migrations/0460_camp_branch_snapshot.sql ] && [[ "$skip" =~ 0456_income_sub_month_group ]]; then continue; fi
@@ -128,6 +128,9 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     if [ "$f" = db/migrations/0466_event_branch_snapshot.sql ] && [[ "$skip" =~ (0460_camp_branch_snapshot|0465_match_fee_branch_snapshot) ]]; then continue; fi
     # 0467 берет тело income_dims из 0466 (снимки сбора, взноса за матч и мероприятия) и без их колонок не применяется.
     if [ "$f" = db/migrations/0467_order_branch_snapshot.sql ] && [[ "$skip" =~ (0202_club_events|0204_club_event_participants|0456_income_sub_month_group|0460_camp_branch_snapshot|0465_match_fee_branch_snapshot|0466_event_branch_snapshot) ]]; then continue; fi
+    if [ "$f" = db/migrations/0467_order_branch_snapshot.sql ] && [[ "$skip" =~ (0460_camp_branch_snapshot|0465_match_fee_branch_snapshot|0466_event_branch_snapshot) ]]; then continue; fi
+    # 0468 берет тело income_dims из 0467 (снимки сбора, матча, мероприятия и заказа) и без их колонок не применяется.
+    if [ "$f" = db/migrations/0468_training_branch_snapshot.sql ] && [[ "$skip" =~ (0202_club_events|0204_club_event_participants|0456_income_sub_month_group|0460_camp_branch_snapshot|0465_match_fee_branch_snapshot|0466_event_branch_snapshot|0467_order_branch_snapshot) ]]; then continue; fi
     # 0435 дополняет функции 0280 и 0396 и требует sessions.moved_from из 0422.
     if [ "$f" = db/migrations/0435_schedule_holiday_manual_resume.sql ] &&
        [[ "$skip" =~ (0280_schedule_day_change|0396_schedule_holiday|0422_session_moved_unscheduled) ]]; then continue; fi
@@ -577,6 +580,8 @@ preflight_partial "без 0465" '0465_match_fee_branch_snapshot' 0465_match_fee_
 preflight_partial "без 0466" '0466_event_branch_snapshot' 0466_event_branch_snapshot
 # 0467 (#1308, снимок филиала у заказа экипировки): без нее строка NOT_APPLIED, preflight не падает.
 preflight_partial "без 0467" '0467_order_branch_snapshot' 0467_order_branch_snapshot
+# 0468 (#1308, снимок филиала у записи на доп. и индивидуальную тренировку): без нее строка NOT_APPLIED, preflight не падает.
+preflight_partial "без 0468" '0468_training_branch_snapshot' 0468_training_branch_snapshot
 preflight_partial "без 0365" '0365_guardian_coverage' 0365_guardian_coverage
 # 0369 (#893, отмененные матчи вне сводки): на базе без нее строка 0369 дает NOT_APPLIED, preflight не падает.
 preflight_partial "без 0369" '0369_match_stats_not_cancelled' 0369_match_stats_not_cancelled
@@ -1662,6 +1667,19 @@ echo "== rollback 0359 (db/ops/rollback-0359-club-profile.sql)"
 st359() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0359_club_profile" {print $3}'; }
 st360() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0360_club_profile_short_logo" {print $3}'; }
 st362() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0362_club_invite_login" {print $3}'; }
+# Откат 0468 (#1308, снимок филиала у тренировок): триггеры сняты, разрезы как в 0467; 0467 остается APPLIED; повторное применение и тест проходят. Затем 0468 снимается перед остальными откатами.
+st468() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
+echo "== rollback 0468 (db/ops/rollback-0468-training-branch-snapshot.sql)"
+if [ "$(st468 0468_training_branch_snapshot)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0468-training-branch-snapshot.sql >/dev/null 2>&1 \
+   && [ "$(st468 0468_training_branch_snapshot)" = NOT_APPLIED ] && [ "$(st468 0467_order_branch_snapshot)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0468_training_branch_snapshot.sql >/dev/null 2>&1 \
+   && [ "$(st468 0468_training_branch_snapshot)" = APPLIED ] && [ "$(st468 0467_order_branch_snapshot)" = APPLIED ] \
+   && out468=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_training_branch_snapshot_test.sql 2>&1) \
+   && ! printf '%s\n' "$out468" | grep -q '^not ok' && printf '%s\n' "$out468" | grep -q '^ok'; then
+  echo "ok - rollback 0468 снял триггеры снимка и вернул разрезы 0467, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
+else echo "${out468:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0468 не отработал (0468=$(st468 0468_training_branch_snapshot))"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0468-training-branch-snapshot.sql >/dev/null 2>&1 || { echo "not ok - rollback 0468 перед остальными"; fail=1; }
 # Откат 0467 (#1308, снимок филиала у заказа экипировки): триггер снят, разрезы как в 0466; 0466 остается APPLIED; повторное применение и тест проходят. Затем 0467 снимается перед остальными откатами.
 st467() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
 echo "== rollback 0467 (db/ops/rollback-0467-order-branch-snapshot.sql)"
