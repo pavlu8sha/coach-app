@@ -31,8 +31,8 @@ const DIARY_PARALLEL = 'db/migrations/0420_camp_diary_parallel.sql'; // меня
 const DIARY_SCORE_ALL = 'db/migrations/0428_camp_diary_score_all.sql'; // а эта вслед за 0420
 const diarySkip = skip || (!fs.existsSync(path.join(ROOT, DIARY_MIGRATION)) && '0324 candidate not present');
 const MIGRATION = 'db/migrations/0351_service_waive.sql';
-// Пакет второго клуба (#1236) пересоздаёт функции, тела которых 0351 сверяет дословно: в проде он применяется после 0351. 0422 (#1020) идет после пакета, 0435 и 0436 требуют 0422. 0479 (#1228) правит функции долгов и мероприятий после них.
-const CLUB_STACK = /\/(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0388|0421|0422|0423|0429|0425|0431|0432|0435|0436|0439|0440|0446|0447|0450|0451|0452|0454|0455|0457|0461|0462|0463|0479)_/;
+// Пакет второго клуба (#1236) пересоздаёт функции, тела которых 0351 сверяет дословно: в проде он применяется после 0351. 0422 (#1020) идет после пакета, 0435, 0436, 0474 и 0475 требуют 0422. 0479 (#1228) правит функции долгов и мероприятий после них.
+const CLUB_STACK = /\/(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0388|0421|0422|0423|0429|0425|0431|0432|0435|0436|0439|0440|0446|0447|0450|0451|0452|0454|0455|0457|0461|0462|0463|0474|0475|0479)_/;
 // 0406 переписывает parent_dues поверх тела 0351 и без 0351 не применяется.
 const AFTER_WAIVER = 'db/migrations/0406_guest_visit_waived_debt.sql';
 const canonical = /create function public\.service_waive_state\(/.test(fs.readFileSync(path.join(ROOT, MIGRATION), 'utf8'));
@@ -363,6 +363,39 @@ test('0405 и 0472: ID товаров, фото и закрытые права �
       assert.equal(psql(copy, "select bool_and(relrowsecurity) from pg_class where oid in ('public.equipment_products'::regclass,'public.equipment_product_photos'::regclass)"), 't');
       psql(copy, `delete from public.equipment_catalog where club_id='${club(1)}' and kit='Synthetic cap'`);
       assert.equal(photos(copy), '', 'триггер очистки работает и в восстановленной базе');
+    } finally { psql('postgres', `drop database "${copy}"`); }
+  } finally { psql('postgres', `drop database if exists "${db}"`); }
+});
+
+test('0478: приглашения, ответы, история и права после восстановления; родитель отвечает в копии', { skip }, () => {
+  const db = `kickstart_it_comp_${rnd}`;
+  psql('postgres', `create database ${db} template ${SRC}`);
+  const k = n => `04780000-0000-0000-0003-0000000000${n}`;
+  const as = n => `set role authenticated; select set_config('request.jwt.claims','{"sub":"${k(n)}","role":"authenticated"}',false);`;
+  const rows = d => psql(d, `select jsonb_build_array((select jsonb_agg(to_jsonb(c)) from public.competitions c), (select jsonb_agg(to_jsonb(i) order by i.player_id) from public.competition_invites i),
+    (select jsonb_agg(to_jsonb(l) order by l.id) from public.competition_log l))`);
+  const answer = (d, a) => psql(d, `${as(12)} select (public.competition_answer(m.competition_id, m.player_id, '${a}', m.terms_token, m.rev)) ->> 'answer' from public.my_competition_invitations() m where m.player_id = '${k(21)}';`).split('\n').at(-1);
+  try {
+    psql(db, `insert into public.clubs(id,name) values ('${k(10)}','Synthetic competition');
+      insert into public.users(id,telegram_id,display_name,is_admin,club_id) values ('${k(11)}',4780011,'Synthetic admin',true,'${k(10)}'),('${k(12)}',4780012,'Synthetic parent',false,'${k(10)}');
+      insert into public.players(id,club_id,full_name,status) values ('${k(21)}','${k(10)}','Synthetic child 1','active'),('${k(22)}','${k(10)}','Synthetic child 2','active');
+      insert into public.player_guardians(player_id,user_id,relation,consent_version,consent_given_at) values ('${k(21)}','${k(12)}','parent','v1',now());
+      insert into public.tournaments(id,club_id,team,kind,name,fee,starts_on) values ('${k(31)}','${k(10)}','U9','cup','Synthetic cup',50,current_date+30);`);
+    psql(db, `${as(11)} select public.competition_save('${k(41)}', null, jsonb_build_object('tournament_id','${k(31)}','kind',null,'name',null,'starts_on',null,'ends_on',null,'starts_time',null,'place','Synthetic place','terms',null,'fee',null,'answer_until',null));
+      select public.competition_invites_set('${k(41)}', 1, array['${k(21)}','${k(22)}']::uuid[]);
+      select public.competition_publish('${k(41)}', 2, public.competition_get('${k(41)}') ->> 'terms_token');`);
+    assert.equal(answer(db, 'yes'), 'yes');
+    const f = freshDump('competition', db);
+    const r = restore(f, { KEEP_RESTORE_DB: '1' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const [copy] = ownLeftovers();
+    assert.ok(copy);
+    try {
+      assert.equal(rows(copy), rows(db));
+      assert.equal(answer(copy, 'no'), 'no', 'родитель меняет ответ в восстановленной базе');
+      assert.equal(psql(copy, `${as(11)} select declined || '|' || waiting from public.competition_list();`).split('\n').at(-1), '1|1');
+      assert.equal(psql(copy, "select count(*) from unnest(array['competitions','competition_invites','competition_log']) t, unnest(array['anon','authenticated','service_role']) r where has_table_privilege(r,'public.'||t,'select,insert,update,delete')"), '0');
+      assert.throws(() => psql(copy, `${as(11)} select public.event_delete('${k(31)}');`), /event not empty/);
     } finally { psql('postgres', `drop database "${copy}"`); }
   } finally { psql('postgres', `drop database if exists "${db}"`); }
 });
