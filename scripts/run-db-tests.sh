@@ -599,8 +599,8 @@ preflight_partial "без 0467" '0467_order_branch_snapshot' 0467_order_branch_s
 preflight_partial "без 0468" '0468_training_branch_snapshot' 0468_training_branch_snapshot
 # 0469 (#1308, снимок филиала у взноса за турнир): без нее строка NOT_APPLIED, preflight не падает.
 preflight_partial "без 0469" '0469_tournament_fee_branch_snapshot' 0469_tournament_fee_branch_snapshot
-# 0473 (#915, перенос тренировки в журнале), 0474 (#1019, две тренировки в день в календаре) и 0475 (#1020, перенос у ребенка): без них строки NOT_APPLIED.
-preflight_partial "без 0473, 0474 и 0475" '0473_tl_edit_session_identity|0474_calendar_same_day_sessions|0475_child_calendar_moved_session' 0473_tl_edit_session_identity 0474_calendar_same_day_sessions 0475_child_calendar_moved_session
+# 0474 (#1019, две тренировки в день в календаре), 0475 (#1020, перенос у ребенка) и 0476 (#915, перенос тренировки в журнале): без них строки NOT_APPLIED.
+preflight_partial "без 0474, 0475 и 0476" '0474_calendar_same_day_sessions|0475_child_calendar_moved_session|0476_tl_edit_session_identity' 0474_calendar_same_day_sessions 0475_child_calendar_moved_session 0476_tl_edit_session_identity
 # 0470 (копия состава турнира): без нее строка NOT_APPLIED, preflight не падает.
 preflight_partial "без 0470" '0470_event_create_copy_roster' 0470_event_create_copy_roster
 preflight_partial "без 0365" '0365_guardian_coverage' 0365_guardian_coverage
@@ -1717,9 +1717,9 @@ for x461 in 0463_player_testing:rollback-0463-player-testing:rls_player_testing 
   else echo "${out461:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback ${m461%%_*} не отработал ($(st461 "$m461"))"; fail=1; fi
   $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f "db/ops/$r461.sql" >/dev/null 2>&1 || { echo "not ok - rollback ${m461%%_*} перед остальными"; fail=1; }
 done
-# Откаты 0475 (#1020), 0474 (#1019) и 0473 (#915), от новых к старым: функции прежние, строка NOT_APPLIED; повторное применение дважды дает APPLIED и тест проходит. Затем они снимаются перед остальными.
+# Откаты 0476 (#915), 0475 (#1020) и 0474 (#1019), от новых к старым: функции прежние, строка NOT_APPLIED; повторное применение дважды дает APPLIED и тест проходит. Затем они снимаются перед остальными.
 st474() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
-for x474 in 0475_child_calendar_moved_session:rollback-0475-child-calendar-moved-session:rls_child_calendar_moved_session 0474_calendar_same_day_sessions:rollback-0474-calendar-same-day-sessions:rls_calendar_same_day_sessions 0473_tl_edit_session_identity:rollback-0473-tl-edit-session-identity:rls_tl_edit_session_identity; do
+for x474 in 0476_tl_edit_session_identity:rollback-0476-tl-edit-session-identity:rls_tl_edit_session_identity 0475_child_calendar_moved_session:rollback-0475-child-calendar-moved-session:rls_child_calendar_moved_session 0474_calendar_same_day_sessions:rollback-0474-calendar-same-day-sessions:rls_calendar_same_day_sessions; do
   IFS=: read -r m474 r474 t474 <<<"$x474"; out474=
   echo "== rollback ${m474%%_*} (db/ops/$r474.sql)"
   if [ "$(st474 "$m474")" = APPLIED ] \

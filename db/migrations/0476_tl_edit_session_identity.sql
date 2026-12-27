@@ -1,5 +1,5 @@
--- 0473 (#915): перенос тренировки в журнале не склеивает два занятия и не меняет неоднозначный набор строк.
--- Условия: docs/acceptance/training-log-edit-ambiguity-915.md. Откат: db/ops/rollback-0473-tl-edit-session-identity.sql.
+-- 0476 (#915): перенос тренировки в журнале не склеивает два занятия и не меняет неоднозначный набор строк.
+-- Условия: docs/acceptance/training-log-edit-ambiguity-915.md. Откат: db/ops/rollback-0476-tl-edit-session-identity.sql.
 -- Меняется только тело tl_edit_session (последнее: 0300). Нужны 0300 (tl_legacy_admin_club) и 0386 (tl_event_lock, trainer_name_norm).
 begin;
 create or replace function public.tl_edit_session(d date, label text, old_st time, new_st time, new_en time, new_loc text) returns int

@@ -1,4 +1,4 @@
--- Откат 0473 (#915): tl_edit_session снова как в 0300. Данные и права не меняются.
+-- Откат 0476 (#915): tl_edit_session снова как в 0300. Данные и права не меняются.
 begin;
 create or replace function public.tl_edit_session(d date, label text, old_st time, new_st time, new_en time, new_loc text) returns int
 language plpgsql security definer set search_path = '' as $$

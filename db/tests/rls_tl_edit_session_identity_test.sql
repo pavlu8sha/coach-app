@@ -1,4 +1,4 @@
--- pgTAP: #915 (0473). Перенос тренировки в журнале не склеивает занятия и отказывает на неоднозначном наборе строк.
+-- pgTAP: #915 (0476). Перенос тренировки в журнале не склеивает занятия и отказывает на неоднозначном наборе строк.
 -- Условия: docs/acceptance/training-log-edit-ambiguity-915.md
 begin;
 create extension if not exists pgtap;
@@ -89,7 +89,7 @@ select pg_temp.act('91500000-0000-0000-0000-0000000000b1');
 select throws_ok($$select tl_edit_session('2026-10-01', 'U9', '20:00', '21:00', null, null)$$, '42501', 'forbidden', 'не администратор');
 reset role;
 select is((select count(*)::int from training_log t join was w using (id) where (t.external_id, t.club_id, t.coach, t.held, t.kind) is distinct from (w.external_id, w.club_id, w.coach, w.held, w.kind)), 0, 'ключи, клуб, тренер, вид и отметка не меняются');
-select is((select count(*)::int from training_log), 17, 'строк столько же');
+select is((select count(*)::int from training_log where club_id in ('91500000-0000-0000-0000-00000000c001', '91500000-0000-0000-0000-00000000c002')), 17, 'строк столько же');
 -- прежний клиент передает дату, группу и время: строки, которых нет в его запросах, остаются с прежними значениями
 select is((select string_agg(external_id, ',' order by external_id) from (table training_log except table was) x), 'a-17,b-17,dup-1,dup-2,null-ok1,null-ok2,off-17,two-17,two-20',
   '[public.tl_edit_session(date,text,time without time zone,time without time zone,time without time zone,text)] legacy');
