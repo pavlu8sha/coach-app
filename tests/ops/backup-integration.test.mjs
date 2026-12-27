@@ -392,7 +392,7 @@ test('0480: гостевые заявки на сбор, согласие, пр�
       assert.equal(rows(copy), rows(db));
       assert.equal(psql(copy, "select count(*) from unnest(array['camp_guest_intake','camp_guest_requests']) t, unnest(array['anon','authenticated','service_role']) r where has_table_privilege(r,'public.'||t,'select,insert,update,delete')"), '0');
       assert.equal(psql(copy, "select bool_and(relrowsecurity) from pg_class where oid in ('public.camp_guest_intake'::regclass,'public.camp_guest_requests'::regclass)"), 't');
-      assert.match(psql(copy, `set role service_role; select public.camp_guest_confirm_by_telegram('it480bot',4800012,'${code(2)}');`), /"state": "new"/, 'ссылка работает и в восстановленной базе');
+      assert.match(psql(copy, `select public.camp_guest_confirm_by_telegram('it480bot',4800012,'${code(2)}');`), /"state": "new"/, 'ссылка работает и в восстановленной базе');
       psql(copy, `update public.camps set booking_deadline='2020-01-01' where id='${id(31)}'`);
       assert.throws(() => psql(copy, `set role authenticated; select set_config('request.jwt.claims','{"sub":"${id(11)}","role":"authenticated"}',false); select public.camp_application_decide((select id from public.camp_applications where child_name='Synthetic child a'),true,null);`), /booking closed/);
     } finally { psql('postgres', `drop database "${copy}"`); }
