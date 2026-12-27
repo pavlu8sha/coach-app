@@ -83,7 +83,7 @@
 ### 3. Что меняется в существующих ответах
 
 - `club_event_participants_list`: добавлены `gross` и `refunded`; `counted`, `debt`, `overpay`, `pay_state` считаются за вычетом возвратов.
-- `club_event_get → finance`: добавлены `gross` и `refunded`, остальное за вычетом возвратов.
+- `club_event_get → finance`: форма прежняя, новых полей нет; суммы считаются за вычетом возвратов.
 - `club_event_pay`, `club_event_participant_set_price`: `counted` за вычетом возвратов.
 - `club_dues()`, `parent_dues()`, `parent_dues_with_payment_status()`: формы ответов прежние, возврат учтен.
 - `payment_method_change`: у платежа с возвратом способ менять нельзя, ответ `55000 payment refunded`.

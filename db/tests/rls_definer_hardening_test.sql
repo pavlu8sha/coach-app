@@ -236,6 +236,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'eq_kit_sizes', 'eq_sizes_save',
         -- 0472 (#1329): фото товара по ID; чтение администратору клуба и родителю с parent_access_ok, запись только администратору клуба товара (eq_product_photo_club внутри), без пользователя отказ 42501
         'eq_product_list', 'eq_product_photos_get', 'eq_product_photo_set', 'eq_product_photo_remove',
+        -- 0479 (#1228): возврат за мероприятие; только администратор клуба мероприятия (club_event_assert_admin внутри), наличные только у того, за кем числятся
+        'club_event_refund_sources', 'club_event_record_refund',
         -- 0240 (#269 PR-A): «я владелец?» для будущего финансового кабинета; отдаёт только собственные клубы вошедшего, пользователя и клуб указать нельзя
         'owner_me',
         -- 0242 (#269 PR-B): сводка и список подтверждённых поступлений; только активный Owner (проверка по реестру внутри), только чтение
@@ -339,7 +341,9 @@ select is(
         -- 0334 (#951): RLS-помощники на пустом search_path
         'has_location_admin', 'my_locations', 'my_children', 'my_tournaments', 'parents_roster_snapshot', 'coach_squad',
         -- 0347 (#1234): долг мероприятия без отмененных записей
-        'club_event_get', 'club_event_participants_list', 'club_event_pay', 'service_payments_event_guard')
+        'club_event_get', 'club_event_participants_list', 'club_event_pay', 'service_payments_event_guard',
+        -- 0479 (#1228): возврат за мероприятие
+        'club_event_refund_sources', 'club_event_record_refund', 'club_event_refund_state', 'service_payments_event_refund_guard', 'club_event_participant_set_price')
       and not (p.prosecdef and p.proconfig = array['search_path=""'])),
   '', 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272, 0275, 0277, 0284, 0287, 0289, 0312, 0334, 0336) объявлены SECURITY DEFINER с search_path = пусто');
 select is(
@@ -356,8 +360,10 @@ select is(
         -- 0334 (#951): RLS-помощники на пустом search_path
         'has_location_admin', 'my_locations', 'my_children', 'my_tournaments', 'parents_roster_snapshot', 'coach_squad',
         -- 0347 (#1234): долг мероприятия без отмененных записей
-        'club_event_get', 'club_event_participants_list', 'club_event_pay', 'service_payments_event_guard')),
-  135, 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272, 0275, 0277, 0284, 0287, 0289, 0312, 0323, 0325, 0326, 0334, 0336) на месте');
+        'club_event_get', 'club_event_participants_list', 'club_event_pay', 'service_payments_event_guard',
+        -- 0479 (#1228): возврат за мероприятие
+        'club_event_refund_sources', 'club_event_record_refund', 'club_event_refund_state', 'service_payments_event_refund_guard', 'club_event_participant_set_price')),
+  140, 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272, 0275, 0277, 0284, 0287, 0289, 0312, 0323, 0325, 0326, 0334, 0336) на месте');
 
 -- Синтетическая функция не читает данные и исчезает при откате теста.
 create function public.service_waive_state(text) returns jsonb
