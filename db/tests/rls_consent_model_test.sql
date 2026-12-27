@@ -104,6 +104,8 @@ select is(has_consent('00000000-0000-0000-0000-0000000000b1', '00000000-0000-000
 select throws_ok($$update consent_doc_versions set accepting = false where id = '00000000-0000-0000-0000-0000000f0004'$$, '23514', 'a consent version that is not in force yet must stay open for confirmations', 'версию с будущей датой вступления закрыть нельзя: по наступлении даты она стала бы текущей закрытой');
 select throws_ok($$insert into consent_doc_versions (consent_type, version, effective_from, accepting) values ('data_processing', 'syn-dp-future-closed', now() + interval '9 days', false)$$, '23514', 'a consent version that is not in force yet must stay open for confirmations', 'закрытая версия с будущей датой вступления не добавляется');
 select throws_ok($$delete from consent_doc_versions where id = '00000000-0000-0000-0000-0000000f0003'$$, '42501', 'consent versions cannot be deleted', 'текущую версию удалить нельзя');
+-- Отложенные триггеры 0471 выполняются сейчас: иначе PostgreSQL отказывает из-за ожидающих событий раньше проверяемой защиты.
+set constraints all immediate; set constraints all deferred;
 select throws_ok($$truncate consent_doc_versions cascade$$, '42501', 'consent versions cannot be deleted', 'версии не очищаются');
 
 -- Целостность
@@ -114,6 +116,8 @@ select throws_ok($$insert into parental_consents (parent_user_id, player_id, con
 -- История неизменяема
 select throws_ok($$update parental_consent_events set event = 'granted' where id = 3$$, '42501', 'consent history is append-only', 'запись истории нельзя изменить');
 select throws_ok($$delete from parental_consent_events where id = 1$$, '42501', 'consent history is append-only', 'запись истории нельзя удалить');
+-- Отложенные триггеры 0471 выполняются сейчас: иначе PostgreSQL отказывает из-за ожидающих событий раньше проверяемой защиты.
+set constraints all immediate; set constraints all deferred;
 select throws_ok($$truncate parental_consent_events cascade$$, '42501', 'consent history is append-only', 'историю нельзя очистить');
 
 -- RLS и права
