@@ -46,6 +46,9 @@
       "test": "rls_tl_edit_session_identity_test.sql",
       "concurrency": "concurrency_training_confirm_916.sh",
       "legacy": true
+    },
+    "public.groups": {
+      "test": "rls_group_plays_matches_test.sql"
     }
   },
   "exceptions": [

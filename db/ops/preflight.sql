@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0476 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0477 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1910,6 +1910,8 @@ with m(migration, applied) as (values
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
   )),
+  ('0477_group_plays_matches', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'groups'
+    and column_name = 'plays_matches' and data_type = 'boolean' and is_nullable = 'YES' and column_default is null)),
   ('0476_tl_edit_session_identity', coalesce((
     select p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%session exists at new time%' and p.prosrc like '%ambiguous session%'
         and p.prosrc like '%public.tl_legacy_admin_club%' and p.prosrc like '%public.tl_event_lock%'

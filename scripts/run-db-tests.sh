@@ -605,6 +605,8 @@ preflight_partial "без 0468" '0468_training_branch_snapshot' 0468_training_br
 preflight_partial "без 0469" '0469_tournament_fee_branch_snapshot' 0469_tournament_fee_branch_snapshot
 # 0474 (#1019, две тренировки в день в календаре), 0475 (#1020, перенос у ребенка) и 0476 (#915, перенос тренировки в журнале): без них строки NOT_APPLIED.
 preflight_partial "без 0474, 0475 и 0476" '0474_calendar_same_day_sessions|0475_child_calendar_moved_session|0476_tl_edit_session_identity' 0474_calendar_same_day_sessions 0475_child_calendar_moved_session 0476_tl_edit_session_identity
+# 0477 (#1008, участие группы в матчах): без нее строка NOT_APPLIED, preflight не падает.
+preflight_partial "без 0477" '0477_group_plays_matches' 0477_group_plays_matches
 # 0470 (копия состава турнира): без нее строка NOT_APPLIED, preflight не падает.
 preflight_partial "без 0470" '0470_event_create_copy_roster' 0470_event_create_copy_roster
 # 0471 (#699, ручной контакт родителя): без нее строка NOT_APPLIED, preflight не падает.
@@ -1756,6 +1758,28 @@ for x461 in 0463_player_testing:rollback-0463-player-testing:rls_player_testing 
   else echo "${out461:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback ${m461%%_*} не отработал ($(st461 "$m461"))"; fail=1; fi
   $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f "db/ops/$r461.sql" >/dev/null 2>&1 || { echo "not ok - rollback ${m461%%_*} перед остальными"; fail=1; }
 done
+# Откат 0477 (#1008, участие группы в матчах): при заданном признаке отказывает и ничего не меняет; без признаков удаляет колонку;
+# повторное применение (дважды) дает APPLIED и тест проходит. Затем 0477 снимается перед остальными откатами.
+st477() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
+echo "== rollback 0477 (db/ops/rollback-0477-group-plays-matches.sql)"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -c "insert into clubs (id, name) values ('04770000-0000-0000-0000-0000000000ff', 'Откат 0477')" \
+  -c "insert into groups (id, club_id, name, plays_matches) values ('04770000-0000-0000-0000-0000000000fe', '04770000-0000-0000-0000-0000000000ff', 'U9-A', true)" || fail=1
+if err477=$($PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0477-group-plays-matches.sql 2>&1); then echo "not ok - rollback 0477 удалил заданные признаки"; fail=1
+elif [[ "$err477" == *"признак задан у"* ]] \
+  && [ "$($PSQL -q -At -d "$DB" -c "select plays_matches from groups where id = '04770000-0000-0000-0000-0000000000fe'")" = t ]; then echo "ok - rollback 0477 отказывает, пока признаки заданы"
+else echo "$err477"; echo "not ok - rollback 0477: неожиданный отказ"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -c "delete from groups where id = '04770000-0000-0000-0000-0000000000fe'" -c "delete from clubs where id = '04770000-0000-0000-0000-0000000000ff'" || fail=1
+if [ "$(st477 0477_group_plays_matches)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0477-group-plays-matches.sql >/dev/null 2>&1 \
+   && [ "$(st477 0477_group_plays_matches)" = NOT_APPLIED ] && [ "$(st477 0349_group_has_subscription)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0477_group_plays_matches.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0477_group_plays_matches.sql >/dev/null 2>&1 \
+   && [ "$(st477 0477_group_plays_matches)" = APPLIED ] \
+   && out477=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_group_plays_matches_test.sql 2>&1) \
+   && ! printf '%s\n' "$out477" | grep -q '^not ok' && printf '%s\n' "$out477" | grep -q '^ok'; then
+  echo "ok - rollback 0477 удалил признак, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
+else echo "${out477:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0477 не отработал (0477=$(st477 0477_group_plays_matches))"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0477-group-plays-matches.sql >/dev/null 2>&1 || { echo "not ok - rollback 0477 перед остальными"; fail=1; }
 # Откаты 0476 (#915), 0475 (#1020) и 0474 (#1019), от новых к старым: функции прежние, строка NOT_APPLIED; повторное применение дважды дает APPLIED и тест проходит. Затем они снимаются перед остальными.
 st474() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
 for x474 in 0476_tl_edit_session_identity:rollback-0476-tl-edit-session-identity:rls_tl_edit_session_identity 0475_child_calendar_moved_session:rollback-0475-child-calendar-moved-session:rls_child_calendar_moved_session 0474_calendar_same_day_sessions:rollback-0474-calendar-same-day-sessions:rls_calendar_same_day_sessions; do
