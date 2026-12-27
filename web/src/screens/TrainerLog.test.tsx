@@ -101,6 +101,22 @@ describe('«Учет тренеров»', () => {
     expect(fake.rpcCalls('tl_edit_session')[0]).toMatchObject({ d: today(), label: 'U9', old_st: '17:00', new_st: '18:30', new_loc: 'Другой зал' });
   });
 
+  // #915 (0473): отказ базы понятен, а введенная правка остается на экране
+  it.each([
+    ['session exists at new time', /уже записана другая проведенная тренировка/],
+    ['ambiguous session', /разные тренировки с одним названием/],
+  ])('перенос отклонен базой (%s): понятный текст, форма открыта', async (message, text) => {
+    seed([row('l1', 'Павел')]);
+    fake.rpc.tl_edit_session = () => ({ error: { message } });
+    render(<TrainerLog />);
+    fireEvent.click(await screen.findByRole('button', { name: /Изменить время, место/ }));
+    fireEvent.change(screen.getByLabelText('Начало'), { target: { value: '18:30' } });
+    fireEvent.change(screen.getByLabelText('Конец'), { target: { value: '20:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.getByLabelText('Начало')).toHaveValue('18:30');
+  });
+
   it('будущую тренировку подтвердить нельзя — понятное сообщение', async () => {
     seed();
     fake.rpc.tl_confirm = () => ({ error: { message: 'date in the future' } });

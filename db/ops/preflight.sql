@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0469 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0474 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1910,6 +1910,17 @@ with m(migration, applied) as (values
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
   )),
+  ('0474_calendar_same_day_sessions', coalesce((
+    select count(*) = 2 and bool_and(p.prosrc like '%#1019: запись другого занятия дня остается%' and p.prosrc like '%o.starts_at = (s.starts_at at time zone%'
+        and p.prosrc like '%other.kind = tl.kind and other.starts_at = tl.starts_at%' and p.prosrc not like '%@TZ@%')
+      from pg_proc p where p.oid in (to_regprocedure('public.parent_calendar(uuid,date,date)'), to_regprocedure('calendar_private.child_calendar_rows(uuid,date,date)'))
+  ), false)),
+  ('0473_tl_edit_session_identity', coalesce((
+    select p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%session exists at new time%' and p.prosrc like '%ambiguous session%'
+        and p.prosrc like '%public.tl_legacy_admin_club%' and p.prosrc like '%public.tl_event_lock%'
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
+      from pg_proc p where p.oid = to_regprocedure('public.tl_edit_session(date,text,time,time,time,text)')
+  ), false)),
   ('0469_tournament_fee_branch_snapshot', coalesce((
     select p.prosecdef and p.proconfig = array['search_path=""'] and position('branch_snap_at' in p.prosrc) > 0
         and exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.tournament_fees') and t.tgname = 'tournament_fees_branch_snap'
