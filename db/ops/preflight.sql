@@ -1910,6 +1910,30 @@ with m(migration, applied) as (values
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
   )),
+  -- 0478: персональные приглашения на соревнования (#987)
+  ('0478_competition_invitations', coalesce((
+    (select count(*) from pg_class c where c.oid in (to_regclass('public.competitions'), to_regclass('public.competition_invites'), to_regclass('public.competition_log'))
+      and c.relkind = 'r' and c.relrowsecurity and not exists (select 1 from pg_policy p where p.polrelid = c.oid)
+      and not exists (select 1 from aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a where a.grantee <> c.relowner)) = 3
+    and (select count(*) from pg_constraint k where k.contype = 'f' and k.convalidated and cardinality(k.conkey) = 2
+      and (k.conrelid, k.confrelid) in ((to_regclass('public.competitions'), to_regclass('public.tournaments')),
+        (to_regclass('public.competition_invites'), to_regclass('public.competitions')), (to_regclass('public.competition_invites'), to_regclass('public.players')))) = 3
+    and exists (select 1 from pg_index x where x.indexrelid = to_regclass('public.competitions_tournament_live') and x.indisunique and x.indisvalid)
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.competition_candidates()'), to_regprocedure('public.competition_list()'),
+          to_regprocedure('public.competition_get(uuid)'), to_regprocedure('public.competition_history(uuid,uuid)'), to_regprocedure('public.competition_save(uuid,integer,jsonb,boolean)'),
+          to_regprocedure('public.competition_invites_set(uuid,integer,uuid[])'), to_regprocedure('public.competition_publish(uuid,integer,text)'),
+          to_regprocedure('public.competition_cancel(uuid,integer,text)'), to_regprocedure('public.competition_delete_draft(uuid)'),
+          to_regprocedure('public.my_competition_invitations()'), to_regprocedure('public.competition_answer(uuid,uuid,text,text,integer)'))
+        and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute')
+        and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute')) = 11
+    and (select count(*) from pg_proc p where p.pronamespace = to_regnamespace('public') and p.proname in ('competition_admin', 'competition_has_family', 'competition_facts',
+          'competition_answer_state', 'competition_log_add', 'competition_lock', 'competition_tournament_guard', 'competition_tournament_changed')
+        and p.proconfig = array['search_path=""']
+        and not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r where has_function_privilege(r, p.oid, 'execute'))) = 8
+    and (select count(*) from pg_trigger t where t.tgrelid = to_regclass('public.tournaments') and t.tgenabled = 'O'
+      and ((t.tgname = 'competition_tournament_guard' and t.tgfoid = to_regprocedure('public.competition_tournament_guard()'))
+        or (t.tgname = 'competition_tournament_changed' and t.tgfoid = to_regprocedure('public.competition_tournament_changed()')))) = 2
+  ), false)),
   ('0477_group_plays_matches', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'groups'
     and column_name = 'plays_matches' and data_type = 'boolean' and is_nullable = 'YES' and column_default is null)),
   -- 0480: гостевая веб-заявка на сбор (#1223)
@@ -2229,6 +2253,11 @@ overrides(migration, status) as (
   union all select '0365_guardian_coverage', case
     when coalesce((select applied from m where migration = '0365_guardian_coverage'), false) then 'APPLIED'
     when exists (select from pg_catalog.pg_proc where pronamespace = 'public'::pg_catalog.regnamespace and proname = 'guardian_coverage') then 'UNKNOWN'
+    else 'NOT_APPLIED' end
+  union all select '0478_competition_invitations', case
+    when coalesce((select applied from m where migration = '0478_competition_invitations'), false) then 'APPLIED'
+    when to_regclass('public.competitions') is not null or to_regclass('public.competition_invites') is not null
+      or exists (select 1 from pg_proc p where p.pronamespace = to_regnamespace('public') and p.proname in ('competition_save', 'competition_answer', 'competition_tournament_guard')) then 'UNKNOWN'
     else 'NOT_APPLIED' end
   union all select '0480_camp_guest_web', case
     when coalesce((select applied from m where migration = '0480_camp_guest_web'), false) then 'APPLIED'
