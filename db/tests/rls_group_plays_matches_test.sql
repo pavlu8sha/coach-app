@@ -45,10 +45,10 @@ reset role;
 select pg_temp.act(13);
 select is((select count(plays_matches)::int from groups where id = pg_temp.uid(31)), 0, '4: чужой клуб признак не видит');
 reset role;
-grant select on groups to anon; -- как привилегии по умолчанию Supabase: закрывать должна RLS
+grant select on groups to anon; -- как привилегии по умолчанию Supabase: отказ и тогда
 do $$ begin perform set_config('request.jwt.claims', '{"role":"anon"}', true); end $$;
 set local role anon;
-select is((select count(*)::int from groups where id = pg_temp.uid(31)), 0, '4: гость группу не видит');
+select throws_ok($$select plays_matches from groups$$, '42501', null, '4: гость группы не читает');
 select throws_ok($$insert into groups (club_id, name, plays_matches) values (pg_temp.uid(1), 'x', true)$$, '42501', null, '4: гость не пишет');
 reset role;
 
