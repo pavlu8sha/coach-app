@@ -1185,6 +1185,27 @@ it('held match payment across same-player report refresh keeps the same request 
     for (const gone of ['Сборы', 'Экипировка', 'Индивидуальные', 'Дополнительные']) expect(screen.queryByRole('button', { name: gone })).not.toBeInTheDocument();
   });
 
+  it('К4: «Сменить» оставляет прежнее имя и список, крестик стирает их, способ оплаты и день остаются', async () => {
+    Element.prototype.scrollIntoView = () => {}; // фокус поля прокручивает к нему, в jsdom прокрутки нет
+    seedFees();
+    await openPlayer();
+    const dayInput = document.querySelector('input[type="date"]') as HTMLInputElement;
+    fireEvent.change(dayInput, { target: { value: '2026-10-10' } });
+    fireEvent.click(within(screen.getByRole('group', { name: 'Способ оплаты' })).getAllByRole('button')[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Сменить' }));
+    const input = screen.getByLabelText(/^Игрок/) as HTMLInputElement;
+    expect(input.value).not.toBe('');
+    await screen.findByRole('button', { name: /Иванов Петр/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Очистить поиск' }));
+    expect(input.value).toBe('');
+    expect(input).toHaveFocus();
+    expect(screen.queryByRole('button', { name: /Иванов Петр/ })).not.toBeInTheDocument();
+    expect((document.querySelector('input[type="date"]') as HTMLInputElement).value).toBe('2026-10-10');
+    fireEvent.change(input, { target: { value: 'Иванов' } });
+    fireEvent.click(await screen.findByRole('button', { name: /Иванов Петр/ }));
+    expect(within(screen.getByRole('group', { name: 'Способ оплаты' })).getAllByRole('button')[0]).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('сбой чтения взносов не ломает остальные разделы, но показывает, что данные неполные (#692)', async () => {
     seedFees();
     fake.db.equipment_orders = [{ id: 'o1', player_id: 'p1', ordered_on: '2026-09-10', total: 160, paid: 60, equipment_order_lines: [{ kit: 'Форма' }] }];

@@ -422,7 +422,7 @@ describe('Экран «Поступления»: разрезы (PR-D)', () => {
     expect(screen.getByText(/группы абонемента того месяца, за который платят/)).toHaveTextContent('на момент приема платежа');
     expect(screen.getByText(/группы абонемента того месяца/)).toHaveTextContent('При оплате вперед, пока абонемента нет, берется текущая группа игрока');
     expect(screen.queryByText(/по текущей группе игрока/)).toBeNull();
-    expect(screen.getByText(/без сохраненной группы абонемента/)).toHaveTextContent('взносы за турниры');
+    expect(screen.getByText(/без сохраненной группы абонемента/)).toHaveTextContent('старые записи на матчи, турниры, мероприятия');
     expect(screen.getByText(/без сохраненной группы абонемента/)).toHaveTextContent('записи ребенка без группы');
   });
   it('#1572: пояснения филиала абонемента и неопределенного филиала на EN и KA по правилу месяца абонемента', async () => {
@@ -433,7 +433,7 @@ describe('Экран «Поступления»: разрезы (PR-D)', () => {
       open();
       await screen.findByText(/subscription group for the month being paid/);
       expect(screen.queryByText(/current branch/)).toBeNull();
-      expect(screen.getByText(/no saved subscription group/)).toHaveTextContent('tournament fees');
+      expect(screen.getByText(/no saved subscription group/)).toHaveTextContent('older match, tournament, event');
     } finally { setLangForTests('ru'); }
   });
   it('#1572: пояснения на грузинском', async () => {
