@@ -1,39 +1,36 @@
 {
   "contracts": {
-    "public.player_manual_telegram_contact(uuid,text,text,boolean,text)": {
-      "roles": ["authenticated"],
-      "test": "rls_manual_parent_telegram_test.sql",
-      "concurrency": "concurrency_manual_parent_telegram.sh"
+    "public.eq_product_list()": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_equipment_product_photo_test.sql"
     },
-    "public.player_manual_telegram": {
-      "test": "rls_manual_parent_telegram_test.sql"
+    "public.eq_product_photos_get(uuid[])": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_equipment_product_photo_test.sql"
     },
-    "public.player_manual_telegram_source": {
-      "test": "rls_manual_parent_telegram_test.sql"
+    "public.eq_product_photo_set(uuid,text)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_equipment_product_photo_test.sql",
+      "concurrency": "concurrency_equipment_product_photo.sh"
     },
-    "public.users": {
-      "test": "rls_manual_parent_telegram_test.sql"
+    "public.eq_product_photo_remove(uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_equipment_product_photo_test.sql",
+      "concurrency": "concurrency_equipment_product_photo.sh"
     },
-    "public.players": {
-      "test": "rls_manual_parent_telegram_test.sql"
+    "public.equipment_product_photos": {
+      "test": "rls_equipment_product_photo_test.sql"
     },
-    "public.player_guardians": {
-      "test": "rls_manual_parent_telegram_test.sql"
-    },
-    "public.parental_consents": {
-      "test": "rls_manual_parent_telegram_test.sql"
-    },
-    "public.club_settings": {
-      "test": "rls_manual_parent_telegram_test.sql"
-    },
-    "public.consent_test_parents": {
-      "test": "rls_manual_parent_telegram_test.sql"
-    },
-    "public.consent_versions": {
-      "test": "rls_manual_parent_telegram_test.sql"
-    },
-    "public.consent_doc_versions": {
-      "test": "rls_manual_parent_telegram_test.sql"
+    "public.equipment_catalog": {
+      "test": "equipment_product_identity_test.sql"
     }
   },
   "exceptions": []
