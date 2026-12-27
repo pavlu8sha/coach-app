@@ -1,17 +1,20 @@
 import { ConfirmSheet } from '../ui/ConfirmSheet';
 import { tr } from '../i18n';
 import { currentClubContent } from '../lib/clubProfile';
-import { equipmentPhotoKey } from './ParentEquipmentCatalog';
+import { equipmentPhotoKey, ProductThumbnail } from './ParentEquipmentCatalog';
+import type {ProductPhotoMap} from './useEquipmentProductPhotos';
+import {defaultPhoto} from '../lib/photos';
 import OrderLinePhoto from './OrderLinePhoto';
 import type { ExtraKid, FormLine } from './ParentOrderForm';
 
 /** Read-only review of the existing form. There is no price/discount calculation here. */
-export default function ParentOrderReview({ childrenOrders, amountOf, amountByOrder, total, confirmDisabled, onBack, onConfirm }: {
+export default function ParentOrderReview({ childrenOrders, amountOf, amountByOrder, total, confirmDisabled, onBack, onConfirm, productPhotos }: {
   childrenOrders: (ExtraKid & { name: string })[];
   amountOf: (line: FormLine) => string;
   amountByOrder: (lines: FormLine[]) => string;
   total: string;
   confirmDisabled: boolean;
+  productPhotos?:ProductPhotoMap;
   onBack: () => void;
   onConfirm: () => void;
 }) {
@@ -26,7 +29,7 @@ export default function ParentOrderReview({ childrenOrders, amountOf, amountByOr
             {x.lines.map((l, i) => {
               const photoKey = ownProducts ? equipmentPhotoKey(l.kit) : undefined;
               return <li key={i}>
-                <OrderLinePhoto key={photoKey ?? ''} photoKey={photoKey} />
+                {productPhotos?.get(l.kit)?.src?<ProductThumbnail key={productPhotos.get(l.kit)?.photo_version??''} photo={productPhotos.get(l.kit)} fallback={photoKey?defaultPhoto(photoKey):undefined} size={56}/>:<OrderLinePhoto key={photoKey ?? ''} photoKey={photoKey} />}
                 <div style={{ minWidth: 0 }}>
                   <b>{tr(l.kit)}</b>
                   <div className="ks-muted">
