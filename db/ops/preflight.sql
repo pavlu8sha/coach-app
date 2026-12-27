@@ -1966,6 +1966,14 @@ with m(migration, applied) as (values
           and (t.tgqual is not null)=e.qualified)
     )
   ),false)),
+  ('0469_tournament_fee_branch_snapshot', coalesce((
+    select p.prosecdef and p.proconfig = array['search_path=""'] and position('branch_snap_at' in p.prosrc) > 0
+        and exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.tournament_fees') and t.tgname = 'tournament_fees_branch_snap'
+          and t.tgfoid = to_regprocedure('public.tournament_fee_branch_snap()') and t.tgenabled = 'O' and not t.tgisinternal)
+        and exists (select 1 from pg_proc f where f.oid = to_regprocedure('owner_private.income_dims(uuid[],date,date)') and position('tfee.branch_snap_at' in f.prosrc) > 0)
+        and not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r where has_function_privilege(r, p.oid, 'execute'))
+      from pg_proc p where p.oid = to_regprocedure('public.tournament_fee_branch_snap()')
+  ), false)),
   ('0468_training_branch_snapshot', coalesce((
     select p.prosecdef and p.proconfig = array['search_path=""'] and position('branch_snap_at' in p.prosrc) > 0
         and (select count(*) = 2 from pg_trigger t where t.tgname in ('extra_bookings_branch_snap', 'individual_bookings_branch_snap')
