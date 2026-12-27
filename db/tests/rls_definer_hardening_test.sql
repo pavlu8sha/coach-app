@@ -73,6 +73,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         ('public.service_waive_state(text,uuid[],boolean,boolean)'),
         -- 0453: подтвержденный статус только уже доступных семье начислений.
         ('public.parent_debt_status()'),
+        -- 0433: тот же административный снимок плюс признак доступа ребёнка.
+        ('public.player_access_coverage()'),
         ('public.guardian_coverage()'),
         -- 0471 (#699): ручной контакт родителя; только администратор клуба игрока, без аккаунта и чужому клубу отказ 42501.
         ('public.player_manual_telegram_contact(uuid,text,text,boolean,text)')) t(signature) where to_regprocedure(t.signature) = p.oid)

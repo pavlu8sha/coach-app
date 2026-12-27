@@ -617,6 +617,8 @@ preflight_partial "без 0405 и 0472" '0405_equipment_product_identity|0472_eq
 # 0473 (#1308, снимок филиала у разовых посещений): без нее строка NOT_APPLIED, preflight не падает.
 preflight_partial "без 0473" '0473_visit_branch_snapshot' 0473_visit_branch_snapshot
 preflight_partial "без 0365" '0365_guardian_coverage' 0365_guardian_coverage
+# 0433 (#1362, доступ ребенка в отчете о привязках): без нее строка NOT_APPLIED, preflight не падает.
+preflight_partial "без 0433" '0433_player_access_coverage' 0433_player_access_coverage
 # 0369 (#893, отмененные матчи вне сводки): на базе без нее строка 0369 дает NOT_APPLIED, preflight не падает.
 preflight_partial "без 0369" '0369_match_stats_not_cancelled' 0369_match_stats_not_cancelled
 # 0358 (#887, время сервера для «матч начался»): на базе без нее строка 0358 дает NOT_APPLIED, preflight не падает.
@@ -1758,6 +1760,18 @@ for x461 in 0463_player_testing:rollback-0463-player-testing:rls_player_testing 
   else echo "${out461:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback ${m461%%_*} не отработал ($(st461 "$m461"))"; fail=1; fi
   $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f "db/ops/$r461.sql" >/dev/null 2>&1 || { echo "not ok - rollback ${m461%%_*} перед остальными"; fail=1; }
 done
+# Откат 0433 (#1362, доступ ребенка в отчете о привязках): снимается только новая функция, 0365 остается APPLIED; повторное применение и тест проходят.
+st433() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
+echo "== rollback 0433 (db/ops/rollback-0433-player-access-coverage.sql)"
+if [ "$(st433 0433_player_access_coverage)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0433-player-access-coverage.sql >/dev/null 2>&1 \
+   && [ "$(st433 0433_player_access_coverage)" = NOT_APPLIED ] && [ "$(st433 0365_guardian_coverage)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0433_player_access_coverage.sql >/dev/null 2>&1 \
+   && [ "$(st433 0433_player_access_coverage)" = APPLIED ] \
+   && out433=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/player_access_coverage_test.sql 2>&1) \
+   && ! printf '%s\n' "$out433" | grep -q '^not ok' && printf '%s\n' "$out433" | grep -q '^ok'; then
+  echo "ok - rollback 0433 снял player_access_coverage, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
+else echo "${out433:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0433 не отработал (0433=$(st433 0433_player_access_coverage))"; fail=1; fi
 # Откат 0477 (#1008, участие группы в матчах): при заданном признаке отказывает и ничего не меняет; без признаков удаляет колонку;
 # повторное применение (дважды) дает APPLIED и тест проходит. Затем 0477 снимается перед остальными откатами.
 st477() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
