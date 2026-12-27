@@ -4,7 +4,7 @@ set -euo pipefail
 source scripts/lib/local-db-guard.sh
 local_db_guard "${PSQL:-psql}" || exit 2
 [[ ${DB_NAME:-} =~ ^[a-zA-Z0-9_]+$ ]] || exit 2
-q() { "${PSQL:-psql}" -XqAt -v ON_ERROR_STOP=1 -d "${DB_NAME:?}" "$@"; }
+q() { ${PSQL:-psql} -XqAt -v ON_ERROR_STOP=1 -d "${DB_NAME:?}" "$@"; }
 q -1 -f db/tests/fees_1429.sql
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
