@@ -1910,6 +1910,8 @@ with m(migration, applied) as (values
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
   )),
+  ('0477_group_plays_matches', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'groups'
+    and column_name = 'plays_matches' and data_type = 'boolean' and is_nullable = 'YES' and column_default is null)),
   ('0470_event_create_copy_roster', coalesce((
     select p.prosecdef and p.proconfig = array['search_path=public'] and p.prosrc like '%select tid, f.player_id, due from tournament_fees f%'
         and p.prosrc like '%assert_my_club%' and p.prosrc like '%my_club()%' and p.prosrc like '%is_admin()%'

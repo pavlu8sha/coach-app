@@ -595,6 +595,8 @@ preflight_partial "без 0467" '0467_order_branch_snapshot' 0467_order_branch_s
 preflight_partial "без 0468" '0468_training_branch_snapshot' 0468_training_branch_snapshot
 # 0469 (#1308, снимок филиала у взноса за турнир): без нее строка NOT_APPLIED, preflight не падает.
 preflight_partial "без 0469" '0469_tournament_fee_branch_snapshot' 0469_tournament_fee_branch_snapshot
+# 0477 (#1008, участие группы в матчах): без нее строка NOT_APPLIED, preflight не падает.
+preflight_partial "без 0477" '0477_group_plays_matches' 0477_group_plays_matches
 # 0470 (копия состава турнира): без нее строка NOT_APPLIED, preflight не падает.
 preflight_partial "без 0470" '0470_event_create_copy_roster' 0470_event_create_copy_roster
 preflight_partial "без 0365" '0365_guardian_coverage' 0365_guardian_coverage
@@ -1711,6 +1713,28 @@ for x461 in 0463_player_testing:rollback-0463-player-testing:rls_player_testing 
   else echo "${out461:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback ${m461%%_*} не отработал ($(st461 "$m461"))"; fail=1; fi
   $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f "db/ops/$r461.sql" >/dev/null 2>&1 || { echo "not ok - rollback ${m461%%_*} перед остальными"; fail=1; }
 done
+# Откат 0477 (#1008, участие группы в матчах): при заданном признаке отказывает и ничего не меняет; без признаков удаляет колонку;
+# повторное применение (дважды) дает APPLIED и тест проходит. Затем 0477 снимается перед остальными откатами.
+st477() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
+echo "== rollback 0477 (db/ops/rollback-0477-group-plays-matches.sql)"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -c "insert into clubs (id, name) values ('04770000-0000-0000-0000-0000000000ff', 'Откат 0477')" \
+  -c "insert into groups (id, club_id, name, plays_matches) values ('04770000-0000-0000-0000-0000000000fe', '04770000-0000-0000-0000-0000000000ff', 'U9-A', true)" || fail=1
+if err477=$($PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0477-group-plays-matches.sql 2>&1); then echo "not ok - rollback 0477 удалил заданные признаки"; fail=1
+elif [[ "$err477" == *"признак задан у"* ]] \
+  && [ "$($PSQL -q -At -d "$DB" -c "select plays_matches from groups where id = '04770000-0000-0000-0000-0000000000fe'")" = t ]; then echo "ok - rollback 0477 отказывает, пока признаки заданы"
+else echo "$err477"; echo "not ok - rollback 0477: неожиданный отказ"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -c "delete from groups where id = '04770000-0000-0000-0000-0000000000fe'" -c "delete from clubs where id = '04770000-0000-0000-0000-0000000000ff'" || fail=1
+if [ "$(st477 0477_group_plays_matches)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0477-group-plays-matches.sql >/dev/null 2>&1 \
+   && [ "$(st477 0477_group_plays_matches)" = NOT_APPLIED ] && [ "$(st477 0349_group_has_subscription)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0477_group_plays_matches.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0477_group_plays_matches.sql >/dev/null 2>&1 \
+   && [ "$(st477 0477_group_plays_matches)" = APPLIED ] \
+   && out477=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_group_plays_matches_test.sql 2>&1) \
+   && ! printf '%s\n' "$out477" | grep -q '^not ok' && printf '%s\n' "$out477" | grep -q '^ok'; then
+  echo "ok - rollback 0477 удалил признак, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
+else echo "${out477:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0477 не отработал (0477=$(st477 0477_group_plays_matches))"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0477-group-plays-matches.sql >/dev/null 2>&1 || { echo "not ok - rollback 0477 перед остальными"; fail=1; }
 # Откат 0470 (копия состава турнира): event_create как в 0377; 0469 остается APPLIED; повторное применение и тест проходят. Затем 0470 снимается перед остальными откатами.
 st470() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
 echo "== rollback 0470 (db/ops/rollback-0470-event-create-copy-roster.sql)"
