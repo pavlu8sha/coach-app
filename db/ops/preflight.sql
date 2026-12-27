@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0470 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0473 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1910,6 +1910,16 @@ with m(migration, applied) as (values
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
   )),
+  ('0473_visit_branch_snapshot', coalesce((
+    select p.prosecdef and p.proconfig = array['search_path=""'] and position('player_group_history' in p.prosrc) > 0
+        and (select count(*) = 2 from pg_trigger t where t.tgname in ('session_guests_branch_snap', 'own_visits_branch_snap')
+          and t.tgrelid in (to_regclass('public.session_guests'), to_regclass('public.own_visits'))
+          and t.tgfoid = to_regprocedure('public.visit_branch_snap()') and t.tgenabled = 'O' and not t.tgisinternal)
+        and exists (select 1 from pg_proc f where f.oid = to_regprocedure('owner_private.income_dims(uuid[],date,date)')
+          and position('vis.branch_snap_at' in f.prosrc) > 0 and position('ov.branch_snap_at' in f.prosrc) > 0)
+        and not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r where has_function_privilege(r, p.oid, 'execute'))
+      from pg_proc p where p.oid = to_regprocedure('public.visit_branch_snap()')
+  ), false)),
   ('0470_event_create_copy_roster', coalesce((
     select p.prosecdef and p.proconfig = array['search_path=public'] and p.prosrc like '%select tid, f.player_id, due from tournament_fees f%'
         and p.prosrc like '%assert_my_club%' and p.prosrc like '%my_club()%' and p.prosrc like '%is_admin()%'
