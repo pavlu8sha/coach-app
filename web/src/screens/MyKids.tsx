@@ -38,6 +38,7 @@ export default function MyKids({ onBack }: { onBack: () => void }) {
   const [kids, setKids] = useState<Kid[] | null>(() => kidsMemory?.kids ?? null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const refreshKids = useCallback(() => setReload(n => n + 1), []);
   const nav = useNav();
   const policyOpen = useLinkPolicyOpen();
   const playerEntry = useSubEntry('mk.player');
@@ -196,7 +197,7 @@ export default function MyKids({ onBack }: { onBack: () => void }) {
         {msg && <p className="error">{msg}</p>}
       </HideWhen>
       <div style={{ height: 8 }} />
-      <Link onApproved={() => setReload(n => n + 1)} onOpenStatus={() => nav.push('mk.status')} />
+      <Link onApproved={refreshKids} onOpenStatus={() => nav.push('mk.status')} />
       {confirmDialog}
     </main>
   );
