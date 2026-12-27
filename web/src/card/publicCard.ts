@@ -5,6 +5,7 @@
 // Любой текст из базы выводится через textContent. Неизвестная, отключенная и устаревшая ссылка выглядят одинаково.
 
 import { CARD_THEMES, KICKSTART_BRAND, cardAlt, clubBrand, drawCard, seasonLabel, type CardModel, type CardTheme } from '../lib/playerCard';
+import { cutPhoto } from '../lib/photoCut';
 import { clubColorError } from '../ui/clubTheme';
 import { tbilisiToday } from '../lib/campAttention';
 
@@ -89,7 +90,9 @@ async function fetchColor(tok: string): Promise<string | null> {
 /** Фото ребенка (0389): сервер отдает его только если родитель включил фото. */
 async function fetchPhoto(tok: string): Promise<string | null> {
   const p = await fetchExtra(tok, 'public_card_photo', 6000);
-  return isPhoto(p) ? `data:image/jpeg;base64,${p}` : null;
+  if (!isPhoto(p)) return null;
+  const mask = await fetchExtra(tok, 'public_card_photo_mask', 2500); // родитель убрал фон (0449); без контура обычное фото
+  return (isPhoto(mask) ? await cutPhoto(p, mask) : null) ?? `data:image/jpeg;base64,${p}`;
 }
 
 function message(root: HTMLElement, title: string, text: string, retry?: () => void) {

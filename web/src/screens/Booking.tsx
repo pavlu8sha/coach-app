@@ -1,3 +1,4 @@
+import { currencySign } from '../lib/currency';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { coachError, errMsg } from '../lib/coach';
 import { isFormerChild, loadMyChildren } from '../lib/myChildren';
@@ -33,15 +34,15 @@ const err = (m: string) =>
   : coachError(m);
 const KIND_LABEL: Record<Kind, string> = { individual: tr('Индивидуальная'), goalkeeper: tr('Вратарская'), extra: tr('Дополнительная') };
 const clockOf = (iso: string) => iso.slice(11, 16);
-const gel = (n: number | string | null) => (n === null ? '' : `${Number(n)} ₾`);
+const gel = (n: number | string | null) => (n === null ? '' : `${Number(n)} ${currencySign()}`);
 const rowKey = (r: Row) => r.kind + ':' + r.session_id;
 const actionKey = (r: Row, k: Kid) => rowKey(r) + ':' + k.id;
 
-// booking_board возвращает местное время Тбилиси без часового пояса.
+// booking_board возвращает местное время клуба без часового пояса.
 function sessionDate(r: Row) {
-  const day = new Date(r.starts_at.slice(0, 10) + 'T12:00:00+04:00');
+  const day = new Date(r.starts_at.slice(0, 10) + 'T12:00:00Z');
   const label = (options: Intl.DateTimeFormatOptions) =>
-    day.toLocaleDateString(locale(), { ...options, timeZone: 'Asia/Tbilisi' });
+    day.toLocaleDateString(locale(), { ...options, timeZone: 'UTC' });
   const start = clockOf(r.starts_at);
   const timed = start && (r.kind !== 'extra' || start !== '00:00');
   const time = timed ? start + (r.ends_at ? '–' + clockOf(r.ends_at) : '') : '';
@@ -86,10 +87,12 @@ export default function Booking() {
       if (!live()) return;
       user.current = me ?? null;
       if (!me) return setError(errMsg({ message: 'not authenticated' })); // как сервер: без пользователя booking_board отвечает forbidden
-      let kidsNext: Kid[] | null = null;
-      let kidsErr: string | null = null;
-      let formerNext = false;
-      {
+      // После подтверждения пользователя четыре независимых чтения не ждут друг друга.
+      // Ошибки обрабатываем отдельно, но применяем успешную доску и состояние очереди разом.
+      const kidsRequest = (async () => {
+        let kidsNext: Kid[] | null = null;
+        let kidsErr: string | null = null;
+        let formerNext = false;
         try {
           const g = await loadMyChildren();
           if (g.error) kidsErr = errMsg(g.error);
@@ -99,8 +102,22 @@ export default function Booking() {
             formerNext = all.length > 0 && kidsNext.length === 0;
           }
         } catch (e) { kidsErr = errMsg(e); }
-      }
-      if (!live()) return;
+        return { kidsNext, kidsErr, formerNext };
+      })();
+      const infoRequest = (async () => {
+        try { const ip = await supabase.rpc('booking_info_pending'); return !ip.error && ip.data === true; }
+        catch { return false; }
+      })();
+      const waitsRequest = (async () => {
+        let waitsNext: Wait[] | null = null;
+        let waitsErr: string | null = null;
+        try {
+          const w = await supabase.rpc('waitlist_board');
+          if (w.error) waitsErr = errMsg(w.error);
+          else waitsNext = (w.data ?? []) as Wait[];
+        } catch (e) { waitsErr = errMsg(e); }
+        return { waitsNext, waitsErr };
+      })();
       let board: Row[];
       try {
         const r = await supabase.rpc('booking_board');
@@ -111,16 +128,7 @@ export default function Booking() {
         if (live()) setError(errMsg(e));
         return;
       }
-      let infoNext = false;
-      try { const ip = await supabase.rpc('booking_info_pending'); infoNext = !ip.error && ip.data === true; } catch { infoNext = false; }
-      if (!live()) return;
-      let waitsNext: Wait[] | null = null;
-      let waitsErr: string | null = null;
-      try {
-        const w = await supabase.rpc('waitlist_board');
-        if (w.error) waitsErr = errMsg(w.error);
-        else waitsNext = (w.data ?? []) as Wait[];
-      } catch (e) { waitsErr = errMsg(e); }
+      const [{ kidsNext, kidsErr, formerNext }, infoNext, { waitsNext, waitsErr }] = await Promise.all([kidsRequest, infoRequest, waitsRequest]);
       if (!live()) return;
       // все применяется разом: экран не показывает промежуточное «очереди нет»
       setKids(kidsNext); setKidsError(kidsErr); setFormerOnly(formerNext);

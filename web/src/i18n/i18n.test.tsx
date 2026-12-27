@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EN } from './en';
-import { lang, locale, relaunch, setLangForTests, tr, trn } from './index';
+import { KA } from './ka';
+import { monthForParents, monthYear, monthYearInText } from '../lib/monthYear';
+import { updatedLabel } from '../lib/paymentInfo';
+import { applyDocumentLang, lang, locale, relaunch, setLangForTests, tr, trn } from './index';
 
 // Условия приемки: docs/I18N_ACCEPTANCE.md
-const SOURCES = import.meta.glob(['../**/*.ts', '../**/*.tsx', '!../**/*.test.ts', '!../**/*.test.tsx', '!./en.ts', '!./index.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const SOURCES = import.meta.glob(['../**/*.ts', '../**/*.tsx', '!../**/*.test.ts', '!../**/*.test.tsx', '!./en.ts', '!./ka.ts', '!./index.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
 /** Ключи tr() из исходников: русский текст как он записан в кавычках. */
 const keysIn = (src: string) => [...src.matchAll(/\btr\('((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\'/g, "'").replace(/\\u00a0/g, ' ').replace(/\\\\/g, '\\'));
@@ -32,6 +35,8 @@ describe('язык интерфейса', () => {
     expect(lang()).toBe('en');
     expect(tr('Расписание')).toBe('Schedule');
     setTelegramLang('ka');
+    expect(lang()).toBe('ka');
+    setTelegramLang('de');
     expect(lang()).toBe('en');
     setTelegramLang('ru');
     expect(lang()).toBe('ru');
@@ -65,6 +70,37 @@ describe('язык интерфейса', () => {
   });
 });
 
+describe('грузинский язык', () => {
+  it('Я24: ?lang=ka включает грузинский: перевод из ka.ts, без перевода — английский, без английского — русский', () => {
+    window.history.replaceState(null, '', '/?lang=ka');
+    expect(lang()).toBe('ka');
+    expect(tr('Расписание')).toBe(KA['Расписание']);
+    expect(tr('Расписание')).toMatch(/[\u10D0-\u10FF]/);
+    expect(tr('Мест: {left}', { left: 3 })).toBe(KA['Мест: {left}'].replace('{left}', '3'));
+    expect(tr('Строка без перевода {n}', { n: 1 })).toBe('Строка без перевода 1');
+    expect(locale()).toBe('ka-GE');
+    window.history.replaceState(null, '', '/');
+    expect(lang()).toBe('ka');
+  });
+
+  it('Я25: число со словом по-грузински всегда в единственном числе, без грузинского слова — английское', () => {
+    setLangForTests('ka');
+    expect([1, 2, 5].map(n => trn(n, ['игрок', 'игрока', 'игроков'], ['player', 'players'], 'მოთამაშე'))).toEqual(['მოთამაშე', 'მოთამაშე', 'მოთამაშე']);
+    expect([1, 2].map(n => trn(n, ['матч', 'матча', 'матчей'], ['match', 'matches']))).toEqual(['match', 'matches']);
+  });
+
+  it('Я26: переключатель предлагает три языка, выбор грузинского запоминается', async () => {
+    const { render, screen, fireEvent, within } = await import('@testing-library/react');
+    const { default: LangSwitch } = await import('../ui/LangSwitch');
+    const open = vi.fn();
+    render(<LangSwitch open={open} />);
+    expect(within(screen.getByRole('group')).getAllByRole('button').map(t => t.textContent)).toEqual(['Русский', 'English', 'ქართული']);
+    fireEvent.click(screen.getByRole('button', { name: 'ქართული' }));
+    expect(window.localStorage.getItem('ks.lang')).toBe('ka');
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('словарь: страж', () => {
   it('Я6: у каждой строки tr() в приложении есть английский перевод', () => {
     const missing = Object.entries(SOURCES).flatMap(([path, src]) => keysIn(src).filter(k => !(k in EN)).map(k => `${path}: ${k}`));
@@ -75,6 +111,17 @@ describe('словарь: страж', () => {
     const bad = Object.entries(EN).filter(([ru, en]) => {
       const ph = (s: string) => [...s.matchAll(/\{\w+\}/g)].map(m => m[0]).sort().join();
       return !en.trim() || /[\u0400-\u04FF]/.test(en) || ph(ru) !== ph(en) || /^\s/.test(ru) !== /^\s/.test(en) || /\s$/.test(ru) !== /\s$/.test(en);
+    });
+    expect(bad).toEqual([]);
+  });
+
+  it('Я27: у каждой строки английского словаря есть грузинская, с теми же подстановками и пробелами по краям', () => {
+    expect(Object.keys(EN).filter(k => !(k in KA))).toEqual([]);
+    expect(Object.keys(KA).filter(k => !(k in EN))).toEqual([]);
+    // «или» в подсказке скидки остается русским: так это слово набирается в поле (equipmentDiscount.ts)
+    const bad = Object.entries(KA).filter(([ru, ka]) => {
+      const ph = (s: string) => [...s.matchAll(/\{\w+\}/g)].map(m => m[0]).sort().join();
+      return !ka.trim() || /[\u0400-\u04FF]/.test(ka.replace(/«или»/g, '')) || ph(ru) !== ph(ka) || /^\s/.test(ru) !== /^\s/.test(ka) || /\s$/.test(ru) !== /\s$/.test(ka);
     });
     expect(bad).toEqual([]);
   });
@@ -103,7 +150,7 @@ describe('экран на английском', () => {
     expect(plural(5)).toBe('баллов');
   });
   it('Я10: переключатель языка запоминает выбор на устройстве, перезапускает экран по адресу без ?lang', async () => {
-    const { render, screen, fireEvent } = await import('@testing-library/react');
+    const { render, screen, fireEvent, within } = await import('@testing-library/react');
     const { default: LangSwitch } = await import('../ui/LangSwitch');
     setLangForTests(null);
     window.localStorage.removeItem('ks.lang');
@@ -134,14 +181,14 @@ describe('экран на английском', () => {
     expect(replaceState).toHaveBeenCalledWith(null, '', same);
     expect(reload).toHaveBeenCalledTimes(1);
     expect(assign).not.toHaveBeenCalled(); // replace на тот же адрес с # страницу не перезагружает
-    const { render, screen, fireEvent } = await import('@testing-library/react');
+    const { render, screen, fireEvent, within } = await import('@testing-library/react');
     const { default: LangSwitch } = await import('../ui/LangSwitch');
     render(<LangSwitch open={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'English' }));
     expect(screen.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
   });
   it('Я16: карточка игрока у родителя (вид, фото, публичная ссылка, оборот) без русского текста вне tr()', async () => {
-    const files = ['../screens/PlayerCardImage.tsx', '../screens/PlayerCardLink.tsx', '../screens/CardBackView.tsx', '../lib/photoPrepare.ts'];
+    const files = ['../screens/PlayerCardImage.tsx', '../screens/PlayerCardLink.tsx', '../screens/CardBackView.tsx', '../screens/PhotoFrame.tsx', '../lib/photoPrepare.ts', '../lib/cutoutMask.ts'];
     for (const f of files) {
       const src = SOURCES[f];
       expect(src, f).toBeTruthy();
@@ -310,9 +357,9 @@ describe('экран на английском', () => {
     const csv = equipmentCsv([{ id: '1', ordered_on: '2026-12-01', number: null, location: null, players: { full_name: 'A B' }, equipment_order_lines: [{ kit: 'x', size: null, quantity: 1 }] }], '');
     expect(csv.split('\r\n')[0]).toBe('\ufeffдата заказа;номер;игрок;группа;локация;вещь;размер;количество;id заказа');
   });
-  it('Я11: у тренера переключатель языка стоит на вкладке «Группа»', async () => {
-    const { default: GroupSrc } = await import('../screens/Group?raw');
-    expect(GroupSrc).toMatch(/\{notify && <LangSwitch \/>\}/);
+  it('Я11: у тренера переключатель языка стоит в «Мой профиль»', async () => {
+    const { default: ProfileSrc } = await import('../screens/CoachProfile?raw');
+    expect(ProfileSrc).toMatch(/<LangSwitch \/>/);
   });
 
   it('Я12: у администратора переключатель языка стоит в «Еще»', async () => {
@@ -340,5 +387,41 @@ describe('экран на английском', () => {
       expect(new Set(labels).size).toBe(labels.length);
     }
     expect(tr('Отметки')).not.toBe(tr('Посещаемость'));
+  });
+});
+
+describe('#1495: даты и формы слов на языке приложения', () => {
+  it('у каждого trn() есть грузинское слово', () => {
+    const miss: string[] = [];
+    for (const [file, src] of Object.entries(SOURCES)) {
+      for (const m of src.matchAll(/\btrn\(/g)) {
+        let depth = 0;
+        let i = m.index + 3;
+        do { if ('(['.includes(src[i])) depth++; else if (')]'.includes(src[i])) depth--; i++; } while (depth > 0 && i < src.length);
+        const call = src.slice(m.index, i);
+        if (!/[\u10d0-\u10ff]/.test(call)) miss.push(`${file}: ${call}`);
+      }
+    }
+    expect(miss).toEqual([]);
+  });
+  it('месяц и год: русский, английский, грузинский без чужих заглавных; текст родителям всегда русский', () => {
+    for (const [l, name, inText] of [['ru', 'Декабрь 2026 г.', 'декабрь 2026 г.'], ['en', 'December 2026', 'December 2026']] as const) {
+      setLangForTests(l);
+      expect(monthYear('2026-12-01')).toBe(name);
+      expect(monthYearInText('2026-12')).toBe(inText);
+      expect(monthForParents('2026-12-01')).toBe('декабрь');
+    }
+    setLangForTests('ka');
+    expect(monthYear('2026-12-01')).toMatch(/^დეკემბერი,? 2026$/);
+    expect(monthYearInText('2026-12-01')).toMatch(/^დეკემბერი,? 2026$/);
+    expect(monthForParents('2026-12-01')).toBe('декабрь');
+    expect(updatedLabel('2026-11-02')).not.toMatch(/[а-я]/i);
+  });
+  it('lang у страницы совпадает с выбранным языком', () => {
+    for (const l of ['ka', 'en', 'ru'] as const) {
+      setLangForTests(l);
+      applyDocumentLang();
+      expect(document.documentElement.lang).toBe(l);
+    }
   });
 });

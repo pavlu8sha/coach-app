@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { tr } from '../i18n';
+import { botLink, SHARED_BOT } from '../lib/clubProfile';
+import { sharedBotAddress } from '../lib/sharedBotAddress';
 
 // Подключение происходит в боте клуба. Страница без входа и без данных из базы: без имени бота кнопки нет
 // (раньше вела в чат администратора Kickstart, #1236 Э4: чужие контакты не подставляются).
@@ -24,19 +26,21 @@ const BENEFITS = [
 
 // Страница для тех, кто открыл приложение без входа. Данных из базы здесь нет.
 export default function Welcome({ onLogin }: { onLogin?: () => void }) {
-  const CONNECT_URL = connectUrl();
+  // Общий бот клубов (?app=clubs): без имени и эмблемы KicksApp; вход из браузера есть только у бота Kickstart
+  const clubs = sharedBotAddress();
+  const CONNECT_URL = clubs ? botLink(SHARED_BOT) : connectUrl();
   return (
     <main className="page">
       <section className="ks-hero">
-        <img src="/icon-192.png" alt="" width="72" height="72" />
-        <h1>KicksApp</h1>
+        {!clubs && <img src="/icon-192.png" alt="" width="72" height="72" />}
+        <h1>{clubs ? 'MyFCApp' : 'KicksApp'}</h1>
         <p>{tr('Футбольная жизнь вашего ребенка в одном месте')}</p>
         {CONNECT_URL && (
           <a className="ks-btn" href={CONNECT_URL} target="_blank" rel="noreferrer">
             {tr('Подключиться к школе')}
           </a>
         )}
-        {onLogin && (
+        {onLogin && !clubs && (
           <p className="ks-login">
             {tr('Уже есть аккаунт?')}{' '}
             <button type="button" className="link-btn" onClick={onLogin}>

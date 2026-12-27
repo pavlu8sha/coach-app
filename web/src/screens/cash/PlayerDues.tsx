@@ -10,7 +10,7 @@ import { loadDues, dueSubtotal, dayOf, SECTIONS, type Due, type Pl } from '../..
 import { EmptyState } from '../../ui/components';
 import { BackNav } from '../../ui/nav';
 import { Failure, Loading } from '../Message';
-import { gel } from '../MonthPayments';
+import { formatGroupedClubAmount as gel } from '../../lib/currency';
 import { tr } from '../../i18n';
 import { DueCard } from './DueCard';
 

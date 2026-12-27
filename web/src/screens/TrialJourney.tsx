@@ -1,3 +1,4 @@
+import { clubCity, clubDay, intlZone } from '../lib/clubTime';
 import { type ReactNode, useEffect, useState } from 'react';
 import { lang, tr } from '../i18n';
 import { ClubLink } from '../ui/ClubLinks';
@@ -40,7 +41,7 @@ const errorText = (e: unknown) => userError(e, m =>
   : genericKnown(m));
 
 type Option = { id: string; name: string };
-const day = (d: Date) => d.toLocaleDateString('sv-SE', { timeZone: 'Asia/Tbilisi' });
+const day = (d: Date) => clubDay(d);
 
 export function TrialJourney({ row, admin = false, compact = false, contactAction, reload }: { row: Trial; admin?: boolean; compact?: boolean; contactAction?: ReactNode; reload: () => void }) {
   const nav = useNav();
@@ -115,7 +116,7 @@ export function TrialJourney({ row, admin = false, compact = false, contactActio
         <option value="">{tr('Выберите группу')}</option>
         {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
       </select></label>
-      <label className="field">{tr('Дата и время в Тбилиси')}<input type="datetime-local" value={time} onChange={e => setTime(e.target.value)} /></label>
+      <label className="field">{tr('Дата и время ({city})', { city: clubCity() })}<input type="datetime-local" value={time} onChange={e => setTime(e.target.value)} /></label>
       <ExpandableTextarea label={tr('Адрес и что взять с собой')} rows={3} maxLength={300} value={instructions} onChange={setInstructions} />
       <small>{tr('Проверьте наличие места. Новое приглашение заменит прежнее.')}</small>
       {button(tr('Отправить приглашение'), 'invite', { group, time, instructions }, !group || !time || !instructions.trim())}
@@ -133,7 +134,7 @@ export function TrialJourney({ row, admin = false, compact = false, contactActio
   return <div className="trial-flow">
     <strong>{stages[s]}</strong>
     {start && s !== 'closed' && s !== 'reschedule' && <>
-      <div>{row.group_name ?? groups.find(g => g.id === row.trial_group)?.name} · {start.toLocaleString(lang(), { timeZone: 'Asia/Tbilisi', dateStyle: 'medium', timeStyle: 'short' })} ({tr('Тбилиси')})</div>
+      <div>{row.group_name ?? groups.find(g => g.id === row.trial_group)?.name} · {start.toLocaleString(lang(), { timeZone: intlZone(), dateStyle: 'medium', timeStyle: 'short' })} ({clubCity()})</div>
       {['confirmed','offered'].includes(s) && <div>{row.instructions}</div>}
     </>}
     {manual && <p className="ks-muted">{tr('Свяжитесь с семьей вручную. Попросите взрослого войти в KicksApp и отправить новую заявку с согласием. Данные старой заявки не переносятся.')}</p>}

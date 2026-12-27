@@ -314,6 +314,23 @@ describe('Родитель: документы (условие 55)', () => {
   });
 });
 
+describe('Родитель: чат сбора (#989, Ч3 и Ч5)', () => {
+  it('записанный видит кнопку', async () => {
+    seed();
+    fake.rpc.camp_chat_get = () => 'https://t.me/+abc';
+    await openCamp();
+    expect(await screen.findByRole('link', { name: 'Перейти в чат сбора' })).toHaveAttribute('href', 'https://t.me/+abc');
+    expect(fake.rpcCalls('camp_chat_get')).toEqual([{ cid: 'c1' }]);
+  });
+  it('без записи ссылка даже не запрашивается', async () => {
+    seed();
+    await openCamp('Летний лагерь 2026');
+    await section('Иванов Петр');
+    expect(fake.rpcCalls('camp_chat_get')).toHaveLength(0);
+    expect(screen.queryByRole('link', { name: 'Перейти в чат сбора' })).toBeNull();
+  });
+});
+
 describe('Родитель: ошибки загрузки (условие 56)', () => {
   it('ошибка списка: текст и «Повторить»', async () => {
     seed();
@@ -554,5 +571,27 @@ describe('#788: состав семьи на экране сборов', () => {
     fake.rpc.my_children = healthy;
     fireEvent.click(screen.getByRole('button', { name: /Повторить/ }));
     expect(await screen.findByText('Зимний лагерь')).toBeInTheDocument();
+  });
+});
+
+describe('Родитель: первоначальная дата записи (#989)', () => {
+  it('показывает только сохраненную дату своей записи, не выводит дату оплаты как дату записи', async () => {
+    seed();
+    fake.db.camp_participants[0].registered_on = '2026-10-25';
+    fake.db.camp_participants[1].registered_on = '2026-09-01';
+    fake.db.camp_participants[2].registered_on = '2026-11-15';
+    await openCamp();
+    expect(within(await section('Иванов Петр')).getByText('запись 25.10.2026')).toBeInTheDocument();
+    expect(within(await section('Гость Маша')).getByText('запись 15.11.2026')).toBeInTheDocument();
+    expect(within(await section('Иванов Петр')).queryByText('запись 01.11.2026')).toBeNull();
+    expect(screen.queryByText('запись 01.09.2026')).toBeNull();
+    expect(within(await section('Иванова Аня')).queryByText(/^запись /)).toBeNull();
+  });
+
+  it('отсутствующая историческая дата не подменяется датой платежа', async () => {
+    seed();
+    fake.db.camp_participants[0].registered_on = null;
+    await openCamp();
+    expect(within(await section('Иванов Петр')).queryByText(/^запись /)).toBeNull();
   });
 });

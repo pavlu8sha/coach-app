@@ -1,0 +1,2 @@
+/* Long names stay readable inside request cards even without natural word breaks (#1472). */
+.ks-admin-request-name { overflow-wrap: anywhere; }

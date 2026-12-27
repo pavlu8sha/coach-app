@@ -1,45 +1,49 @@
 {
   "contracts": {
-    "public.group_save(uuid,text,text,boolean)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_club_owner_setup_test.sql",
-      "concurrency": "concurrency_club_owner_setup.sh"
+    "public.testing_groups()": {
+      "roles": ["authenticated"],
+      "test": "rls_player_testing_test.sql"
     },
-    "public.group_delete(uuid)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_club_owner_setup_test.sql",
-      "concurrency": "concurrency_club_owner_setup.sh"
+    "public.testing_catalog(uuid)": {
+      "roles": ["authenticated"],
+      "test": "rls_player_testing_test.sql"
     },
-    "public.club_access_set(uuid,boolean,text[])": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_club_owner_setup_test.sql",
-      "concurrency": "concurrency_club_owner_setup.sh"
+    "public.testing_sheet(uuid)": {
+      "roles": ["authenticated"],
+      "test": "rls_player_testing_test.sql"
     },
-    "public.group_admin_list()": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_club_owner_setup_test.sql"
+    "public.testing_history(uuid)": {
+      "roles": ["authenticated"],
+      "test": "rls_player_testing_test.sql"
     },
-    "public.club_access_list(text)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_club_owner_setup_test.sql"
+    "public.testing_create_definition(uuid,text,text,text)": {
+      "roles": ["authenticated"],
+      "test": "rls_player_testing_test.sql",
+      "concurrency": "concurrency_player_testing.sh"
     },
-    "public.club_admin_grant(text,bigint)": {
-      "roles": [
-        "service_role"
-      ],
-      "test": "rls_club_owner_setup_test.sql",
-      "concurrency": "concurrency_club_owner_setup.sh",
-      "legacy": true
+    "public.testing_open(uuid,uuid,date)": {
+      "roles": ["authenticated"],
+      "test": "rls_player_testing_test.sql",
+      "concurrency": "concurrency_player_testing.sh"
+    },
+    "public.testing_save(uuid,integer,jsonb)": {
+      "roles": ["authenticated"],
+      "test": "rls_player_testing_test.sql",
+      "concurrency": "concurrency_player_testing.sh"
+    },
+    "public.testing_publish(uuid,integer)": {
+      "roles": ["authenticated"],
+      "test": "rls_player_testing_test.sql",
+      "concurrency": "concurrency_player_testing.sh"
+    },
+    "public.testing_definitions": {
+      "test": "rls_player_testing_test.sql"
+    },
+    "public.testing_sheets": {
+      "test": "rls_player_testing_test.sql"
+    },
+    "public.testing_rows": {
+      "test": "rls_player_testing_test.sql"
     }
   },
   "exceptions": []

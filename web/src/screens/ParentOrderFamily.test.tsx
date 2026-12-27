@@ -19,6 +19,10 @@ function setup(kids = KIDS, orders: ParentOrder[] = []) {
 }
 const pick = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const openCreate = async () => { render(<ParentEquipment onBack={() => {}} />); fireEvent.click(await screen.findByRole('button', { name: 'Заказать экипировку' })); await screen.findByRole('form', { name: 'Новый заказ' }); };
+const confirmCreate = () => {
+  const review = screen.getByRole('dialog', { name: 'Подтверждение' });
+  fireEvent.click(within(review).getByRole('button', { name: 'Подтвердить' }));
+};
 const addKid = () => fireEvent.click(screen.getByRole('button', { name: 'Добавить еще ребенка' }));
 const fillFirst = () => { pick('Позиция 1', 'Игровая форма'); pick('Размер 1', 'M'); };
 const fillSecond = () => { pick('Боря: Позиция 1', 'Дождевик'); pick('Боря: Размер 1', 'L'); pick('Боря: Количество 1', '2'); };
@@ -31,6 +35,7 @@ describe('Э1. Один ребенок', () => {
     fillFirst();
     fake.rpc.eq_parent_create_order = () => ({ order_id: 'o1', location_missing: false, duplicate: false });
     fireEvent.click(screen.getByRole('button', { name: 'Оформить заказ' }));
+    confirmCreate();
     expect(await screen.findByText('Заказ оформлен')).toBeInTheDocument();
     expect(fake.rpcCalls('eq_parent_create_order')).toHaveLength(1);
     expect(fake.rpcCalls('eq_parent_create_batch')).toHaveLength(0);
@@ -53,6 +58,7 @@ describe('Э2–Э3. Несколько детей', () => {
     expect(screen.getByRole('form')).toHaveTextContent('370 ₾'); // 150 + 2 × 110
     fake.rpc.eq_parent_create_batch = () => ({ orders: [{ player_id: 'p1', order_id: 'o1' }, { player_id: 'p2', order_id: 'o2' }], duplicate: false });
     fireEvent.click(screen.getByRole('button', { name: 'Оформить заказ' }));
+    confirmCreate();
     expect(await screen.findByText('Заказы оформлены')).toBeInTheDocument();
     expect(fake.rpcCalls('eq_parent_create_order')).toHaveLength(0);
     const calls = fake.rpcCalls('eq_parent_create_batch');
@@ -77,6 +83,7 @@ describe('Э2–Э3. Несколько детей', () => {
     fillFirst();
     fake.rpc.eq_parent_create_order = () => ({ order_id: 'o1', location_missing: false, duplicate: false });
     fireEvent.click(screen.getByRole('button', { name: 'Оформить заказ' }));
+    confirmCreate();
     expect(await screen.findByText('Заказ оформлен')).toBeInTheDocument();
     expect(fake.rpcCalls('eq_parent_create_batch')).toHaveLength(0);
   });
@@ -87,10 +94,12 @@ describe('Э2–Э3. Несколько детей', () => {
     fillFirst(); addKid(); fillSecond();
     fake.rpc.eq_parent_create_batch = () => ({ error: { message: 'Failed to fetch' } });
     fireEvent.click(screen.getByRole('button', { name: 'Оформить заказ' }));
+    confirmCreate();
     expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось отправить, повторите');
     expect((screen.getByLabelText('Боря: Размер 1') as HTMLSelectElement).value).toBe('L');
     fake.rpc.eq_parent_create_batch = () => ({ orders: [], duplicate: true });
     fireEvent.click(screen.getByRole('button', { name: 'Оформить заказ' }));
+    confirmCreate();
     expect(await screen.findByText('Заказы оформлены')).toBeInTheDocument();
     const [a, b] = fake.rpcCalls('eq_parent_create_batch');
     expect(a.req).toBe(b.req);
@@ -123,9 +132,11 @@ describe('Э4–Э5. Проверка и ошибки', () => {
     fillFirst(); addKid(); fillSecond();
     fake.rpc.eq_parent_create_batch = () => ({ error: { message: 'duplicate player', code: '22023' } });
     fireEvent.click(screen.getByRole('button', { name: 'Оформить заказ' }));
+    confirmCreate();
     expect(await screen.findByRole('alert')).toHaveTextContent('Один ребенок указан в заказе дважды.');
     fake.rpc.eq_parent_create_batch = () => ({ error: { message: 'too many children', code: '22023' } });
     fireEvent.click(screen.getByRole('button', { name: 'Оформить заказ' }));
+    confirmCreate();
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('не больше 10 детей'));
   });
 });

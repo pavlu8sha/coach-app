@@ -1,3 +1,4 @@
+import { clubDay } from './clubTime';
 import { tr } from '../i18n';
 // Статусы игрока (#707, docs/PLAYER_LIFECYCLE_ACCEPTANCE.md): «Активный», «Пауза» (вернется) и «Бывший» (в базе inactive).
 // «Пробный» — открытая заявка на пробную (trials), а не статус игрока (решение Павла 17.12.2026).
@@ -64,7 +65,7 @@ export function wasActiveOn(currentStatus: string | undefined, log: StatusLogPoi
 }
 
 /**
- * Дата добавления игрока (день по Тбилиси, ГГГГ-ММ-ДД) для игрока, созданного в приложении. У игроков из импорта реестра
+ * Дата добавления игрока (день по часам клуба, ГГГГ-ММ-ДД) для игрока, созданного в приложении. У игроков из импорта реестра
  * (есть external_id) created_at — дата импорта, а не начало занятий, поэтому без `joinedOn` для них null (ограничения нет, 0255). Как player_added_day в базе (0248, 0251: joined_on приоритетнее created_at).
  */
 export function playerAddedDay(createdAt: string | null | undefined, externalId: string | null | undefined, joinedOn?: string | null): string | null {
@@ -73,7 +74,7 @@ export function playerAddedDay(createdAt: string | null | undefined, externalId:
   if (!createdAt) return null;
   const d = new Date(createdAt);
   if (Number.isNaN(d.getTime())) return null;
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tbilisi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+  return clubDay(d);
 }
 
 /**

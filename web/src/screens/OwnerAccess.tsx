@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useDirtyGuard } from '../nav';
 import { tr } from '../i18n';
+import { currencySign } from '../lib/currency';
 import { supabase } from '../lib/supabase';
 import { genericKnown, userError } from '../lib/userError';
 import { useConfirm } from '../ui/ConfirmSheet';
@@ -39,9 +40,23 @@ function AccessForm({ person, locations, onSaved, onCancel }: { person: AccessPe
   const all = [...new Set([...locations, ...person.locations])];
   const save = async () => {
     if (!changed) return onCancel();
-    if (admin !== person.is_admin && !(await ask(admin
-      ? { title: tr('Сделать администратором?'), lines: [[tr('Кто'), label(person)]], note: tr('Администратор видит всех игроков, родителей и оплаты клуба и может их менять.'), confirmLabel: tr('Выдать права') }
-      : { title: tr('Снять права администратора?'), lines: [[tr('Кто'), label(person)]], note: tr('Человек сразу потеряет доступ к разделам администратора.'), confirmLabel: tr('Снять права'), danger: true }))) return;
+    const removed = (person.is_admin || person.locations.length > 0) && !admin && locs.length === 0;
+    let cash = 0;
+    if (removed) {
+      // Д10 (0425): без прав человек не сможет передать наличные, которые уже принял
+      setBusy(true);
+      setError(null);
+      const c = await call('club_access_cash', { p_user: person.user_id });
+      setBusy(false);
+      if (c.error && (c.error as { code?: unknown }).code !== 'PGRST202') return setError(errText(c.error));
+      cash = c.error ? 0 : Number(c.data) || 0;
+    }
+    const lines: [string, string][] = [[tr('Кто'), label(person)]];
+    if (cash > 0) lines.push([tr('Не сдано наличных'), `${cash} ${currencySign()}`]);
+    const cashNote = cash > 0 ? ` ${tr('Без прав передать наличные в приложении не получится: лучше сначала принять их.')}` : '';
+    if ((admin !== person.is_admin || cash > 0) && !(await ask(admin
+      ? { title: tr('Сделать администратором?'), lines, note: tr('Администратор видит всех игроков, родителей и оплаты клуба и может их менять.'), confirmLabel: tr('Выдать права') }
+      : { title: person.is_admin ? tr('Снять права администратора?') : tr('Снять кассу филиала?'), lines, note: (person.is_admin ? tr('Человек сразу потеряет доступ к разделам администратора.') : tr('Человек больше не сможет принимать оплаты.')) + cashNote, confirmLabel: tr('Снять права'), danger: true }))) return;
     setBusy(true);
     setError(null);
     const r = await call('club_access_set', { p_user: person.user_id, p_admin: admin, p_locations: locs });

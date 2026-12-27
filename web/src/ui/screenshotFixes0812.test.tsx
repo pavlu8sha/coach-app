@@ -123,12 +123,13 @@ describe('#706: имя и фамилия игрока в одну строку �
     fake.db.subscriptions = [{ id: 'sub1', player_id: 'p1', month, discount: true, written_off: false }];
     render(<MonthPayments />);
     fireEvent.click(await screen.findByText('U9'));
-    const pill = await screen.findByText(/^Скидка · внесено 60 ₾$/);
+    const pill = await screen.findByText(/^Скидка · 60 ₾$/);
     const line = pill.closest('.ks-line') as HTMLElement;
     expect(line).toHaveClass('pin-end', 'ks-pay-head');
     expect(line.firstElementChild).toHaveTextContent('Shemiakin Konstantin');
     expect(line.lastElementChild).toBe(pill);
     expect(rule('.ks-pay-head > b')).toMatch(/white-space: nowrap/);
     expect(rule('.ks-pay-head > .ks-pill')).toMatch(/white-space: normal/);
+    expect(rule('.ks-pay-head > .ks-pill')).toMatch(/text-align: left/);
   });
 });

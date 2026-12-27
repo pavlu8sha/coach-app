@@ -1,8 +1,10 @@
+import { currencySign } from '../lib/currency';
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { today } from '../lib/coach';
+import { useOrderCatalog } from './useOrderCatalog';
 import { tr } from '../i18n';
 import { ParentEquipmentCatalog } from './ParentEquipmentCatalog';
+import ParentOrderReview from './ParentOrderReview';
 
 // Форма заказа экипировки родителем (#652, этап 7б; docs/acceptance/eq-652-stage7b-parent-order-forms-2026-12-05.md).
 // Цену, итог, скидку за комплект, площадку и статус считает сервер (eq_parent_create_order, eq_parent_edit_order); здесь только выбор позиций, размеров и количества.
@@ -14,9 +16,8 @@ export const isOneSize = (list: string[] | undefined) => !!list && list.length =
 export interface ExtraKid { player: string; lines: FormLine[]; insc: string; num: string }
 export interface FormLine { kit: string; size: string; quantity: number }
 export interface FormOrder { id: string; player_id: string; inscription: string | null; number: string | null; lines: { kit: string; size: string | null; quantity: number; unit_price: number }[] }
-interface Kit { kit: string; price: number }
 const NBSP = ' ';
-const money = (n: number) => `${Math.round(n * 100) / 100}${NBSP}₾`;
+const money = (n: number) => `${Math.round(n * 100) / 100}${NBSP}${currencySign()}`;
 const newReq = () => globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.floor(Math.random() * 16); return (c === 'x' ? r : (r & 3) | 8).toString(16); });
 
 /** Понятный текст по ошибке сервера; сырой текст базы родителю не показывается. */
@@ -44,40 +45,29 @@ export function parentOrderError(message: string | undefined, code?: string): { 
 export default function ParentOrderForm({ kids, order, onClose, onDone, onStale }: {
   kids: { id: string; name: string }[]; order?: FormOrder; onClose: () => void; onDone: (notice: string) => void; onStale: () => void;
 }) {
-  const [kits, setKits] = useState<Kit[] | null>(null);
-  const [sizes, setSizes] = useState<Record<string, string[]>>({});
-  const [loadError, setLoadError] = useState(false);
-  const [reload, setReload] = useState(0);
+  const { kits: catalog, sizes, loadError, sizesLoading, refresh } = useOrderCatalog();
+  const kits = sizesLoading ? null : catalog;
   const [player, setPlayer] = useState(order?.player_id ?? kids[0]?.id ?? '');
   const [lines, setLines] = useState<FormLine[]>(order ? order.lines.map(l => ({ kit: l.kit, size: l.size ?? '', quantity: l.quantity })) : [{ kit: '', size: '', quantity: 1 }]);
   const [insc, setInsc] = useState(order?.inscription ?? '');
   const [num, setNum] = useState(order?.number ?? '');
   const [extra, setExtra] = useState<ExtraKid[]>([]); // дополнительные дети в одном заказе (только при создании)
   const [busy, setBusy] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const reviewTrigger = useRef<HTMLButtonElement>(null);
+  const restoreReviewFocus = useRef(false);
+  useEffect(() => {
+    if (!reviewing && restoreReviewFocus.current) {
+      restoreReviewFocus.current = false;
+      reviewTrigger.current?.focus();
+    }
+  }, [reviewing]);
   const [err, setErr] = useState<string | null>(null);
   const busyRef = useRef(false);
   const req = useRef(newReq()); // ключ запроса: прежний до успеха или закрытия формы (повтор после сбоя не создает второй заказ)
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
 
-  useEffect(() => {
-    let live = true;
-    setLoadError(false);
-    void Promise.all([
-      supabase.from('equipment_catalog').select('kit, price, valid_from').lte('valid_from', today()).order('valid_from', { ascending: false }),
-      supabase.rpc('eq_kit_sizes'),
-    ]).then(([c, s]: any[]) => {
-      if (!live) return;
-      if (c.error || s.error) return setLoadError(true);
-      const seen = new Map<string, Kit>();
-      ((c.data ?? []) as { kit: string; price: number }[]).forEach(k => { if (!seen.has(k.kit)) seen.set(k.kit, { kit: k.kit, price: Number(k.price) }); });
-      const by: Record<string, string[]> = {};
-      ((s.data ?? []) as { kit: string; size: string; sort: number }[]).forEach(r => { (by[r.kit] ??= []).push(r.size); });
-      setSizes(by);
-      setKits([...seen.values()].sort((a, b) => a.kit.localeCompare(b.kit, 'ru')));
-    }).catch(() => { if (live) setLoadError(true); });
-    return () => { live = false; };
-  }, [reload]);
 
   const price = (kit: string) => order?.lines.find(l => l.kit === kit)?.unit_price ?? kits?.find(k => k.kit === kit)?.price ?? 0;
   const sumLines = (ls: FormLine[]) => ls.reduce((s, l) => s + (l.kit ? price(l.kit) * l.quantity : 0), 0);
@@ -119,12 +109,14 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
     onDone(order ? tr('Заказ изменен') : extra.length ? tr('Заказы оформлены') : tr('Заказ оформлен'));
   };
 
-  if (loadError) {
+  if (loadError || (!order && kits?.length === 0)) {
     return (
       <section className="ks-card" style={{ padding: 14, display: 'grid', gap: 8 }}>
-        <div role="alert">{tr('Не удалось загрузить каталог экипировки.')}</div>
+        {loadError
+          ? <div role="alert">{tr('Не удалось загрузить каталог экипировки.')}</div>
+          : <b role="status">{tr('В каталоге экипировки пока нет товаров.')}</b>}
         <div className="ks-shop-actions">
-          <button type="button" className="ks-btn" onClick={() => setReload(n => n + 1)}>{tr('Повторить')}</button>
+          <button type="button" className="ks-btn" onClick={refresh}>{tr('Повторить')}</button>
           <button type="button" className="ks-btn secondary" onClick={onClose}>{tr('Закрыть')}</button>
         </div>
       </section>
@@ -172,7 +164,13 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
   });
 
   return (
-    <form className="ks-card" aria-label={order ? tr('Изменить заказ') : tr('Новый заказ')} style={{ padding: 14, display: 'grid', gap: 10 }} onSubmit={e => { e.preventDefault(); void submit(); }}>
+    <>
+    <form className="ks-card" inert={reviewing} aria-label={order ? tr('Изменить заказ') : tr('Новый заказ')} style={{ padding: 14, display: 'grid', gap: 10 }} onSubmit={e => {
+      e.preventDefault();
+      if (busyRef.current || !complete || reviewing) return;
+      if (order) void submit();
+      else setReviewing(true);
+    }}>
       <b>{order ? tr('Изменить заказ') : tr('Новый заказ')}</b>
       {order ? <div className="ks-muted">{kidName}</div> : kids.length > 1
         ? <label className="field">{tr('Ребенок')}<select aria-label={tr('Ребенок')} value={player} onChange={e => setPlayer(e.target.value)}>{kids.map(k => <option key={k.id} value={k.id} disabled={extra.some(x => x.player === k.id)}>{k.name}</option>)}</select></label>
@@ -205,9 +203,27 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
       {extra.length > 0 && !complete && <div role="status" className="ks-muted">{tr('Заполните вещи и размеры:')} {[{ id: player, ls: lines }, ...extra.map(x => ({ id: x.player, ls: x.lines }))].filter(k => !doneLines(k.ls)).map(k => nameOf(k.id)).join(', ')}.</div>}
       {err && <div role="alert">{err}</div>}
       <div className="ks-shop-actions">
-        <button type="submit" className="ks-btn" disabled={busy || !complete}>{order ? tr('Сохранить') : tr('Оформить заказ')}</button>
+        <button ref={reviewTrigger} type="submit" className="ks-btn" disabled={busy || !complete}>{order ? tr('Сохранить') : tr('Оформить заказ')}</button>
         <button type="button" className="ks-btn secondary" disabled={busy} onClick={onClose}>{tr('Закрыть')}</button>
       </div>
     </form>
+    {reviewing && (
+      <ParentOrderReview
+        childrenOrders={[{ player, lines, insc, num }, ...extra].map(x => ({ ...x, name: nameOf(x.player) }))}
+        amountOf={l => money(price(l.kit) * l.quantity)}
+        amountByOrder={ls => money(sumLines(ls))}
+        total={money(total)}
+        confirmDisabled={busy || !complete}
+        onBack={() => {
+          restoreReviewFocus.current = true;
+          setReviewing(false);
+        }}
+        onConfirm={() => {
+          setReviewing(false);
+          void submit();
+        }}
+      />
+    )}
+    </>
   );
 }

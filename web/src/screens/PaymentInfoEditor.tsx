@@ -18,7 +18,7 @@ const toLines = (items: string[]) => items.join('\n');
 const fromLines = (s: string) => s.split('\n').map(x => x.trim()).filter(Boolean);
 
 // own: у Kickstart есть утвержденные значения и постоянный состав правил; другой клуб заполняет свои и сам добавляет разделы (#1236 Т1)
-function Form({ initial, own }: { initial: PaymentInfoData; own: boolean }) {
+function Form({ initial, own, onSaved }: { initial: PaymentInfoData; own: boolean; onSaved?: () => void }) {
   const [values, setValues] = useState(initial.details.map(d => d.value));
   const [titles, setTitles] = useState(initial.rules.map(r => r.title));
   const [texts, setTexts] = useState(initial.rules.map(r => toLines(r.items)));
@@ -41,6 +41,7 @@ function Form({ initial, own }: { initial: PaymentInfoData; own: boolean }) {
     setMsg(null);
     const r = await supabase.rpc('payment_info_save', { d: initial.details.map((d, i) => ({ label: d.label, value: values[i].trim() })), r: rules });
     setBusy(false);
+    if (!r.error) onSaved?.();
     if (!r.error) setSaved(JSON.stringify([values, titles, texts]));
     setMsg(r.error ? { ok: false, text: errText(r.error.message) } : { ok: true, text: tr('Сохранено. Родители увидят новые значения сразу.') });
   };
@@ -83,6 +84,7 @@ export default function PaymentInfoEditor() {
   const club = useClubProfile();
   const content = useClubContent();
   const own = content === 'own';
+  const [published, setPublished] = useState(false);
   return (
     <main className="page">
       <h1>{tr('Реквизиты и правила оплаты')}</h1>
@@ -97,8 +99,8 @@ export default function PaymentInfoEditor() {
         </>
       ) : state.status === 'empty' ? (
         <>
-          <p role="status">{own ? tr('Реквизиты еще не опубликованы. Проверьте начальные значения перед сохранением.') : tr('Реквизиты еще не опубликованы. Заполните их: родители увидят только то, что вы сохраните.')}</p>
-          <Form initial={own ? FALLBACK_PAYMENT_INFO : BLANK_PAYMENT_INFO} own={own} />
+          {!published && <p role="status">{own ? tr('Реквизиты еще не опубликованы. Проверьте начальные значения перед сохранением.') : tr('Реквизиты еще не опубликованы. Заполните их: родители увидят только то, что вы сохраните.')}</p>}
+          <Form initial={own ? FALLBACK_PAYMENT_INFO : BLANK_PAYMENT_INFO} own={own} onSaved={() => setPublished(true)} />
         </>
       ) : <PaymentInfoNotice {...state} />}
     </main>

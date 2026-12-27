@@ -1,0 +1,68 @@
+/* Compact progress card, shared by the parent and child home screens. */
+.ks-series-section {
+  --ks-series-accent: #0066c6;
+  --ks-series-fill: #1390f1;
+  --ks-series-soft: #edf4fd;
+  --ks-series-badge: #dce9fc;
+  --ks-series-track: #d4e4f6;
+  min-width: 0;
+}
+:root[data-theme='dark'] .ks-series-section {
+  --ks-series-accent: #8ccaff;
+  --ks-series-fill: #35a8f5;
+  --ks-series-soft: #1b334e;
+  --ks-series-badge: #283f59;
+  --ks-series-track: #344960;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .ks-series-section {
+    --ks-series-accent: #8ccaff;
+    --ks-series-fill: #35a8f5;
+    --ks-series-soft: #1b334e;
+    --ks-series-badge: #283f59;
+    --ks-series-track: #344960;
+  }
+}
+.ks-series-first-skeleton { border-top: 1px solid var(--ks-border); padding-top: 12px; margin-top: 12px; }
+.ks-series-shell { display: grid; gap: 12px; min-width: 0; }
+.ks-series-heading { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 7px; min-height: 32px; }
+.ks-series-section .ks-series-heading h3 { margin: 0; font-size: clamp(14px, 4vw, 17px); font-weight: 750; line-height: 1.2; color: var(--ks-text); text-transform: none; letter-spacing: normal; overflow-wrap: anywhere; }
+.ks-series-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 10px; color: var(--ks-series-accent); background: var(--ks-series-badge); }
+.ks-series-record { text-align: right; color: var(--ks-text-muted); font-size: 0.75rem; line-height: 1.2; max-width: 88px; overflow-wrap: anywhere; }
+.ks-series-main { display: flex; align-items: center; gap: 10px; min-height: 58px; min-width: 0; }
+.ks-series-count { font-size: clamp(44px, 13vw, 56px); font-variant-numeric: tabular-nums; line-height: 1; color: var(--ks-series-accent); max-width: 45%; overflow-wrap: anywhere; }
+.ks-series-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ks-series-copy > b { display: block; font-size: clamp(15px, 4.6vw, 19px); line-height: 1.2; }
+.ks-series-copy p { margin: 4px 0 0; font-size: 0.8rem; line-height: 1.25; color: var(--ks-text-muted); }
+.ks-series-goal { display: grid; gap: 8px; min-height: 96px; align-content: center; box-sizing: border-box; background: var(--ks-series-soft); border-radius: 13px; padding: 10px 12px; min-width: 0; }
+.ks-series-goal-line { display: flex; gap: 6px; align-items: center; justify-content: space-between; min-width: 0; }
+.ks-series-goal-title { font-size: clamp(14px, 4.6vw, 18px); line-height: 1.2; overflow-wrap: anywhere; min-width: 0; }
+.ks-series-bonus { font-size: 0.85rem; line-height: 1.15; text-align: center; background: var(--ks-series-badge); color: var(--ks-series-accent); padding: 5px 8px; border-radius: 9px; flex-shrink: 0; max-width: 44%; overflow-wrap: anywhere; }
+.ks-series-progress { position: relative; height: 9px; }
+.ks-series-native-progress { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.ks-series-segments { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; height: 9px; }
+.ks-series-segments span, .ks-series-track { border-radius: 999px; background: var(--ks-series-track); }
+.ks-series-segments span[data-filled='true'], .ks-series-track span { background: var(--ks-series-fill); }
+.ks-series-track { overflow: hidden; height: 9px; }
+.ks-series-track span { display: block; height: 100%; border-radius: inherit; }
+.ks-series-goal-footer { font-size: 0.72rem; line-height: 1.2; align-items: flex-start; overflow-wrap: anywhere; }
+.ks-series-goal-footer b { color: var(--ks-series-accent); }
+.ks-series-goal-footer span { color: var(--ks-text-muted); text-align: right; }
+.ks-series-no-goal p, .ks-series-error p { margin: 0; }
+.ks-series-no-goal p { color: var(--ks-text-muted); font-size: 0.85rem; }
+.ks-series-error { min-height: 210px; align-content: start; }
+.ks-series-error .ks-series-goal { min-height: 166px; }
+.ks-series-skeleton i { display: block; border-radius: 5px; background: var(--ks-border); animation: ks-pulse 1.2s ease-in-out infinite; }
+.ks-series-skeleton .ks-series-icon { border-radius: 10px; }
+.ks-series-skeleton .ks-series-heading { grid-template-columns: 30px minmax(0, 1fr) 52px; }
+.ks-series-skeleton .ks-series-heading i:nth-child(2) { width: 80%; height: 16px; }
+.ks-series-skeleton .ks-series-heading i:last-child { width: 100%; height: 12px; }
+.ks-series-skeleton-number { width: 38px; height: 46px; }
+.ks-series-skeleton .ks-series-main div { flex: 1; display: grid; gap: 7px; }
+.ks-series-skeleton .ks-series-main div i:first-child { width: 80%; height: 17px; }
+.ks-series-skeleton .ks-series-main div i:last-child { width: 60%; height: 12px; }
+.ks-series-skeleton .ks-series-goal-line i:first-child { width: 60%; height: 18px; }
+.ks-series-skeleton .ks-series-goal-line i:last-child { width: 28%; height: 18px; }
+.ks-series-skeleton .ks-series-goal-line:last-child i { height: 12px; }
+.ks-series-skeleton-track { width: 100%; height: 9px; border-radius: 999px !important; }
+@media (prefers-reduced-motion: reduce) { .ks-series-skeleton i { animation: none; } }

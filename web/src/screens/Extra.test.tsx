@@ -1,3 +1,5 @@
+// @ts-expect-error в проекте нет типов node; vitest читает файл напрямую (CSS через ?raw в тестах пустой)
+import { readFileSync } from 'node:fs';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fake, supabase } from '../test/fakeSupabase';
@@ -180,6 +182,14 @@ describe('«Дополнительные»', () => {
     expect(within(first).getByText('Отменена')).toHaveClass('danger');
     fireEvent.click(next);
     expect(await screen.findByRole('heading', { name: '12.12.2020 17:00 · 12.50 ₾' })).toBeInTheDocument();
+  });
+  it('Б12, Б13: отступ под «Новая тренировка»; оплата справа от имени и на телефоне', async () => {
+    seed();
+    render(<Extra />);
+    expect((await screen.findByRole('button', { name: 'Новая тренировка' })).style.marginBottom).toBe('12px');
+    const css: string = readFileSync('src/styles.css', 'utf8');
+    expect(css.match(/\.extra-booking-head \{[^}]*grid-template-columns: minmax\(0, 1fr\) fit-content/g)).toHaveLength(1);
+    expect(css).not.toMatch(/\.extra-booking-payment \{ justify-self: start/);
   });
   it.each([['ru', 'Не оплачено', 'Не из целевой группы', 'Перевод'], ['en', 'Not paid', 'Not from the target group', 'Transfer']] as const)('детали: статус оплаты перед предупреждением (%s)', async (lang, unpaid, ineligible, method) => {
     setLangForTests(lang);

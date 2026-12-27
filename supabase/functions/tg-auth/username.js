@@ -26,5 +26,6 @@ export async function handleUsernameOnly({ initData, bots, botToken, admin, hit,
   if (!(await hit(`tg:${v.user.id}`))) return { status: 429, body: { error: 'rate_limited' } };
   let saved = false;
   try { saved = await saveVerifiedUsername(admin, v.user); } catch { /* ник не критичен */ }
-  return { status: 200, body: { ok: saved } };
+  // shared: открыт общий бот клубов. По этому признаку приложение показывает админку владельца приложения (0450, В4)
+  return { status: 200, body: { ok: saved, shared: v.shared === true } };
 }

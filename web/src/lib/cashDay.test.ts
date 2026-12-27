@@ -140,3 +140,12 @@ it('failed historical-group metadata never relabels an old subscription as curre
   expect(report.totals?.total).toBe(10);
   expect(report.rows[0].sub).not.toContain('Current group');
 });
+
+it('0442: источник правки способа известен для каждого вида, неизвестный вид и гость не угадываются', () => {
+  const data = source();
+  const s = (id: string, what: string, extra = {}) => ({ id, amount: 10, what, full_name: 'А', player_id: 'p', method: 'Перевод', ...extra });
+  data.services.push(s('1', 'Экипировка'), s('2', 'Взнос матча'), s('3', 'Взнос события'), s('4', 'Новый вид'), s('5', 'Мероприятие', { amount: -10 }));
+  data.camps.push({ id: '6', amount: 10, method: 'Перевод', player_id: 'p', players: null }, { id: '7', amount: 10, method: 'Перевод', players: null, camp_participants: { guest_name: 'Г' } });
+  const report = buildCashDay(day, data, []);
+  expect(Object.fromEntries(report.rows.map(r => [r.id, r.source]))).toEqual({ 1: 'service_payments', 2: 'match_payments', 3: 'tournament_payments', 4: null, 5: null, 6: 'camp_payments', 7: null });
+});

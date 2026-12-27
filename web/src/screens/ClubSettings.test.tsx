@@ -26,6 +26,43 @@ describe('Настройки клуба (#339)', () => {
     expect(within(card(/Мест на вратарском занятии/)).getByRole('textbox')).toHaveValue('7');
   });
 
+  it('срок отмены записи стоит в «Занятиях», цены разовых посещений — в «Ценах» (#1106)', async () => {
+    render(<ClubSettings />);
+    const cancel = await screen.findByText(/За сколько часов до занятия/);
+    const section = (title: string) => screen.getByRole('heading', { name: title }).closest('section') as HTMLElement;
+    expect(section('Занятия')).toContainElement(cancel);
+    expect(within(card(/За сколько часов до занятия/)).getByRole('textbox')).toHaveValue('0');
+    expect(within(section('Цены')).getByText(/Разовый визит гостя/)).toBeInTheDocument();
+    expect(within(section('Цены')).getByText(/Визит игрока без абонемента/)).toBeInTheDocument();
+    expect(within(card(/Разовый визит гостя/)).getByRole('textbox')).toHaveValue('15');
+    expect(within(card(/Визит игрока без абонемента/)).getByRole('textbox')).toHaveValue('20');
+  });
+
+  it('срок отмены: сохраняет целые часы, дробное, отрицательное и слишком большое число не принимает (#1106)', async () => {
+    render(<ClubSettings />);
+    await screen.findByText(/За сколько часов до занятия/);
+    const c = () => within(card(/За сколько часов до занятия/));
+    for (const [bad, text] of [['1.5', 'Нужно целое число.'], ['-1', 'Не меньше 0.'], ['169', 'Не больше 168.']]) {
+      fireEvent.change(c().getByRole('textbox'), { target: { value: bad } });
+      fireEvent.click(c().getByRole('button', { name: 'Сохранить' }));
+      expect(await c().findByText(text)).toBeInTheDocument();
+      expect(fake.rpcCalls('club_setting_write')).toHaveLength(0);
+    }
+    fireEvent.change(c().getByRole('textbox'), { target: { value: '24' } });
+    fireEvent.click(c().getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(fake.rpcCalls('club_setting_write')).toEqual([{ expected_club: 'c1', setting_key: 'booking.cancelHours', setting_scope: '', setting_value: '24' }]));
+  });
+
+  it.each([['24,0', '24'], ['24.0', '24'], ['024', '24'], ['0,0', '0']])('#1494: целый срок отмены %s уходит цифрами', async (typed, sent) => {
+    render(<ClubSettings />);
+    await screen.findByText(/За сколько часов до занятия/);
+    const c = () => within(card(/За сколько часов до занятия/));
+    fireEvent.change(c().getByRole('textbox'), { target: { value: typed } });
+    fireEvent.click(c().getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(fake.rpcCalls('club_setting_write')).toEqual([{ expected_club: 'c1', setting_key: 'booking.cancelHours', setting_scope: '', setting_value: sent }]));
+    await waitFor(() => expect(c().getByRole('textbox')).toHaveValue(sent));
+  });
+
   it('показывает предупреждение о сохраненном значении вне границ', async () => {
     fake.db.club_settings = [{ club_id: 'c1', key: 'payments.nextMonthDay', scope: '', value: '40' }];
     render(<ClubSettings />);
@@ -164,7 +201,7 @@ describe('Настройки клуба (#339)', () => {
     const section = await screen.findByRole('region', { name: 'Уведомления' });
     expect(within(section).getByRole('heading', { name: 'Кэмпы', level: 3 })).toBeInTheDocument();
     expect(within(section).getByRole('switch', { name: 'Включить уведомления' })).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getAllByRole('switch')).toHaveLength(8);
+    expect(screen.getAllByRole('switch')).toHaveLength(12);
     expect(within(section).getByRole('switch', { name: 'Включить уведомления о передаче наличных' })).toHaveAttribute('aria-checked', 'false');
     expect(within(section).queryByText(/Пока действует общая настройка/)).toBeNull();
     expect(fake.rpcCalls('club_setting_write')).toEqual([]);
@@ -361,24 +398,53 @@ describe('История настроек', () => {
 
   // Условия notify-toggles-2026-12-22 (Н1-Н6): все уведомления включаются переключателем в приложении.
   const ALL_FLAGS: [string, string, string][] = [
+    ['payments.thanks', 'Включить «Спасибо» за оплату', 'Спасибо за оплату абонемента'],
     ['camps.notify', 'Включить прочие уведомления по кэмпам', 'Прочие уведомления по кэмпам'],
     ['booking.notify', 'Включить уведомления о записи на занятия', 'Уведомления о записи на занятия'],
+    ['booking.weekend_reminder', 'Включить напоминание о местах на выходные', 'Напоминание о местах на выходные'],
     ['schedule.notify', 'Включить уведомления об изменении тренировки', 'Уведомления об изменении тренировки'],
+    ['coach.notify_changes', 'Включить сообщения тренерам об изменениях', 'Тренерам: изменения расписания и матчей'],
+    ['coach.notify_marks', 'Включить напоминание тренерам об отметках', 'Тренерам: напоминание об отметках'],
     ['equipment.digest', 'Включить ежедневную сводку по заказам', 'Ежедневная сводка по заказам экипировки'],
     ['equipment.notify_each', 'Включить сообщение о каждом заказе', 'Сообщение о каждом заказе экипировки'],
     ['equipment.notify_parent', 'Включить сообщения родителям о заказе', 'Сообщения родителям о заказе экипировки'],
   ];
 
-  it('Н1: в разделе «Уведомления» восемь переключателей, все по умолчанию выключены, чтение ничего не пишет', async () => {
+  it('Н1: в разделе «Уведомления» все переключатели, все по умолчанию выключены, чтение ничего не пишет', async () => {
     render(<ClubSettings />);
     const section = await screen.findByRole('region', { name: 'Уведомления' });
     const switches = within(section).getAllByRole('switch');
-    expect(switches).toHaveLength(8);
+    expect(switches).toHaveLength(12);
     for (const sw of switches) expect(sw).toHaveAttribute('aria-checked', 'false');
-    for (const h of ['Кэмпы', 'Передача наличных', 'Запись на занятия', 'Расписание', 'Экипировка'])
+    for (const h of ['Оплаты', 'Кэмпы', 'Передача наличных', 'Запись на занятия', 'Расписание', 'Тренеры', 'Экипировка'])
       expect(within(section).getByRole('heading', { name: h, level: 3 })).toBeInTheDocument();
     expect(fake.rpcCalls('club_setting_write')).toEqual([]);
     expect(fake.writes('club_settings', 'upsert')).toEqual([]);
+  });
+
+  // docs/CLUB_OWNER_SETUP_ACCEPTANCE.md, раздел Н (0425)
+  it('заказ экипировки родителями: владелец видит и включает, ошибка не меняет переключатель', async () => {
+    fake.rpc.owner_me = () => ({ is_owner: true, club_ids: ['c1'] });
+    render(<ClubSettings />);
+    const section = await screen.findByRole('region', { name: 'Только для владельца' });
+    const sw = within(section).getByRole('switch', { name: 'Разрешить родителям заказывать экипировку' });
+    expect(sw).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(sw);
+    await within(section).findByText('Включено.');
+    expect(fake.rpcCalls('club_setting_write')).toEqual([{ expected_club: 'c1', setting_key: 'equipment.parent_order', setting_scope: '', setting_value: 'on' }]);
+    fake.rpc.club_setting_write = () => { throw new TypeError('network down'); };
+    fireEvent.click(within(section).getByRole('switch'));
+    expect(await within(section).findByText('Не удалось сохранить настройку.')).toBeInTheDocument();
+    expect(within(section).getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('заказ экипировки родителями: администратор не владелец переключателя не видит', async () => {
+    fake.rpc.owner_me = () => ({ is_owner: false, club_ids: [] });
+    fake.db.club_settings = [{ club_id: 'c1', key: 'equipment.parent_order', scope: '', value: 'on' }];
+    render(<ClubSettings />);
+    await screen.findByRole('region', { name: 'Уведомления' });
+    await waitFor(() => expect(fake.rpcCalls('owner_me')).toHaveLength(1));
+    expect(screen.queryByText('Заказ экипировки родителями')).toBeNull();
   });
 
   it.each(ALL_FLAGS)('Н2: %s включается и выключается переключателем через club_setting_write', async (key, label, title) => {

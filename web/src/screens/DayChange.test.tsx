@@ -3,7 +3,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import { backStack } from '../nav/backStack';
-import { isoDow, today } from '../lib/coach';
+import { isoDow } from '../lib/coach';
+import { clubDay } from '../lib/clubTime';
 import { DirtyGuardHost, dirtyGuard } from '../nav';
 import DayChange, { DayChangeGate, type DayChangeSlot } from './DayChange';
 import Sessions from './Sessions';
@@ -214,7 +215,7 @@ describe('полоса «Отметок»', () => {
 
 describe('«Отметки» открывают режим изменения дня', () => {
   it('ДС-15: кнопка в «Отметках» открывает форму с группой и датой, «Назад» из стека возвращает к отметкам', async () => {
-    const d = today();
+    const d = clubDay();
     fake.db.weekly_schedule = [1, 2, 3, 4, 5, 6, 7].map(w => ({ id: `s${w}`, group_id: 'g1', weekday: w, starts_at: '18:00:00', ends_at: null, location: 'Стадион', kind: 'Групповая' }));
     fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' }];
     fake.db.sessions = [];

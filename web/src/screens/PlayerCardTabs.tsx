@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import { EmptyState, Pill } from '../ui/components';
 import { Loading } from './Message';
 import PointsLedger from './PointsLedger';
-import { gel } from './MonthPayments';
+import { formatGroupedClubAmount as gel } from '../lib/currency';
 import { isCancelled, issueUnits, lastStatusDate, orderDue, orderStatusLabel, useEquipmentRequirement, type StatusEvent } from '../lib/equipment';
 import { tr } from '../i18n';
 

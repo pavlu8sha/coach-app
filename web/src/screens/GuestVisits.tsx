@@ -1,3 +1,4 @@
+import { currencySign } from '../lib/currency';
 import { PAYMENT_METHODS } from '../lib/paymentMethods';
 import { useEffect, useState } from 'react';
 import { coachError, errMsg } from '../lib/coach';
@@ -13,7 +14,7 @@ import { tr } from '../i18n';
 interface Guest { player_id: string; amount: number; paid: boolean; paid_amount: number | null; method: string | null; players: { full_name: string; groups: { name: string } | null } | null }
 interface Found { id: string; full_name: string; groups: { name: string } | null }
 
-const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
+const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ${currencySign()}`;
 const errText = (m: string) =>
   m.includes('same group') ? tr('Игрок из этой же группы: его отмечают в списке группы.') :
   m.includes('player not active') ? tr('Игрок сейчас не занимается.') :

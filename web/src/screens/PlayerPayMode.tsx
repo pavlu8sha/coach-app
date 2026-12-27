@@ -1,3 +1,4 @@
+import { currencySign } from '../lib/currency';
 import { useEffect, useRef, useState } from 'react';
 import { coachError, errMsg, fmtDate, today } from '../lib/coach';
 import { supabase } from '../lib/supabase';
@@ -13,7 +14,7 @@ type Mode = PayMode;
 /** Первое число следующего месяца (дата возврата по умолчанию). */
 const nextMonthFirst = () => { const [y, m] = today().split('-').map(Number); return new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10); };
 interface Month { visits: number; guest_visits?: number; accrued: number; paid: number; subscription_price: number | null }
-const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
+const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ${currencySign()}`;
 const MONTHS = [tr('январь'), tr('февраль'), tr('март'), tr('апрель'), tr('май'), tr('июнь'), tr('июль'), tr('август'), tr('сентябрь'), tr('октябрь'), tr('ноябрь'), tr('декабрь')];
 
 const payModeMemo = playerMemoSlot<{ mode: Mode | null; month: Month | null; period: string }>();

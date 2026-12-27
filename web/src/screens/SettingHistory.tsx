@@ -1,3 +1,4 @@
+import { clubCity, intlZone } from '../lib/clubTime';
 import { useEffect, useState } from 'react';
 import { lang, tr } from '../i18n';
 import { CHAMP_FEE_KEY, MATCH_DURATION_KEY, settingDef } from '../lib/clubSettings';
@@ -56,14 +57,14 @@ function HistoryList({ club }: { club: string }) {
   }, [club, cursor, retry]);
 
   return <>
-    {rows.length > 0 && <p className="muted note">{tr('Время указано по Тбилиси.')}</p>}
+    {rows.length > 0 && <p className="muted note">{tr('Время указано по часам клуба: {city}.', { city: clubCity() })}</p>}
     {rows.map(r => {
       const setting = (r.after ?? r.before)!;
       const action = r.action === 'create' ? tr('Создание') : r.action === 'change' ? tr('Изменение')
         : r.action === 'reset' ? tr('Сброс') : tr('Удаление');
       return <article className="ks-card" key={r.id} style={{ overflowWrap: 'anywhere' }}>
         <strong>{titleOf(setting)}{setting.scope && ' · ' + setting.scope}</strong>
-        <p className="muted note" style={{ margin: '6px 0' }}>{action} · {new Date(r.at).toLocaleString(lang(), { timeZone: 'Asia/Tbilisi' })}</p>
+        <p className="muted note" style={{ margin: '6px 0' }}>{action} · {new Date(r.at).toLocaleString(lang(), { timeZone: intlZone() })}</p>
         <div style={{ whiteSpace: 'pre-wrap', marginBottom: 6 }}>{describe(r.before)} → <b>{describe(r.after)}</b></div>
         <small>{r.author || tr('Автор не отображается')}</small>
       </article>;

@@ -146,7 +146,7 @@ export default function PlayerCardLink({ playerId, filled, theme, onShowBack }: 
       )}
       {st.status === 'ready' && (
         <>
-          <p className="muted">{tr('Ссылку увидит любой, кому вы ее отправите. Фото и статистика не показываются, фамилия только если вы ее включите. Вид карточки (цвет) берется с экрана выше.')}</p>
+          <p className="muted">{tr('Карточку может открыть любой, у кого есть ссылка. Фамилия и фото видны, только если для ссылки включены эти поля. Статистика не показывается. Цвет карточки такой же, как на экране выше.')}</p>
           {toggles(busy)}
           {!st.active && !confirming && (
             <button type="button" className="ks-btn" disabled={busy || !anyOn(draft)} onClick={() => setConfirming(true)}>{tr('Создать ссылку')}</button>

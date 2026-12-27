@@ -1,3 +1,4 @@
+import { currencySign } from './currency';
 import { fallbackError } from './userError';
 // «Мероприятия» (Issue #677, этап 4): общие подписи, цвета статусов, тексты ошибок базы. Деньги и правила считает база; здесь только показ.
 import type { Tone } from '../ui/components';
@@ -68,7 +69,7 @@ export function missingPlayers(events: Pick<ClubEvent, 'club_wide' | 'group_ids'
 }
 
 export const num = (v: number | string | null | undefined) => Number(v ?? 0);
-export const gel = (v: number | string) => { const n = num(v); return `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`; };
+export const gel = (v: number | string) => { const n = num(v); return `${Number.isInteger(n) ? n : n.toFixed(2)} ${currencySign()}`; };
 export const parseMoney = (s: string) => Number(s.trim().replace(',', '.'));
 export const moneyOk = (n: number) => Number.isFinite(n) && n >= 0 && Math.abs(n * 100 - Math.round(n * 100)) < 1e-6 && n < 100000000;
 

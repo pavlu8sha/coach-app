@@ -1,3 +1,4 @@
+import { currencySign } from '../lib/currency';
 import { CampDiary, DiaryLinks } from './CampDiary';
 import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { SectionTabs } from '../ui/SectionTabs';
@@ -32,7 +33,7 @@ interface Part {
   players: { full_name: string; groups: { name: string } | null; player_profiles?: JerseyRow | JerseyRow[] | null } | null; camp_tariffs: { name: string } | null; camp_payments: Pay[];
 }
 
-const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
+const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ${currencySign()}`;
 const num = (s: string) => Number(s.replace(',', '.'));
 const KIND: Record<Pay['kind'], string> = { booking: tr('Бронь'), payment: tr('Оплата'), refund: tr('Возврат') };
 const errText = (m: string) =>
@@ -90,7 +91,7 @@ export default function Camps() {
   return (
     <main className="page">
       <h1>{tr('Сборы')}</h1>
-      <DiaryLinks />
+      <DiaryLinks reserve />
       <button type="button" className="ks-btn" onClick={() => nav.push('camp.form')}>{tr('Новый сбор')}</button>
       {!camps ? <Loading /> : camps.length === 0 ? <EmptyState icon="users" title={tr('Сборов нет')} text={tr('Создайте сбор кнопкой выше.')} /> : camps.map(c => (
         <ListRow key={c.id} avatar={tr('Сбор')} title={c.name} sub={[`${fmtDate(c.starts_on)} — ${fmtDate(c.ends_on)}`, c.location ?? tr('место не указано')]} end={c.active ? undefined : <Pill>{tr('Архив')}</Pill>} onClick={() => nav.push('camp', { id: c.id })} />
@@ -327,12 +328,13 @@ function AddPart({ camp, tariffs, taken, onBack, onDone }: { camp: Camp; tariffs
   useDirtyGuard(player !== null || guestName.trim() !== '' || guestContact.trim() !== '' || amount.trim() !== '' || size.trim() !== '' || cmt.trim() !== '');
   useEffect(() => {
     if (q.trim().length < 2) return setFound([]);
+    let live = true; // ответ на прежний запрос не показываем
     const t = setTimeout(() => {
       void supabase.from('players').select('id, full_name').ilike('full_name', `%${q.trim()}%`).order('full_name').limit(8).then(r => {
-        if (!r.error) setFound(((r.data ?? []) as { id: string; full_name: string }[]).filter(p => !taken.has(p.id)));
+        if (live && !r.error) setFound(((r.data ?? []) as { id: string; full_name: string }[]).filter(p => !taken.has(p.id)));
       });
     }, 250);
-    return () => clearTimeout(t);
+    return () => { live = false; clearTimeout(t); };
   }, [q, taken]);
   const save = async () => {
     if (who === 'player' && !player) return;

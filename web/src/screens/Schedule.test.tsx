@@ -1,6 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { fake } from '../test/fakeSupabase';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fake, supabase } from '../test/fakeSupabase';
 import Schedule from './Schedule';
 import { DirtyGuardHost } from '../nav';
 
@@ -119,5 +119,69 @@ describe('расписание групп родителя: ребенок бе�
     render(<Schedule />);
     await screen.findByText('Red Garden');
     expect(screen.queryByRole('button', { name: /На один день/ })).toBeNull();
+  });
+});
+
+
+describe('расписание: ограниченная параллельность (#1516)', () => {
+  const seed = () => {
+    fake.db.groups = Array.from({ length: 5 }, (_, i) => ({ id: 'g' + i, name: 'Test-' + i }));
+    fake.db.weekly_schedule = fake.db.groups.map((g, i) => ({ id: 's' + i, group_id: g.id, weekday: 2, starts_at: '17:00', ends_at: null, location: 'Synthetic place ' + i, kind: 'Групповая', coaches: null }));
+    fake.db.matches = [];
+  };
+
+  it('слоты и матчи независимы, не более четырех чтений одновременно; не рисуется частично пустой экран', async () => {
+    seed();
+    const slots = fake.hold('weekly_schedule');
+    const matches = Array.from({ length: 5 }, () => fake.hold('matches'));
+    const from = vi.spyOn(supabase, 'from');
+    render(<Schedule all editable={false} />);
+    const count = (name: string) => from.mock.calls.filter(c => c[0] === name).length;
+    await waitFor(() => { expect(count('weekly_schedule')).toBe(1); expect(count('matches')).toBe(3); });
+    expect(screen.queryByText('Synthetic place 0')).toBeNull();
+    await act(async () => slots.release());
+    await waitFor(() => expect(count('matches')).toBe(4));
+    expect(screen.queryByText('Synthetic place 0')).toBeNull();
+    await act(async () => matches[0].release());
+    await waitFor(() => expect(count('matches')).toBe(5));
+    await act(async () => matches.slice(1).forEach(m => m.release()));
+    for (let i = 0; i < 5; i++) expect(await screen.findByText('Synthetic place ' + i)).toBeInTheDocument();
+  });
+
+  it.each(['weekly_schedule', 'matches'])('при ошибке %s не показывает неполные группы, повтор восстанавливает расписание', async table => {
+    seed();
+    fake.errors[table] = 'offline';
+    render(<Schedule all editable={false} />);
+    expect(await screen.findByText('Не удалось загрузить расписание')).toBeInTheDocument();
+    expect(screen.queryByText('Synthetic place 0')).toBeNull();
+    delete fake.errors[table];
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText('Synthetic place 0')).toBeInTheDocument();
+    expect(await screen.findByText('Synthetic place 4')).toBeInTheDocument();
+  });
+
+  it('после ухода с экрана завершение запросов не начинает новые чтения', async () => {
+    seed();
+    const slots = fake.hold('weekly_schedule');
+    const matches = Array.from({ length: 3 }, () => fake.hold('matches'));
+    const from = vi.spyOn(supabase, 'from');
+    const { unmount } = render(<Schedule all editable={false} />);
+    const count = (name: string) => from.mock.calls.filter(c => c[0] === name).length;
+    await waitFor(() => { expect(count('weekly_schedule')).toBe(1); expect(count('matches')).toBe(3); });
+    unmount();
+    await act(async () => { slots.release(); matches.forEach(m => m.release()); });
+    expect(count('weekly_schedule')).toBe(1);
+    expect(count('matches')).toBe(3);
+  });
+
+  it('при повторном открытии читает данные заново и не использует старые строки', async () => {
+    seed();
+    const { unmount } = render(<Schedule all editable={false} />);
+    expect(await screen.findByText('Synthetic place 0')).toBeInTheDocument();
+    unmount();
+    fake.db.weekly_schedule[0].location = 'Updated test place';
+    render(<Schedule all editable={false} />);
+    expect(await screen.findByText('Updated test place')).toBeInTheDocument();
+    expect(screen.queryByText('Synthetic place 0')).toBeNull();
   });
 });

@@ -80,17 +80,19 @@ export function useCashDayReport(day: string, player: Pl | null) {
       if (cashCurrent()) { setCancelling(null); setReload(n => n + 1); }
     }
   };
-  // Исправление способа оплаты абонемента через payment_set_method (0216): у authenticated нет права UPDATE на payments (0004), запись идет функцией и попадает в audit_log
-  const changeMethod = async (x: { id: string; amount: number; method?: string | null; players?: { full_name: string } | null }) => {
+  // Исправление способа оплаты: абонемент через payment_set_method (0216), остальные виды через payment_method_change (0442).
+  // Прямой правки журналов у приложения нет, запись идет функцией и попадает в audit_log
+  const changeMethod = async (x: CashDay['rows'][number]) => {
     if (cancelling || !reportCurrent) return;
     const actionCurrent = cashCapture();
     if (!actionCurrent()) return setCancelErr(cashActorChangedText());
-    if (!isPaymentMethod(x.method)) return; // неизвестный способ не подменяем
+    if (!isPaymentMethod(x.method) || !x.source) return; // неизвестный способ и вид не подменяем
     const from = x.method;
+    const source = x.source;
     const to = from === TRANSFER ? CASH : TRANSFER;
     const ok = await ask({
       title: tr('Изменить способ оплаты?'),
-      lines: [[tr('Игрок'), x.players?.full_name], [tr('Сумма'), gel(Number(x.amount))], [tr('Был способ'), tr(from)], [tr('Станет'), tr(to)]],
+      lines: [[tr('Игрок'), x.players?.full_name], ...(source === 'payments' ? [] : [[tr('За что'), x.detail ? `${tr(x.what)}: ${x.detail}` : tr(x.what)] as [string, string]]), [tr('Сумма'), gel(Number(x.amount))], [tr('Был способ'), tr(from)], [tr('Станет'), tr(to)]],
       note: tr('Сумма и дата не меняются. Правка запишется в журнал.'),
       confirmLabel: tr('Изменить способ'),
     });
@@ -99,7 +101,7 @@ export function useCashDayReport(day: string, player: Pl | null) {
     setCancelErr(null);
     try {
       const auth = await cashStart();
-      const { error } = await changePaymentMethod(auth, x.id, from, to);
+      const { error } = await changePaymentMethod(auth, x.id, from, to, source);
       if (!actionCurrent()) return;
       if (error) setCancelErr(tr('Способ не изменен: {x}', { x: methodError(error.message) }));
     } catch (e) {

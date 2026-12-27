@@ -136,7 +136,7 @@ Deno.test("tg-login: HTTP → Supabase Auth/PostgREST", async (t) => {
     await t.step("new-users rate limit returns 429", async () => {
       supa.reset();
       supa.state.rates["tg:777"] = true;
-      supa.state.rates.new_users = false;
+      supa.state.rates["new_users:club-k"] = false;
       const r = await send(await payload());
       assert.equal(r.res.status, 429);
       assert.equal(r.res.headers.get("retry-after"), "3600");
@@ -195,6 +195,18 @@ Deno.test("tg-login 1236: клуб от базы, человек другого 
       assert.equal(r.res.status, 200);
       assert.deepEqual(supa.state.requests.find((q) => q.path === "/rest/v1/rpc/auth_login_club")?.body, { p_bot: "kicksapp", p_start: null, p_user_club: null });
       assert.equal(supa.state.users[0].club_id, "club-k");
+    });
+    await t.step("Л3: общий с tg-auth ключ клуба, 30 новых в час; исчерпан — 429 без аккаунта", async () => {
+      supa.reset();
+      supa.state.loginClub = { club: "club-k" };
+      supa.state.rates["new_users:club-k"] = false;
+      const r = await postJson(fn.url, await payload());
+      assert.equal(r.res.status, 429);
+      assert.deepEqual(
+        supa.state.requests.filter((q) => q.path === "/rest/v1/rpc/rate_limit_hit").at(-1)?.body,
+        { k: "new_users:club-k", max_hits: 30, window_seconds: 3600 },
+      );
+      assert.equal(supa.state.requests.filter((q) => q.path.startsWith("/auth/v1/")).length, 0);
     });
     await t.step("известный без клуба получает клуб", async () => {
       supa.reset();
