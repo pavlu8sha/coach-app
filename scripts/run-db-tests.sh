@@ -625,6 +625,8 @@ preflight_partial "без 0478" '0478_competition_invitations' 0478_competition_
 # 0480 (#1223, гостевая веб-заявка на сбор): без нее строка NOT_APPLIED, preflight не падает.
 preflight_partial "без 0480" '0480_camp_guest_web' 0480_camp_guest_web
 preflight_partial "без 0365" '0365_guardian_coverage' 0365_guardian_coverage
+# 0433 (#1362, доступ ребенка в отчете о привязках): без нее строка NOT_APPLIED, preflight не падает.
+preflight_partial "без 0433" '0433_player_access_coverage' 0433_player_access_coverage
 # 0369 (#893, отмененные матчи вне сводки): на базе без нее строка 0369 дает NOT_APPLIED, preflight не падает.
 preflight_partial "без 0369" '0369_match_stats_not_cancelled' 0369_match_stats_not_cancelled
 # 0358 (#887, время сервера для «матч начался»): на базе без нее строка 0358 дает NOT_APPLIED, preflight не падает.
@@ -1831,6 +1833,18 @@ if [ "$(st473 0473_visit_branch_snapshot)" = APPLIED ] \
   echo "ok - rollback 0473 снял триггеры снимка и вернул разрезы 0469, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
 else echo "${out473:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0473 не отработал (0473=$(st473 0473_visit_branch_snapshot))"; fail=1; fi
 $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0473-visit-branch-snapshot.sql >/dev/null 2>&1 || { echo "not ok - rollback 0473 перед остальными"; fail=1; }
+# Откат 0433 (#1362, доступ ребенка в отчете о привязках): снимается только новая функция, 0365 остается APPLIED; повторное применение и тест проходят.
+st433() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
+echo "== rollback 0433 (db/ops/rollback-0433-player-access-coverage.sql)"
+if [ "$(st433 0433_player_access_coverage)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0433-player-access-coverage.sql >/dev/null 2>&1 \
+   && [ "$(st433 0433_player_access_coverage)" = NOT_APPLIED ] && [ "$(st433 0365_guardian_coverage)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0433_player_access_coverage.sql >/dev/null 2>&1 \
+   && [ "$(st433 0433_player_access_coverage)" = APPLIED ] \
+   && out433=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/player_access_coverage_test.sql 2>&1) \
+   && ! printf '%s\n' "$out433" | grep -q '^not ok' && printf '%s\n' "$out433" | grep -q '^ok'; then
+  echo "ok - rollback 0433 снял player_access_coverage, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
+else echo "${out433:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0433 не отработал (0433=$(st433 0433_player_access_coverage))"; fail=1; fi
 # Откат 0470 (копия состава турнира): event_create как в 0377; 0469 остается APPLIED; повторное применение и тест проходят. Затем 0470 снимается перед остальными откатами.
 st470() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
 echo "== rollback 0470 (db/ops/rollback-0470-event-create-copy-roster.sql)"
