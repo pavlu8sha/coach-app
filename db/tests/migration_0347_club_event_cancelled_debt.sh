@@ -20,6 +20,9 @@ zone() { q -c "do \$\$ declare r record; begin for r in select oid from pg_proc 
   execute regexp_replace(pg_get_functiondef(r.oid), '\mtbilisi_day\((?!\(select )', 'tbilisi_day((select now()) + 0 * ', 'g'); end loop; end \$\$" >/dev/null; }
 
 expect "$(st)" APPLIED 'полная база'
+# 0479 (#1228) правит те же функции поверх 0347: на копии она снимается первой, как и при настоящем откате.
+if [ -n "$(q -c "select to_regprocedure('public.club_event_refund_sources(uuid,uuid)')")" ]; then q -f db/ops/rollback-0479-club-event-refunds.sql; fi
+expect "$(st)" APPLIED 'после снятия 0479'
 final=$(snap)
 q -f "$mig"; expect "$(snap)" "$final" 'повторное применение ничего не меняет'
 q -f "$rollback"; expect "$(st)" NOT_APPLIED 'после отката NOT_APPLIED'

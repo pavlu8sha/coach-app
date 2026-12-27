@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { today } from '../lib/coach';
+import {useEquipmentProductPhotos} from './useEquipmentProductPhotos';
 
 interface Kit { kit: string; price: number }
 
 // Both roles use the existing catalog and size endpoints; this does not change order writes.
 // Staff may still enter a manual size when suggestions are unavailable. Parent orders still require the current size list.
-export function useOrderCatalog() {
+export function useOrderCatalog(includeProductPhotos=false) {
   const [kits, setKits] = useState<Kit[] | null>(null);
   const [sizes, setSizes] = useState<Record<string, string[]>>({});
   const [catalogError, setCatalogError] = useState(false);
@@ -40,5 +41,6 @@ export function useOrderCatalog() {
     return () => { live = false; };
   }, [reload]);
 
-  return { kits, sizes, catalogError, sizesError, sizesLoading, loadError: catalogError || sizesError, refresh: () => setReload(n => n + 1) };
+  const photos=useEquipmentProductPhotos(includeProductPhotos?kits:null);
+  return { kits, sizes, productPhotos:photos.listState==='ok'?photos.entries:undefined, photoError:photos.listState==='error'||photos.photoState==='error', refreshPhotos:photos.refresh, catalogError, sizesError, sizesLoading, loadError: catalogError || sizesError, refresh: () => setReload(n => n + 1) };
 }

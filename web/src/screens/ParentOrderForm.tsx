@@ -45,7 +45,7 @@ export function parentOrderError(message: string | undefined, code?: string): { 
 export default function ParentOrderForm({ kids, order, onClose, onDone, onStale }: {
   kids: { id: string; name: string }[]; order?: FormOrder; onClose: () => void; onDone: (notice: string) => void; onStale: () => void;
 }) {
-  const { kits: catalog, sizes, loadError, sizesLoading, refresh } = useOrderCatalog();
+  const { kits: catalog, sizes, loadError, sizesLoading, refresh, productPhotos, photoError, refreshPhotos } = useOrderCatalog(!order);
   const kits = sizesLoading ? null : catalog;
   const [player, setPlayer] = useState(order?.player_id ?? kids[0]?.id ?? '');
   const [lines, setLines] = useState<FormLine[]>(order ? order.lines.map(l => ({ kit: l.kit, size: l.size ?? '', quantity: l.quantity })) : [{ kit: '', size: '', quantity: 1 }]);
@@ -136,7 +136,7 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
     };
     return (
       <div key={i} style={{ display: 'grid', gap: 6, minWidth: 0 }}>
-        <ParentEquipmentCatalog kits={choices} sizes={sizes} value={l.kit} onPick={pick} label={tr('{pre}Позиция {x}', { pre, x: i + 1 })} initiallyOpen={!l.kit} />
+        <ParentEquipmentCatalog productPhotos={productPhotos} kits={choices} sizes={sizes} value={l.kit} onPick={pick} label={tr('{pre}Позиция {x}', { pre, x: i + 1 })} initiallyOpen={!l.kit} />
         <label className="field">{tr('{pre}Позиция {x}', { pre, x: i + 1 })}
           <select aria-label={tr('{pre}Позиция {x}', { pre, x: i + 1 })} value={l.kit} onChange={e => pick(e.target.value)}>
             <option value="">{tr('Выберите')}</option>
@@ -176,6 +176,7 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
         ? <label className="field">{tr('Ребенок')}<select aria-label={tr('Ребенок')} value={player} onChange={e => setPlayer(e.target.value)}>{kids.map(k => <option key={k.id} value={k.id} disabled={extra.some(x => x.player === k.id)}>{k.name}</option>)}</select></label>
         : <div className="ks-muted">{kidName}</div>}
       {extra.length > 0 && <b data-testid="first-kid">{kidName}</b>}
+      {photoError&&<p className="muted" role="status">{tr('Не удалось загрузить фото товаров.')} <button type="button" className="ks-btn secondary" onClick={refreshPhotos}>{tr('Повторить загрузку фото')}</button></p>}
       {renderLines(lines, setLines, '')}
       <button type="button" className="ks-btn secondary" disabled={lines.length >= 20} onClick={() => setLines(ls => [...ls, { kit: '', size: '', quantity: 1 }])}>{tr('Добавить вещь')}</button>
       <label className="field">{tr('Надпись')}<input aria-label={tr('Надпись')} value={insc} maxLength={40} onChange={e => setInsc(e.target.value)} /></label>
@@ -209,6 +210,7 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
     </form>
     {reviewing && (
       <ParentOrderReview
+        productPhotos={productPhotos}
         childrenOrders={[{ player, lines, insc, num }, ...extra].map(x => ({ ...x, name: nameOf(x.player) }))}
         amountOf={l => money(price(l.kit) * l.quantity)}
         amountByOrder={ls => money(sumLines(ls))}

@@ -1,0 +1,203 @@
+import {act,fireEvent,render,renderHook,screen,waitFor,within} from '@testing-library/react';
+import {afterEach,describe,expect,it,vi} from 'vitest';
+import {fake} from '../test/fakeSupabase';
+import {setLangForTests,tr} from '../i18n';
+import {Catalog} from './EquipmentCatalog';
+import ParentOrderForm from './ParentOrderForm';
+import {NewOrder} from './EquipmentNewOrder';
+import {useEquipmentProductPhotos} from './useEquipmentProductPhotos';
+import {useOrderCatalog} from './useOrderCatalog';
+import {ParentEquipmentCatalog} from './ParentEquipmentCatalog';
+import {productPhotoDimensions} from '../lib/equipmentProductPhoto';
+vi.mock('../lib/equipmentProductPhoto',async importOriginal=>({...await importOriginal<typeof import('../lib/equipmentProductPhoto')>(),prepareEquipmentProductPhoto:vi.fn(async()=>({preview:'data:image/jpeg;base64,AQID',base64:'AQID'}))}));
+const A='11111111-1111-4111-8111-111111111111',B='22222222-2222-4222-8222-222222222222',top='Synthetic top',hat='Шапка',v1='version-one',v2='version-two',raw1='QUJD',raw2='REVG';
+type P={product_id:string;kit:string;photo_version:string|null};
+function seed(initial:P[]=[{product_id:A,kit:top,photo_version:null},{product_id:B,kit:hat,photo_version:v1}]){
+ setLangForTests('ru');vi.spyOn(window,'scrollTo').mockImplementation(()=>{});
+ fake.db.equipment_catalog=[{kit:top,price:90,valid_from:'2026-01-01'},{kit:hat,price:20,valid_from:'2026-01-01'}];
+ fake.db.equipment_orders=[];fake.db.players=[];
+ fake.rpc.eq_kit_sizes=()=>[{kit:top,size:'M',sort:0},{kit:hat,size:'Единый',sort:0}];
+ let products=initial.map(p=>({...p}));
+ fake.rpc.eq_product_list=()=>products.map(p=>({...p}));
+ fake.rpc.eq_product_photos_get=({p_products}:{p_products:string[]})=>products.filter(p=>p.photo_version&&p_products.includes(p.product_id)).map(p=>({product_id:p.product_id,photo_version:p.photo_version,photo:p.photo_version===v2?raw2:raw1}));
+ const save=vi.fn(({p_product}:{p_product:string;p_photo:string})=>{products=products.map(p=>p.product_id===p_product?{...p,photo_version:v2}:p);return v2;});
+ const remove=vi.fn(({p_product}:{p_product:string})=>{products=products.map(p=>p.product_id===p_product?{...p,photo_version:null}:p);return false;});
+ fake.rpc.eq_product_photo_set=save;fake.rpc.eq_product_photo_remove=remove;
+ return {save,remove,reassign:(rows:P[])=>{products=rows.map(p=>({...p}));}};
+}
+const region=()=>within(screen.getByRole('region',{name:tr('Фото товара')}));
+const btn=(label:string)=>region().getByRole('button',{name:tr(label)});
+const file=()=>fireEvent.change(region().getByLabelText(tr('Файл фото товара')),{target:{files:[new File(['synthetic'],'synthetic.png',{type:'image/png'})]}});
+const confirm=(name:string)=>fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:tr(name)}));
+const select=async(kit:string,hasPhoto=false)=>{const row=await screen.findByRole('button',{name:new RegExp(kit)});fireEvent.click(row);await waitFor(()=>expect(btn(hasPhoto?'Выбрать другое фото':'Выбрать фото')).toBeEnabled());};
+afterEach(()=>{setLangForTests(null);vi.restoreAllMocks();});
+describe('ordinary product photo WEB #1329',()=>{
+ it('one click while metadata loads resolves the current product without another click',async()=>{
+  seed();let resolve!:(rows:P[])=>void;
+  const held=new Promise<P[]>(done=>{resolve=done;});fake.rpc.eq_product_list=()=>held;
+  render(<Catalog onBack={()=>{}}/>);
+  fireEvent.click(await screen.findByRole('button',{name:new RegExp(top)}));
+  await region().findByText(tr('Загружаю данные выбранной позиции…'));
+  expect(btn('Выбрать фото')).toBeDisabled();
+  expect(screen.getByLabelText('Название')).toHaveValue(top);
+  await act(async()=>{resolve([{product_id:A,kit:top,photo_version:null},{product_id:B,kit:hat,photo_version:v1}]);});
+  await waitFor(()=>expect(btn('Выбрать фото')).toBeEnabled());
+  expect(screen.getByLabelText('Цена, ₾')).toHaveValue('90');expect(fake.rpcCalls('eq_catalog_save')).toEqual([]);
+ });
+ it('first click survives an ordinary metadata failure and explicit retry without another product click',async()=>{
+  seed();const list=fake.rpc.eq_product_list;
+  let resolve!:(result:{error:{message:string}})=>void;
+  const held=new Promise<{error:{message:string}}>(done=>{resolve=done;});
+  fake.rpc.eq_product_list=vi.fn().mockReturnValueOnce(held).mockImplementation(list);
+  render(<Catalog onBack={()=>{}}/>);
+  fireEvent.click(await screen.findByRole('button',{name:new RegExp(top)}));
+  await region().findByText(tr('Загружаю данные выбранной позиции…'));
+  await act(async()=>{resolve({error:{message:'fixture network error'}});});
+  await region().findByText(tr('Данные позиции не загружены. Повторите загрузку фото.'));
+  expect(btn('Выбрать фото')).toBeDisabled();
+  fireEvent.click(screen.getByRole('button',{name:tr('Повторить загрузку фото')}));
+  await waitFor(()=>expect(btn('Выбрать фото')).toBeEnabled());
+  expect(screen.getByLabelText('Название')).toHaveValue(top);
+ });
+ it('selected UUID, preview/cancel, canonical save/read-back and unchanged price/size',async()=>{
+  const {save}=seed();render(<Catalog onBack={()=>{}}/>);expect(btn('Выбрать фото')).toBeDisabled();
+  await select(top);file();await region().findByAltText(tr('Новое фото товара'));
+  fireEvent.click(btn('Отмена'));expect(save).not.toHaveBeenCalled();
+  file();await region().findByAltText(tr('Новое фото товара'));fireEvent.click(btn('Сохранить фото'));
+  await region().findByText(tr('Фото сохранено.'));
+  await waitFor(()=>expect(region().getByAltText(tr('Текущее фото товара'))).toHaveAttribute('src','data:image/jpeg;base64,'+raw2));
+  expect(fake.rpcCalls('eq_product_photo_set')).toEqual([{p_product:A,p_photo:'AQID'}]);
+  expect(fake.rpcCalls('eq_catalog_save')).toEqual([]);expect(fake.rpcCalls('eq_sizes_save')).toEqual([]);
+ });
+ it('replacement and removal confirmations, ordinary save retry, false removal restores fallback',async()=>{
+  const {save,remove}=seed();render(<Catalog onBack={()=>{}}/>);await select(hat,true);
+  file();await region().findByAltText(tr('Новое фото товара'));fireEvent.click(btn('Сохранить фото'));confirm('Отмена');expect(save).not.toHaveBeenCalled();
+  save.mockImplementationOnce(()=>({error:{message:'fixture offline'}}) as any);
+  fireEvent.click(btn('Сохранить фото'));confirm('Заменить фото');await region().findByText(tr('Не удалось сохранить фото. Можно повторить.'));
+  expect(region().getByAltText(tr('Новое фото товара'))).toBeVisible();fireEvent.click(btn('Повторить действие с фото'));confirm('Заменить фото');
+  await region().findByText(tr('Фото сохранено.'));await waitFor(()=>expect(btn('Убрать фото')).toBeEnabled());
+  fireEvent.click(btn('Убрать фото'));confirm('Отмена');expect(remove).not.toHaveBeenCalled();fireEvent.click(btn('Убрать фото'));confirm('Убрать фото');
+  await region().findByText(tr('Фото убрано.'));
+  await waitFor(()=>expect(region().getByAltText(tr('Текущее фото товара'))).toHaveAttribute('src','/img/kit-beanie.jpg'));
+  expect(fake.rpcCalls('eq_product_photo_remove')).toEqual([{p_product:B}]);
+ });
+ it('selection change or name edit resets pending file',async()=>{
+  seed();render(<Catalog onBack={()=>{}}/>);await select(top);file();await region().findByAltText(tr('Новое фото товара'));
+  await select(hat,true);expect(region().queryByAltText(tr('Новое фото товара'))).toBeNull();
+  fireEvent.change(screen.getByLabelText('Название'),{target:{value:top}});
+  expect(btn('Выбрать фото')).toBeDisabled();expect(fake.rpcCalls('eq_product_photo_set')).toEqual([]);
+ });
+ it('new product first saves existing price, then reselects authoritative ID',async()=>{
+  const {reassign}=seed();render(<Catalog onBack={()=>{}}/>);
+  await waitFor(()=>expect(fake.rpcCalls('eq_product_photos_get')).toHaveLength(1));
+  const newName='Synthetic new',id='33333333-3333-4333-8333-333333333333';
+  const rows=[{product_id:A,kit:top,photo_version:null},{product_id:B,kit:hat,photo_version:v1},{product_id:id,kit:newName,photo_version:null}];
+  let resolve!: (rows:P[])=>void;
+  const held=new Promise<P[]>(done=>{resolve=done;});
+  const list=fake.rpc.eq_product_list;fake.rpc.eq_product_list=vi.fn().mockReturnValueOnce(held).mockImplementation(list);
+  fireEvent.change(screen.getByLabelText('Название'),{target:{value:newName}});fireEvent.change(screen.getByLabelText('Цена, ₾'),{target:{value:'45'}});
+  expect(btn('Выбрать фото')).toBeDisabled();
+  fake.rpc.eq_catalog_save=()=>{fake.db.equipment_catalog.push({kit:newName,price:45,valid_from:'2026-01-01'});reassign(rows);return null;};
+  fireEvent.click(screen.getByRole('button',{name:/^Сохранить$/}));await screen.findByText('Сохранено. Старые заказы остаются по прежней цене.');
+  expect(btn('Выбрать фото')).toBeDisabled();
+  fireEvent.click(await screen.findByRole('button',{name:new RegExp(newName)}));
+  await region().findByText(tr('Загружаю данные выбранной позиции…'));expect(btn('Выбрать фото')).toBeDisabled();
+  await act(async()=>{resolve(rows);});
+  await waitFor(()=>expect(btn('Выбрать фото')).toBeEnabled());
+  file();await region().findByAltText(tr('Новое фото товара'));fireEvent.click(btn('Сохранить фото'));
+  await waitFor(()=>expect(fake.rpcCalls('eq_product_photo_set')).toEqual([{p_product:id,p_photo:'AQID'}]));expect(fake.rpcCalls('eq_sizes_save')).toEqual([]);
+ });
+ it('parent new order and confirmation preview show current photo without order submission',async()=>{
+  seed([{product_id:A,kit:top,photo_version:v1},{product_id:B,kit:hat,photo_version:null}]);
+  render(<ParentOrderForm kids={[{id:'demo-kid',name:'Synthetic Child'}]} onClose={()=>{}} onDone={()=>{}} onStale={()=>{}}/>);
+  const product=await screen.findByRole('button',{name:new RegExp(top)});
+  await waitFor(()=>expect(product.querySelector('img')?.getAttribute('src')).toBe('data:image/jpeg;base64,'+raw1));fireEvent.click(product);
+  fireEvent.change(screen.getByLabelText('Размер 1'),{target:{value:'M'}});fireEvent.click(screen.getByRole('button',{name:'Оформить заказ'}));
+  const preview=await screen.findByRole('dialog');expect(preview.querySelector('img')?.getAttribute('src')).toBe('data:image/jpeg;base64,'+raw1);
+  expect(fake.rpcCalls('eq_parent_create_order')).toEqual([]);fireEvent.click(within(preview).getByRole('button',{name:'Назад'}));
+  expect(screen.getByLabelText('Размер 1')).toHaveValue('M');
+ });
+ it('late current product photo is kept through the parent order preview and Back',async()=>{
+  seed([{product_id:A,kit:top,photo_version:v1},{product_id:B,kit:hat,photo_version:null}]);
+  let resolve!: (rows:{product_id:string;photo_version:string;photo:string}[])=>void;
+  const held=new Promise<{product_id:string;photo_version:string;photo:string}[]>(done=>{resolve=done;});
+  fake.rpc.eq_product_photos_get=()=>held;
+  render(<ParentOrderForm kids={[{id:'demo-kid',name:'Synthetic Child'}]} onClose={()=>{}} onDone={()=>{}} onStale={()=>{}}/>);
+  const product=await screen.findByRole('button',{name:new RegExp(top)});
+  expect(product.querySelector('img')).toBeNull();fireEvent.click(product);
+  fireEvent.change(screen.getByLabelText('Размер 1'),{target:{value:'M'}});
+  fireEvent.change(screen.getByLabelText('Количество 1'),{target:{value:'2'}});
+  fireEvent.click(screen.getByRole('button',{name:'Оформить заказ'}));
+  const preview=await screen.findByRole('dialog');
+  expect(preview.querySelector('img')).toBeNull();
+  await act(async()=>{resolve([{product_id:A,photo_version:v1,photo:raw1}]);});
+  await waitFor(()=>expect(preview.querySelector('img')?.getAttribute('src')).toBe('data:image/jpeg;base64,'+raw1));
+  fireEvent.click(within(preview).getByRole('button',{name:'Назад'}));
+  await waitFor(()=>expect(product.querySelector('img')?.getAttribute('src')).toBe('data:image/jpeg;base64,'+raw1));
+  expect(screen.getByLabelText('Размер 1')).toHaveValue('M');
+  expect(screen.getByLabelText('Количество 1')).toHaveValue('2');
+  expect(fake.rpcCalls('eq_parent_create_order')).toEqual([]);
+ });
+ it('admin new order still selectable on ordinary photo failure; retry loads photo',async()=>{
+  seed([{product_id:A,kit:top,photo_version:v1},{product_id:B,kit:hat,photo_version:null}]);
+  const get=fake.rpc.eq_product_photos_get;fake.rpc.eq_product_photos_get=vi.fn().mockReturnValueOnce({error:{message:'fixture offline'}}).mockImplementation(get);
+  render(<NewOrder onBack={()=>{}} onDone={()=>{}}/>);
+  const retry=await screen.findByRole('button',{name:tr('Повторить загрузку фото')});const product=await screen.findByRole('button',{name:new RegExp(top)});
+  expect(product).toBeEnabled();fireEvent.click(retry);await waitFor(()=>expect(product.querySelector('img')?.getAttribute('src')).toBe('data:image/jpeg;base64,'+raw1));
+  expect(fake.rpcCalls('eq_create_order')).toEqual([]);
+ });
+ it('batch only nonempty versioned current items, 12 per call',async()=>{
+  const items=Array.from({length:14},(_,i)=>({product_id:'00000000-0000-4000-8000-'+String(i).padStart(12,'0'),kit:'Item '+i,photo_version:i===13?null:v1}));seed(items);
+  const kits=items.map(p=>({kit:p.kit}));const {result}=renderHook(()=>useEquipmentProductPhotos(kits));
+  await waitFor(()=>expect(result.current.photoState).toBe('ok'));
+  const calls=fake.rpcCalls('eq_product_photos_get');expect(calls.map(c=>c.p_products.length)).toEqual([12,1]);expect(calls.flatMap(c=>c.p_products)).toEqual(items.slice(0,13).map(p=>p.product_id));
+ });
+ it('ordinary version change between list and get refreshes canonical image',async()=>{
+  seed();let reads=0;fake.rpc.eq_product_list=()=>[{product_id:A,kit:top,photo_version:++reads===1?v1:v2}];fake.rpc.eq_product_photos_get=()=>[{product_id:A,photo_version:v2,photo:raw2}];
+  const kits=[{kit:top}];const {result}=renderHook(()=>useEquipmentProductPhotos(kits));await waitFor(()=>expect(result.current.photoState).toBe('ok'));
+  expect(result.current.entries.get(top)?.src).toBe('data:image/jpeg;base64,'+raw2);expect(fake.rpcCalls('eq_product_list')).toHaveLength(2);
+ });
+ it('exact name join and public default do not use another item photo',async()=>{
+  seed([{product_id:A,kit:top.toLowerCase(),photo_version:v1}]);const kits=[{kit:top}];const {result,unmount}=renderHook(()=>useEquipmentProductPhotos(kits));
+  await waitFor(()=>expect(result.current.photoState).toBe('ok'));expect(result.current.entries.get(top)).toBeUndefined();expect(fake.rpcCalls('eq_product_photos_get')).toEqual([]);
+  unmount();const before=fake.rpcCalls('eq_product_list').length;const pub=renderHook(()=>useOrderCatalog());await waitFor(()=>expect(pub.result.current.kits).not.toBeNull());expect(fake.rpcCalls('eq_product_list')).toHaveLength(before);
+ });
+ it('recreated catalogue name is not auto-selected; explicit reselect clears old pending image',async()=>{
+  const {reassign}=seed();
+  const get=fake.rpc.eq_product_photos_get;
+  fake.rpc.eq_product_photos_get=vi.fn().mockReturnValueOnce({error:{message:'fixture offline'}}).mockImplementation(get);
+  render(<Catalog onBack={()=>{}}/>);await select(top);
+  file();await region().findByAltText(tr('Новое фото товара'));
+  await screen.findByRole('button',{name:tr('Повторить загрузку фото')});
+  const id='33333333-3333-4333-8333-333333333333';
+  reassign([{product_id:id,kit:top,photo_version:null},{product_id:B,kit:hat,photo_version:v1}]);
+  fireEvent.click(screen.getByRole('button',{name:tr('Повторить загрузку фото')}));
+  await waitFor(()=>expect(fake.rpcCalls('eq_product_photos_get')).toHaveLength(2));
+  expect(btn('Сохранить фото')).toBeDisabled();
+  await select(top);expect(region().queryByAltText(tr('Новое фото товара'))).toBeNull();
+  expect(fake.rpcCalls('eq_product_photo_set')).toEqual([]);
+ });
+ it('unreadable current image falls back to existing bundled photo and stays selectable',()=>{
+  seed();
+  const photos=new Map([[hat,{product_id:B,kit:hat,photo_version:v1,src:'data:image/jpeg;base64,'+raw1}]]);
+  render(<ParentEquipmentCatalog kits={[{kit:hat,priceText:'20 ₾'}]} sizes={{[hat]:['Единый']}} value="" onPick={()=>{}} label="Demo" initiallyOpen productPhotos={photos}/>);
+  const item=screen.getByRole('button',{name:/Шапка/});
+  const image=item.querySelector('img')!;expect(image.getAttribute('src')).toBe('data:image/jpeg;base64,'+raw1);
+  fireEvent.error(image);expect(item.querySelector('img')?.getAttribute('src')).toBe('/img/kit-beanie.jpg');expect(item).toBeEnabled();
+ });
+ it('same version reuses local screen thumbnail; changed version re-reads',async()=>{
+  const {reassign}=seed([{product_id:A,kit:top,photo_version:v1}]);
+  const kits=[{kit:top}];const {result}=renderHook(()=>useEquipmentProductPhotos(kits));
+  await waitFor(()=>expect(result.current.photoState).toBe('ok'));
+  expect(fake.rpcCalls('eq_product_photos_get')).toHaveLength(1);
+  act(()=>result.current.refresh());
+  await waitFor(()=>{expect(fake.rpcCalls('eq_product_list')).toHaveLength(2);expect(result.current.photoState).toBe('ok');});
+  expect(fake.rpcCalls('eq_product_photos_get')).toHaveLength(1);
+  reassign([{product_id:A,kit:top,photo_version:v2}]);act(()=>result.current.refresh());
+  await waitFor(()=>expect(result.current.entries.get(top)?.src).toBe('data:image/jpeg;base64,'+raw2));
+  expect(fake.rpcCalls('eq_product_photos_get')).toHaveLength(2);
+ });
+ it('whole image dimensions preserve aspect, never upscale',()=>{
+  expect(productPhotoDimensions(1600,800)).toEqual({width:800,height:400});expect(productPhotoDimensions(200,400)).toEqual({width:200,height:400});expect(productPhotoDimensions(1,9000)).toEqual({width:1,height:800});
+ });
+});
