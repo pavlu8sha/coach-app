@@ -616,6 +616,8 @@ preflight_partial "без 0472" '0472_equipment_product_photo' 0472_equipment_pr
 preflight_partial "без 0405 и 0472" '0405_equipment_product_identity|0472_equipment_product_photo' 0405_equipment_product_identity 0472_equipment_product_photo
 # 0473 (#1308, снимок филиала у разовых посещений): без нее строка NOT_APPLIED, preflight не падает.
 preflight_partial "без 0473" '0473_visit_branch_snapshot' 0473_visit_branch_snapshot
+# 0480 (#1223, гостевая веб-заявка на сбор): без нее строка NOT_APPLIED, preflight не падает.
+preflight_partial "без 0480" '0480_camp_guest_web' 0480_camp_guest_web
 preflight_partial "без 0365" '0365_guardian_coverage' 0365_guardian_coverage
 # 0433 (#1362, доступ ребенка в отчете о привязках): без нее строка NOT_APPLIED, preflight не падает.
 preflight_partial "без 0433" '0433_player_access_coverage' 0433_player_access_coverage
@@ -1655,6 +1657,10 @@ echo "== db/tests/concurrency_equipment_product_photo.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_equipment_product_photo.sh || fail=1
 echo "== db/tests/migration_0472_equipment_product_photo.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0472_equipment_product_photo.sh || fail=1
+echo "== db/tests/concurrency_camp_guest_web.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_camp_guest_web.sh || fail=1
+echo "== db/tests/migration_0480_camp_guest_web.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0480_camp_guest_web.sh || fail=1
 echo "== db/tests/concurrency_debt_notices.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_debt_notices.sh || fail=1
 echo "== db/tests/concurrency_service_waive.sh"

@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0477 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0480 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1927,6 +1927,25 @@ with m(migration, applied) as (values
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
   )),
+  -- 0480: гостевая веб-заявка на сбор (#1223)
+  ('0480_camp_guest_web', coalesce((
+    (select count(*) from pg_class c where c.oid in (to_regclass('public.camp_guest_intake'), to_regclass('public.camp_guest_requests')) and c.relkind = 'r' and c.relrowsecurity
+      and not exists (select 1 from pg_policy p where p.polrelid = c.oid)
+      and not exists (select 1 from aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a where a.grantee <> c.relowner)) = 2
+    and (select count(*) from pg_constraint k where k.conrelid = to_regclass('public.camp_guest_requests') and k.convalidated
+      and k.conname in ('camp_guest_requests_data', 'camp_guest_requests_confirmed')) = 2
+    and (select count(*) from (values
+        ('public.camp_guest_form(text)', 'anon,authenticated'), ('public.camp_guest_submit(text,uuid,text,date,text,text,uuid,text)', 'anon,authenticated'),
+        ('public.camp_guest_intake_get(uuid)', 'authenticated'), ('public.camp_guest_intake_set(uuid,boolean)', 'authenticated'), ('public.camp_my_applications()', 'authenticated'),
+        ('public.camp_guest_open_by_telegram(text,bigint,uuid)', 'service_role'), ('public.camp_guest_confirm_by_telegram(text,bigint,uuid,uuid,text)', 'service_role'),
+        ('public.camp_guest_discard_by_telegram(text,uuid)', 'service_role'),
+        ('public.camp_guest_consent_version()', ''), ('public.camp_guest_blockers(uuid)', ''), ('public.camp_guest_accepting(uuid)', ''), ('public.camp_guest_intake_state(uuid)', ''),
+        ('public.camp_guest_name_ok(text)', ''), ('public.camp_guest_purge()', ''), ('public.camp_guest_state(uuid)', ''), ('public.camp_guest_decision_guard()', '')) f(sig, roles)
+      join pg_proc p on p.oid = to_regprocedure(f.sig)
+      where p.prosecdef and p.proconfig = array['search_path=""']
+        and f.roles = (select coalesce(string_agg(r, ',' order by r), '') from unnest(array['anon', 'authenticated', 'service_role']) r where has_function_privilege(r, p.oid, 'execute'))) = 16
+    and exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.camp_applications') and t.tgname = 'camp_guest_decision_guard'
+      and t.tgfoid = to_regprocedure('public.camp_guest_decision_guard()') and t.tgenabled = 'O')
   ('0477_group_plays_matches', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'groups'
     and column_name = 'plays_matches' and data_type = 'boolean' and is_nullable = 'YES' and column_default is null)),
   ('0476_tl_edit_session_identity', coalesce((
@@ -2241,6 +2260,11 @@ overrides(migration, status) as (
   union all select '0365_guardian_coverage', case
     when coalesce((select applied from m where migration = '0365_guardian_coverage'), false) then 'APPLIED'
     when exists (select from pg_catalog.pg_proc where pronamespace = 'public'::pg_catalog.regnamespace and proname = 'guardian_coverage') then 'UNKNOWN'
+    else 'NOT_APPLIED' end
+  union all select '0480_camp_guest_web', case
+    when coalesce((select applied from m where migration = '0480_camp_guest_web'), false) then 'APPLIED'
+    when to_regclass('public.camp_guest_requests') is not null or to_regclass('public.camp_guest_intake') is not null
+      or exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname like 'camp\_guest\_%') then 'UNKNOWN'
     else 'NOT_APPLIED' end
   union all select '0472_equipment_product_photo', case
     when coalesce((select applied from m where migration = '0472_equipment_product_photo'), false) then 'APPLIED'

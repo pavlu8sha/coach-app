@@ -49,6 +49,69 @@
     },
     "public.groups": {
       "test": "rls_group_plays_matches_test.sql"
+    },
+    "public.camp_guest_form(text)": {
+      "roles": [
+        "anon",
+        "authenticated"
+      ],
+      "test": "rls_camp_guest_web_test.sql"
+    },
+    "public.camp_guest_submit(text,uuid,text,date,text,text,uuid,text)": {
+      "roles": [
+        "anon",
+        "authenticated"
+      ],
+      "test": "rls_camp_guest_web_test.sql",
+      "concurrency": "concurrency_camp_guest_web.sh"
+    },
+    "public.camp_guest_intake_get(uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_camp_guest_web_test.sql"
+    },
+    "public.camp_guest_intake_set(uuid,boolean)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_camp_guest_web_test.sql",
+      "concurrency": "concurrency_camp_guest_web.sh"
+    },
+    "public.camp_my_applications()": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_camp_guest_web_test.sql"
+    },
+    "public.camp_guest_open_by_telegram(text,bigint,uuid)": {
+      "roles": [
+        "service_role"
+      ],
+      "test": "rls_camp_guest_web_test.sql"
+    },
+    "public.camp_guest_confirm_by_telegram(text,bigint,uuid,uuid,text)": {
+      "roles": [
+        "service_role"
+      ],
+      "test": "rls_camp_guest_web_test.sql",
+      "concurrency": "concurrency_camp_guest_web.sh"
+    },
+    "public.camp_guest_discard_by_telegram(text,uuid)": {
+      "roles": [
+        "service_role"
+      ],
+      "test": "rls_camp_guest_web_test.sql",
+      "concurrency": "concurrency_camp_guest_web.sh"
+    },
+    "public.camp_guest_intake": {
+      "test": "rls_camp_guest_web_test.sql"
+    },
+    "public.camp_guest_requests": {
+      "test": "rls_camp_guest_web_test.sql"
+    },
+    "public.camp_applications": {
+      "test": "rls_camp_guest_web_test.sql"
     }
   },
   "exceptions": [
@@ -58,6 +121,20 @@
       "sha256": "906854e2ff80c92decaebc4440a23958a948b71d2bcd7ade994330cb6435180b",
       "issue": "#951",
       "reason": "Прежний search_path = public, pg_temp: 0474 меняет в действующем теле только правила скрытия дублей и не переписывает его. Права на создание объектов в public у клиентских ролей нет, доступ проверяют тесты direct и cross-club. Срок: вместе с остальными прежними функциями в #951."
+    },
+    {
+      "id": "public.camp_guest_form(text)",
+      "rule": "public-execute",
+      "sha256": "c2a1f49c8fa153de306fb7c76ff4e78dd013d6f2618d1baf0f29f06bb136cdc4",
+      "issue": "#1223",
+      "reason": "Форму на публичной странице сбора открывают без входа, как и camp_public (0160), поэтому anon нужен. Функция только читает и отдает имя бота и действующие тарифы сбора, где владелец открыл прием; в остальных случаях одинаковый null (rls_camp_guest_web_test.sql, Г1 и Г3). PUBLIC и service_role права не имеют. Срок: пока существует публичная форма; любое изменение функции сбрасывает отпечаток и требует нового ревью."
+    },
+    {
+      "id": "public.camp_guest_submit(text,uuid,text,date,text,text,uuid,text)",
+      "rule": "public-execute",
+      "sha256": "e1d5c688c9ef1d842143334063bd47f59df2ded5f66b1de153dc0234e3a99f0f",
+      "issue": "#1223",
+      "reason": "Семья отправляет форму до входа, поэтому anon нужен. Функция пишет только черновик на 30 минут, данных других людей не отдает, заявку не создает; лимиты: 20 отправок в час с адреса и 250 черновиков на сбор (rls_camp_guest_web_test.sql, Г4, Г5, Г11). PUBLIC и service_role права не имеют. Срок: пока существует публичная форма; любое изменение функции сбрасывает отпечаток и требует нового ревью."
     }
   ]
 }
