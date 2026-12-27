@@ -66,7 +66,7 @@ describe('«Оплаты за месяц»', () => {
     render(<MonthPayments />);
     expect(await screen.findByText('100 ₾ из 165 ₾')).toBeInTheDocument();
     expect(screen.getByText('0 ₾ из 165 ₾')).toBeInTheDocument();
-    expect(screen.getByText(/^Скидка · внесено 50 ₾$/)).toBeInTheDocument();
+    expect(screen.getByText(/^Скидка · 50 ₾$/)).toBeInTheDocument();
     expect(screen.getAllByText('1 из 3')).toHaveLength(2); // плитка «Оплатили» и заголовок группы
     expect(screen.getByText(/внесено 150 ₾ из 495 ₾/)).toBeInTheDocument(); // итог группы
   });
@@ -247,6 +247,21 @@ describe('«Оплаты за месяц»: когда предлагать сл
 });
 
 describe('закрытие без оплаты показывает вид и причину', () => {
+  it('Б9: внесена вся цена месяца, старая скидка не показывается', async () => {
+    seed();
+    fake.db.prices = [{ id: 'jan', group_id: 'g1', kind: 'subscription', amount: 100, valid_from: monthIso(), valid_to: null }];
+    fake.db.subscriptions = [
+      { id: 'sub1', player_id: 'p1', month: monthIso(), discount: true, written_off: false, closed_kind: 'discount', closed_reason: 'скидка при приеме оплаты в кассе' },
+      { id: 'sub3', player_id: 'p3', month: monthIso(), discount: true, written_off: false, closed_kind: 'discount', closed_reason: 'договорились' },
+    ];
+    render(<MonthPayments />);
+    const full = await screen.findByText('100 ₾ из 100 ₾');
+    expect(full).toHaveClass('success');
+    expect(screen.queryByText(/скидка при приеме оплаты в кассе/)).toBeNull();
+    // заплатил меньше цены: скидка и причина остаются
+    expect(screen.getByText('Скидка · 50 ₾')).toBeInTheDocument();
+    expect(screen.getByText('Причина: договорились')).toBeInTheDocument();
+  });
   it('в строке подпись вида и причина вместо «Скидка»', async () => {
     seed();
     fake.db.subscriptions = [{ id: 'sub1', player_id: 'p1', month: monthIso(), discount: true, written_off: false, closed_kind: 'paid_elsewhere', closed_reason: 'отдал тренеру' }];
@@ -385,7 +400,7 @@ describe('Полнота месячных оплат и повтор загру�
       { ...fake.db.subscriptions[0], id: 'last' },
     ];
     render(<MonthPayments />);
-    expect(await screen.findByText('Скидка · внесено 50 ₾')).toBeInTheDocument();
+    expect(await screen.findByText('Скидка · 50 ₾')).toBeInTheDocument();
     expect(screen.getByText(/внесено 150 ₾ из 495 ₾/)).toBeInTheDocument();
   });
 

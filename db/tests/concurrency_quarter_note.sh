@@ -25,6 +25,13 @@ club=$(id 1); coach=$(id 2); grp=$(id 3); kid=$(id 4)
 q >/dev/null <<SQL
 create or replace function public.tbilisi_day(ts timestamptz) returns date language sql stable set search_path = '' as
   \$\$ select case when ts = now() then date '2027-04-02' else (ts at time zone 'Asia/Tbilisi')::date end \$\$;
+do \$do\$ begin
+  -- После 0429 функции считают день с поясом клуба: подменяется и второй вариант.
+  if to_regprocedure('public.tbilisi_day(text,timestamptz)') is not null then
+    execute \$f\$create or replace function public.tbilisi_day(tz text, ts timestamptz) returns date language sql stable
+      set search_path = '' as 'select case when ts = now() then date ''2027-04-02'' else (ts at time zone tz)::date end'\$f\$;
+  end if;
+end \$do\$;
 insert into clubs (id, name) values ('$club', 'Клуб');
 insert into users (id, telegram_id, display_name, club_id) values ('$coach', 903970001, 'Тренер', '$club');
 insert into groups (id, club_id, name) values ('$grp', '$club', 'G1');

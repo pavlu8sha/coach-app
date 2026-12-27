@@ -162,9 +162,11 @@ export const supabase: any = {
       // поиск игрока в кассе (0154): по умолчанию ищет по данным fake.db.players, как админ; тест может подставить свой ответ
       // список детей родителя (0215): по умолчанию строится из fake.db.player_guardians (вложенный players, как в прежних данных; решение о доступе принимает сервер, фильтра тут нет);
       // тест подставляет fake.rpc.my_children, чтобы проверить ответ сервера, ошибку или сбой сети
-      const h = fake.rpc[name] ?? (name === 'payment_intake_branches' || name === 'cash_day_service' || name === 'parent_calendar' || name === 'parent_calendar_additions' ? () => []
+      const h = fake.rpc[name] ?? (name === 'payment_intake_branches' || name === 'cash_day_service' || name === 'parent_calendar' || name === 'parent_calendar_additions' || name === 'testing_history' ? () => []
         : name === 'club_event_current_club'
         ? () => fake.db.users?.find(u => u.id === fake.user?.id)?.club_id ?? (fake.db.clubs?.length === 1 ? fake.db.clubs[0].id : null)
+        : name === 'club_currency'
+        ? () => ({ currency: 'GEL', can_change: false }) // 0423: тест подставляет fake.rpc.club_currency
         : name === 'my_children'
         ? () => {
             if (!fake.user) return { error: { message: 'forbidden', code: '42501' } };
@@ -193,10 +195,16 @@ export const supabase: any = {
         ? () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.player_save_group_checked(p_id, p_club, p_row, p_profile, p_expected_group) in the schema cache' } })
         : name === 'service_waive_state'
         ? () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.service_waive_state(p_include_details, p_kind, p_session_ids) in the schema cache' } })
+        : name === 'coach_today_club'
+        ? () => ({ error: { code: 'PGRST202', message: 'coach_today_club is not in the schema cache' } }) // по умолчанию «0432 не применена»
+        : name === 'coach_week'
+        ? () => ({ error: { code: 'PGRST202', message: 'coach_week is not in the schema cache' } }) // по умолчанию «0448 не применена»
         : name === 'coach_today_schedule'
         ? () => ({ error: { code: 'PGRST202', message: 'coach_today_schedule is not in the schema cache' } })
         : name === 'trainer_options' || name === 'trainer_names'
         ? () => ({ error: { code: 'PGRST202', message: `Could not find the function public.${name} in the schema cache` } }) // по умолчанию «0386 не применена»
+        : name === 'player_photo_mask_get'
+        ? () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.player_photo_mask_get(p) in the schema cache' } }) // по умолчанию «0449 не применена»
         : name === 'coach_history'
         ? () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.coach_history(p_month) in the schema cache' } }) // по умолчанию «0393 не применена»
         : name === 'group_roster_on_date'

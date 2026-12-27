@@ -3,7 +3,7 @@ import { fmtDate } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { Pill, SkeletonRows } from '../ui/components';
 import { locale, tr } from '../i18n';
-import { gel } from './MonthPayments';
+import { formatGroupedClubAmount as gel } from '../lib/currency';
 
 interface Entry { kind: string; purpose: string | null; subscription_month: string | null; paid_on: string | null; amount: number | string; method: string | null }
 interface HistoryPage { rows: Entry[]; snapshot: string; changed: boolean }
@@ -42,7 +42,7 @@ export default function ParentPaymentHistory({ player, name }: { player: string;
 }
 
 function History({ player, name }: { player: string; name: string }) {
-  const [category, setCategory] = useState<Category>('subscription');
+  const [picked, setPicked] = useState<Category | null>(null); // null: родитель еще не выбирал
   const [rows, setRows] = useState<Entry[]>([]);
   const [offset, setOffset] = useState(0);
   const [attempt, setAttempt] = useState(0);
@@ -90,15 +90,20 @@ function History({ player, name }: { player: string; name: string }) {
     return () => { live = false; };
   }, [player, offset, attempt, requestSnapshot]);
 
+  // Пока загружена не вся история, список полный: отсутствие вида еще не проверено.
+  const present = new Set<string>(rows.map(row => groupKind(row.kind)));
+  const complete = !loading && !failed && !hasMore;
+  const category = picked ?? (complete && !present.has('subscription') ? 'all' : 'subscription');
+  const groups = complete ? GROUPS.filter(([kind]) => kind === category || present.has(kind)) : GROUPS;
   // The RPC returns a single newest-first snapshot. Keep its order and paginate
   // all operations, never derive the next offset from the filtered list.
   const visible = category === 'all' ? rows : rows.filter(row => groupKind(row.kind) === category);
   return <section className="ks-history-panel" aria-label={tr('История платежей: {x}', { x: name })}>
     <label className="ks-history-category">
       <span>{tr('Категория')}</span>
-      <select className="ks-input" value={category} onChange={event => setCategory(event.currentTarget.value as Category)}>
+      <select className="ks-input" value={category} onChange={event => setPicked(event.currentTarget.value as Category)}>
         <option value="all">{tr('Все')}</option>
-        {GROUPS.map(([kind, title]) => <option key={kind} value={kind}>{tr(title)}</option>)}
+        {groups.map(([kind, title]) => <option key={kind} value={kind}>{tr(title)}</option>)}
       </select>
     </label>
     {restarted && !loading && !failed && <p role="status" className="ks-muted">{tr('История изменилась. Показаны актуальные платежи с начала списка.')}</p>}

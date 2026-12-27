@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { errMsg } from '../lib/coach';
 import { tr } from '../i18n';
+import { canonicalLocation } from '../lib/branches';
 import { splitCoaches, trainerLabel, useTrainerOptions, type TrainerOption } from '../lib/trainerOptions';
 import TrainerNamesError from '../ui/TrainerNamesError';
 
@@ -12,10 +13,12 @@ const DAYS = ['', tr('Понедельник'), tr('Вторник'), tr('Сре
 const hm = (t: string | null) => (t ? t.slice(0, 5) : '');
 
 // Форма тренировки в расписании группы (для администратора). Права проверяет база (политика weekly_schedule_admin).
-export default function SlotEdit({ groupId, initial, onDone, onCancel }: { groupId: string; initial: SlotForm; onDone: () => void; onCancel: () => void }) {
+// trainers: список уже загружен экраном «Расписание», форма открывается сразу целиком; без него форма загружает список сама.
+export default function SlotEdit({ groupId, initial, trainers, onDone, onCancel }: { groupId: string; initial: SlotForm; trainers?: ReturnType<typeof useTrainerOptions>; onDone: () => void; onCancel: () => void }) {
   const { ask, dialog: confirmDialog } = useConfirm();
-  const [f, setF] = useState<SlotForm>({ ...initial, starts_at: hm(initial.starts_at), ends_at: hm(initial.ends_at) || null });
-  const names = useTrainerOptions();
+  const [f, setF] = useState<SlotForm>({ ...initial, starts_at: hm(initial.starts_at), ends_at: hm(initial.ends_at) || null, location: initial.location ? canonicalLocation(initial.location) : null });
+  const own = useTrainerOptions(!trainers);
+  const names = trainers ?? own;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,7 +34,7 @@ export default function SlotEdit({ groupId, initial, onDone, onCancel }: { group
   const save = () => {
     if (!f.starts_at) return setError(tr('Укажите время начала.'));
     if (f.ends_at && f.ends_at <= f.starts_at) return setError(tr('Окончание должно быть позже начала.'));
-    const row = { weekday: f.weekday, starts_at: f.starts_at, ends_at: f.ends_at || null, location: f.location?.trim() || null, kind: f.kind.trim() || 'Групповая', coaches: f.coaches?.trim() || null };
+    const row = { weekday: f.weekday, starts_at: f.starts_at, ends_at: f.ends_at || null, location: canonicalLocation(f.location ?? '') || null, kind: f.kind.trim() || 'Групповая', coaches: f.coaches?.trim() || null };
     void run(initial.id ? supabase.from('weekly_schedule').update(row).eq('id', initial.id) : supabase.from('weekly_schedule').insert({ ...row, group_id: groupId }));
   };
 

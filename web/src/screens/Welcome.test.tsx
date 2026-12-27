@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import Welcome from './Welcome';
 
 describe('страница без входа', () => {
@@ -32,5 +32,21 @@ describe('страница без входа', () => {
     render(<Welcome />);
     expect(screen.queryByRole('link', { name: 'Подключиться к школе' })).toBeNull();
     expect(document.querySelector('a[href*="fc_kickstart"]')).toBeNull();
+  });
+});
+
+// docs/SHARED_BOT_SPLASH_ACCEPTANCE.md, З5
+describe('страница без входа по адресу общего бота клубов', () => {
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  it('З5: название MyFCApp, ссылка в общий бот; KicksApp, его эмблемы и входа из браузера нет', () => {
+    vi.stubEnv('VITE_TG_BOT_USERNAME', 'kicksapp_bot');
+    window.history.replaceState(null, '', '/?app=clubs');
+    const { container } = render(<Welcome onLogin={vi.fn()} />);
+    expect(screen.getByRole('heading', { name: 'MyFCApp', level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Подключиться к школе' })).toHaveAttribute('href', 'https://t.me/myfcapp_bot');
+    expect(container.querySelector('img')).toBeNull();
+    expect(screen.queryByText(/KicksApp/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Войти' })).toBeNull();
   });
 });

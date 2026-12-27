@@ -23,7 +23,6 @@ describe('#1236 редактор паспорта клуба', () => {
     expect(box('Чат администратора')).toHaveValue('https://t.me/fc_kickstart_tbs_admin');
     expect(box('Контакт по рассрочке')).toHaveValue('https://t.me/coach_siordia');
     expect(box('Бот Telegram')).toHaveValue('kicksapp');
-    expect(screen.getByText('Часовой пояс: Тбилиси (UTC+4)')).toBeInTheDocument();
     expect(branchNames()).toEqual(['Red Garden', 'Ortachala', 'Isani']);
     type('Название', 'FC KickStart Georgia');
     expect(dirtyGuard.isDirty()).toBe(true);

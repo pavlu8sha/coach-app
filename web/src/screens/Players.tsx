@@ -11,12 +11,14 @@ import { createPlayerCardMemoScope, usePlayerMemoViewActive, type PlayerCardMemo
 import { useNav, useNavState } from '../nav';
 import { EmptyState, ListRow, Pill, SearchInput, type Tone } from '../ui/components';
 import { FilterSheet } from '../ui/FilterSheet';
+import StaffPlayerAvatar, { createStaffPhotoQueue } from '../ui/StaffPlayerAvatar';
 import { BackNav } from '../ui/nav';
 import { Failure, Loading } from './Message';
-import { tariffFor } from './MonthPayments';
+import { paidInFull, tariffFor } from './MonthPayments';
 import PlayerCard, { type CardPlayer } from './PlayerCard';
 import PlayerEdit, { type PlayerForm } from './PlayerEdit';
-import GuardianCoverage from './GuardianCoverage';
+import GuardianCoverage, { CoverageLoading } from './GuardianCoverage';
+import PlayersImport from './PlayersImport';
 import { tr } from '../i18n';
 
 interface ProfileRow { first_name: string | null; last_name: string | null; primary_position: string | null; jersey_number: number | null; jersey_team: string | null; jersey_season_start: string | null }
@@ -40,7 +42,7 @@ const monthLabel = (month: string) => new Date(month + 'T12:00:00').toLocaleDate
 /** Статус оплаты абонемента за месяц: как в «Оплатах за месяц» (списано и скидка считаются оплаченным). */
 function payState(got: number, tariff: number | null, sub?: Sub): { tone: Tone; label: string } {
   if (sub?.written_off) return { tone: 'neutral', label: tr('Списано') };
-  if (sub?.discount && got > 0) return { tone: 'success', label: tr('Скидка') };
+  if (sub?.discount && got > 0 && !paidInFull(got, tariff)) return { tone: 'success', label: tr('Скидка') };
   if (tariff !== null && got >= tariff) return { tone: 'success', label: tr('Оплачено') };
   if (got > 0) return { tone: 'warning', label: tr('Частично') };
   return { tone: 'danger', label: tr('Не платил') };
@@ -103,12 +105,13 @@ export function VerifiedPlayers({ coverageBack }: { coverageBack?: () => void } 
   if (access?.active()) return coverageBack
     ? <GuardianCoverage key={access.epoch} back={coverageBack} isScopeActive={access.active} fromRequests />
     : <Players key={access.epoch} memoScope={access} />;
-  if (coverageBack) return <main className="page">{coverageReturn}<h1>{tr('Игроки · Привязки родителей')}</h1><p role="status">{tr('Загрузка…')}</p></main>;
+  if (coverageBack) return <main className="page guardian-coverage">{coverageReturn}<h1>{tr('Игроки · Привязки родителей')}</h1><CoverageLoading /></main>;
   return <Loading title={tr('Игроки')} />;
 }
 
 export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope } = {}) {
   const scopeActive = usePlayerMemoViewActive(memoScope);
+  const [photoQueue] = useState(createStaffPhotoQueue);
   const [players, setPlayers] = useState<Row[] | null>(null);
   const [hasJoinedColumn, setHasJoinedColumn] = useState(false); // 0251 применена: колонка players.joined_on читается
   const { sortGroups, groupByGroupName } = useGroupOrder();
@@ -219,6 +222,9 @@ export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope
     nav.backToRoot();
     setReload(n => n + 1);
   };
+  if (nav.top.screen === 'import') {
+    return <PlayersImport groups={groups} onBack={() => nav.back()} onChanged={() => setReload(n => n + 1)} onDone={() => nav.backToRoot()} />;
+  }
   // Карточка и правка — вложенные экраны стека; игрока берем из уже загруженного списка по id
   const topId = nav.top.params.id;
   const found = topId ? players.find(p => p.id === topId) : undefined;
@@ -263,6 +269,7 @@ export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope
         {memoScope && <button type="button" className="ks-chip" onClick={() => nav.push('guardian.coverage')}>{tr('Привязки родителей')}</button>}
         <button type="button" className="ks-chip" onClick={() => setSheet(true)}>{count ? tr('Фильтры · {count}', { count }) : tr('Фильтры')}</button>
         <button type="button" className="ks-chip" aria-pressed={onlyUnpaid} onClick={() => setOnlyUnpaid(v => !v)}>{tr('Не оплатили')}</button>
+        <button type="button" className="ks-chip" onClick={() => nav.push('import')}>{tr('Загрузить из таблицы')}</button>
       </div>
       {count > 0 && (
         <div className="ks-pills">
@@ -330,6 +337,7 @@ export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope
                 <ListRow
                   key={p.id}
                   avatar={p.full_name}
+                  avatarContent={memoScope ? <StaffPlayerAvatar key={p.id} playerId={p.id} name={p.full_name} queue={photoQueue} isActive={scopeActive} /> : undefined}
                   title={p.full_name}
                   sub={[[p.external_id, p.birth_date ? tr('р. {x}', { x: fmtDate(p.birth_date) }) : null].filter(Boolean).join(' · ')].filter(Boolean)}
                   end={p.status !== 'active' ? <Pill tone={statusTone(p.status)}>{statusLabel(p.status)}</Pill> : <Pill tone={s.tone} dot>{s.label}</Pill>}

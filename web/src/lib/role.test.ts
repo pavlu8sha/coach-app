@@ -6,9 +6,8 @@ import { ERR_NETWORK } from './userError';
 // Ревью #759: сетевой ответ safeFetch (503 + ERR_NETWORK) должен давать ROLE_ERR_NETWORK, а не общий текст
 const h = vi.hoisted(() => ({ client: null as unknown }));
 vi.mock('./supabase', () => ({ get supabase() { return h.client; } }));
-const a = vi.hoisted(() => ({ signIn: vi.fn(), initData: vi.fn() }));
-vi.mock('./auth', () => ({ signInWithTelegram: a.signIn }));
-vi.mock('./telegram', () => ({ initData: a.initData }));
+const a = vi.hoisted(() => ({ signIn: vi.fn(), who: vi.fn() }));
+vi.mock('./auth', () => ({ signInWithTelegram: a.signIn, currentUserId: a.who }));
 
 import { ROLE_ERR_GENERIC, ROLE_ERR_NETWORK, ROLE_ERR_PROFILE, ROLE_ERR_SESSION, roleErrorMessage, saveMyRole } from './role';
 
@@ -66,53 +65,39 @@ describe('saveMyRole при сетевом сбое', () => {
   });
 });
 
-describe('saveMyRole при потере сессии (инцидент 30.11)', () => {
-  const lost = { code: '42501', message: 'permission denied for function set_my_role' };
+// docs/ROLE_SESSION_LOSS_ACCEPTANCE.md
+describe('saveMyRole при потере сессии (инцидент 30.11, решение 18.12)', () => {
+  const denied = { code: '42501', message: 'permission denied for function set_my_role' };
   const okUser = { getUser: async () => ({ data: { user: { id: 'u' } }, error: null }) };
   const readBack = (role: string) => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { chosen_role: role }, error: null }) }) }) });
   beforeEach(() => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    a.signIn.mockReset().mockResolvedValue(undefined);
-    a.initData.mockReset().mockReturnValue('init-data');
+    a.signIn.mockReset();
+    a.who.mockReset().mockResolvedValue({ error: 'Сессия закончилась' });
   });
-  it('anon-отказ → повторный вход → второй RPC успешен → ok', async () => {
-    const rpc = vi.fn().mockResolvedValueOnce({ error: lost }).mockResolvedValueOnce({ error: null });
-    h.client = { rpc, auth: okUser, from: () => readBack('parent') };
-    expect(await saveMyRole('parent')).toEqual({ ok: true });
-    expect(a.signIn).toHaveBeenCalledTimes(1);
-    expect(a.signIn).toHaveBeenCalledWith('init-data');
-    expect(rpc).toHaveBeenCalledTimes(2);
-  });
-  it('статус 401 тоже считается потерей сессии', async () => {
-    const rpc = vi.fn().mockResolvedValueOnce({ error: { status: 401, message: 'x' } }).mockResolvedValueOnce({ error: null });
-    h.client = { rpc, auth: okUser, from: () => readBack('guest') };
-    expect(await saveMyRole('guest')).toEqual({ ok: true });
-  });
-  it('нет initData (браузер) → ROLE_ERR_SESSION, вход не пробуем', async () => {
-    a.initData.mockReturnValue('');
-    h.client = { rpc: vi.fn().mockResolvedValue({ error: lost }) };
-    expect(await saveMyRole('parent')).toEqual({ ok: false, text: ROLE_ERR_SESSION, kind: 'session' });
-    expect(a.signIn).not.toHaveBeenCalled();
-  });
-  it('повторный вход не удался → ROLE_ERR_SESSION', async () => {
-    a.signIn.mockRejectedValue(new Error('bad'));
-    const rpc = vi.fn().mockResolvedValue({ error: lost });
+  it.each([['отказ anon', denied], ['401', { status: 401, message: 'x' }]])('%s, сессии нет → ROLE_ERR_SESSION без входа и без второго RPC', async (_n, error) => {
+    const rpc = vi.fn().mockResolvedValue({ error });
     h.client = { rpc };
     expect(await saveMyRole('parent')).toEqual({ ok: false, text: ROLE_ERR_SESSION, kind: 'session' });
+    expect(a.who).toHaveBeenCalledTimes(1); // проверка снимает потерянную сессию
+    expect(a.signIn).not.toHaveBeenCalled();
     expect(rpc).toHaveBeenCalledTimes(1);
   });
-  it('после входа снова отказ → ROLE_ERR_SESSION, ровно один повторный вход и два RPC', async () => {
-    const rpc = vi.fn().mockResolvedValue({ error: lost });
-    h.client = { rpc };
-    expect(await saveMyRole('parent')).toEqual({ ok: false, text: ROLE_ERR_SESSION, kind: 'session' });
-    expect(a.signIn).toHaveBeenCalledTimes(1);
-    expect(rpc).toHaveBeenCalledTimes(2);
+  it('отказ, но сессия жива → обычная ошибка, «Попробуйте еще раз»', async () => {
+    a.who.mockResolvedValue({ id: 'u' });
+    h.client = { rpc: vi.fn().mockResolvedValue({ error: denied }) };
+    expect(await saveMyRole('parent')).toEqual({ ok: false, text: ROLE_ERR_GENERIC, kind: 'generic' });
   });
-  it('успешный первый RPC и прочие ошибки не вызывают повторного входа', async () => {
+  it('отказ, а проверить сессию нельзя из-за сети → сетевой текст', async () => {
+    a.who.mockResolvedValue({ error: ERR_NETWORK });
+    h.client = { rpc: vi.fn().mockResolvedValue({ error: denied }) };
+    expect(await saveMyRole('parent')).toEqual({ ok: false, text: ROLE_ERR_NETWORK, kind: 'network' });
+  });
+  it('успех и прочие ошибки сессию не проверяют', async () => {
     h.client = { rpc: vi.fn().mockResolvedValue({ error: { code: 'P0002', message: 'profile_missing' } }) };
     expect(await saveMyRole('parent')).toEqual({ ok: false, text: ROLE_ERR_PROFILE, kind: 'profile' });
     h.client = { rpc: vi.fn().mockResolvedValue({ error: null }), auth: okUser, from: () => readBack('parent') };
     expect(await saveMyRole('parent')).toEqual({ ok: true });
-    expect(a.signIn).not.toHaveBeenCalled();
+    expect(a.who).not.toHaveBeenCalled();
   });
 });

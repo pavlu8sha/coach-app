@@ -1,3 +1,4 @@
+import { clubDay } from './clubTime';
 import { locale, tr } from '../i18n';
 import { monthLabel, shiftMonth } from './pointsLedger';
 
@@ -6,7 +7,7 @@ import { monthLabel, shiftMonth } from './pointsLedger';
 /** Первый период, за который подводим итоги (решение Павла 22.12.2026). То же ограничение на сервере. */
 export const FIRST_QUARTER = '2027-01';
 
-export const todayTbilisi = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tbilisi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+export const todayTbilisi = () => clubDay();
 
 /** Период, в который входит день. */
 export const quarterOf = (day: string) => shiftMonth(day.slice(0, 7), -((Number(day.slice(5, 7)) - 1) % 3));

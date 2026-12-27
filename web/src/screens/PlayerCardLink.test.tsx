@@ -75,6 +75,7 @@ describe('публичная ссылка: выпуск', () => {
   it('П2.3: по умолчанию все поля выключены, создать нельзя; фамилия и фото (0389) по выбору родителя', async () => {
     open();
     await ready();
+    expect(screen.getByText(/Карточку может открыть любой, у кого есть ссылка/)).toHaveTextContent('Фамилия и фото видны, только если для ссылки включены эти поля.');
     expect(screen.getAllByRole('checkbox').map(c => (c as HTMLInputElement).checked)).toEqual([false, false, false, false, false, false, false]);
     expect(screen.getAllByRole('checkbox').map(c => c.getAttribute('aria-label'))).toEqual(['В ссылке: Имя', 'В ссылке: Фамилия', 'В ссылке: Позиция', 'В ссылке: Номер', 'В ссылке: Группа', 'В ссылке: Год рождения', 'В ссылке: Фото']);
     expect(screen.getByRole('button', { name: 'Создать ссылку' })).toBeDisabled();

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import ParentEquipment, { orderTimeline, parentEquipmentAuthEvent, type ParentOrder } from './ParentEquipment';
 import Profile from './Profile';
+import { seedClubProfile } from '../lib/clubProfile';
 
 const order = (o: Partial<ParentOrder> = {}): ParentOrder => ({
   id: 'o1', player_id: 'p1', player_name: 'Аня', status: 'new', source: 'parent', ordered_on: '2026-12-04', created_at: '2026-12-04T08:00:00Z',
@@ -26,6 +27,36 @@ describe('Экран родителя «Экипировка» (#652, этап 7
     expect(card).toHaveTextContent('Итого: 260 ₾');
     expect(card).toHaveTextContent('Остаток: 260 ₾');
     expect(card.textContent).not.toMatch(/NaN|undefined|null/);
+  });
+
+  it('history uses bundled photos for known products only, translates names, and keeps the line when an image fails', async () => {
+    localStorage.setItem('ks.lang', 'en');
+    answer([order({ lines: [
+      { kit: 'Игровая форма', size: 'M', quantity: 2, unit_price: 55 },
+      { kit: 'Custom kit', size: 'L', quantity: 1, unit_price: 10 },
+    ] })]);
+    render(<ParentEquipment onBack={() => {}} />);
+    const card = await screen.findByRole('region');
+    const [known, custom] = within(card).getAllByRole('listitem');
+    const photo = known.querySelector('img')!;
+    expect(photo).toHaveAttribute('src', '/img/kit-game.jpg');
+    expect(photo).toHaveAttribute('alt', '');
+    expect(known).toHaveTextContent('Match kit');
+    expect(known).toHaveTextContent('110');
+    expect(custom.querySelector('img')).toBeNull();
+    fireEvent.error(photo);
+    expect(known.querySelector('img')).toBeNull();
+    expect(known).toHaveTextContent('Match kit');
+    expect(within(card).queryByRole('button', { name: 'Edit' })).toBeNull();
+  });
+
+  it('history does not show a Kickstart product photo without a confirmed club passport', async () => {
+    seedClubProfile(null);
+    answer([order()]);
+    render(<ParentEquipment onBack={() => {}} />);
+    const card = await screen.findByRole('region');
+    expect(card.querySelector('img')).toBeNull();
+    expect(card).toHaveTextContent('Игровая форма');
   });
 
   it('несколько детей: заказы сгруппированы по ребенку; чужих данных экран не запрашивает', async () => {

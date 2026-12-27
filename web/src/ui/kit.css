@@ -43,8 +43,13 @@ button.ks-row.selected { border-color: var(--ks-primary); box-shadow: 0 0 0 1px 
 .ks-input { width: 100%; min-width: 0; min-height: 46px; padding: 10px 12px; font: 16px var(--ks-font); color: var(--ks-text); background: var(--ks-surface); border: 1px solid var(--ks-border-strong); border-radius: var(--ks-radius); box-sizing: border-box; }
 .ks-input:focus { outline: 3px solid var(--ks-primary); outline-offset: 1px; }
 .ks-search { position: relative; margin-bottom: 12px; }
-.ks-search svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--ks-text-muted); pointer-events: none; }
-.ks-search .ks-input { padding-left: 40px; }
+.ks-search > svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--ks-text-muted); pointer-events: none; }
+.ks-search .ks-input { padding-left: 40px; padding-right: 46px; }
+.ks-search-clear { position: absolute; right: 0; top: 0; bottom: 0; width: 44px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--ks-surface); cursor: pointer; }
+.ks-search-clear > span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--ks-text-muted); }
+.ks-search-clear:focus-visible { outline: 3px solid var(--ks-primary); outline-offset: -3px; border-radius: var(--ks-radius); }
+/* стрелка списка подсказок браузера стояла бы под крестиком */
+.ks-search input::-webkit-calendar-picker-indicator { display: none !important; }
 .ks-input { margin-bottom: 12px; }
 .ks-search .ks-input, .ks-pair > .ks-input { margin-bottom: 0; }
 
@@ -60,7 +65,7 @@ button.ks-row.selected { border-color: var(--ks-primary); box-shadow: 0 0 0 1px 
 .ks-seg.pair { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow-x: visible; }
 .ks-seg.pair button { white-space: normal; }
 /* шесть и более пунктов или wrap: три колонки, длинная подпись переносится внутри кнопки, а не уходит за край (рассылки сбора) */
-.ks-seg.many button { white-space: normal; }
+.ks-seg.many button { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 /* все вкладки в одном ряду; не помещаются — ряд прокручивается внутри себя */
 .ks-seg.row, .ks-seg.row.quad { grid-auto-flow: column; grid-template-columns: none; overflow-x: auto; }
 .ks-seg.row { gap: 2px; }
@@ -135,7 +140,7 @@ button.ks-row.selected { border-color: var(--ks-primary); box-shadow: 0 0 0 1px 
 
 /* Счет матча в строке списка */
 .ks-score { font-weight: 800; font-variant-numeric: tabular-nums; }
-.ks-row-sub .ks-pill { margin: 4px 0 2px; }
+.ks-row-sub .ks-pill { margin: 4px 0 2px; max-width: 100%; white-space: normal; } /* плашка не шире своей колонки: иначе наезжает на статус справа */
 @media (max-width: 420px) { .ks-bottomnav button { font-size: 11px; letter-spacing: -0.1px; padding-left: 0; padding-right: 0; } }
 @media (max-width: 360px) { .ks-bottomnav button { font-size: 10.5px; letter-spacing: -0.2px; } }
 
@@ -167,6 +172,7 @@ button.ks-row.selected { border-color: var(--ks-primary); box-shadow: 0 0 0 1px 
 
 /* Экран первой загрузки */
 .ks-splash { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: var(--ks-bg); color: var(--ks-text); font-family: var(--ks-font); }
+.ks-splash-name { font-size: 28px; line-height: 1.2; }
 .ks-splash img { width: 112px; height: 112px; border-radius: 25px; box-shadow: var(--ks-shadow); }
 /* Темная тема: эмблема на белом фоне (kickstart-kicksapp-dark), название есть на самой эмблеме; светлая тема: синяя плитка того же размера, без дублирующей подписи. Условия те же, что у токенов в tokens.css */
 .ks-splash .ks-logo-dark { display: none; }
@@ -202,6 +208,12 @@ h2.ks-sub, h2.ks-list-head { font-size: 0.8rem; letter-spacing: 0.06em; text-tra
 .ks-slot:first-of-type { border-top: 0; }
 .ks-slot-main { min-width: 0; line-height: 1.35; }
 .ks-slot-main .ks-muted { display: block; font-size: 13px; }
+/* Строка обзора профиля, которая открывает раздел (#1533). Разделитель задан явно: кнопки и div чередуются, :first-of-type их путает. */
+.ks-slot-open { appearance: none; width: 100%; min-height: var(--ks-tap); padding-left: 0; padding-right: 0; border: 0; border-radius: 0; background: transparent; font: inherit; color: inherit; text-align: start; cursor: pointer; }
+.ks-slot-open:focus-visible { outline: 3px solid var(--ks-primary); outline-offset: 1px; }
+.ks-slot-open > .ks-slot-open-end { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; text-align: right; }
+.ks-slot-open-end > b { white-space: normal; }
+.ks-prof-overview > .ks-slot:not(:first-child) { border-top: 1px solid var(--ks-border); }
 .ks-slot-end { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--ks-text-muted); }
 .ks-slot > span:last-child:not(:only-child) { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
@@ -731,6 +743,12 @@ main.page.ks-calm > :not(h1):not(.ks-group):not([aria-hidden]) { animation: none
 .ks-pcard-opt { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .ks-pcard-themes { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--ks-border); }
 .ks-pcard-actions { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.ks-photo-frame { position: relative; overflow: hidden; width: 100%; max-width: min(340px, 42vh); aspect-ratio: 5 / 7; margin: 8px auto 12px; border-radius: 24px; background: #0a1d46; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+.ks-photo-frame-layer { position: absolute; }
+.ks-photo-frame-layer canvas { display: block; width: 100%; height: 100%; }
+.ks-photo-frame-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to bottom, rgba(4, 12, 34, .75), rgba(4, 12, 34, 0) 20%, rgba(4, 12, 34, 0) 50%, rgba(4, 12, 34, .82) 77%, rgba(4, 12, 34, .97)); }
+.ks-photo-frame-zoom { display: flex; align-items: center; gap: 12px; max-width: 340px; margin: 0 auto 12px; }
+.ks-photo-frame-zoom input { flex: 1 1 0; min-width: 0; height: 44px; accent-color: var(--ks-primary); }
 .ks-avatar-photo { object-fit: cover; padding: 0; }
 
 .ks-match-team-heading { margin: 20px 0 10px; font-size: 19px; overflow-wrap: anywhere; padding-inline-start: 10px; border-inline-start: 4px solid var(--ks-primary); }
@@ -756,6 +774,8 @@ main.page.ks-calm > :not(h1):not(.ks-group):not([aria-hidden]) { animation: none
 .ks-shop-product:disabled { cursor: not-allowed; }
 .ks-shop-photo { position: relative; aspect-ratio: 1; display: grid; place-items: center; text-align: center; overflow: hidden; border-radius: 8px; color: var(--ks-text-muted); background: var(--ks-bg); }
 .ks-shop-photo img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; background: #fff; }
+.ks-order-history-lines { list-style: none; display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; }
+.ks-order-history-lines > li { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 10px; overflow-wrap: anywhere; }
 .ks-shop-product-name { overflow-wrap: anywhere; font-size: clamp(.8rem, 4vw, .88rem); font-weight: 650; flex: 1; }
 .ks-shop-actions .ks-btn { min-width: 0; width: 100%; white-space: normal; overflow-wrap: anywhere; }
 

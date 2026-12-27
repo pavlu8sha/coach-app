@@ -10,9 +10,10 @@ import { tbilisiToday } from '../lib/campAttention';
 import { EXEMPT_REASON, UNEXEMPT_REASON, isExempt, missingPlayers, namesByGroupText, obligationCancelled, recordPill, STATUS_LABEL, STATUS_TONE, clubEventErr, deadlineText, gel, moneyOk, num, parseMoney, seatsText, whenText, type ClubEvent, type EventStatus, type Participant, type RosterPlayer } from '../lib/clubEvents';
 import { tr } from '../i18n';
 import { supabase } from '../lib/supabase';
-import { EmptyState, ListRow, Pill, Segmented, SkeletonRows } from '../ui/components';
+import { EmptyState, ListRow, Pill, SearchInput, Segmented, SkeletonRows } from '../ui/components';
 import { MoreMenu, type MoreItem } from '../ui/MoreMenu';
 import { useConfirm } from '../ui/ConfirmSheet';
+import EventParentSignup from './EventParentSignup';
 import { BackNav } from '../ui/nav';
 import { useIsOwner } from '../lib/ownerAccess';
 import { Failure, Loading } from './Message';
@@ -288,7 +289,8 @@ function ListText({ parts }: { parts: Participant[] }) {
 }
 
 function EventView({ id, index, ver, onBack }: { id: string; index: number; ver: number; onBack: () => void }) {
-  const { current, rpc } = useEventAccess();
+  const access = useEventAccess();
+  const { current, rpc } = access;
   const nav = useNav();
   const owner = useIsOwner(); // блок «Бюджет» (#269, шаг 4а): только если сервер подтвердил роль владельца
   const [tab, setTab] = useNavState<Tab>('ce.tab', 'people', { entry: index, persist: { kind: 'enum', values: ['people', 'finance', 'list'] } });
@@ -383,6 +385,7 @@ function EventView({ id, index, ver, onBack }: { id: string; index: number; ver:
       <p>{[whenText(ev.starts_on, ev.starts_time), ev.place, gel(ev.base_price), ev.signup_deadline ? tr('запись до {x}', { x: deadlineText(ev.signup_deadline) }) : ''].filter(Boolean).join(' · ')}</p>
       <p className="muted">{ev.club_wide ? tr('Весь клуб') : (ev.group_names ?? []).join(', ')} · {seatsText(ev)}{ev.over_limit ? tr(' · превышение лимита') : ''}</p>
       {ev.description && <Description text={ev.description} />}
+      {(ev.status === 'draft' || ev.status === 'active') && <EventParentSignup eventId={ev.id} signupDeadline={ev.signup_deadline} access={access} />}
       {fin && (
         <div className="ks-ce-tiles">
           <div className="ks-tile"><b>{tr('Записано')}</b>{parts.filter(p => p.status === 'active').length}</div>
@@ -417,7 +420,7 @@ function EventView({ id, index, ver, onBack }: { id: string; index: number; ver:
                   tr('{x} · {x2}', { x: p.group_name ?? tr('Без группы'), x2: gel(p.price) }),
                   ...(isExempt(p) ? [tr('Освобожден от оплаты')] : []),
                   ...(!obligationCancelled(ev, p) && num(p.debt) > 0 ? [tr('Долг {x}', { x: gel(p.debt) })] : num(p.overpay) > 0 ? [tr('Переплата {x}', { x: gel(p.overpay) })] : []),
-                  ...(p.not_in_group ? [<Pill key="g" tone="warning">{tr('Не из группы мероприятия')}</Pill>] : []),
+                  ...(p.not_in_group ? [<Pill key="g" tone="warning">{tr('Другая группа')}</Pill>] : []),
                 ]}
                 end={<Pill tone={recordPill(p, obligationCancelled(ev, p)).tone} dot>{recordPill(p, obligationCancelled(ev, p)).label}</Pill>}
                 onClick={() => nav.push('ce.person', { id: p.id })}
@@ -523,7 +526,7 @@ function AddPeople({ ev, parts, mode, onBack, onDone }: { ev: ClubEvent; parts: 
       {dialog}
       {mode === 'player' && (
         <>
-          <label className="field">{tr('Поиск игрока')}<input value={q} placeholder={tr('Фамилия или имя')} onChange={e => setQ(e.target.value)} /></label>
+          <SearchInput label={tr('Поиск игрока')} placeholder={tr('Фамилия или имя')} value={q} onChange={setQ} />
           {found.filter(p => !have.has(p.id)).map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} sub={[p.groups?.name ?? tr('Без группы')]} onClick={() => void pick(p)} />)}
         </>
       )}

@@ -41,13 +41,16 @@ export function CashDayList({ day, onDayChange, cashDay, retry, cancelPay, chang
       )}
       {!todayRows ? <Loading /> : todayRows.length === 0 ? (todayFailed.length === 0 ? <p className="muted">{tr('В этот день платежей нет.')}</p> : null) : todayRows.map(x => {
         const name = x.players?.full_name ?? tr('Игрок');
-        const can = x.canCorrect;
+        const items = [
+          ...(changeMethod && x.source && isPaymentMethod(x.method) ? [{ label: tr('Изменить способ оплаты'), onSelect: () => void changeMethod(x) }] : []),
+          ...(x.canCorrect ? [{ label: tr('Отменить оплату'), onSelect: () => void cancelPay(x) }] : []),
+        ];
         const pill = <Pill tone={Number(x.amount) < 0 ? 'danger' : 'success'}>{gel(Number(x.amount))}</Pill>;
-        // отмена оплаты абонемента — пункт меню «⋯» строки; окно подтверждения прежнее (cancelPay)
-        const end = can ? (
+        // изменить способ можно у любой оплаты (0442); отмена оплаты абонемента — пункт меню «⋯» строки; окно подтверждения прежнее (cancelPay)
+        const end = items.length > 0 ? (
           <>
             {pill}
-            <MoreMenu label={tr('Действия: {name}', { name })} items={[...(changeMethod && isPaymentMethod(x.method) ? [{ label: tr('Изменить способ оплаты'), onSelect: () => void changeMethod(x) }] : []), { label: tr('Отменить оплату'), onSelect: () => void cancelPay(x) }]} />
+            <MoreMenu label={tr('Действия: {name}', { name })} items={items} />
           </>
         ) : pill;
         return <div key={x.what + x.id}><ListRow title={name} sub={[x.sub ?? [x.what, x.method].filter(Boolean).join(' · ')]} end={end} /></div>;

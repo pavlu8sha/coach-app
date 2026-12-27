@@ -5,6 +5,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { StrictMode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
+import { setLangForTests } from '../i18n';
 import { tbilisiToday } from '../lib/campAttention';
 import PlayerAttendanceTab, { ATTENDANCE_FLOOR } from './PlayerAttendanceTab';
 
@@ -327,4 +328,13 @@ it('обводка при наведении на строку сводки то
   const media = before.lastIndexOf('@media (hover: hover)');
   expect(media).toBeGreaterThan(-1);
   expect(before.slice(media).split('{').length - before.slice(media).split('}').length).toBe(1);
+});
+
+it('НТ5: по-английски названия в истории тренировок переведены', async () => {
+  fake.rpc.player_training_history = () => [tr(today, 'present')];
+  setLangForTests('en');
+  try {
+    render(<PlayerAttendanceTab playerId="p1" />);
+    expect(await screen.findByText('Group session')).toBeInTheDocument();
+  } finally { setLangForTests(null); }
 });

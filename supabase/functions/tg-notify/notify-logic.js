@@ -11,16 +11,35 @@ export function isBookingKind(kind) {
   return typeof kind === 'string' && (BOOKING_KIND.test(kind) || BOOKING_KINDS_EXTRA.includes(kind));
 }
 
+// Напоминание о привязке ребенка (0441, docs/LINK_REMINDER_ACCEPTANCE.md, Н8): своя подпись кнопки и переход к поиску ребенка.
+export const LINK_KIND = 'link_reminder';
+
 /**
  * Адрес кнопки «Открыть приложение» для уведомления. Для записи на занятия добавляется ?open=booking;
  * Telegram сохраняет строку запроса и дописывает свои данные после #. Неверный адрес не трогаем.
  * @param {unknown} kind  @param {string} appUrl
  */
 export function appUrlFor(kind, appUrl) {
-  if (!isBookingKind(kind)) return appUrl;
+  const target = isBookingKind(kind) ? 'booking' : kind === LINK_KIND ? 'link' : null;
+  if (!target) return appUrl;
   try {
     const u = new URL(appUrl);
-    u.searchParams.set(OPEN_PARAM, 'booking');
+    u.searchParams.set(OPEN_PARAM, target);
+    return u.toString();
+  } catch {
+    return appUrl;
+  }
+}
+
+/**
+ * Адрес приложения для кнопок общего бота клубов: с отметкой app=clubs на заставке нет эмблемы KicksApp
+ * (docs/SHARED_BOT_SPLASH_ACCEPTANCE.md). Неверный адрес не трогаем.
+ * @param {string} appUrl
+ */
+export function clubsAppUrl(appUrl) {
+  try {
+    const u = new URL(appUrl);
+    u.searchParams.set('app', 'clubs');
     return u.toString();
   } catch {
     return appUrl;
@@ -45,7 +64,7 @@ export function buildCall(n, appUrl) {
     body: {
       chat_id: n.telegram_id,
       text: n.text,
-      reply_markup: { inline_keyboard: [...rows, [{ text: 'Открыть приложение', web_app: { url: appUrlFor(n.kind, appUrl) } }]] },
+      reply_markup: { inline_keyboard: [...rows, [{ text: n.kind === LINK_KIND ? 'Привязать ребенка' : 'Открыть приложение', web_app: { url: appUrlFor(n.kind, appUrl) } }]] },
     },
   };
 }
@@ -79,9 +98,12 @@ export function notifyBotsFromEnv(get) {
   if (main) out.push({ name: botName(get('TELEGRAM_BOT_USERNAME')), token: main });
   const shared = String(get('TELEGRAM_SHARED_BOT_TOKEN') ?? '');
   const sharedName = botName(get('TELEGRAM_SHARED_BOT_USERNAME'));
-  if (shared && sharedName) out.push({ name: sharedName, token: shared });
+  if (shared && sharedName) out.push({ name: sharedName, token: shared, shared: true });
   return out;
 }
+
+/** Токен принадлежит общему боту клубов. */
+export const isSharedToken = (token, bots) => bots.some(b => b.shared === true && b.token === token);
 
 /** Выбирать ли бота по клубу получателя: только если у бота Kickstart задано имя (иначе всё как до этапа 2). */
 export const perClubBots = bots => bots.some(b => b.name);

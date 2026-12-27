@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Compone
 import { telegramHaptic } from '../lib/telegram';
 import { backStack, dirtyGuard, NavRoot, prefersReducedMotion, scrollActiveTop, useNavStore } from '../nav';
 import { BottomNav } from './components';
+import { typingField } from './typingField';
 import { editableTarget, hasOpenDialog, interactiveTarget, observeMobileTabSwipe } from './mobileTabSwipe';
 
 function selectedText() {
@@ -11,13 +12,6 @@ function selectedText() {
     && focused.selectionStart !== null && focused.selectionEnd !== null && focused.selectionEnd > focused.selectionStart;
 }
 const pageScroll = () => document.scrollingElement ?? document.documentElement;
-// Поля, у которых на телефоне открывается клавиатура (флажки, кнопки и списки ее не открывают; дата и время открывают барабан).
-const NO_KEYBOARD = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'image', 'file', 'range', 'color', 'hidden', 'date', 'time', 'datetime-local', 'month', 'week']);
-export function typingField(el: Element | null): el is HTMLElement {
-  if (el instanceof HTMLInputElement) return !NO_KEYBOARD.has(el.type) && !el.readOnly && !el.disabled;
-  if (el instanceof HTMLTextAreaElement) return !el.readOnly && !el.disabled;
-  return el instanceof HTMLElement && el.isContentEditable;
-}
 /** Ручки выделения и лупа iOS выходят за края поля: касание рядом с полем не считаем жестом «вне поля» (#1328). */
 const NEAR_FIELD = 32;
 function nearField(field: HTMLElement, x: number, y: number) {

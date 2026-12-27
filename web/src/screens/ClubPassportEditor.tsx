@@ -132,6 +132,7 @@ export default function ClubPassportEditor({ clubId }: { clubId: string }) {
       {field(tr('Контакт по рассрочке'), 'installment', undefined, true)}
       {field(tr('Бот Telegram'), 'bot', tr('Имя бота клуба без @: ссылки на приглашение и на сбор ведут в него. Пусто — ссылок нет.'))}
       {field(tr('Код приглашения'), 'invite', tr('Для клубов общего бота: по ссылке с этим кодом новый человек попадает в ваш клуб.'))}
+      {link && !base?.admin && <p className="note" role="status" style={{ marginBottom: 0 }}>{tr('Укажите «Чат администратора» до того, как звать родителей: без него в политике для родителей не будет контакта клуба.')}</p>}
       {link && (
         <div style={{ margin: '6px 0' }}>
           <p className="muted" style={{ margin: '0 0 6px', overflowWrap: 'anywhere' }}>{link}</p>
@@ -139,7 +140,6 @@ export default function ClubPassportEditor({ clubId }: { clubId: string }) {
             onClick={() => void navigator.clipboard?.writeText(link).then(() => setCopied(true))}>{copied ? tr('Скопировано') : tr('Скопировать')}</button>
         </div>
       )}
-      <p className="muted">{tr('Часовой пояс: Тбилиси (UTC+4)')}</p>
       <h3 className="ks-section-title">{tr('Филиалы')}</h3>
       {form.branches.map((b, i) => (
         <div key={i} className="ks-card" style={{ marginBottom: 8 }}>

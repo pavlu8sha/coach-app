@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import { isSection, type SectionId } from '../lib/adminMenu';
 import { loadMissed } from './MissedTrainings';
 import { ListRow, Pill } from '../ui/components';
-import { gel } from './MonthPayments';
+import { formatGroupedClubAmount as gel } from '../lib/currency';
 import { tr } from '../i18n';
 
 // «Требует внимания» (#1004, первая версия): дела администратора из уже хранимых данных, без своих статусов и реестров.
@@ -24,7 +24,7 @@ interface Signal { id: SignalId; title: string; count: number | null; sum?: numb
 
 /** Переход для недошедших уведомлений: журнал (#712), если его раздел уже есть в меню. */
 export const notifyTarget = (has: (id: string) => boolean = isSection): SignalTarget | undefined =>
-  has('journal') ? { section: 'journal' as SectionId, ui: [] } : undefined;
+  has('journal') ? { section: 'journal' as SectionId, ui: [{ key: 'journal.origin', value: 'failed7', entry: 'section' }] } : undefined;
 
 /** Куда ведет строка. */
 export const TARGETS: Partial<Record<SignalId, SignalTarget>> = {
