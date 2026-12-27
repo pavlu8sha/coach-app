@@ -1,28 +1,8 @@
 {
   "contracts": {
-    "public.parent_calendar(uuid,date,date)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_calendar_same_day_sessions_test.sql",
-      "legacy": true
-    },
-    "public.tl_edit_session(date,text,time without time zone,time without time zone,time without time zone,text)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_tl_edit_session_identity_test.sql",
-      "concurrency": "concurrency_training_confirm_916.sh",
-      "legacy": true
+    "public.groups": {
+      "test": "rls_group_plays_matches_test.sql"
     }
   },
-  "exceptions": [
-    {
-      "id": "public.parent_calendar(uuid,date,date)",
-      "rule": "search-path",
-      "sha256": "906854e2ff80c92decaebc4440a23958a948b71d2bcd7ade994330cb6435180b",
-      "issue": "#951",
-      "reason": "Прежний search_path = public, pg_temp: 0474 меняет в действующем теле только правила скрытия дублей и не переписывает его. Права на создание объектов в public у клиентских ролей нет, доступ проверяют тесты direct и cross-club. Срок: вместе с остальными прежними функциями в #951."
-    }
-  ]
+  "exceptions": []
 }
