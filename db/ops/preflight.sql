@@ -1926,6 +1926,12 @@ with m(migration, applied) as (values
         and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
       from pg_proc p where p.oid = to_regprocedure('public.tl_edit_session(date,text,time,time,time,text)')
   ), false)),
+  ('0470_event_create_copy_roster', coalesce((
+    select p.prosecdef and p.proconfig = array['search_path=public'] and p.prosrc like '%select tid, f.player_id, due from tournament_fees f%'
+        and p.prosrc like '%assert_my_club%' and p.prosrc like '%my_club()%' and p.prosrc like '%is_admin()%'
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
+      from pg_proc p where p.oid = to_regprocedure('public.event_create(text,text,text,date,numeric,uuid)')
+  ), false)),
   ('0469_tournament_fee_branch_snapshot', coalesce((
     select p.prosecdef and p.proconfig = array['search_path=""'] and position('branch_snap_at' in p.prosrc) > 0
         and exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.tournament_fees') and t.tgname = 'tournament_fees_branch_snap'
