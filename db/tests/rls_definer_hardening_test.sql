@@ -17,6 +17,8 @@ select is(
       and p.proname not in ('group_rating', 'is_admin', 'is_coach_of_group', 'is_coach_of_player', 'is_coach_of_subscription', 'is_guardian_in_group', 'is_guardian_of',
       -- 0160: публичные данные сбора без входа (без участников и персональных данных)
       'camp_public',
+      -- 0480 (#1223): форма гостевой заявки (тарифы, только когда владелец открыл прием) и отправка черновика без чтения данных
+      'camp_guest_form', 'camp_guest_submit',
       -- 0273: публичная карточка игрока по случайному токену (только включённые родителем поля, без фото и фамилии)
       'public_player_card',
       -- 0394: только код цвета клуба по действующей ссылке на карточку
@@ -237,6 +239,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         -- 0478 (#987): приглашения на соревнования; управление только администратору своего клуба (competition_admin внутри), чтение и ответ родителю с parent_access_ok за своего ребенка, без пользователя отказ 42501
         'competition_candidates', 'competition_list', 'competition_get', 'competition_history', 'competition_save', 'competition_invites_set', 'competition_publish',
         'competition_cancel', 'competition_delete_draft', 'my_competition_invitations', 'competition_answer',
+        -- 0480 (#1223): гостевая веб-заявка; форма и отправка публичные, прием меняет только владелец клуба сбора (owner_me внутри), статус только своих заявок
+        'camp_guest_form', 'camp_guest_submit', 'camp_guest_intake_get', 'camp_guest_intake_set', 'camp_my_applications',
         -- 0472 (#1329): фото товара по ID; чтение администратору клуба и родителю с parent_access_ok, запись только администратору клуба товара (eq_product_photo_club внутри), без пользователя отказ 42501
         'eq_product_list', 'eq_product_photos_get', 'eq_product_photo_set', 'eq_product_photo_remove',
         -- 0240 (#269 PR-A): «я владелец?» для будущего финансового кабинета; отдаёт только собственные клубы вошедшего, пользователя и клуб указать нельзя
