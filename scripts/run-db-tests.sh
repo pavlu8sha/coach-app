@@ -120,7 +120,7 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
        [[ "$skip" =~ (0202_club_events|0240_owner_foundation|0247_definer_batch1|0248_player_added_date|0251_player_joined_on|0255_guest_joined_date|0289_ind_session_capacity|0336_attention_notify_failed|0423_club_currency|0429_club_time_zone) ]]; then continue; fi
     # 0479 правит функции мероприятий, долгов и способа оплаты и вызывает кассу 0284, 0325 и 0326; без них отказывает.
     if [ "$f" = db/migrations/0479_club_event_refunds.sql ] &&
-       [[ "$skip" =~ (0202_club_events|0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft|0240_owner_foundation|0284_cash_handover|0286_club_dues|0325_cash_refund_issue|0326_cash_settlement|0442_payment_method_all) ]]; then continue; fi
+       [[ "$skip" =~ (0202_club_events|0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft|0240_owner_foundation|0284_cash_handover|0286_club_dues|0292_parent_all_dues|0325_cash_refund_issue|0326_cash_settlement|0442_payment_method_all) ]]; then continue; fi
     # 0471 читает users.telegram_username из 0218 и без нее отказывает.
     if [ "$f" = db/migrations/0471_manual_parent_telegram.sql ] && [[ "$skip" =~ 0218_parent_tg_username ]]; then continue; fi
     # 0456, 0460, 0465, 0466, 0467, 0468 и 0469 пересоздают income_dims из 0243 поверх income_rows из 0242 и 0276 и без них не применяются.
