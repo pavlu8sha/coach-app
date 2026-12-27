@@ -49,7 +49,7 @@ describe('Переход из «Профиль → О клубе → Экипи�
     const Profile = (await import('./Profile')).default;
     fake.db.users = [{ id: 'u', notifications_enabled: true }];
     fake.rpc.eq_parent_orders = () => ({ enabled: true, orders: [] });
-    fake.rpc.my_children = () => [];
+    fake.rpc.my_children = () => [{ player_id: 'p1', full_name: 'Аня' }]; // без ребенка экран предлагает его подключить (#1265)
     render(<NavProvider initial="profile"><NavRoot root="profile"><Profile /></NavRoot></NavProvider>);
     fireEvent.click(await screen.findByRole('button', { name: /^О клубе/ }));
     await openEquipment();
