@@ -29,8 +29,8 @@ export default function Profile() {
   const [busy, setBusy] = useState(false);
   const name = telegramName();
   if (view === 'kids') return <MyKids onBack={() => setView('main')} />;
-  if (view === 'equipment') return <ParentEquipment onBack={() => setView('main')} />;
-  if (view === 'camps') return <ParentCamps onBack={() => setView('main')} />;
+  if (view === 'equipment') return <ParentEquipment onBack={() => setView('main')} linkCta />;
+  if (view === 'camps') return <ParentCamps onBack={() => setView('main')} linkCta />;
   if (view === 'data') return <MyData onBack={() => setView('main')} />;
   if (view === 'about') return <About role="parent" cabinet onOrder={() => nav.push('p.view', { v: 'equipment' })} onChangeRole={() => undefined} onBack={() => setView('main')} />;
   if (view === 'news' || view === 'tournaments') return <ClubArticles role="parent" section={view} onBack={() => setView('main')} />;

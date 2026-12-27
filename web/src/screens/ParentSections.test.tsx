@@ -66,6 +66,7 @@ describe('С2 и С3. «Профиль»: группы и «Сборы»', () =>
 
   it('«Сборы» открывает экран сборов, «Назад» возвращает в «Профиль»', async () => {
     renderProfile();
+    fake.rpc.my_children = () => [{ player_id: 'p1', full_name: 'Алексей Петров' }]; // без ребенка экран предлагает его подключить (#1265)
     fireEvent.click(await screen.findByRole('button', { name: /^Сборы/ }));
     expect(await screen.findByText('Сборов пока нет')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Назад/ }));
