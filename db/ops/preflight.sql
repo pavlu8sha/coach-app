@@ -1927,11 +1927,12 @@ with m(migration, applied) as (values
         and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute')
         and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute')) = 11
     and (select count(*) from pg_proc p where p.pronamespace = to_regnamespace('public') and p.proname in ('competition_admin', 'competition_has_family', 'competition_facts',
-          'competition_answer_state', 'competition_log_add', 'competition_lock', 'competition_tournament_guard')
+          'competition_answer_state', 'competition_log_add', 'competition_lock', 'competition_tournament_guard', 'competition_tournament_changed')
         and p.proconfig = array['search_path=""']
-        and not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r where has_function_privilege(r, p.oid, 'execute'))) = 7
-    and exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.tournaments') and t.tgname = 'competition_tournament_guard'
-      and t.tgfoid = to_regprocedure('public.competition_tournament_guard()') and t.tgenabled = 'O')
+        and not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r where has_function_privilege(r, p.oid, 'execute'))) = 8
+    and (select count(*) from pg_trigger t where t.tgrelid = to_regclass('public.tournaments') and t.tgenabled = 'O'
+      and ((t.tgname = 'competition_tournament_guard' and t.tgfoid = to_regprocedure('public.competition_tournament_guard()'))
+        or (t.tgname = 'competition_tournament_changed' and t.tgfoid = to_regprocedure('public.competition_tournament_changed()')))) = 2
   ), false)),
   -- 0472: фото товара экипировки по ID из 0405 (#1329)
   ('0472_equipment_product_photo', coalesce((

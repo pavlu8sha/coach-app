@@ -2,8 +2,8 @@
 -- Заменяет подготовленную, но не выпущенную 0329 (#1188). Первый этап без рассылок: уведомления, состав турнира, взносы, RSVP матчей
 -- и календарь родителя не меняются. Существующие функции не пересоздаются.
 -- Таблицы закрыты для всех клиентских ролей, работа только через функции: управление у администратора клуба, ответ у родителя ребенка.
--- Ответ действует, пока условия совпадают с теми, на которые он дан (answered_terms). Дата и взнос турнира читаются из самого турнира,
--- поэтому их смена тоже переводит ответ в «подтвердите заново», без триггера на изменение турнира.
+-- Каждое существенное изменение условий увеличивает terms_version. Ответ действует только для своей версии: если условия вернули к прежним,
+-- семья все равно отвечает заново. Дата и взнос турнира читаются из турнира, их смену отмечает триггер на tournaments.
 -- Порядок блокировок: турнир, соревнование, приглашение.
 -- Применять в SQL Editor целиком, сначала db/ops/preflight.sql. Повторное применение безопасно.
 -- Откат: db/ops/rollback-0478-competition-invitations.sql (отказывает, если есть опубликованные приглашения).
@@ -31,6 +31,7 @@ create table if not exists public.competitions (
   fee numeric(10,2) check (fee >= 0),
   answer_until timestamp without time zone,
   revision int not null default 1,
+  terms_version int not null default 1,
   published_at timestamptz,
   cancelled_at timestamptz,
   cancel_reason text,
@@ -51,13 +52,15 @@ create table if not exists public.competition_invites (
   status text not null default 'active' check (status in ('active', 'revoked')),
   answer text check (answer in ('yes', 'no')),
   answered_terms jsonb,
+  answered_version int,
   answered_at timestamptz,
   answered_by uuid references public.users(id) on delete set null,
   rev int not null default 1,
   invited_at timestamptz,
   revoked_at timestamptz,
   primary key (competition_id, player_id),
-  constraint competition_invites_answered_check check ((answer is null) = (answered_terms is null) and (answer is null) = (answered_at is null)),
+  constraint competition_invites_answered_check check ((answer is null) = (answered_terms is null) and (answer is null) = (answered_at is null)
+    and (answer is null) = (answered_version is null)),
   constraint competition_invites_competition_fkey foreign key (competition_id, club_id) references public.competitions (id, club_id) on delete cascade,
   constraint competition_invites_player_fkey foreign key (player_id, club_id) references public.players (id, club_id) on delete cascade
 );
@@ -96,25 +99,25 @@ $$;
 
 -- Действующие данные соревнования: вид, дата и взнос турнира берутся из турнира. material: существенные условия.
 create or replace function public.competition_facts(p_id uuid) returns table(club_id uuid, tournament_id uuid, status text, state text, kind text, name text,
-  starts_on date, ends_on date, starts_time time, place text, terms text, fee numeric, answer_until timestamp, deadline timestamptz, material jsonb, token text,
+  starts_on date, ends_on date, starts_time time, place text, terms text, fee numeric, answer_until timestamp, deadline timestamptz, material jsonb, terms_version int, token text,
   cancel_reason text, revision int, published_at timestamptz)
 language sql stable security definer set search_path = '' as $$
   select x.club_id, x.tournament_id, x.status,
     case when x.status <> 'published' then x.status when x.t_status = 'cancelled' then 'cancelled'
       when x.t_status = 'finished' or x.e < (now() at time zone x.tz)::date then 'finished' else 'open' end,
     x.kind, x.name, x.s, x.e, x.starts_time, x.place, x.terms, x.fee, x.answer_until,
-    least(x.answer_until, x.s + coalesce(x.starts_time, time '00:00')) at time zone x.tz, m.j, md5(m.j::text),
+    least(x.answer_until, x.s + coalesce(x.starts_time, time '00:00')) at time zone x.tz, m.j, x.terms_version, md5(x.terms_version || ' ' || m.j::text),
     case when x.status = 'cancelled' then x.cancel_reason when x.t_status = 'cancelled' then x.t_reason end, x.revision, x.published_at
   from (select c.club_id, c.tournament_id, c.status, t.status as t_status, t.cancel_reason as t_reason, coalesce(t.kind, c.kind) as kind, c.name,
           coalesce(t.starts_on, c.starts_on) as s, greatest(c.ends_on, coalesce(t.starts_on, c.starts_on)) as e, c.starts_time, c.place, c.terms,
-          case when t.id is null then c.fee else t.fee end as fee, c.answer_until, c.cancel_reason, c.revision, c.published_at, public.club_tz_of(c.club_id) as tz
+          case when t.id is null then c.fee else t.fee end as fee, c.answer_until, c.cancel_reason, c.revision, c.terms_version, c.published_at, public.club_tz_of(c.club_id) as tz
         from public.competitions c left join public.tournaments t on t.id = c.tournament_id where c.id = p_id) x
   cross join lateral (select jsonb_build_object('starts_on', x.s, 'ends_on', x.e, 'starts_time', x.starts_time, 'place', x.place, 'terms', x.terms, 'fee', x.fee) as j) m
 $$;
 
-create or replace function public.competition_answer_state(i public.competition_invites, p_material jsonb) returns text
+create or replace function public.competition_answer_state(i public.competition_invites, p_version int) returns text
 language sql immutable set search_path = '' as $$
-  select case when i.status <> 'active' then null when i.answer is null then 'waiting' when i.answered_terms <> p_material then 'reconfirm' else i.answer end
+  select case when i.status <> 'active' then null when i.answer is null then 'waiting' when i.answered_version <> p_version then 'reconfirm' else i.answer end
 $$;
 
 create or replace function public.competition_log_add(p_id uuid, p_player uuid, p_action text, p_details jsonb) returns void
@@ -153,7 +156,7 @@ begin
     from public.competitions x cross join lateral public.competition_facts(x.id) f
     cross join lateral (select count(*)::int as invited, count(*) filter (where s.v in ('waiting', 'reconfirm'))::int as waiting, count(*) filter (where s.v = 'reconfirm')::int as reconfirm,
         count(*) filter (where s.v = 'yes')::int as confirmed, count(*) filter (where s.v = 'no')::int as declined
-      from (select public.competition_answer_state(i, f.material) as v from public.competition_invites i where i.competition_id = x.id and i.status = 'active') s) n
+      from (select public.competition_answer_state(i, f.terms_version) as v from public.competition_invites i where i.competition_id = x.id and i.status = 'active') s) n
     where x.club_id = c order by f.starts_on desc nulls first, f.name, x.id;
 end $$;
 
@@ -167,7 +170,7 @@ begin
     'starts_time', f.starts_time, 'place', f.place, 'terms', f.terms, 'fee', f.fee, 'answer_until', f.answer_until, 'deadline', f.deadline, 'published_at', f.published_at,
     'cancel_reason', f.cancel_reason, 'revision', f.revision, 'terms_token', f.token,
     'invites', coalesce((select jsonb_agg(jsonb_build_object('player_id', p.id, 'full_name', p.full_name, 'group_name', g.name, 'player_status', p.status,
-        'has_family', public.competition_has_family(p.id), 'status', i.status, 'answer_state', public.competition_answer_state(i, f.material), 'last_answer', i.answer,
+        'has_family', public.competition_has_family(p.id), 'status', i.status, 'answer_state', public.competition_answer_state(i, f.terms_version), 'last_answer', i.answer,
         'answered_at', i.answered_at, 'answered_by_name', u.display_name, 'invited_at', i.invited_at, 'revoked_at', i.revoked_at) order by i.status, p.full_name, p.id)
       from public.competition_invites i join public.players p on p.id = i.player_id left join public.groups g on g.id = p.group_id left join public.users u on u.id = i.answered_by
       where i.competition_id = p_id), '[]'));
@@ -255,11 +258,15 @@ begin
   update public.competitions x set kind = n.kind, name = n.name, starts_on = n.starts_on, ends_on = n.ends_on, starts_time = n.starts_time, place = n.place, terms = n.terms,
     fee = n.fee, answer_until = n.answer_until, revision = x.revision + 1, updated_at = now() where x.id = p_id;
   select * into g from public.competition_facts(p_id);
+  if g.material <> f.material then
+    update public.competitions x set terms_version = x.terms_version + 1 where x.id = p_id;
+    select * into g from public.competition_facts(p_id);
+  end if;
   if f.status = 'published' then
     if g.starts_on is null or g.place is null then raise exception 'incomplete details' using errcode = '22023'; end if;
     if (g.material <> f.material or g.answer_until is distinct from f.answer_until) and g.deadline <= clock_timestamp() then raise exception 'deadline passed' using errcode = '55000'; end if;
     if g.material <> f.material then
-      select count(*)::int into reset from public.competition_invites i where i.competition_id = p_id and public.competition_answer_state(i, f.material) in ('yes', 'no');
+      select count(*)::int into reset from public.competition_invites i where i.competition_id = p_id and public.competition_answer_state(i, f.terms_version) in ('yes', 'no');
       if reset > 0 and p_confirm is not true then raise exception 'reconfirm required' using errcode = '55000'; end if;
     end if;
   end if;
@@ -294,7 +301,7 @@ begin
     if cardinality(add_) > 0 and f.deadline <= clock_timestamp() then raise exception 'deadline passed' using errcode = '55000'; end if;
     update public.competition_invites i set status = 'revoked', revoked_at = now(), rev = i.rev + 1 where i.competition_id = p_id and i.player_id = any (del_);
     insert into public.competition_invites as i (competition_id, club_id, player_id, invited_at) select p_id, c, x, now() from unnest(add_) x
-      on conflict (competition_id, player_id) do update set status = 'active', answer = null, answered_terms = null, answered_at = null, answered_by = null,
+      on conflict (competition_id, player_id) do update set status = 'active', answer = null, answered_terms = null, answered_version = null, answered_at = null, answered_by = null,
         rev = i.rev + 1, invited_at = excluded.invited_at, revoked_at = null;
     foreach p in array del_ loop perform public.competition_log_add(p_id, p, 'revoked', null); end loop;
     foreach p in array add_ loop perform public.competition_log_add(p_id, p, 'invited', null); end loop;
@@ -368,7 +375,7 @@ begin
     join public.competition_invites i on i.player_id = p.id and i.status = 'active'
     join public.competitions x on x.id = i.competition_id and x.status <> 'draft'
     cross join lateral public.competition_facts(x.id) f
-    cross join lateral (select public.competition_answer_state(i, f.material) as v) a
+    cross join lateral (select public.competition_answer_state(i, f.terms_version) as v) a
     where g.user_id = me and p.club_id = c and public.parent_access_ok(me, p.id)
     order by f.starts_on, f.name, x.id, p.full_name, p.id;
 end $$;
@@ -386,7 +393,7 @@ begin
   if found then select * into i from public.competition_invites y where y.competition_id = p_id and y.player_id = p_player and y.status = 'active' for update; end if;
   if i.player_id is null then raise exception 'invitation not found' using errcode = 'P0002'; end if;
   select * into f from public.competition_facts(p_id);
-  if public.competition_answer_state(i, f.material) = p_answer then  -- повтор
+  if public.competition_answer_state(i, f.terms_version) = p_answer then  -- повтор
     return jsonb_build_object('changed', false, 'answer', i.answer, 'answered_at', i.answered_at, 'rev', i.rev);
   end if;
   if f.state <> 'open' or exists (select 1 from public.players p where p.id = p_player and p.status = 'inactive') then raise exception 'closed' using errcode = '55000'; end if;
@@ -394,7 +401,7 @@ begin
   if f.deadline <= ts then raise exception 'deadline passed' using errcode = '55000'; end if;
   if p_terms_token is distinct from f.token then raise exception 'conditions changed' using errcode = '40001'; end if;
   if p_rev is distinct from i.rev then raise exception 'conflict' using errcode = '40001'; end if;
-  update public.competition_invites y set answer = p_answer, answered_terms = f.material, answered_at = ts, answered_by = me, rev = y.rev + 1
+  update public.competition_invites y set answer = p_answer, answered_terms = f.material, answered_version = f.terms_version, answered_at = ts, answered_by = me, rev = y.rev + 1
     where y.competition_id = p_id and y.player_id = p_player;
   perform public.competition_log_add(p_id, p_player, 'answered', jsonb_build_object('answer', p_answer, 'previous', i.answer, 'terms', f.material));
   return jsonb_build_object('changed', true, 'answer', p_answer, 'answered_at', ts, 'rev', i.rev + 1);
@@ -410,9 +417,30 @@ end $$;
 drop trigger if exists competition_tournament_guard on public.tournaments;
 create trigger competition_tournament_guard before delete on public.tournaments for each row execute function public.competition_tournament_guard();
 
+-- Дату или взнос сменили в самом турнире: новая версия условий, ответы нужно подтвердить заново. Повтор тех же значений ничего не меняет.
+create or replace function public.competition_tournament_changed() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare c public.competitions; f record; was jsonb; n int;
+begin
+  for c in select * from public.competitions x where x.tournament_id = new.id and x.status <> 'cancelled' for update loop
+    select * into f from public.competition_facts(c.id);
+    was := f.material || jsonb_build_object('fee', old.fee, 'starts_on', coalesce(old.starts_on, c.starts_on), 'ends_on', greatest(c.ends_on, coalesce(old.starts_on, c.starts_on)));
+    if was = f.material then continue; end if;
+    select count(*)::int into n from public.competition_invites i where i.competition_id = c.id and public.competition_answer_state(i, c.terms_version) in ('yes', 'no');
+    update public.competitions x set terms_version = x.terms_version + 1 where x.id = c.id;
+    if c.status = 'published' then
+      perform public.competition_log_add(c.id, null, 'updated', jsonb_build_object('source', 'tournament', 'reset', n, 'before', was, 'after', f.material));
+    end if;
+  end loop;
+  return null;
+end $$;
+drop trigger if exists competition_tournament_changed on public.tournaments;
+create trigger competition_tournament_changed after update on public.tournaments for each row
+  when (old.fee is distinct from new.fee or old.starts_on is distinct from new.starts_on) execute function public.competition_tournament_changed();
+
 revoke execute on function public.competition_admin(), public.competition_has_family(uuid), public.competition_facts(uuid),
-  public.competition_answer_state(public.competition_invites, jsonb), public.competition_log_add(uuid, uuid, text, jsonb), public.competition_lock(uuid),
-  public.competition_tournament_guard(), public.competition_candidates(), public.competition_list(), public.competition_get(uuid), public.competition_history(uuid, uuid),
+  public.competition_answer_state(public.competition_invites, int), public.competition_log_add(uuid, uuid, text, jsonb), public.competition_lock(uuid),
+  public.competition_tournament_guard(), public.competition_tournament_changed(), public.competition_candidates(), public.competition_list(), public.competition_get(uuid), public.competition_history(uuid, uuid),
   public.competition_save(uuid, int, jsonb, boolean), public.competition_invites_set(uuid, int, uuid[]), public.competition_publish(uuid, int, text),
   public.competition_cancel(uuid, int, text), public.competition_delete_draft(uuid), public.my_competition_invitations(),
   public.competition_answer(uuid, uuid, text, text, int) from public, anon, authenticated, service_role;

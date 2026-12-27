@@ -34,6 +34,7 @@ broken() { # $1 что сломано, $2 сломать, $3 вернуть
   [ "$a" = UNKNOWN ] && [ "$(st)" = APPLIED ] && ok "preflight: $1 дает UNKNOWN" || bad "preflight: $1 дает $a"
 }
 broken "выключенный триггер турнира" "alter table tournaments disable trigger competition_tournament_guard" "alter table tournaments enable trigger competition_tournament_guard"
+broken "выключенный триггер смены условий" "alter table tournaments disable trigger competition_tournament_changed" "alter table tournaments enable trigger competition_tournament_changed"
 broken "выключенный RLS" "alter table competition_invites disable row level security" "alter table competition_invites enable row level security"
 broken "право на таблицу" "grant select on competition_log to service_role" "revoke select on competition_log from service_role"
 broken "ответ, открытый anon" "grant execute on function competition_answer(uuid, uuid, text, text, int) to anon" "revoke execute on function competition_answer(uuid, uuid, text, text, int) from anon"

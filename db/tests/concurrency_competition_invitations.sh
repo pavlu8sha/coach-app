@@ -40,7 +40,7 @@ drop_() { echo "select 'R:' || public.competition_delete_draft('$(id "$1")');"; 
 answer() { echo "select 'R:' || (public.competition_answer('$(id "$1")', $A, '$2', '$3', $4) ->> 'answer');"; }
 token() { q -c "select token from competition_facts('$(id "$1")')"; }
 logs() { q -c "select count(*) from competition_log where competition_id = '$(id "$1")' and action = '$2'"; }
-ready() { q -c "$(as 2)" -c "$(save "$1" null "$2" Парк false)" -c "$(kids "$1" 1 "$A, $B")" -c "$(publish "$1" 2 "$(q -c "select md5(jsonb_build_object('starts_on', current_date + 30, 'ends_on', current_date + 30, 'starts_time', null, 'place', 'Парк', 'terms', null, 'fee', 50.00)::text)")")" >"$T/ready.out"; grep -c 'R:true' "$T/ready.out" >/dev/null; }
+ready() { q -c "$(as 2)" -c "$(save "$1" null "$2" Парк false)" -c "$(kids "$1" 1 "$A, $B")" -c "$(publish "$1" 2 "$(q -c "select md5('1 ' || jsonb_build_object('starts_on', current_date + 30, 'ends_on', current_date + 30, 'starts_time', null, 'place', 'Парк', 'terms', null, 'fee', 50.00)::text)")")" >"$T/ready.out"; grep -c 'R:true' "$T/ready.out" >/dev/null; }
 
 pair "$(hold "$(as 2)" "$(save 31 null null Парк false)")" "$(as 3) $(save 31 null null Парк false)"
 [ "$(r 1)|$(r 2)" = 'true|false' ] && [ "$(logs 31 created)" = 1 ] && ok "повтор competition_save( с тем же ID: одно соревнование" || bad "повтор создания"
@@ -82,6 +82,16 @@ pair "$(hold "$(as 2)" "$(publish 36 2 "$(token 36)")")" "$(as 3) select public.
 q -c "$(as 2)" -c "$(save 37 null "$(id 25)" Парк false)" -c "$(kids 37 1 "$A")" >/dev/null
 pair "$(hold "$(as 3)" "select public.event_delete('$(id 25)');")" "$(as 2) $(publish 37 2 "$(token 37)")"
 err 2 'P0002: competition not found' && [ "$(q -c "select count(*) from competitions where id = '$(id 37)'")" = 0 ] && ok "удаление турнира, затем публикация черновика: не найдено" || bad "удаление турнира и публикация"
+# Взнос турнира меняется одновременно с ответом семьи (38, турнир 26)
+q -c "insert into tournaments (id, club_id, team, kind, name, fee, starts_on) values ('$(id 26)', '$(id 1)', 'U9', 'cup', 'Кубок 26', 50, current_date + 30)"
+ready 38 "$(id 26)" || bad "подготовка 38"
+state() { q -c "select competition_answer_state(i, f.terms_version) from competition_invites i, competition_facts(i.competition_id) f where i.competition_id = '$(id 38)' and i.player_id = $A"; }
+tok=$(token 38)
+pair "$(hold "$(as 4)" "$(answer 38 yes "$tok" 1)")" "$(as 2) select public.event_set_fee('$(id 26)', 90);"
+[ "$(r 1)" = yes ] && [ "$(state)" = reconfirm ] && ok "ответ, затем смена взноса: нужно подтвердить заново" || bad "ответ и смена взноса"
+q -c "$(as 2)" -c "select public.event_set_fee('$(id 26)', 50)" >/dev/null
+pair "$(hold "$(as 2)" "select public.event_set_fee('$(id 26)', 90);")" "$(as 4) $(answer 38 yes "$(token 38)" 2)"
+err 2 '40001: conditions changed' && [ "$(state)" = reconfirm ] && [ "$(logs 38 answered)" = 1 ] && ok "смена взноса, затем ответ на прежнюю цену: отклонен" || bad "смена взноса и ответ"
 pair "$(hold "$(as 2)" "$(drop_ 32)")" "$(as 3) $(drop_ 32)"
 [ "$(r 1)|$(r 2)" = 'true|false' ] && ok "две competition_delete_draft( сразу: удалено один раз" || bad "двойное удаление черновика"
 exit $fail

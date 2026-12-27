@@ -168,8 +168,21 @@ select pg_temp.as_user(11);
 select is((select string_agg(details ->> 'answer', ',' order by at) from competition_history(pg_temp.k(51), pg_temp.k(31)) where action = 'answered'), 'yes,no,no', 'С7: прежние ответы в истории');
 select is((select details ->> 'reset' from competition_history(pg_temp.k(51)) where action = 'updated' order by at desc limit 1), '2', 'С7: правка в истории со счетом ответов');
 
+-- Условия вернули ровно к прежним: прежние ответы не оживают
+insert into r values ('tok6', to_jsonb(pg_temp.tk(51)));
+select is(competition_save(pg_temp.k(51), 6, pg_temp.det('{"place":"Зал","fee":60}'), true) ->> 'reset', '2', 'С7: новая существенная правка');
+select is(competition_save(pg_temp.k(51), 7, pg_temp.det('{"place":"Стадион","fee":60}')) - 'terms_token', '{"changed": true, "revision": 8, "reset": 0}'::jsonb, 'С7: место вернули');
+select isnt(to_jsonb(pg_temp.tk(51)), (select v from r where k = 'tok6'), 'С7: после возврата условий отпечаток новый');
+select is((select array[waiting, reconfirm, confirmed, declined] from competition_list() where competition_id = pg_temp.k(51)), array[3, 2, 0, 0], 'С7: место вернули к прежнему, старые ответы не действуют');
+select pg_temp.as_user(13);
+select is(pg_temp.mine(51, 31) ->> 'answer_state', 'reconfirm', 'С7: семья видит статус повторного подтверждения');
+select is(pg_temp.say(51, 31, 'no') ->> 'changed', 'true', 'С7: Аня ответила заново');
+select is(pg_temp.say(51, 32, 'yes') ->> 'changed', 'true', 'С7: Боря ответил заново');
+select pg_temp.as_user(11);
+select is((select string_agg(details ->> 'answer', ',' order by at) from competition_history(pg_temp.k(51), pg_temp.k(31)) where action = 'answered'), 'yes,no,no,no', 'С7: вся история ответов сохранена');
+
 -- ===== С8: отзыв и повторное приглашение =====
-select is(competition_invites_set(pg_temp.k(51), 6, array[pg_temp.k(31), pg_temp.k(33)]), '{"changed": true, "revision": 7, "added": 0, "removed": 1}'::jsonb, 'С8: Боря отозван');
+select is(competition_invites_set(pg_temp.k(51), 8, array[pg_temp.k(31), pg_temp.k(33)]), '{"changed": true, "revision": 9, "added": 0, "removed": 1}'::jsonb, 'С8: Боря отозван');
 select is(pg_temp.inv(51, 32) ->> 'status', 'revoked', 'С8: у администратора остался отозванным');
 select is(pg_temp.inv(51, 32) ->> 'answer_state', null, 'С8: у отозванного нет состояния ответа');
 select is((select invited from competition_list() where competition_id = pg_temp.k(51)), 2, 'С8: отозванный не в сводке');
@@ -177,9 +190,9 @@ select pg_temp.as_user(13);
 select is(pg_temp.mine(51, 32), null, 'С8: семья отозванное не видит');
 select throws_ok(format('select public.competition_answer(%L, %L, %L, %L, 9)', pg_temp.k(51), pg_temp.k(32), 'yes', 'x'), 'P0002', 'invitation not found', 'С8: на отозванное ответить нельзя');
 select pg_temp.as_user(11);
-select is(competition_invites_set(pg_temp.k(51), 7, array[pg_temp.k(31), pg_temp.k(32), pg_temp.k(33)]) ->> 'added', '1', 'С8: повторное приглашение');
+select is(competition_invites_set(pg_temp.k(51), 9, array[pg_temp.k(31), pg_temp.k(32), pg_temp.k(33)]) ->> 'added', '1', 'С8: повторное приглашение');
 select is(pg_temp.inv(51, 32) ->> 'last_answer', null, 'С8: повторное приглашение без старого ответа');
-select is((select string_agg(action, ',' order by at) from competition_history(pg_temp.k(51), pg_temp.k(32))), 'invited,answered,answered,revoked,invited', 'С8: полная история ребенка');
+select is((select string_agg(action, ',' order by at) from competition_history(pg_temp.k(51), pg_temp.k(32))), 'invited,answered,answered,answered,revoked,invited', 'С8: полная история ребенка');
 
 -- ===== С6: срок =====
 select pg_temp.as_pg();
@@ -190,9 +203,9 @@ select throws_ok(format('select pg_temp.say(51, 31, %L)', 'yes'), '55000', 'dead
 select is(pg_temp.say(51, 31, 'no') ->> 'changed', 'false', 'С6: повтор уже принятого ответа после срока безопасен');
 select is(pg_temp.mine(51, 32) ->> 'answer_state', 'waiting', 'С6: молчание остается ожиданием');
 select pg_temp.as_user(11);
-select throws_ok(format('select public.competition_invites_set(%L, 8, array[%L, %L, %L, %L]::uuid[])', pg_temp.k(51), pg_temp.k(31), pg_temp.k(32), pg_temp.k(33), pg_temp.k(35)), '55000', 'deadline passed', 'С6: после срока новых не пригласить');
-select throws_ok(format('select public.competition_save(%L, 8, %L, true)', pg_temp.k(51), (pg_temp.det('{"place":"Зал","fee":60}') || jsonb_build_object('answer_until', pg_temp.g(51) ->> 'answer_until'))), '55000', 'deadline passed', 'С6: существенная правка требует открытого срока');
-select is(competition_save(pg_temp.k(51), 8, pg_temp.det(jsonb_build_object('place', 'Стадион', 'fee', 60, 'answer_until', pg_temp.d(5) + time '12:00'))) ->> 'changed', 'true', 'С6: продление срока');
+select throws_ok(format('select public.competition_invites_set(%L, 10, array[%L, %L, %L, %L]::uuid[])', pg_temp.k(51), pg_temp.k(31), pg_temp.k(32), pg_temp.k(33), pg_temp.k(35)), '55000', 'deadline passed', 'С6: после срока новых не пригласить');
+select throws_ok(format('select public.competition_save(%L, 10, %L, true)', pg_temp.k(51), (pg_temp.det('{"place":"Зал","fee":60}') || jsonb_build_object('answer_until', pg_temp.g(51) ->> 'answer_until'))), '55000', 'deadline passed', 'С6: существенная правка требует открытого срока');
+select is(competition_save(pg_temp.k(51), 10, pg_temp.det(jsonb_build_object('place', 'Стадион', 'fee', 60, 'answer_until', pg_temp.d(5) + time '12:00'))) ->> 'changed', 'true', 'С6: продление срока');
 select pg_temp.as_user(13);
 select is(pg_temp.mine(51, 31) ->> 'can_answer', 'true', 'С6: после продления ответ снова открыт');
 select pg_temp.as_pg();
@@ -255,7 +268,22 @@ select is(pg_temp.mine(52, 31) -> 'changed_fields', '["fee"]'::jsonb, 'С7: се
 select throws_ok(format('select public.competition_answer(%L, %L, %L, %L, %s)', pg_temp.k(52), pg_temp.k(31), 'yes', (select v ->> 'terms_token' from r where k = 'old'), (select v ->> 'rev' from r where k = 'old')), '40001', 'conditions changed', 'С7: повтор согласия на старую цену не проходит');
 select pg_temp.as_user(11);
 select event_set_fee(pg_temp.k(41), 70);
-select is((select confirmed from competition_list() where competition_id = pg_temp.k(52)), 1, 'С7: вернули прежнюю цену, прежнее согласие действует');
+select is((select array[waiting, reconfirm, confirmed] from competition_list() where competition_id = pg_temp.k(52)), array[2, 1, 0], 'С7: взнос турнира вернули к прежнему, старое согласие не действует');
+select is((select string_agg(concat_ws('>', details #>> '{before,fee}', details #>> '{after,fee}') || ':' || (details ->> 'reset'), ',' order by at) from competition_history(pg_temp.k(52)) where action = 'updated'), '70.00>90.00:1,90.00>70.00:0', 'С7: смена взноса в турнире видна в истории');
+select event_set_fee(pg_temp.k(41), 70);
+select is((select count(*)::int from competition_history(pg_temp.k(52)) where action = 'updated'), 2, 'С7: сохранение того же взноса ничего не меняет');
+select pg_temp.as_user(13);
+select is(pg_temp.mine(52, 31) - array['state', 'kind'] @> '{"answer_state": "reconfirm", "last_answer": "yes", "changed_fields": []}', true, 'С7: семья видит просьбу подтвердить, хотя условия те же');
+select throws_ok(format('select public.competition_answer(%L, %L, %L, %L, %s)', pg_temp.k(52), pg_temp.k(31), 'yes', (select v ->> 'terms_token' from r where k = 'old'), (select v ->> 'rev' from r where k = 'old')), '40001', 'conditions changed', 'С7: ответ с экрана, открытого до изменений, отклонен и после возврата условий');
+select is(pg_temp.say(52, 31, 'yes') ->> 'changed', 'true', 'С7: повторное согласие это новый ответ');
+select pg_temp.as_user(11);
+select is((select string_agg(details ->> 'answer', ',' order by at) from competition_history(pg_temp.k(52), pg_temp.k(31)) where action = 'answered'), 'yes,yes', 'С7: оба согласия в истории');
+select is((select confirmed from competition_list() where competition_id = pg_temp.k(52)), 1, 'С7: новое согласие действует');
+select pg_temp.as_pg();
+update tournaments set starts_on = pg_temp.d(31) where id = pg_temp.k(41);
+update tournaments set starts_on = pg_temp.d(30) where id = pg_temp.k(41);
+select pg_temp.as_user(11);
+select is((select reconfirm from competition_list() where competition_id = pg_temp.k(52)), 1, 'С7: дату турнира перенесли и вернули, нужен новый ответ');
 select event_cancel(pg_temp.k(41), 'Дождь');
 select is(pg_temp.g(52) ->> 'state', 'cancelled', 'С8: отмена турнира закрывает приглашение');
 select throws_ok(format('select public.competition_save(%L, 3, %L, true)', pg_temp.k(52), jsonb_set((select v from r where k = 't'), '{place}', '"Зал"')), '55000', 'closed', 'С8: отмененное не правится');
@@ -291,7 +319,7 @@ select pg_temp.as_user(13);
 select is(pg_temp.mine(51, 31) ->> 'state', 'finished', 'прошедшее завершено');
 select throws_ok(format('select pg_temp.say(51, 31, %L)', 'yes'), '55000', 'closed', 'на завершенное не отвечают');
 select pg_temp.as_user(11);
-select throws_ok(format('select public.competition_invites_set(%L, 9, array[%L]::uuid[])', pg_temp.k(51), pg_temp.k(31)), '55000', 'closed', 'список завершенного не меняется');
+select throws_ok(format('select public.competition_invites_set(%L, 11, array[%L]::uuid[])', pg_temp.k(51), pg_temp.k(31)), '55000', 'closed', 'список завершенного не меняется');
 
 -- ===== Таблицы: закрыты и защищены ограничениями =====
 select throws_ok('select * from public.' || t, '42501', null, '[public.' || t || '] rls') from unnest(array['competitions', 'competition_invites', 'competition_log']) t;
