@@ -2,7 +2,7 @@
 -- Условия: docs/acceptance/visit-branch-snapshot-1308.md (П1–П8).
 begin;
 create extension if not exists pgtap;
-select plan(26);
+select plan(30);
 
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 alter default privileges in schema owner_private grant execute on functions to anon, authenticated, service_role;
@@ -134,6 +134,14 @@ select pg_temp.login(13);
 select lives_ok(format('select public.session_guest_add(%L, %L)', pg_temp.uid(43), pg_temp.uid(36)), 'П9: доп. посещение в клубе с другим поясом');
 select pg_temp.logout();
 select is((select g.name||'/'||v.branch from session_guests v join groups g on g.id = v.branch_group_id where v.session_id = pg_temp.uid(43)), 'N9/Queens', 'П9: день тренировки по поясу клуба (10.11), а не по Тбилиси (11.11)');
+
+-- Контракты таблиц (docs/DB_CONTRACTS.md): снимок виден только в своем клубе, ссылки на тренировку проверяются по-прежнему
+select pg_temp.login(13);
+select is((select count(*)::int || '/' || count(*) filter (where player_id = pg_temp.uid(36)) from session_guests), '1/1', '[public.session_guests] rls');
+select is((select count(*)::int from own_visits), 0, '[public.own_visits] rls');
+select pg_temp.logout();
+select throws_ok(format('insert into session_guests(session_id,player_id,amount) values (%L,%L,15)', pg_temp.uid(99), pg_temp.uid(31)), '23503', null, '[public.session_guests] constraint');
+select throws_ok(format('insert into own_visits(session_id,player_id,amount) values (%L,%L,20)', pg_temp.uid(99), pg_temp.uid(31)), '23503', null, '[public.own_visits] constraint');
 
 select * from finish();
 rollback;
