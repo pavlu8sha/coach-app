@@ -20,7 +20,7 @@ declare d date;
 begin
   if tg_op = 'INSERT' then
     new.branch_group_id := null; new.branch := null;
-    select public.tbilisi_day(s.starts_at) into d from public.sessions s where s.id = new.session_id;
+    select public.tbilisi_day((select public.club_tz()), s.starts_at) into d from public.sessions s where s.id = new.session_id;
     select h.group_id into new.branch_group_id from public.player_group_history h
      where h.player_id = new.player_id and h.valid_from <= d and (h.valid_to is null or h.valid_to > d)
      order by h.valid_from desc limit 1;
