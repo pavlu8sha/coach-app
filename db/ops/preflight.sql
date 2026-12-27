@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0474 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0475 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1910,6 +1910,11 @@ with m(migration, applied) as (values
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
   )),
+  ('0475_child_calendar_moved_session', coalesce((
+    select p.prosrc like '%public.session_class_title(s.class, s.moved_from)%' and p.prosrc like '%mv.moved_from = cal.day%' and p.prosrc not like '%@TZ@%' and p.prosrc not like '%@D@%'
+        and not has_function_privilege('authenticated', p.oid, 'execute')
+      from pg_proc p where p.oid = to_regprocedure('calendar_private.child_calendar_rows(uuid,date,date)')
+  ), false)),
   ('0474_calendar_same_day_sessions', coalesce((
     select count(*) = 2 and bool_and(p.prosrc like '%#1019: запись другого занятия дня остается%' and p.prosrc like '%o.starts_at = (s.starts_at at time zone%'
         and p.prosrc like '%other.kind = tl.kind and other.starts_at = tl.starts_at%' and p.prosrc not like '%@TZ@%')
