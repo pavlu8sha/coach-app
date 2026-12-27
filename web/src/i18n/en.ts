@@ -1367,6 +1367,8 @@ export const EN: Record<string, string> = {
   'Занятий: {total} · игроков: {players} · посещаемость {pct}': 'Sessions: {total} · players: {players} · attendance {pct}',
   '{a} из {b}': '{a} of {b}',
   'Тренировку, которая еще не прошла, подтвердить нельзя.': 'A training session that hasn\'t happened yet can\'t be confirmed.',
+  'На это время уже записана другая проведенная тренировка этой группы. Выберите другое время.': 'A different completed session of this group is already recorded at this time. Choose another time.',
+  'В журнале на это время записаны разные тренировки с одним названием, изменить их вместе нельзя.': 'The log has different sessions with the same name at this time, so they cannot be changed together.',
   'Этот тренер уже записан на тренировку.': 'This coach is already recorded for the session.',
   'Заполните все поля.': 'Fill in all fields.',
   'Функция еще не установлена в базе (миграция 0038).': 'This feature isn\'t installed in the database yet (migration 0038).',
