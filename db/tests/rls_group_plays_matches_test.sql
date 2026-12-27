@@ -1,7 +1,7 @@
 -- pgTAP: #1008, этап 3 (0477): признак «играет матчи» у группы. Условия: docs/acceptance/group-flags-1008.md.
 begin;
 create extension if not exists pgtap;
-select plan(17);
+select plan(18);
 
 create function pg_temp.uid(n int) returns uuid language sql immutable as $$ select ('a0477000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid $$;
 create function pg_temp.act(n int) returns void language plpgsql as $$
@@ -43,7 +43,7 @@ select pg_temp.act(12);
 select is((select plays_matches from groups where id = pg_temp.uid(31)), false, '4: тренер читает признак');
 reset role;
 select pg_temp.act(13);
-select is((select count(plays_matches)::int from groups where id = pg_temp.uid(31)), 0, '4: чужой клуб признак не видит');
+select is((select count(plays_matches)::int from groups where id = pg_temp.uid(31)), 0, '[public.groups] rls');
 reset role;
 grant select on groups to anon; -- как привилегии по умолчанию Supabase: отказ и тогда
 do $$ begin perform set_config('request.jwt.claims', '{"role":"anon"}', true); end $$;
@@ -51,6 +51,8 @@ set local role anon;
 select throws_ok($$select plays_matches from groups$$, '42501', null, '4: гость группы не читает');
 select throws_ok($$insert into groups (club_id, name, plays_matches) values (pg_temp.uid(1), 'x', true)$$, '42501', null, '4: гость не пишет');
 reset role;
+
+select throws_ok($$insert into groups (club_id, name, plays_matches) values (pg_temp.uid(99), 'Без клуба', true)$$, '23503', null, '[public.groups] constraint');
 
 select * from finish();
 rollback;
