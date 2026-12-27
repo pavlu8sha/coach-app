@@ -1,36 +1,64 @@
 {
   "contracts": {
-    "public.eq_product_list()": {
+    "public.camp_guest_form(text)": {
+      "roles": [
+        "anon",
+        "authenticated"
+      ],
+      "test": "rls_camp_guest_web_test.sql"
+    },
+    "public.camp_guest_submit(text,uuid,text,date,text,text,uuid,text)": {
+      "roles": [
+        "anon",
+        "authenticated"
+      ],
+      "test": "rls_camp_guest_web_test.sql",
+      "concurrency": "concurrency_camp_guest_web.sh"
+    },
+    "public.camp_guest_intake_get(uuid)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_equipment_product_photo_test.sql"
+      "test": "rls_camp_guest_web_test.sql"
     },
-    "public.eq_product_photos_get(uuid[])": {
+    "public.camp_guest_intake_set(uuid,boolean)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_equipment_product_photo_test.sql"
+      "test": "rls_camp_guest_web_test.sql",
+      "concurrency": "concurrency_camp_guest_web.sh"
     },
-    "public.eq_product_photo_set(uuid,text)": {
+    "public.camp_my_applications()": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_equipment_product_photo_test.sql",
-      "concurrency": "concurrency_equipment_product_photo.sh"
+      "test": "rls_camp_guest_web_test.sql"
     },
-    "public.eq_product_photo_remove(uuid)": {
+    "public.camp_guest_open_by_telegram(text,bigint,uuid)": {
       "roles": [
-        "authenticated"
+        "service_role"
       ],
-      "test": "rls_equipment_product_photo_test.sql",
-      "concurrency": "concurrency_equipment_product_photo.sh"
+      "test": "rls_camp_guest_web_test.sql"
     },
-    "public.equipment_product_photos": {
-      "test": "rls_equipment_product_photo_test.sql"
+    "public.camp_guest_confirm_by_telegram(text,bigint,uuid,uuid,text)": {
+      "roles": [
+        "service_role"
+      ],
+      "test": "rls_camp_guest_web_test.sql",
+      "concurrency": "concurrency_camp_guest_web.sh"
     },
-    "public.equipment_catalog": {
-      "test": "equipment_product_identity_test.sql"
+    "public.camp_guest_discard_by_telegram(text,uuid)": {
+      "roles": [
+        "service_role"
+      ],
+      "test": "rls_camp_guest_web_test.sql",
+      "concurrency": "concurrency_camp_guest_web.sh"
+    },
+    "public.camp_guest_intake": {
+      "test": "rls_camp_guest_web_test.sql"
+    },
+    "public.camp_guest_requests": {
+      "test": "rls_camp_guest_web_test.sql"
     }
   },
   "exceptions": []
