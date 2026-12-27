@@ -4,7 +4,7 @@ import type { CashDay } from '../../lib/cashDay';
 import { ListRow, Pill } from '../../ui/components';
 import { MoreMenu } from '../../ui/MoreMenu';
 import { Loading } from '../Message';
-import { gel } from '../MonthPayments';
+import { formatGroupedClubAmount as gel } from '../../lib/currency';
 import { tr } from '../../i18n';
 
 type DayRow = CashDay['rows'][number];

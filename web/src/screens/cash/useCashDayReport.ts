@@ -7,7 +7,7 @@ import { loadCashDay } from '../../lib/loadCashDay';
 import type { CashDay } from '../../lib/cashDay';
 import type { Pl } from '../../lib/cashDues';
 import { useConfirm } from '../../ui/ConfirmSheet';
-import { gel } from '../MonthPayments';
+import { formatGroupedClubAmount as gel } from '../../lib/currency';
 import { tr } from '../../i18n';
 import { errText, methodError } from './cashError';
 
