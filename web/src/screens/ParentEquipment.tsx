@@ -2,12 +2,13 @@ import { clubDay, fromClubLocal } from '../lib/clubTime';
 import { currencySign } from '../lib/currency';
 import { useCallback, useEffect, useState } from 'react';
 import { BackNav } from '../ui/nav';
-import { EmptyState, Pill, type Tone } from '../ui/components';
+import { EmptyState, Pill, SkeletonRows, type Tone } from '../ui/components';
 import { supabase } from '../lib/supabase';
 import { errMsg, fmtDate } from '../lib/coach';
 import { canonicalLocation } from '../lib/branches';
 import { orderStatusLabel } from '../lib/equipment';
 import { Failure, Loading } from './Message';
+import NoChildEmpty, { loadNoChildLink, type NoChildLink } from './NoChildEmpty';
 import ParentOrderForm, { ONE_SIZE, parentOrderError } from './ParentOrderForm';
 import { tr } from '../i18n';
 import { useClubContent } from '../lib/clubProfile';
@@ -145,13 +146,15 @@ function OrderCard({ o, enabled, onEdit, onDone, onStale }: { o: ParentOrder; en
   );
 }
 
-export default function ParentEquipment({ onBack }: { onBack: () => void }) {
+/** linkCta — экран открыт в кабинете родителя (#1265): без привязанного ребенка вместо «Заказов пока нет» показываем, как его подключить. */
+export default function ParentEquipment({ onBack, linkCta }: { onBack: () => void; linkCta?: boolean }) {
   const [data, setData] = useState<Loaded | null>(cache);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [kids, setKids] = useState<{ id: string; name: string }[]>([]);
   const [kidsState, setKidsState] = useState<'loading' | 'ok' | 'error'>('loading');
   const [kidsReload, setKidsReload] = useState(0);
+  const [link, setLink] = useState<NoChildLink | null>(null);
   const [mode, setMode] = useState<null | { type: 'create' } | { type: 'edit'; o: ParentOrder }>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const load = useCallback(async (): Promise<{ ok: true; v: Loaded } | { ok: false; e: string }> => {
@@ -177,17 +180,20 @@ export default function ParentEquipment({ onBack }: { onBack: () => void }) {
     let alive = true;
     const gen = generation;
     setKidsState('loading');
-    void loadMyChildren().then(r => {
+    void loadMyChildren().then(async r => {
       if (!alive || gen !== generation) return;
       if (r.error || !r.kids) { setKids([]); setKidsState('error'); return; }
+      const nextLink = linkCta && !r.kids.length ? await loadNoChildLink() : null;
+      if (!alive || gen !== generation) return;
+      setLink(nextLink);
       setKids(r.kids.filter(k => !isFormerChild(k)).map(k => ({ id: k.player_id, name: k.full_name }))); // бывшему новый заказ не оформляется (#707)
       setKidsState('ok');
     });
     return () => { alive = false; };
-  }, [kidsReload]);
+  }, [kidsReload, linkCta]);
 
   if (error && !data) return <Failure title={tr('Не удалось загрузить экипировку')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={<BackNav onBack={onBack} managed />} />;
-  if (!data) return <Loading title={tr('Экипировка')} rows={3} card />;
+  if (!data) return <><BackNav onBack={onBack} managed /><Loading title={tr('Экипировка')} rows={3} card /></>;
 
   const groups: string[] = [];
   for (const o of data.orders) if (!groups.includes(o.player_id)) groups.push(o.player_id);
@@ -210,7 +216,10 @@ export default function ParentEquipment({ onBack }: { onBack: () => void }) {
           )}
           {data.enabled && kids.length > 0 && <button type="button" className="ks-btn" onClick={() => { setNotice(null); setMode({ type: 'create' }); }}>{tr('Заказать экипировку')}</button>}
           {!data.enabled && <div className="ks-muted">{tr('Прием заказов сейчас закрыт. Историю уже оформленных заказов можно смотреть здесь.')}</div>}
-          {data.orders.length === 0 && <EmptyState icon="box" title={tr('Заказов пока нет')} text={tr('Здесь появятся заказы экипировки ваших детей и их история.')} />}
+          {data.orders.length === 0 && (linkCta && kidsState === 'loading'
+            ? <div role="status" aria-label={tr('Загрузка')}><SkeletonRows count={2} card /></div>
+            : link && kidsState === 'ok' ? <NoChildEmpty state={link} scope="equipment" />
+            : <EmptyState icon="box" title={tr('Заказов пока нет')} text={tr('Здесь появятся заказы экипировки ваших детей и их история.')} />)}
           {groups.map(pid => {
             const orders = data.orders.filter(o => o.player_id === pid);
             return (

@@ -771,6 +771,13 @@ export const EN: Record<string, string> = {
   'Расписание появится, когда администратор клуба подтвердит запрос. Отправлять запрос еще раз не нужно.': 'The schedule will appear once the club administrator confirms the request. No need to send it again.',
   'Календарь появится, когда администратор клуба подтвердит, что это ваш ребенок.': 'The calendar will appear once the club administrator confirms this is your child.',
   'Календарь появится, когда администратор клуба подтвердит запрос. Отправлять запрос еще раз не нужно.': 'The calendar will appear once the club administrator confirms the request. No need to send it again.',
+  // #1265: сборы и экипировка родителя без привязанного ребенка
+  'Сборы клуба появятся, когда администратор клуба подтвердит, что это ваш ребенок.': 'The club\'s camps will appear once the club administrator confirms this is your child.',
+  'Сборы клуба появятся, когда администратор клуба подтвердит запрос. Отправлять запрос еще раз не нужно.': 'The club\'s camps will appear once the club administrator confirms the request. No need to send it again.',
+  'Сборы клуба появятся после подтверждения связи с ребенком.': 'The club\'s camps will appear once the link to your child is confirmed.',
+  'Экипировка ребенка станет доступна, когда администратор клуба подтвердит, что это ваш ребенок.': 'Your child\'s equipment will be available once the club administrator confirms this is your child.',
+  'Экипировка ребенка станет доступна, когда администратор клуба подтвердит запрос. Отправлять запрос еще раз не нужно.': 'Your child\'s equipment will be available once the club administrator confirms the request. No need to send it again.',
+  'Экипировка ребенка станет доступна после подтверждения связи с ребенком.': 'Your child\'s equipment will be available once the link to your child is confirmed.',
   'Открыть раздел «Ребенок»': 'Open the Child section',
   'Статус запроса': 'Request status',
   'Запрос подтвержден, но профиль ребенка пока не загрузился. В разделе «Ребенок» можно проверить снова.': 'The request was approved, but your child\'s profile has not loaded yet. You can check again in the Child section.',
