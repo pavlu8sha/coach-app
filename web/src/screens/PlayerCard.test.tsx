@@ -62,6 +62,7 @@ describe('карточка игрока: вкладки', () => {
     open('Занятия');
     expect(await screen.findByText(/10.10.2026 · Вратари/)).toBeInTheDocument();
     expect(screen.getByText(/15.10.2026 · Дополнительная тренировка/)).toBeInTheDocument();
+    expect(screen.getByText('Оплачено').closest('.ks-player-payment')).toHaveTextContent('Дополнительная тренировка');
     expect(screen.queryByText(/11.10.2026/)).not.toBeInTheDocument();
     expect(screen.getByText('Всего: 2 · не оплачено: 1')).toBeInTheDocument();
   });
@@ -71,7 +72,7 @@ describe('карточка игрока: вкладки', () => {
     render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
     open('Экипировка');
     expect(await screen.findByText('Форма + Куртка')).toBeInTheDocument();
-    expect(screen.getByText('100 ₾ из 160 ₾')).toBeInTheDocument();
+    expect(screen.getByText('100 ₾ из 160 ₾').closest('.ks-player-payment')).toHaveTextContent('Форма + Куртка');
     expect(screen.getByText('Выдано: 1 из 2')).toBeInTheDocument();
   });
 
