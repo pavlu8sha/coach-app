@@ -1946,6 +1946,7 @@ with m(migration, applied) as (values
         and f.roles = (select coalesce(string_agg(r, ',' order by r), '') from unnest(array['anon', 'authenticated', 'service_role']) r where has_function_privilege(r, p.oid, 'execute'))) = 16
     and exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.camp_applications') and t.tgname = 'camp_guest_decision_guard'
       and t.tgfoid = to_regprocedure('public.camp_guest_decision_guard()') and t.tgenabled = 'O')
+  ), false)),
   ('0477_group_plays_matches', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'groups'
     and column_name = 'plays_matches' and data_type = 'boolean' and is_nullable = 'YES' and column_default is null)),
   ('0476_tl_edit_session_identity', coalesce((
@@ -1963,16 +1964,6 @@ with m(migration, applied) as (values
     select count(*) = 2 and bool_and(p.prosrc like '%#1019: запись другого занятия дня остается%' and p.prosrc like '%o.starts_at = (s.starts_at at time zone%'
         and p.prosrc like '%other.kind = tl.kind and other.starts_at = tl.starts_at%' and p.prosrc not like '%@TZ@%')
       from pg_proc p where p.oid in (to_regprocedure('public.parent_calendar(uuid,date,date)'), to_regprocedure('calendar_private.child_calendar_rows(uuid,date,date)'))
-  ), false)),
-  ('0473_visit_branch_snapshot', coalesce((
-    select p.prosecdef and p.proconfig = array['search_path=""'] and position('player_group_history' in p.prosrc) > 0
-        and (select count(*) = 2 from pg_trigger t where t.tgname in ('session_guests_branch_snap', 'own_visits_branch_snap')
-          and t.tgrelid in (to_regclass('public.session_guests'), to_regclass('public.own_visits'))
-          and t.tgfoid = to_regprocedure('public.visit_branch_snap()') and t.tgenabled = 'O' and not t.tgisinternal)
-        and exists (select 1 from pg_proc f where f.oid = to_regprocedure('owner_private.income_dims(uuid[],date,date)')
-          and position('vis.branch_snap_at' in f.prosrc) > 0 and position('ov.branch_snap_at' in f.prosrc) > 0)
-        and not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r where has_function_privilege(r, p.oid, 'execute'))
-      from pg_proc p where p.oid = to_regprocedure('public.visit_branch_snap()')
   ), false)),
   ('0473_visit_branch_snapshot', coalesce((
     select p.prosecdef and p.proconfig = array['search_path=""'] and position('player_group_history' in p.prosrc) > 0
