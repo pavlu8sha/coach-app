@@ -156,7 +156,9 @@ export default function ParentCamps({ onBack, openSlug, calendarTarget, linkCta 
       const link = linkCta && !mine.linked && !camps.length ? await loadNoChildLink() : undefined;
       if (!live) return;
       setData({ camps, kids: mine.kids, link });
-    })();
+    })().catch(() => {
+      if (live) setError(tr('Нет связи с сервером. Попробуйте еще раз.'));
+    });
     return () => { live = false; };
   }, [reload, targetCamp, targetPlayer, targetDay, linkCta]);
 
@@ -169,13 +171,12 @@ export default function ParentCamps({ onBack, openSlug, calendarTarget, linkCta 
     if (c) nav.push('pc.camp', { id: c.id });
   }, [data, openSlug, nav, calendarTarget]);
 
-  const calendarBack = calendarTarget && onBack ? <BackNav managed onBack={onBack} /> : undefined;
-  if (error && calendarTarget) return <Failure title={tr('Не удалось загрузить сборы')} text={error} back={calendarBack} onRetry={() => { setError(null); setData(null); setReload(n => n + 1); }} />;
-  if (error) return <Failure title={tr('Не удалось загрузить сборы')} text={error} onRetry={() => { setError(null); setData(null); setReload(n => n + 1); }} />;
-  if (!data) return <>{calendarBack}<Loading card rows={2} /></>;
+  const listBack = onBack ? <BackNav managed onBack={onBack} /> : undefined;
+  if (error) return <Failure title={tr('Не удалось загрузить сборы')} text={error} back={listBack} onRetry={() => { setError(null); setData(null); setReload(n => n + 1); }} />;
+  if (!data) return <>{listBack}<Loading card rows={2} /></>;
   if (calendarTarget) {
     const exact = data.camps[0];
-    if (!exact) return <main className="page">{calendarBack}<h1>{tr('Сбор не найден')}</h1></main>;
+    if (!exact) return <main className="page">{listBack}<h1>{tr('Сбор не найден')}</h1></main>;
     return <CampCard camp={exact} calendarTarget={calendarTarget} onBack={onBack ?? nav.back} />;
   }
   // Единственный сбор открывается сразу, без промежуточного списка (условие 109); «Назад» ведет туда, откуда пришли

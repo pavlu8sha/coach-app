@@ -193,7 +193,7 @@ export default function ParentEquipment({ onBack, linkCta }: { onBack: () => voi
   }, [kidsReload, linkCta]);
 
   if (error && !data) return <Failure title={tr('Не удалось загрузить экипировку')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={<BackNav onBack={onBack} managed />} />;
-  if (!data) return <Loading title={tr('Экипировка')} rows={3} card />;
+  if (!data) return <><BackNav onBack={onBack} managed /><Loading title={tr('Экипировка')} rows={3} card /></>;
 
   const groups: string[] = [];
   for (const o of data.orders) if (!groups.includes(o.player_id)) groups.push(o.player_id);
