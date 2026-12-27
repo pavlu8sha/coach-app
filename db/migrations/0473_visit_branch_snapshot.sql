@@ -36,6 +36,14 @@ begin
   end if;
   return new;
 end $$;
+-- База без 0429 (часовой пояс клуба): функции club_tz() нет, и вставка посещения падала бы. Там день считается прежней
+-- tbilisi_day(время); 0429, примененная позже, сама вернет пояс. Та же замена, что в rollback-0429.
+do $m$
+begin
+  if to_regprocedure('public.club_tz()') is null then
+    execute replace(pg_get_functiondef('public.visit_branch_snap()'::regprocedure), 'tbilisi_day((select public.club_tz()), ', 'tbilisi_day(');
+  end if;
+end $m$;
 revoke execute on function public.visit_branch_snap() from public, anon, authenticated, service_role;
 drop trigger if exists session_guests_branch_snap on public.session_guests;
 create trigger session_guests_branch_snap before insert or update on public.session_guests
