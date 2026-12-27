@@ -85,7 +85,7 @@ $PSQL -q -d postgres -c "drop database if exists $db429"
 # Пакет второго клуба (#1236: 0359-0363, 0367, 0368, 0376-0384, 0387) пересоздаёт функции многих старых миграций.
 # Откат идёт от новых миграций к старым, поэтому откат старой миграции проверяется на базе без этого пакета;
 # откаты самого пакета проверяются ниже своими блоками.
-club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421|0423|0429|0425|0431|0432|0426|0439|0440|0446|0447|0450|0451|0452|0454|0455|0457|0461|0462|0463|0470)_ ]]; }
+club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421|0423|0429|0425|0431|0432|0426|0439|0440|0446|0447|0450|0451|0452|0454|0455|0457|0461|0462|0463|0470|0479)_ ]]; }
 preflight_partial() {  # $1 метка, $2 шаблон пропускаемых файлов (egrep), остальные аргументы: ожидаемые NOT_APPLIED строки
   local label=$1 skip=$2; shift 2
   local pdb="${DB}_pre"
@@ -122,6 +122,9 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     # 0461–0463 читают готовые функции клуба, записи и состава и без них отказывают.
     if [[ "$f" =~ /(0461|0462|0463)_ ]] &&
        [[ "$skip" =~ (0202_club_events|0240_owner_foundation|0247_definer_batch1|0248_player_added_date|0251_player_joined_on|0255_guest_joined_date|0289_ind_session_capacity|0336_attention_notify_failed|0423_club_currency|0429_club_time_zone) ]]; then continue; fi
+    # 0479 правит функции мероприятий, долгов и способа оплаты и вызывает кассу 0284, 0325 и 0326; без них отказывает.
+    if [ "$f" = db/migrations/0479_club_event_refunds.sql ] &&
+       [[ "$skip" =~ (0202_club_events|0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft|0240_owner_foundation|0284_cash_handover|0286_club_dues|0292_parent_all_dues|0325_cash_refund_issue|0326_cash_settlement|0442_payment_method_all) ]]; then continue; fi
     # 0471 читает users.telegram_username из 0218 и без нее отказывает.
     if [ "$f" = db/migrations/0471_manual_parent_telegram.sql ] && [[ "$skip" =~ 0218_parent_tg_username ]]; then continue; fi
     # 0456, 0460, 0465, 0466, 0467, 0468 и 0469 пересоздают income_dims из 0243 поверх income_rows из 0242 и 0276 и без них не применяются.
@@ -610,6 +613,7 @@ preflight_partial "без 0470" '0470_event_create_copy_roster' 0470_event_creat
 # 0471 (#699, ручной контакт родителя): без нее строка NOT_APPLIED, preflight не падает.
 preflight_partial "без 0471" '0471_manual_parent_telegram' 0471_manual_parent_telegram
 # 0472 (#1329, фото товара экипировки по ID из 0405): без нее строка NOT_APPLIED, preflight не падает.
+preflight_partial "без 0479" '0479_club_event_refunds' 0479_club_event_refunds
 preflight_partial "без 0472" '0472_equipment_product_photo' 0472_equipment_product_photo
 preflight_partial "без 0405 и 0472" '0405_equipment_product_identity|0472_equipment_product_photo' 0405_equipment_product_identity 0472_equipment_product_photo
 # 0478 (#987, приглашения на соревнования): без нее строка NOT_APPLIED, preflight не падает.
@@ -1649,6 +1653,11 @@ echo "== db/tests/concurrency_equipment_product_photo.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_equipment_product_photo.sh || fail=1
 echo "== db/tests/migration_0472_equipment_product_photo.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0472_equipment_product_photo.sh || fail=1
+# 0479 (#1228, возврат за мероприятие): обе проверки работают на своей копии базы, в "$DB" возвратов не остается.
+echo "== db/tests/concurrency_club_event_refund.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_club_event_refund.sh || fail=1
+echo "== db/tests/migration_0479_club_event_refunds.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0479_club_event_refunds.sh || fail=1
 echo "== db/tests/concurrency_competition_invitations.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_competition_invitations.sh || fail=1
 echo "== db/tests/migration_0478_competition_invitations.sh"
@@ -1719,6 +1728,8 @@ echo "== rollback 0359 (db/ops/rollback-0359-club-profile.sql)"
 st359() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0359_club_profile" {print $3}'; }
 st360() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0360_club_profile_short_logo" {print $3}'; }
 st362() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0362_club_invite_login" {print $3}'; }
+# 0479 (#1228) правит функции из 0349, 0406, 0210 и 0442 и снимается первой, перед их откатами. Сам откат проверен в migration_0479_club_event_refunds.sh.
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0479-club-event-refunds.sql >/dev/null 2>&1 || { echo "not ok - rollback 0479 перед остальными"; fail=1; }
 # Откат 0471 (#699, ручной контакт родителя): с сохраненным контактом отказывает и ничего не меняет; пустой снимается, 0173 и 0218 остаются APPLIED;
 # повторное применение дважды дает APPLIED и тест проходит. Затем 0471 снимается перед остальными откатами: она ставит триггеры на таблицы согласий и игроков.
 echo "== rollback 0471 (db/ops/rollback-0471-manual-parent-telegram.sql)"
