@@ -1934,6 +1934,8 @@ with m(migration, applied) as (values
       and ((t.tgname = 'competition_tournament_guard' and t.tgfoid = to_regprocedure('public.competition_tournament_guard()'))
         or (t.tgname = 'competition_tournament_changed' and t.tgfoid = to_regprocedure('public.competition_tournament_changed()')))) = 2
   ), false)),
+  ('0477_group_plays_matches', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'groups'
+    and column_name = 'plays_matches' and data_type = 'boolean' and is_nullable = 'YES' and column_default is null)),
   -- 0480: гостевая веб-заявка на сбор (#1223)
   ('0480_camp_guest_web', coalesce((
     (select count(*) from pg_class c where c.oid in (to_regclass('public.camp_guest_intake'), to_regclass('public.camp_guest_requests')) and c.relkind = 'r' and c.relrowsecurity
@@ -1953,6 +1955,22 @@ with m(migration, applied) as (values
         and f.roles = (select coalesce(string_agg(r, ',' order by r), '') from unnest(array['anon', 'authenticated', 'service_role']) r where has_function_privilege(r, p.oid, 'execute'))) = 16
     and exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.camp_applications') and t.tgname = 'camp_guest_decision_guard'
       and t.tgfoid = to_regprocedure('public.camp_guest_decision_guard()') and t.tgenabled = 'O')
+  ), false)),
+  ('0476_tl_edit_session_identity', coalesce((
+    select p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%session exists at new time%' and p.prosrc like '%ambiguous session%'
+        and p.prosrc like '%public.tl_legacy_admin_club%' and p.prosrc like '%public.tl_event_lock%'
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
+      from pg_proc p where p.oid = to_regprocedure('public.tl_edit_session(date,text,time,time,time,text)')
+  ), false)),
+  ('0475_child_calendar_moved_session', coalesce((
+    select p.prosrc like '%public.session_class_title(s.class, s.moved_from)%' and p.prosrc like '%mv.moved_from = cal.day%' and p.prosrc not like '%@TZ@%' and p.prosrc not like '%@D@%'
+        and not has_function_privilege('authenticated', p.oid, 'execute')
+      from pg_proc p where p.oid = to_regprocedure('calendar_private.child_calendar_rows(uuid,date,date)')
+  ), false)),
+  ('0474_calendar_same_day_sessions', coalesce((
+    select count(*) = 2 and bool_and(p.prosrc like '%#1019: запись другого занятия дня остается%' and p.prosrc like '%o.starts_at = (s.starts_at at time zone%'
+        and p.prosrc like '%other.kind = tl.kind and other.starts_at = tl.starts_at%' and p.prosrc not like '%@TZ@%')
+      from pg_proc p where p.oid in (to_regprocedure('public.parent_calendar(uuid,date,date)'), to_regprocedure('calendar_private.child_calendar_rows(uuid,date,date)'))
   ), false)),
   -- 0472: фото товара экипировки по ID из 0405 (#1329)
   ('0472_equipment_product_photo', coalesce((
