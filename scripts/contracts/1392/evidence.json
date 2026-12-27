@@ -1,0 +1,17 @@
+{
+  "public.eq_add_payment(uuid,numeric,date,text,uuid)": {
+    "roles": ["authenticated"],
+    "test": "rls_eq_money_test.sql",
+    "concurrency": "concurrency_eq_payments.sh"
+  },
+  "public.eq_refund(uuid,numeric,date,text,text,uuid)": {
+    "roles": ["authenticated"],
+    "test": "rls_eq_money_test.sql",
+    "concurrency": "concurrency_eq_payments.sh"
+  },
+  "public.eq_reverse_payment(uuid,text,uuid)": {
+    "roles": ["authenticated"],
+    "test": "rls_eq_money_test.sql",
+    "concurrency": "concurrency_eq_payments.sh"
+  }
+}
