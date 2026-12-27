@@ -1,50 +1,28 @@
 {
   "contracts": {
-    "public.testing_groups()": {
-      "roles": ["authenticated"],
-      "test": "rls_player_testing_test.sql"
+    "public.parent_calendar(uuid,date,date)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_calendar_same_day_sessions_test.sql",
+      "legacy": true
     },
-    "public.testing_catalog(uuid)": {
-      "roles": ["authenticated"],
-      "test": "rls_player_testing_test.sql"
-    },
-    "public.testing_sheet(uuid)": {
-      "roles": ["authenticated"],
-      "test": "rls_player_testing_test.sql"
-    },
-    "public.testing_history(uuid)": {
-      "roles": ["authenticated"],
-      "test": "rls_player_testing_test.sql"
-    },
-    "public.testing_create_definition(uuid,text,text,text)": {
-      "roles": ["authenticated"],
-      "test": "rls_player_testing_test.sql",
-      "concurrency": "concurrency_player_testing.sh"
-    },
-    "public.testing_open(uuid,uuid,date)": {
-      "roles": ["authenticated"],
-      "test": "rls_player_testing_test.sql",
-      "concurrency": "concurrency_player_testing.sh"
-    },
-    "public.testing_save(uuid,integer,jsonb)": {
-      "roles": ["authenticated"],
-      "test": "rls_player_testing_test.sql",
-      "concurrency": "concurrency_player_testing.sh"
-    },
-    "public.testing_publish(uuid,integer)": {
-      "roles": ["authenticated"],
-      "test": "rls_player_testing_test.sql",
-      "concurrency": "concurrency_player_testing.sh"
-    },
-    "public.testing_definitions": {
-      "test": "rls_player_testing_test.sql"
-    },
-    "public.testing_sheets": {
-      "test": "rls_player_testing_test.sql"
-    },
-    "public.testing_rows": {
-      "test": "rls_player_testing_test.sql"
+    "public.tl_edit_session(date,text,time without time zone,time without time zone,time without time zone,text)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_tl_edit_session_identity_test.sql",
+      "concurrency": "concurrency_training_confirm_916.sh",
+      "legacy": true
     }
   },
-  "exceptions": []
+  "exceptions": [
+    {
+      "id": "public.parent_calendar(uuid,date,date)",
+      "rule": "search-path",
+      "sha256": "906854e2ff80c92decaebc4440a23958a948b71d2bcd7ade994330cb6435180b",
+      "issue": "#951",
+      "reason": "Прежний search_path = public, pg_temp: 0474 меняет в действующем теле только правила скрытия дублей и не переписывает его. Права на создание объектов в public у клиентских ролей нет, доступ проверяют тесты direct и cross-club. Срок: вместе с остальными прежними функциями в #951."
+    }
+  ]
 }

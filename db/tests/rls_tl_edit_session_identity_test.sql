@@ -2,7 +2,7 @@
 -- Условия: docs/acceptance/training-log-edit-ambiguity-915.md
 begin;
 create extension if not exists pgtap;
-select plan(24);
+select plan(27);
 
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 insert into clubs (id, name) values ('91500000-0000-0000-0000-00000000c001', 'Клуб А'), ('91500000-0000-0000-0000-00000000c002', 'Клуб Б');
@@ -72,9 +72,14 @@ select is(tl_edit_session('2026-10-08', 'U9', '17:00', '18:00', '19:00', 'Пол
 select is(tl_edit_session('2026-10-07', 'U9', '17:00', '20:00', '21:00', 'Поле'), 1, 'занятие другого клуба на новом времени не мешает');
 reset role;
 select is((select string_agg(external_id || '=' || starts_at, ',' order by external_id) from training_log where club_id = '91500000-0000-0000-0000-00000000c002'), 'b-17=17:00:00,b-20=20:00:00', 'строки другого клуба не изменились');
+create temp table was2 as select * from training_log;
 select pg_temp.act('91500000-0000-0000-0000-0000000000a2');
 select throws_ok($$select tl_edit_session('2026-10-01', 'U9', '18:30', '19:00', '20:00', 'Поле')$$, 'P0002', 'not found', 'администратор другого клуба занятие не находит');
 select throws_ok($$select tl_edit_session('2026-10-03', 'U9', '17:00', '18:00', '19:00', 'Поле')$$, 'P0002', 'not found', 'о неоднозначном занятии чужого клуба отказ ничего не сообщает');
+select is(tl_edit_session('2026-10-07', 'U9', '17:00', '17:30', '18:30', 'Поле'), 1, '[public.tl_edit_session(date,text,time without time zone,time without time zone,time without time zone,text)] direct');
+reset role;
+-- у обоих клубов 07.10 есть группа U9: изменилась только строка своего клуба, отказы выше ничего не записали
+select is((select string_agg(external_id, ',') from (table training_log except table was2) x), 'b-17', '[public.tl_edit_session(date,text,time without time zone,time without time zone,time without time zone,text)] cross-club');
 -- 6. прежние отказы
 select pg_temp.act('91500000-0000-0000-0000-0000000000a1');
 select throws_ok($$select tl_edit_session('2026-10-01', 'U9', '15:00', '20:00', '21:00', 'Поле')$$, 'P0002', 'not found', 'нет занятия на старом времени: not found, а не конфликт');
@@ -85,6 +90,9 @@ select throws_ok($$select tl_edit_session('2026-10-01', 'U9', '20:00', '21:00', 
 reset role;
 select is((select count(*)::int from training_log t join was w using (id) where (t.external_id, t.club_id, t.coach, t.held, t.kind) is distinct from (w.external_id, w.club_id, w.coach, w.held, w.kind)), 0, 'ключи, клуб, тренер, вид и отметка не меняются');
 select is((select count(*)::int from training_log), 17, 'строк столько же');
+-- прежний клиент передает дату, группу и время: строки, которых нет в его запросах, остаются с прежними значениями
+select is((select string_agg(external_id, ',' order by external_id) from (table training_log except table was) x), 'a-17,b-17,dup-1,dup-2,null-ok1,null-ok2,off-17,two-17,two-20',
+  '[public.tl_edit_session(date,text,time without time zone,time without time zone,time without time zone,text)] legacy');
 select ok(has_function_privilege('authenticated', 'tl_edit_session(date,text,time,time,time,text)', 'execute') and not has_function_privilege('anon', 'tl_edit_session(date,text,time,time,time,text)', 'execute'), 'права: authenticated да, anon нет');
 select ok((select prosecdef and proconfig = array['search_path=""'] from pg_proc where oid = 'tl_edit_session(date,text,time,time,time,text)'::regprocedure), 'SECURITY DEFINER с пустым search_path');
 select * from finish();

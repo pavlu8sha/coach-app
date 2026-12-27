@@ -2,7 +2,7 @@
 -- Условия: docs/acceptance/calendar-same-day-sessions-1019.md
 begin;
 create extension if not exists pgtap;
-select plan(28);
+select plan(31);
 
 create function t_id(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-' || lpad(to_hex(1019500+n), 12, '0'))::uuid $$;
 create function td(n int) returns date language sql stable as $$ select (now() at time zone 'Asia/Tbilisi')::date + n $$;
@@ -44,6 +44,21 @@ select t_id(1), 'T1019|' || d || coalesce(st::text, '-') || k || coach, td(d), c
   (-17, 'Групповая',  time '12:00', 'Дима', true)
 ) v(d, k, st, coach, held);
 
+-- второй клуб с группой того же названия и своей тренировкой в те же дни
+insert into clubs (id, name) values (t_id(2), 'Другой клуб 1019');
+insert into groups (id, club_id, name, location) values (t_id(4), t_id(2), 'U9-1019D', 'Чужое поле');
+insert into users (id, telegram_id, display_name, club_id, chosen_role) values (t_id(14), 1019514, 'Родитель другого клуба', t_id(2), 'parent');
+insert into players (id, club_id, group_id, full_name) values (t_id(21), t_id(2), t_id(4), 'Игрок другого клуба');
+update player_group_history set valid_from = td(-60) where player_id = t_id(21);
+insert into player_guardians (player_id, user_id, consent_version, consent_given_at) values (t_id(21), t_id(14), 'test', now());
+insert into training_log (club_id, external_id, held_on, coach, location, group_label, kind, starts_at, held)
+  values (t_id(2), 'T1019|other', td(-10), 'Дима', 'Чужое поле', 'U9-1019D', 'Групповая', '19:00', true);
+
+create temp table legacy_expected as
+  select jsonb_agg(jsonb_build_array('session:' || s.id, td(-14), (s.starts_at at time zone 'Asia/Tbilisi')::time, 'training', 'Групповая тренировка', 'Поле', 'past', null) order by s.starts_at) as j
+  from sessions s where s.source_key like 'T1019|-14%';
+grant select on legacy_expected to authenticated;
+
 -- «Источник время» всех тренировок дня
 create function pday(n int) returns text language sql stable as $$
   select string_agg(split_part(event_id, ':', 1) || ' ' || coalesce(to_char(event_time, 'HH24:MI'), '-'), ', ' order by event_time nulls last, event_id)
@@ -55,6 +70,10 @@ grant execute on function pday(int), cday(int) to authenticated;
 
 select t_as(11);
 select is(pday(-10), 'session 17:00, training-log 20:00', 'родитель: видны обе тренировки дня, каждая один раз');
+select is((select count(*)::int from parent_calendar(t_id(20), td(-10), td(-10)) where event_type = 'training'), 2, '[public.parent_calendar(uuid,date,date)] direct');
+-- прежний клиент: те же восемь колонок, id тренировок с отметками и их статус
+select is((select jsonb_agg(jsonb_build_array(event_id, event_date, event_time, event_type, title, location, event_status, attendance_status) order by event_time) from parent_calendar(t_id(20), td(-14), td(-14))),
+  (select j from legacy_expected), '[public.parent_calendar(uuid,date,date)] legacy');
 select is(pday(-11), 'session 17:00', 'родитель: единственная запись с другим временем считается той же тренировкой');
 select is(pday(-12), 'session 17:00', 'родитель: запись без времени не дублирует тренировку');
 select is(pday(-13), 'session 17:00, training-log 20:00', 'родитель: вратарская в другое время видна рядом с групповой');
@@ -104,6 +123,16 @@ select is(pday(0), 'training-log -', 'неизвестное время: пре�
 -- 6. доступ и права
 select t_as(12);
 select throws_ok($$select pday(-10)$$, '42501', 'forbidden', 'чужой родитель календарь не видит');
+select t_as(14);
+-- родитель другого клуба: календарь этого ребенка закрыт, у своего ребенка видна только тренировка своего клуба
+create function pg_temp.other_club() returns text language plpgsql as $$
+begin
+  perform 1 from parent_calendar(t_id(20), td(-10), td(-10));
+  return 'открыт чужой календарь';
+exception when insufficient_privilege then
+  return (select string_agg(to_char(event_time, 'HH24:MI') || ' ' || location, ',') from parent_calendar(t_id(21), td(-10), td(-10)));
+end $$;
+select is(pg_temp.other_club(), '19:00 Чужое поле', '[public.parent_calendar(uuid,date,date)] cross-club');
 select throws_ok($$select * from calendar_private.child_calendar_rows(t_id(20), td(-1), td(0))$$, '42501', null, 'служебная функция закрыта');
 reset role;
 update player_guardians set consent_revoked_at = now() where player_id = t_id(20);
