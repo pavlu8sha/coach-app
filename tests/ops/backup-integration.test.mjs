@@ -367,6 +367,38 @@ test('0405 и 0472: ID товаров, фото и закрытые права �
   } finally { psql('postgres', `drop database if exists "${db}"`); }
 });
 
+test('0480: гостевые заявки на сбор, согласие, проверка срока и закрытые права после восстановления', { skip }, () => {
+  const db = `kickstart_it_guest_${rnd}`;
+  psql('postgres', `create database ${db} template ${SRC}`);
+  const id = n => `04800000-0000-0000-0003-${String(n).padStart(12, '0')}`;
+  const code = n => `0480c0de-0000-4000-a000-${String(n).padStart(12, '0')}`;
+  const submit = n => `set role anon; select public.camp_guest_submit('it-480','${code(n)}','Synthetic child ${'ab'[n - 1]}','2014-01-01','Synthetic parent','5555555','${id(41)}','camp-guest-1')->>'link';`;
+  const rows = d => psql(d, "select md5(jsonb_agg(to_jsonb(r) order by code_hash)::text), count(*) from public.camp_guest_requests r") + psql(d, 'select camp_id, opened_by from public.camp_guest_intake order by 1');
+  try {
+    psql(db, `insert into public.clubs(id,name) values ('${id(1)}','Synthetic guest club');
+      insert into public.club_profile(club_id,title,bot_username,invite_code) values ('${id(1)}','Synthetic guest club','it480bot','it-480');
+      insert into public.users(id,telegram_id,display_name,is_admin,club_id) values ('${id(11)}',4800011,'Synthetic owner',true,'${id(1)}'),('${id(12)}',4800012,'Synthetic family',false,'${id(1)}');
+      insert into public.camps(id,club_id,name,starts_on,ends_on,active,slug) values ('${id(31)}','${id(1)}','Synthetic camp','2099-01-01','2099-01-05',true,'it-480');
+      insert into public.camp_tariffs(id,camp_id,name,price) values ('${id(41)}','${id(31)}','Synthetic tariff',10);
+      insert into public.camp_guest_intake(camp_id,opened_by) values ('${id(31)}','${id(11)}');`);
+    psql(db, submit(1)); psql(db, submit(2));
+    assert.match(psql(db, `set role service_role; select public.camp_guest_confirm_by_telegram('it480bot',4800012,'${code(1)}');`), /"state": "new"/);
+    const f = freshDump('camp-guest', db);
+    const r = restore(f, { KEEP_RESTORE_DB: '1' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const [copy] = ownLeftovers();
+    assert.ok(copy);
+    try {
+      assert.equal(rows(copy), rows(db));
+      assert.equal(psql(copy, "select count(*) from unnest(array['camp_guest_intake','camp_guest_requests']) t, unnest(array['anon','authenticated','service_role']) r where has_table_privilege(r,'public.'||t,'select,insert,update,delete')"), '0');
+      assert.equal(psql(copy, "select bool_and(relrowsecurity) from pg_class where oid in ('public.camp_guest_intake'::regclass,'public.camp_guest_requests'::regclass)"), 't');
+      assert.match(psql(copy, `select public.camp_guest_confirm_by_telegram('it480bot',4800012,'${code(2)}');`), /"state": "new"/, 'ссылка работает и в восстановленной базе');
+      psql(copy, `update public.camps set booking_deadline='2020-01-01' where id='${id(31)}'`);
+      assert.throws(() => psql(copy, `set role authenticated; select set_config('request.jwt.claims','{"sub":"${id(11)}","role":"authenticated"}',false); select public.camp_application_decide((select id from public.camp_applications where child_name='Synthetic child a'),true,null);`), /booking closed/);
+    } finally { psql('postgres', `drop database "${copy}"`); }
+  } finally { psql('postgres', `drop database if exists "${db}"`); }
+});
+
 test('0351: отсутствующая, поврежденная или не объявленная закрытая часть не допускает restore', { skip: waiverSkip }, () => {
   for (const kind of ['missing','corrupt','undeclared','wrong-sha','wrong-rows','wrong-archive']) {
     const f = freshDump('broken-' + kind);
