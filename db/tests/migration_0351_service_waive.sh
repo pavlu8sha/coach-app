@@ -33,6 +33,8 @@ for f in db/migrations/*.sql; do
   [[ "$f" == "$migration" ]] && continue
   # 0406 переписывает parent_dues поверх тела 0351 и без 0351 не применяется; её отдельно проверяет rls_guest_visit_waived_debt_test.sql.
   [[ "$f" == db/migrations/0406_guest_visit_waived_debt.sql ]] && continue
+  # 0479 правит те же parent_dues; проверяется в migration_0479_club_event_refunds.sh.
+  [[ "$f" == db/migrations/0479_club_event_refunds.sql ]] && continue
   # Пакет второго клуба (#1236) пересоздаёт функции, тела которых 0351 сверяет дословно: в проде он применяется после 0351. 0388, 0421-0423, 0425, 0429, 0439 и 0440 идут после пакета.
   [[ "$f" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0388|0421|0422|0423|0425|0429|0431|0432|0439|0440|0446|0447|0450|0451|0452|0455|0457|0461|0462|0463)_ ]] && continue
   q -f "$f" >/dev/null 2>&1 || { echo "not ok - failed to prepare $f"; exit 1; }
