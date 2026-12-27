@@ -1,7 +1,7 @@
 -- pgTAP: гостевая веб-заявка на сбор (0480, #1223). Условия: docs/acceptance/camp-guest-web-0480.md (Г1–Г12).
 begin;
 create extension if not exists pgtap;
-select plan(157);
+select plan(159);
 
 -- Права проверяются на базе с привилегиями по умолчанию Supabase: объекты создаются заново и получают их автоматически.
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
@@ -229,6 +229,7 @@ select is((select count(*)::int from camps where id = pg_temp.k(31)) + (select c
 select throws_ok($$select camp_application_decide(pg_temp.app('Тест Ребенок'), true, null)$$, '42501', null, 'Г9: семья сама не одобряет');
 select pg_temp.as_user(pg_temp.k(16));
 select is((select count(*)::int from camp_my_applications()), 0, '[public.camp_my_applications()] cross-club');
+select is((select count(*)::int from camp_applications where camp_id = pg_temp.k(31)), 0, '[public.camp_applications] rls');
 select pg_temp.as_user(pg_temp.k(15));
 select throws_ok($$select camp_application_decide(pg_temp.app('Тест Ребенок'), true, null)$$, '42501', 'forbidden', 'Г9: администратор другого клуба');
 select pg_temp.as_pg();
@@ -242,6 +243,7 @@ select pg_temp.as_user(pg_temp.k(12));
 select throws_ok($$select camp_application_decide(pg_temp.app('Тест Ребенок'), true, null)$$, '22023', 'booking closed', 'Г9: сбор начался');
 select pg_temp.as_pg();
 update camps set starts_on = '2099-01-03' where id = pg_temp.k(31);
+select throws_ok($$update camp_applications set status = 'approve' where child_name = 'Тест Ребенок'$$, '23514', null, '[public.camp_applications] constraint');
 -- владелец закрыл прием: черновики удалены, очередь работает
 select pg_temp.as_role('anon');
 select lives_ok('select pg_temp.submit(6, child => ''Шестой Ребенок'')', 'Г2: черновик перед закрытием');

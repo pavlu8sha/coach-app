@@ -59,7 +59,25 @@
     },
     "public.camp_guest_requests": {
       "test": "rls_camp_guest_web_test.sql"
+    },
+    "public.camp_applications": {
+      "test": "rls_camp_guest_web_test.sql"
     }
   },
-  "exceptions": []
+  "exceptions": [
+    {
+      "id": "public.camp_guest_form(text)",
+      "rule": "public-execute",
+      "sha256": "e684b5e8ee9098467f5103cf59918848ccbbef3248ccc9e4015c67a003c0f065",
+      "issue": "#1223",
+      "reason": "Форму на публичной странице сбора открывают без входа, как и camp_public (0160), поэтому anon нужен. Функция только читает и отдает имя бота и действующие тарифы сбора, где владелец открыл прием; в остальных случаях одинаковый null (rls_camp_guest_web_test.sql, Г1 и Г3). PUBLIC и service_role права не имеют. Срок: пока существует публичная форма; любое изменение функции сбрасывает отпечаток и требует нового ревью."
+    },
+    {
+      "id": "public.camp_guest_submit(text,uuid,text,date,text,text,uuid,text)",
+      "rule": "public-execute",
+      "sha256": "4c483e1cf2cbcf326abbb525ac73bcbc1ea2a4be021274e48a581ca3b05b5870",
+      "issue": "#1223",
+      "reason": "Семья отправляет форму до входа, поэтому anon нужен. Функция пишет только черновик на 30 минут, данных других людей не отдает, заявку не создает; лимиты: 20 отправок в час с адреса и 250 черновиков на сбор (rls_camp_guest_web_test.sql, Г4, Г5, Г11). PUBLIC и service_role права не имеют. Срок: пока существует публичная форма; любое изменение функции сбрасывает отпечаток и требует нового ревью."
+    }
+  ]
 }
