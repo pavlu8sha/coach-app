@@ -10,6 +10,8 @@ const KIDS = [kid('p1', 'Аня'), kid('p2', 'Боря'), kid('p3', 'Вера')]
 function setup(kids = KIDS, orders: ParentOrder[] = []) {
   fake.rpc.eq_parent_orders = () => ({ enabled: true, orders });
   fake.rpc.my_children = () => kids;
+  // Обычная семейная форма без загруженных фото: список фото успешно прочитан.
+  fake.rpc.eq_product_list = () => [];
   fake.rpc.eq_kit_sizes = () => [
     { kit: 'Игровая форма', size: 'S', sort: 1 }, { kit: 'Игровая форма', size: 'M', sort: 2 }, { kit: 'Дождевик', size: 'L', sort: 1 },
   ];
