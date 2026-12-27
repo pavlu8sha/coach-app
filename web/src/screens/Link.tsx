@@ -47,7 +47,7 @@ export default function Link({ onApproved, onOpenStatus }: { onApproved?: () => 
   const [agreed, setAgreed] = useState(false);
   const [staleSent, setStaleSent] = useState(false); // запрос отправлен, а список статусов обновить не удалось (#761)
   const nav = useNav();
-  const linkIndex = nav.entries.findIndex(e => e.screen === 'hm.link');
+  const linkIndex = nav.entries.findIndex(e => e.screen === 'hm.link' || (e.screen === 'p.view' && e.params?.v === 'kids'));
   // Только текст поиска и только в памяти существующей записи. Результат, выбор и согласие не переносим.
   const [linkQuery, setLinkQuery] = useNavState('lk.query', '', { entry: linkIndex });
   const [q, setQ] = linkIndex >= 0 ? [linkQuery, setLinkQuery] : [localQuery, setLocalQuery];
