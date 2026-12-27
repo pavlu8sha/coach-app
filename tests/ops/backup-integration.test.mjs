@@ -335,6 +335,38 @@ exec "${pgDump}" "$@"
   }
 });
 
+test('0405 и 0472: ID товаров, фото и закрытые права после восстановления из зашифрованной копии', { skip }, () => {
+  const jpeg = fs.readFileSync(path.join(ROOT, 'db/tests/concurrency_equipment_product_photo.sh'), 'utf8').match(/\(1, '([A-Za-z0-9+/=]+)'\)/)[1];
+  const db = `kickstart_it_photo_${rnd}`;
+  psql('postgres', `create database ${db} template ${SRC}`);
+  const club = n => `04720000-0000-0000-0003-00000000000${n}`;
+  const as = `set role authenticated; select set_config('request.jwt.claims','{"sub":"${club(3)}","role":"authenticated"}',false);`;
+  const mapping = d => psql(d, "select club_id, id, catalog_key from public.equipment_products order by club_id, id");
+  const photos = d => psql(d, "select product_id, club_id, version, md5(image), version = md5(image) from public.equipment_product_photos order by 1");
+  try {
+    psql(db, `insert into public.clubs(id,name) values ('${club(1)}','Synthetic photo A'),('${club(2)}','Synthetic photo B');
+      insert into public.users(id,telegram_id,display_name,is_admin,club_id) values ('${club(3)}',4720003,'Synthetic photo admin',true,'${club(1)}');
+      insert into public.equipment_catalog(club_id,kit,price,valid_from) values ('${club(1)}','Synthetic cap',10,'2026-01-01'),('${club(1)}',' Synthetic cap ',11,'2026-01-01'),('${club(2)}','Synthetic cap',12,'2026-01-01');`);
+    const id = psql(db, `select id from public.equipment_products where club_id='${club(1)}' and catalog_key='Synthetic cap'`);
+    psql(db, `${as} select public.eq_product_photo_set('${id}','${jpeg}');`);
+    assert.match(photos(db), /\|t$/);
+    const f = freshDump('product-photo', db);
+    const r = restore(f, { KEEP_RESTORE_DB: '1' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const [copy] = ownLeftovers();
+    assert.ok(copy);
+    try {
+      assert.equal(mapping(copy), mapping(db));
+      assert.equal(photos(copy), photos(db));
+      assert.equal(psql(copy, `${as} select photo from public.eq_product_photos_get(array['${id}']::uuid[]);`).split('\n').at(-1), jpeg);
+      assert.equal(psql(copy, "select count(*) from unnest(array['equipment_products','equipment_product_photos']) t, unnest(array['anon','authenticated','service_role']) r where has_table_privilege(r,'public.'||t,'select,insert,update,delete')"), '0');
+      assert.equal(psql(copy, "select bool_and(relrowsecurity) from pg_class where oid in ('public.equipment_products'::regclass,'public.equipment_product_photos'::regclass)"), 't');
+      psql(copy, `delete from public.equipment_catalog where club_id='${club(1)}' and kit='Synthetic cap'`);
+      assert.equal(photos(copy), '', 'триггер очистки работает и в восстановленной базе');
+    } finally { psql('postgres', `drop database "${copy}"`); }
+  } finally { psql('postgres', `drop database if exists "${db}"`); }
+});
+
 test('0351: отсутствующая, поврежденная или не объявленная закрытая часть не допускает restore', { skip: waiverSkip }, () => {
   for (const kind of ['missing','corrupt','undeclared','wrong-sha','wrong-rows','wrong-archive']) {
     const f = freshDump('broken-' + kind);

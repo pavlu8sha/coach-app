@@ -2,7 +2,7 @@
 -- Условия: docs/acceptance/visit-branch-snapshot-1308.md (П1–П8).
 begin;
 create extension if not exists pgtap;
-select plan(24);
+select plan(26);
 
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 alter default privileges in schema owner_private grant execute on functions to anon, authenticated, service_role;
@@ -120,6 +120,20 @@ select is((select string_agg(distinct coalesce(d.location,'-')||'/'||coalesce(d.
 -- П3: смена филиала у группы
 update groups set location = 'Новая площадка' where id = pg_temp.uid(21);
 select is(pg_temp.sg(31), 'U9/Isani/true', 'П3: смена филиала у группы снимок не меняет');
+
+-- П9: клуб в другом поясе. Тренировка 10.11 в 22:00 по Нью-Йорку = 11.11 в 07:00 по Тбилиси; ребенка перевели 11.11.
+insert into clubs(id,name) values (pg_temp.uid(2),'Клуб NY');
+insert into club_profile(club_id,title,time_zone) values (pg_temp.uid(2),'Клуб NY','America/New_York') on conflict (club_id) do update set time_zone = excluded.time_zone;
+insert into users(id,telegram_id,club_id,is_admin,display_name) values (pg_temp.uid(13),1473013,pg_temp.uid(2),true,'Админ NY');
+insert into groups(id,club_id,name,location) values (pg_temp.uid(24),pg_temp.uid(2),'N9','Queens'), (pg_temp.uid(25),pg_temp.uid(2),'N11','Bronx'), (pg_temp.uid(26),pg_temp.uid(2),'N13','Harlem');
+insert into players(id,club_id,full_name,group_id,status) values (pg_temp.uid(36),pg_temp.uid(2),'Перевод на границе дня',pg_temp.uid(25),'active');
+update player_group_history set valid_from = '2026-11-11' where player_id = pg_temp.uid(36);
+insert into player_group_history(player_id,group_id,valid_from,valid_to) values (pg_temp.uid(36),pg_temp.uid(24),'1970-01-01','2026-11-11');
+insert into sessions(id,group_id,starts_at,kind) values (pg_temp.uid(43),pg_temp.uid(26),'2026-11-10 22:00-05','training');
+select pg_temp.login(13);
+select lives_ok(format('select public.session_guest_add(%L, %L)', pg_temp.uid(43), pg_temp.uid(36)), 'П9: доп. посещение в клубе с другим поясом');
+select pg_temp.logout();
+select is((select g.name||'/'||v.branch from session_guests v join groups g on g.id = v.branch_group_id where v.session_id = pg_temp.uid(43)), 'N9/Queens', 'П9: день тренировки по поясу клуба (10.11), а не по Тбилиси (11.11)');
 
 select * from finish();
 rollback;
