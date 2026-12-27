@@ -604,6 +604,8 @@ preflight_partial "без 0471" '0471_manual_parent_telegram' 0471_manual_parent
 # 0472 (#1329, фото товара экипировки по ID из 0405): без нее строка NOT_APPLIED, preflight не падает.
 preflight_partial "без 0472" '0472_equipment_product_photo' 0472_equipment_product_photo
 preflight_partial "без 0405 и 0472" '0405_equipment_product_identity|0472_equipment_product_photo' 0405_equipment_product_identity 0472_equipment_product_photo
+# 0478 (#987, приглашения на соревнования): без нее строка NOT_APPLIED, preflight не падает.
+preflight_partial "без 0478" '0478_competition_invitations' 0478_competition_invitations
 preflight_partial "без 0365" '0365_guardian_coverage' 0365_guardian_coverage
 # 0369 (#893, отмененные матчи вне сводки): на базе без нее строка 0369 дает NOT_APPLIED, preflight не падает.
 preflight_partial "без 0369" '0369_match_stats_not_cancelled' 0369_match_stats_not_cancelled
@@ -1637,6 +1639,10 @@ echo "== db/tests/concurrency_equipment_product_photo.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_equipment_product_photo.sh || fail=1
 echo "== db/tests/migration_0472_equipment_product_photo.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0472_equipment_product_photo.sh || fail=1
+echo "== db/tests/concurrency_competition_invitations.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_competition_invitations.sh || fail=1
+echo "== db/tests/migration_0478_competition_invitations.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0478_competition_invitations.sh || fail=1
 echo "== db/tests/concurrency_debt_notices.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_debt_notices.sh || fail=1
 echo "== db/tests/concurrency_service_waive.sh"

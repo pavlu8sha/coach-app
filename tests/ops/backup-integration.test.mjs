@@ -367,6 +367,39 @@ test('0405 и 0472: ID товаров, фото и закрытые права �
   } finally { psql('postgres', `drop database if exists "${db}"`); }
 });
 
+test('0478: приглашения, ответы, история и права после восстановления; родитель отвечает в копии', { skip }, () => {
+  const db = `kickstart_it_comp_${rnd}`;
+  psql('postgres', `create database ${db} template ${SRC}`);
+  const k = n => `04780000-0000-0000-0003-0000000000${n}`;
+  const as = n => `set role authenticated; select set_config('request.jwt.claims','{"sub":"${k(n)}","role":"authenticated"}',false);`;
+  const rows = d => psql(d, `select jsonb_build_array((select jsonb_agg(to_jsonb(c)) from public.competitions c), (select jsonb_agg(to_jsonb(i) order by i.player_id) from public.competition_invites i),
+    (select jsonb_agg(to_jsonb(l) order by l.id) from public.competition_log l))`);
+  const answer = (d, a) => psql(d, `${as(12)} select (public.competition_answer(m.competition_id, m.player_id, '${a}', m.terms_token, m.rev)) ->> 'answer' from public.my_competition_invitations() m where m.player_id = '${k(21)}';`).split('\n').at(-1);
+  try {
+    psql(db, `insert into public.clubs(id,name) values ('${k(10)}','Synthetic competition');
+      insert into public.users(id,telegram_id,display_name,is_admin,club_id) values ('${k(11)}',4780011,'Synthetic admin',true,'${k(10)}'),('${k(12)}',4780012,'Synthetic parent',false,'${k(10)}');
+      insert into public.players(id,club_id,full_name,status) values ('${k(21)}','${k(10)}','Synthetic child 1','active'),('${k(22)}','${k(10)}','Synthetic child 2','active');
+      insert into public.player_guardians(player_id,user_id,relation,consent_version,consent_given_at) values ('${k(21)}','${k(12)}','parent','v1',now());
+      insert into public.tournaments(id,club_id,team,kind,name,fee,starts_on) values ('${k(31)}','${k(10)}','U9','cup','Synthetic cup',50,current_date+30);`);
+    psql(db, `${as(11)} select public.competition_save('${k(41)}', null, jsonb_build_object('tournament_id','${k(31)}','kind',null,'name',null,'starts_on',null,'ends_on',null,'starts_time',null,'place','Synthetic place','terms',null,'fee',null,'answer_until',null));
+      select public.competition_invites_set('${k(41)}', 1, array['${k(21)}','${k(22)}']::uuid[]);
+      select public.competition_publish('${k(41)}', 2, public.competition_get('${k(41)}') ->> 'terms_token');`);
+    assert.equal(answer(db, 'yes'), 'yes');
+    const f = freshDump('competition', db);
+    const r = restore(f, { KEEP_RESTORE_DB: '1' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const [copy] = ownLeftovers();
+    assert.ok(copy);
+    try {
+      assert.equal(rows(copy), rows(db));
+      assert.equal(answer(copy, 'no'), 'no', 'родитель меняет ответ в восстановленной базе');
+      assert.equal(psql(copy, `${as(11)} select declined || '|' || waiting from public.competition_list();`).split('\n').at(-1), '1|1');
+      assert.equal(psql(copy, "select count(*) from unnest(array['competitions','competition_invites','competition_log']) t, unnest(array['anon','authenticated','service_role']) r where has_table_privilege(r,'public.'||t,'select,insert,update,delete')"), '0');
+      assert.throws(() => psql(copy, `${as(11)} select public.event_delete('${k(31)}');`), /event not empty/);
+    } finally { psql('postgres', `drop database "${copy}"`); }
+  } finally { psql('postgres', `drop database if exists "${db}"`); }
+});
+
 test('0351: отсутствующая, поврежденная или не объявленная закрытая часть не допускает restore', { skip: waiverSkip }, () => {
   for (const kind of ['missing','corrupt','undeclared','wrong-sha','wrong-rows','wrong-archive']) {
     const f = freshDump('broken-' + kind);

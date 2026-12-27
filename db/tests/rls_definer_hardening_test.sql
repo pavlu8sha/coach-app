@@ -234,6 +234,9 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'extra_waive', 'own_visit_waive',
         -- 0237 (#652): списки допустимых размеров по позициям (чтение любым вошедшим, нужно родителю для выбора; сохранение только глобальный администратор, проверка внутри)
         'eq_kit_sizes', 'eq_sizes_save',
+        -- 0478 (#987): приглашения на соревнования; управление только администратору своего клуба (competition_admin внутри), чтение и ответ родителю с parent_access_ok за своего ребенка, без пользователя отказ 42501
+        'competition_candidates', 'competition_list', 'competition_get', 'competition_history', 'competition_save', 'competition_invites_set', 'competition_publish',
+        'competition_cancel', 'competition_delete_draft', 'my_competition_invitations', 'competition_answer',
         -- 0472 (#1329): фото товара по ID; чтение администратору клуба и родителю с parent_access_ok, запись только администратору клуба товара (eq_product_photo_club внутри), без пользователя отказ 42501
         'eq_product_list', 'eq_product_photos_get', 'eq_product_photo_set', 'eq_product_photo_remove',
         -- 0240 (#269 PR-A): «я владелец?» для будущего финансового кабинета; отдаёт только собственные клубы вошедшего, пользователя и клуб указать нельзя

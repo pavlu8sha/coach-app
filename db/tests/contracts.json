@@ -1,36 +1,88 @@
 {
   "contracts": {
-    "public.eq_product_list()": {
+    "public.competition_candidates()": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_equipment_product_photo_test.sql"
+      "test": "rls_competition_invitations_test.sql"
     },
-    "public.eq_product_photos_get(uuid[])": {
+    "public.competition_list()": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_equipment_product_photo_test.sql"
+      "test": "rls_competition_invitations_test.sql"
     },
-    "public.eq_product_photo_set(uuid,text)": {
+    "public.competition_get(uuid)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_equipment_product_photo_test.sql",
-      "concurrency": "concurrency_equipment_product_photo.sh"
+      "test": "rls_competition_invitations_test.sql"
     },
-    "public.eq_product_photo_remove(uuid)": {
+    "public.competition_history(uuid,uuid)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_equipment_product_photo_test.sql",
-      "concurrency": "concurrency_equipment_product_photo.sh"
+      "test": "rls_competition_invitations_test.sql"
     },
-    "public.equipment_product_photos": {
-      "test": "rls_equipment_product_photo_test.sql"
+    "public.my_competition_invitations()": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_competition_invitations_test.sql"
     },
-    "public.equipment_catalog": {
-      "test": "equipment_product_identity_test.sql"
+    "public.competition_save(uuid,integer,jsonb,boolean)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_competition_invitations_test.sql",
+      "concurrency": "concurrency_competition_invitations.sh"
+    },
+    "public.competition_invites_set(uuid,integer,uuid[])": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_competition_invitations_test.sql",
+      "concurrency": "concurrency_competition_invitations.sh"
+    },
+    "public.competition_publish(uuid,integer,text)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_competition_invitations_test.sql",
+      "concurrency": "concurrency_competition_invitations.sh"
+    },
+    "public.competition_cancel(uuid,integer,text)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_competition_invitations_test.sql",
+      "concurrency": "concurrency_competition_invitations.sh"
+    },
+    "public.competition_delete_draft(uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_competition_invitations_test.sql",
+      "concurrency": "concurrency_competition_invitations.sh"
+    },
+    "public.competition_answer(uuid,uuid,text,text,integer)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_competition_invitations_test.sql",
+      "concurrency": "concurrency_competition_invitations.sh"
+    },
+    "public.competitions": {
+      "test": "rls_competition_invitations_test.sql"
+    },
+    "public.competition_invites": {
+      "test": "rls_competition_invitations_test.sql"
+    },
+    "public.competition_log": {
+      "test": "rls_competition_invitations_test.sql"
+    },
+    "public.tournaments": {
+      "test": "rls_competition_invitations_test.sql"
     }
   },
   "exceptions": []
