@@ -1,49 +1,39 @@
 {
   "contracts": {
-    "public.testing_groups()": {
+    "public.player_manual_telegram_contact(uuid,text,text,boolean,text)": {
       "roles": ["authenticated"],
-      "test": "rls_player_testing_test.sql"
+      "test": "rls_manual_parent_telegram_test.sql",
+      "concurrency": "concurrency_manual_parent_telegram.sh"
     },
-    "public.testing_catalog(uuid)": {
-      "roles": ["authenticated"],
-      "test": "rls_player_testing_test.sql"
+    "public.player_manual_telegram": {
+      "test": "rls_manual_parent_telegram_test.sql"
     },
-    "public.testing_sheet(uuid)": {
-      "roles": ["authenticated"],
-      "test": "rls_player_testing_test.sql"
+    "public.player_manual_telegram_source": {
+      "test": "rls_manual_parent_telegram_test.sql"
     },
-    "public.testing_history(uuid)": {
-      "roles": ["authenticated"],
-      "test": "rls_player_testing_test.sql"
+    "public.users": {
+      "test": "rls_manual_parent_telegram_test.sql"
     },
-    "public.testing_create_definition(uuid,text,text,text)": {
-      "roles": ["authenticated"],
-      "test": "rls_player_testing_test.sql",
-      "concurrency": "concurrency_player_testing.sh"
+    "public.players": {
+      "test": "rls_manual_parent_telegram_test.sql"
     },
-    "public.testing_open(uuid,uuid,date)": {
-      "roles": ["authenticated"],
-      "test": "rls_player_testing_test.sql",
-      "concurrency": "concurrency_player_testing.sh"
+    "public.player_guardians": {
+      "test": "rls_manual_parent_telegram_test.sql"
     },
-    "public.testing_save(uuid,integer,jsonb)": {
-      "roles": ["authenticated"],
-      "test": "rls_player_testing_test.sql",
-      "concurrency": "concurrency_player_testing.sh"
+    "public.parental_consents": {
+      "test": "rls_manual_parent_telegram_test.sql"
     },
-    "public.testing_publish(uuid,integer)": {
-      "roles": ["authenticated"],
-      "test": "rls_player_testing_test.sql",
-      "concurrency": "concurrency_player_testing.sh"
+    "public.club_settings": {
+      "test": "rls_manual_parent_telegram_test.sql"
     },
-    "public.testing_definitions": {
-      "test": "rls_player_testing_test.sql"
+    "public.consent_test_parents": {
+      "test": "rls_manual_parent_telegram_test.sql"
     },
-    "public.testing_sheets": {
-      "test": "rls_player_testing_test.sql"
+    "public.consent_versions": {
+      "test": "rls_manual_parent_telegram_test.sql"
     },
-    "public.testing_rows": {
-      "test": "rls_player_testing_test.sql"
+    "public.consent_doc_versions": {
+      "test": "rls_manual_parent_telegram_test.sql"
     }
   },
   "exceptions": []
