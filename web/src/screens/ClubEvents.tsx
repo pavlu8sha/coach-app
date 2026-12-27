@@ -10,7 +10,7 @@ import { tbilisiToday } from '../lib/campAttention';
 import { EXEMPT_REASON, UNEXEMPT_REASON, isExempt, missingPlayers, namesByGroupText, obligationCancelled, recordPill, STATUS_LABEL, STATUS_TONE, clubEventErr, deadlineText, gel, moneyOk, num, parseMoney, seatsText, whenText, type ClubEvent, type EventStatus, type Participant, type RosterPlayer } from '../lib/clubEvents';
 import { tr } from '../i18n';
 import { supabase } from '../lib/supabase';
-import { EmptyState, ListRow, Pill, Segmented, SkeletonRows } from '../ui/components';
+import { EmptyState, ListRow, Pill, SearchInput, Segmented, SkeletonRows } from '../ui/components';
 import { MoreMenu, type MoreItem } from '../ui/MoreMenu';
 import { useConfirm } from '../ui/ConfirmSheet';
 import EventParentSignup from './EventParentSignup';
@@ -526,7 +526,7 @@ function AddPeople({ ev, parts, mode, onBack, onDone }: { ev: ClubEvent; parts: 
       {dialog}
       {mode === 'player' && (
         <>
-          <label className="field">{tr('Поиск игрока')}<input value={q} placeholder={tr('Фамилия или имя')} onChange={e => setQ(e.target.value)} /></label>
+          <SearchInput label={tr('Поиск игрока')} placeholder={tr('Фамилия или имя')} value={q} onChange={setQ} />
           {found.filter(p => !have.has(p.id)).map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} sub={[p.groups?.name ?? tr('Без группы')]} onClick={() => void pick(p)} />)}
         </>
       )}

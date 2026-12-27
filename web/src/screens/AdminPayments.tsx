@@ -24,12 +24,13 @@ export default function AdminPayments() {
 
   useEffect(() => {
     if (q.trim().length < 2) return setFound([]);
+    let live = true; // ответ на прежний запрос не показываем
     const t = setTimeout(() => {
       void supabase.from('players').select('id, full_name, groups(name)').ilike('full_name', `%${q.trim()}%`).order('full_name').limit(15).then(r => {
-        if (!r.error) setFound((r.data ?? []) as unknown as Player[]);
+        if (live && !r.error) setFound((r.data ?? []) as unknown as Player[]);
       });
     }, 250);
-    return () => clearTimeout(t);
+    return () => { live = false; clearTimeout(t); };
   }, [q]);
 
   if (open) return <PlayerPayments player={open} onBack={() => setOpen(null)} />;
