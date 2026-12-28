@@ -254,7 +254,8 @@ describe('Дата вступления (0251, #895)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Исправить дату' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Сохранить' })).toBeEnabled());
     expect(screen.getByLabelText('Дата вступления')).toHaveValue('2025-12-04');
-    expect(screen.getByLabelText('Дата вступления')).toHaveFocus();
+    // фокус возвращает useEffect: он выполняется после показа, поэтому ждем его, а не проверяем сразу
+    await waitFor(() => expect(screen.getByLabelText('Дата вступления')).toHaveFocus());
     expect(fake.rpcCalls('player_save')).toHaveLength(0);
     expect(done).not.toHaveBeenCalled();
     changeDate('2025-12-05');

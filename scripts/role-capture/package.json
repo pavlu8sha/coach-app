@@ -1,0 +1,7 @@
+{
+  "name": "coach-role-capture",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": { "test": "node --test capture.test.cjs" },
+  "dependencies": { "playwright": "1.56.1" }
+}
