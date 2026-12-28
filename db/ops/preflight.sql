@@ -1989,6 +1989,19 @@ with m(migration, applied) as (values
       'public.service_payment_original(text,uuid,uuid)', 'public.tariff_for(uuid,uuid,date)', 'public.tp_paid(uuid,uuid)']) x(sig)
     join pg_proc p on p.oid = to_regprocedure(x.sig)
   ), false)),
+  -- 0481: заявки, история и причина отказа (#793)
+  ('0481_leads_history', coalesce((
+    exists (select 1 from pg_class c where c.oid = to_regclass('public.trial_events') and c.relkind = 'r' and c.relrowsecurity
+      and not exists (select 1 from pg_policy p where p.polrelid = c.oid)
+      and not exists (select 1 from aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a where a.grantee <> c.relowner))
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.trial_move(uuid,integer,text,jsonb)'), to_regprocedure('public.lead_set_status(uuid,text,text)'),
+          to_regprocedure('public.trial_history(uuid)'))
+        and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%public.trial_events%'
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
+        and not has_function_privilege('service_role', p.oid, 'execute')) = 3
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.trial_move(uuid,integer,text,jsonb)')
+      and p.prosrc like '%reason required%' and p.prosrc like '%closed by family%' and p.prosrc like '%active trial exists%')
+  ), false)),
   -- 0480: гостевая веб-заявка на сбор (#1223)
   ('0480_camp_guest_web', coalesce((
     (select count(*) from pg_class c where c.oid in (to_regclass('public.camp_guest_intake'), to_regclass('public.camp_guest_requests')) and c.relkind = 'r' and c.relrowsecurity
@@ -2024,6 +2037,16 @@ with m(migration, applied) as (values
     select count(*) = 2 and bool_and(p.prosrc like '%#1019: запись другого занятия дня остается%' and p.prosrc like '%o.starts_at = (s.starts_at at time zone%'
         and p.prosrc like '%other.kind = tl.kind and other.starts_at = tl.starts_at%' and p.prosrc not like '%@TZ@%')
       from pg_proc p where p.oid in (to_regprocedure('public.parent_calendar(uuid,date,date)'), to_regprocedure('calendar_private.child_calendar_rows(uuid,date,date)'))
+  ), false)),
+  ('0473_visit_branch_snapshot', coalesce((
+    select p.prosecdef and p.proconfig = array['search_path=""'] and position('player_group_history' in p.prosrc) > 0
+        and (select count(*) = 2 from pg_trigger t where t.tgname in ('session_guests_branch_snap', 'own_visits_branch_snap')
+          and t.tgrelid in (to_regclass('public.session_guests'), to_regclass('public.own_visits'))
+          and t.tgfoid = to_regprocedure('public.visit_branch_snap()') and t.tgenabled = 'O' and not t.tgisinternal)
+        and exists (select 1 from pg_proc f where f.oid = to_regprocedure('owner_private.income_dims(uuid[],date,date)')
+          and position('vis.branch_snap_at' in f.prosrc) > 0 and position('ov.branch_snap_at' in f.prosrc) > 0)
+        and not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r where has_function_privilege(r, p.oid, 'execute'))
+      from pg_proc p where p.oid = to_regprocedure('public.visit_branch_snap()')
   ), false)),
   -- 0472: фото товара экипировки по ID из 0405 (#1329)
   ('0472_equipment_product_photo', coalesce((
