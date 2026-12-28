@@ -190,10 +190,19 @@ do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
   if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
   if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin bypassrls; end if;
+  -- Служебные роли: на них ссылаются права схем auth и storage в копии с настоящего Supabase.
+  if not exists (select 1 from pg_roles where rolname = 'supabase_admin') then create role supabase_admin nologin; end if;
+  if not exists (select 1 from pg_roles where rolname = 'supabase_auth_admin') then create role supabase_auth_admin nologin; end if;
+  if not exists (select 1 from pg_roles where rolname = 'supabase_storage_admin') then create role supabase_storage_admin nologin; end if;
+  if not exists (select 1 from pg_roles where rolname = 'dashboard_user') then create role dashboard_user nologin; end if;
 end $$;
 -- Схема public, которую создаёт сама база, мешает CREATE SCHEMA из дампа. База проверочная: убираем, дамп создаст свою.
 drop schema public cascade;
 SQL
+# Схему cron в Supabase создаёт расширение pg_cron: самой схемы в дампе нет, а права по умолчанию для неё есть.
+if ! grep -qE ' SCHEMA - cron ' "$work/main.toc"; then
+  "$PSQL" "$TEST_PG_URL/$DB" -X -q -v ON_ERROR_STOP=1 -c 'create schema cron' || fail "не удалось создать пустую схему cron"
+fi
 
 localdb="$TEST_PG_URL/$DB"
 if [ "$waiver_status" = present ] || [ "$owner_status" = present ]; then

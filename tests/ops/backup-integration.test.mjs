@@ -848,3 +848,72 @@ test('0324: soft disabled archive retains immutable history but cannot resume ol
   assert.equal(psql(DIARY,"select count(*) from public.notifications where kind='camp_diary' and state='pending'"),'0');
   assert.equal(psql(DIARY,"select count(*) from diary.publications"),'2');
 });
+
+test('#716: копия с ролями Supabase и схемой cron от расширения проходит на сервере без них', { skip }, () => {
+  const db = `kickstart_it_supa_${rnd}`;
+  const roles = ['supabase_admin', 'supabase_auth_admin', 'supabase_storage_admin', 'dashboard_user'];
+  const mine = roles.filter(r => psql('postgres', `select count(*) from pg_roles where rolname='${r}'`) === '0');
+  // Роли общие на весь сервер: удаляются только те, которых до теста не было.
+  const dropMine = () => mine.forEach(r => psql('postgres', `drop role if exists ${r}`));
+  let live = false;
+  try {
+    mine.forEach(r => psql('postgres', `create role ${r} nologin`));
+    psql('postgres', `create database ${db} template ${SRC}`);
+    live = true;
+    // pg_cron на стенде нет. Схема cron, принадлежащая расширению, в дамп не входит, а права по умолчанию в ней входят: как в Supabase.
+    psql(db, `
+      create schema cron;
+      alter extension plpgsql add schema cron;
+      alter default privileges for role supabase_admin in schema cron grant all on tables to service_role;
+      alter default privileges for role supabase_auth_admin in schema auth grant all on tables to dashboard_user;
+      create table auth.witness_716(id int); insert into auth.witness_716 values (1),(2);
+      grant all on schema auth to supabase_auth_admin, dashboard_user;
+      grant select on auth.witness_716 to supabase_storage_admin;`);
+    const f = freshDump('supabase-roles', db);
+    psql('postgres', `drop database ${db}`);
+    live = false;
+    dropMine();
+    const r = restore(f, { KEEP_RESTORE_DB: '1' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /ПРОЙДЕНО/);
+    const [left] = ownLeftovers();
+    try { assert.equal(psql(left, 'select count(*) from auth.witness_716'), '2'); }
+    finally { psql('postgres', `drop database "${left}"`); }
+    assert.equal(psql('postgres', `select count(*) from pg_roles where rolname = any('{${roles}}') and rolcanlogin`), '0');
+  } finally {
+    if (live) psql('postgres', `drop database if exists ${db}`);
+    ownLeftovers().forEach(d => psql('postgres', `drop database "${d}"`));
+    dropMine();
+  }
+});
+
+test('#716: схема cron внутри архива восстанавливается без конфликта', { skip }, () => {
+  psql(SRC, 'create schema cron; create table cron.witness(id int)');
+  try {
+    const r = restore(freshDump('cron-inside'));
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+  } finally { psql(SRC, 'drop schema cron cascade'); }
+});
+
+test('#716: monthly пишет в свою папку, удаляет только свои комплекты старше 12 месяцев', { skip }, () => {
+  const dir = path.join(tmp, 'monthly');
+  const old = (sub, days) => {
+    fs.mkdirSync(path.join(dir, sub), { recursive: true });
+    for (const p of ['dump', 'manifest', 'waiver0351', 'ownergrants0240']) {
+      const f = path.join(dir, sub, `kickstart-old${days}.${p}.age`);
+      fs.writeFileSync(f, 'x');
+      const t = Date.now() / 1000 - days * 86400;
+      fs.utimesSync(f, t, t);
+    }
+  };
+  old('monthly', 400); old('monthly', 340); old('daily', 400); old('premigration', 400);
+  const r = dump(dir, { BACKUP_KIND: 'monthly' });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const files = listFiles(dir);
+  assert.equal(files.filter(f => f.startsWith('monthly') && f.includes('old400')).length, 0, files.join(','));
+  assert.equal(files.filter(f => f.startsWith('monthly') && f.includes('old340')).length, 4);
+  assert.equal(files.filter(f => f.startsWith('daily')).length, 4);
+  assert.equal(files.filter(f => f.startsWith('premigration')).length, 4);
+  assert.equal(files.filter(f => f.startsWith('weekly')).length, 0);
+  assert.equal(files.filter(f => /^monthly.kickstart-\d{4}-/.test(f)).length, canonical ? 4 : 3);
+});

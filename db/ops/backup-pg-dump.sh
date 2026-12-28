@@ -7,9 +7,11 @@
 #   AGE_RECIPIENT    публичный ключ age (age1...). Обязателен всегда: незашифрованная копия не пишется ни при каких настройках.
 #   BACKUP_DIR       каталог копий, по умолчанию ~/kickstart-backups. Внутри репозитория запрещён.
 #   BACKUP_KIND      daily (по умолчанию: ротация 14 дней, воскресенье дублируется в weekly/)
-#                    или premigration (перед миграцией: папка premigration/, без ротации).
+#                    или premigration (перед миграцией: папка premigration/, без ротации)
+#                    или monthly (копия вне Supabase: папка monthly/, хранится 12 месяцев).
 #   KEEP_DAILY       сколько дней хранить daily, по умолчанию 14.
 #   KEEP_WEEKLY      сколько недель хранить weekly, по умолчанию 8.
+#   KEEP_MONTHLY     сколько месяцев хранить monthly, по умолчанию 12.
 #   PG_BIN           каталог с pg_dump, psql, pg_restore, если их нет в PATH.
 set -euo pipefail
 
@@ -54,9 +56,10 @@ command -v "$PSQL" >/dev/null 2>&1 || die "нет psql"
 command -v "$PG_RESTORE" >/dev/null 2>&1 || die "нет pg_restore"
 
 BACKUP_KIND="${BACKUP_KIND:-daily}"
-case "$BACKUP_KIND" in daily|premigration) ;; *) die "BACKUP_KIND: daily или premigration";; esac
+case "$BACKUP_KIND" in daily|premigration|monthly) ;; *) die "BACKUP_KIND: daily, premigration или monthly";; esac
 KEEP_DAILY="${KEEP_DAILY:-14}"
 KEEP_WEEKLY="${KEEP_WEEKLY:-8}"
+KEEP_MONTHLY="${KEEP_MONTHLY:-12}"
 
 BACKUP_DIR="${BACKUP_DIR:-$HOME/kickstart-backups}"
 case "$BACKUP_DIR" in /*) ;; *) BACKUP_DIR="$PWD/$BACKUP_DIR";; esac
@@ -76,7 +79,7 @@ fi
 
 # ---- 3. Дамп в приватную временную папку (вне BACKUP_DIR) ----
 ts="$(date +%Y-%m-%d_%H%M)"
-case "$BACKUP_KIND" in premigration) sub=premigration;; *) sub=daily;; esac
+case "$BACKUP_KIND" in premigration|monthly) sub="$BACKUP_KIND";; *) sub=daily;; esac
 dest_dir="$BACKUP_DIR/$sub"
 mkdir -p "$dest_dir"
 base="$dest_dir/kickstart-$ts"
@@ -271,7 +274,7 @@ mv "$base.dump.age.partial" "$base.dump.age"
 committed=1
 final="$base.dump.age"
 
-# ---- 6. Дневные/недельные части удаляются как один комплект по возрасту .dump.age ----
+# ---- 6. Дневные/недельные/ежемесячные части удаляются как один комплект по возрасту .dump.age ----
 rotate() {
   local dir="$1" days="$2" marker snap_base
   while IFS= read -r -d '' marker; do
@@ -280,6 +283,9 @@ rotate() {
     rm -f -- "$marker" "$snap_base.manifest.age" "$snap_base.waiver0351.age" "$snap_base.ownergrants0240.age"
   done < <(find "$dir" -maxdepth 1 -type f -name 'kickstart-*.dump.age' -mtime +"$days" -print0)
 }
+if [ "$BACKUP_KIND" = monthly ]; then
+  rotate "$dest_dir" $((KEEP_MONTHLY * 31))
+fi
 if [ "$BACKUP_KIND" = daily ]; then
   rotate "$dest_dir" "$KEEP_DAILY"
   if [ "$(date +%u)" = 7 ]; then
