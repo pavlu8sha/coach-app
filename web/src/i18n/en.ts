@@ -5377,6 +5377,8 @@ export const EN: Record<string, string> = {
   'Тренер увидит в «Мой профиль» только свои начисления и выплаты по месяцам. Основания ручных начислений, комментарии и остаток не показываются.': 'In “My profile” the coach will see only their own accruals and payouts by month. Reasons for manual accruals, comments and the balance are not shown.',
   'Нет аккаунта в карточке тренера': 'No account in the coach card',
   'Нет имени в учете': 'No name in the records',
+  'Мои тренировки и матчи, журнал клуба': 'My training sessions and matches, club log',
+  'Не удалось проверить, открыт ли заработок.': 'Could not check whether earnings are open.',
   'Группы, уведомления, тема, язык': 'Groups, notifications, appearance, language',
   'Тренировка по расписанию': 'Scheduled training',
   'Перенесенная тренировка': 'Rescheduled training',
