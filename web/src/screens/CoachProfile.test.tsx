@@ -5,6 +5,7 @@ import { fake } from '../test/fakeSupabase';
 import { mockShellAuth } from '../test/shellAuth';
 import { NavProvider, NavRoot } from '../nav';
 import { backStack } from '../nav/backStack';
+import { localDay, saveSnapshot, STORAGE_VERSION } from '../nav/storage';
 import CoachEarnings from './CoachEarnings';
 import OwnerCoachEarnings from './OwnerCoachEarnings';
 import PlayerNotes from './PlayerNotes';
@@ -104,6 +105,14 @@ describe('Мой профиль', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Группа' }));
     await screen.findByRole('button', { name: /Состав и посещаемость/ });
     expect(screen.queryByRole('button', { name: /Мой профиль|Дневник сборов/ })).toBeNull();
+  });
+
+  it.each([['more', 'Еще'], ['ledger', 'Отметки']])('Е7: запомненный раздел %s открывает «%s»', async (root, label) => {
+    saveSnapshot('coach-a', 'real', { v: STORAGE_VERSION, active: root, day: localDay(), stacks: { [root]: [{ screen: 'root', params: {}, ui: {}, scrollY: 0 }] } });
+    render(<App />);
+    const bar = await screen.findByRole('navigation', { name: 'Разделы' });
+    await waitFor(() => expect(within(bar).getByRole('button', { name: label })).toHaveAttribute('aria-current', 'page'));
+    localStorage.clear();
   });
 
   it('Е6: сбой заработка назван, остальное работает, повтор; функции нет — строки нет', async () => {
