@@ -18,8 +18,8 @@ begin
     'rsvp_assert_staff(uuid)', 'sdc_check_access(uuid)', 'tl_assert_admin()']) x(sig)
   loop
     f := to_regprocedure('public.' || r.sig);
-    -- на неполной базе (без более старой миграции) функции может не быть; строка preflight 0482 тогда остается NOT_APPLIED
-    if f is null then raise notice '0482: нет функции %', r.sig; continue; end if;
+    -- на неполной базе (без более старой миграции) функции или ее таблицы может не быть; строка preflight 0482 тогда остается NOT_APPLIED
+    if f is null or (r.sig = 'public_player_card(text)' and to_regclass('public.player_card_links') is null) then raise notice '0482: пропущена %', r.sig; continue; end if;
     select p.proacl into acl from pg_catalog.pg_proc p where p.oid = f;
     def := pg_catalog.pg_get_functiondef(f);
     def := pg_catalog.regexp_replace(def, '(?<![\w.''])(' || names || ')\M(?!'')', 'public.\1', 'g');
