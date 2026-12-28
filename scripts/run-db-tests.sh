@@ -620,6 +620,8 @@ preflight_partial "без 0405 и 0472" '0405_equipment_product_identity|0472_eq
 preflight_partial "без 0478" '0478_competition_invitations' 0478_competition_invitations
 # 0480 (#1223, гостевая веб-заявка на сбор): без нее строка NOT_APPLIED, preflight не падает.
 preflight_partial "без 0480" '0480_camp_guest_web' 0480_camp_guest_web
+# 0481 (#793, история заявок): без нее строка NOT_APPLIED, preflight не падает.
+preflight_partial "без 0481" '0481_leads_history' 0481_leads_history
 preflight_partial "без 0365" '0365_guardian_coverage' 0365_guardian_coverage
 # 0369 (#893, отмененные матчи вне сводки): на базе без нее строка 0369 дает NOT_APPLIED, preflight не падает.
 preflight_partial "без 0369" '0369_match_stats_not_cancelled' 0369_match_stats_not_cancelled
@@ -1666,6 +1668,11 @@ echo "== db/tests/concurrency_camp_guest_web.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_camp_guest_web.sh || fail=1
 echo "== db/tests/migration_0480_camp_guest_web.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0480_camp_guest_web.sh || fail=1
+# 0481 (#793): обе проверки работают на своей копии базы.
+echo "== db/tests/concurrency_leads_history.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_leads_history.sh || fail=1
+echo "== db/tests/migration_0481_leads_history.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0481_leads_history.sh || fail=1
 echo "== db/tests/concurrency_debt_notices.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_debt_notices.sh || fail=1
 echo "== db/tests/concurrency_service_waive.sh"

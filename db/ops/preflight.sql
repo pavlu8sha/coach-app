@@ -1957,6 +1957,18 @@ with m(migration, applied) as (values
   ('0477_group_plays_matches', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'groups'
     and column_name = 'plays_matches' and data_type = 'boolean' and is_nullable = 'YES' and column_default is null)),
   -- 0480: гостевая веб-заявка на сбор (#1223)
+  ('0481_leads_history', coalesce((
+    exists (select 1 from pg_class c where c.oid = to_regclass('public.trial_events') and c.relkind = 'r' and c.relrowsecurity
+      and not exists (select 1 from pg_policy p where p.polrelid = c.oid)
+      and not exists (select 1 from aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a where a.grantee <> c.relowner))
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.trial_move(uuid,integer,text,jsonb)'), to_regprocedure('public.lead_set_status(uuid,text,text)'),
+          to_regprocedure('public.trial_history(uuid)'))
+        and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%public.trial_events%'
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
+        and not has_function_privilege('service_role', p.oid, 'execute')) = 3
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.trial_move(uuid,integer,text,jsonb)')
+      and p.prosrc like '%reason required%' and p.prosrc like '%closed by family%' and p.prosrc like '%active trial exists%')
+  ), false)),
   ('0480_camp_guest_web', coalesce((
     (select count(*) from pg_class c where c.oid in (to_regclass('public.camp_guest_intake'), to_regclass('public.camp_guest_requests')) and c.relkind = 'r' and c.relrowsecurity
       and not exists (select 1 from pg_policy p where p.polrelid = c.oid)
