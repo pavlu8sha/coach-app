@@ -1,9 +1,10 @@
-import { TrialJourney, type Trial } from './TrialJourney';
+import LeadHistory from './LeadHistory';
+import { errorText, TrialJourney, type Trial } from './TrialJourney';
 import { useEffect, useState } from 'react';
 import { useNavState } from '../nav';
 import { genericKnown, userError } from '../lib/userError';
 import { supabase } from '../lib/supabase';
-import { EmptyState, Pill, Segmented } from '../ui/components';
+import { EmptyState, Pill, SearchInput, Segmented } from '../ui/components';
 import { Failure, Loading } from './Message';
 import { tr } from '../i18n';
 
@@ -15,6 +16,15 @@ const NEXT_STEP: Partial<Record<Status, string>> = {
   new: tr('Свяжитесь с родителем по указанному контакту.'),
   contacted: tr('Согласуйте следующий шаг с семьей.'),
   trial: tr('Уточните, состоялась ли пробная и что решили дальше.'),
+};
+const LIMIT = 300;
+const STATUSES = Object.keys(LABEL) as Status[];
+const digits = (v: string | null) => (v ?? '').replace(/\D/g, '');
+const matches = (l: Lead, q: string) => {
+  const text = q.trim().toLowerCase().replace(/^@/, '');
+  const number = digits(q);
+  return !text || [l.full_name, l.parent_name, l.username].some(v => v?.toLowerCase().includes(text))
+    || (number.length >= 3 && !/[^\d\s()+-]/.test(q) && digits(l.phone).includes(number));
 };
 const fmt = (iso: string) => new Date(iso).toLocaleDateString('ru', { day: '2-digit', month: '2-digit' });
 
@@ -50,17 +60,20 @@ function LeadContacts({ username, phone }: Pick<Lead, 'username' | 'phone'>) {
 // Заявки новых родителей из бота (кнопка «Хочу в <клуб>») (миграция 0039). Видит только администратор.
 export default function Leads() {
   const [filter, setFilter] = useNavState<'open' | 'all'>('ld.filter', 'open', { persist: { kind: 'enum', values: ['open', 'all'] } });
+  const [status, setStatusFilter] = useNavState<Status | 'any'>('ld.status', 'any', { persist: { kind: 'enum', values: ['any', ...STATUSES] } });
+  const [q, setQ] = useState('');
   const [rows, setRows] = useState<Lead[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [cardError, setCardError] = useState<{ id: string; text: string } | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
 
   useEffect(() => {
     let active = true;
     async function load() {
-      const r = await supabase.from('trials').select('id, full_name, phone, parent_name, username, birth_year, status, note, created_at, source, telegram_id, consent_at, stage, revision, club_id, trial_group, starts_at, instructions, applicant_name, applicant_birth, groups(name)').order('updated_at', { ascending: false }).limit(300);
+      const r = await supabase.from('trials').select('id, full_name, phone, parent_name, username, birth_year, status, note, created_at, source, telegram_id, consent_at, stage, revision, club_id, trial_group, starts_at, instructions, applicant_name, applicant_birth, groups(name)').order('updated_at', { ascending: false }).limit(LIMIT);
       if (!active) return;
       if (r.error) return setError(r.error.message.includes('birth_year') ? tr('Заявки еще не установлены в базе (миграция 0039).') : userError(r.error, genericKnown));
       setRows((r.data ?? []) as unknown as Lead[]);
@@ -84,15 +97,39 @@ export default function Leads() {
     }
   };
 
+  const reopen = async (l: Lead) => {
+    setBusy(l.id);
+    setMsg(null);
+    try {
+      const r = await supabase.rpc('trial_move', { i: l.id, rev: l.revision, action: 'reopen', details: {} });
+      if (r.error) throw r.error;
+      setRows(null);
+      setReload(n => n + 1);
+    } catch (e) {
+      setCardError({ id: l.id, text: errorText(e) });
+    } finally {
+      setBusy(null);
+    }
+  };
+
   if (error) return <Failure title={tr('Не удалось загрузить заявки')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
-  const shown = (rows ?? []).filter(l => filter === 'all' || l.status === 'new' || l.status === 'contacted' || l.status === 'trial');
+  const shown = (rows ?? []).filter(l => matches(l, q) && (filter === 'all' ? status === 'any' || l.status === status : l.status === 'new' || l.status === 'contacted' || l.status === 'trial'));
+  const narrowed = !!q.trim() || (filter === 'all' && status !== 'any');
   return (
     <main className="page">
       <h1>{tr('Заявки')}</h1>
       <button type="button" className="link-btn" disabled={!!busy || !rows} onClick={() => { setRows(null); setReload(n => n + 1); }}>{tr('Обновить')}</button>
       <Segmented mode="filter" label={tr('Фильтр')} value={filter} onChange={setFilter} items={[{ value: 'open', label: tr('В работе') }, { value: 'all', label: tr('Все') }]} />
+      {filter === 'all' && <label className="field lead-status">{tr('Статус')}<select value={status} onChange={e => setStatusFilter(e.target.value as Status | 'any')}>
+        <option value="any">{tr('Любой')}</option>
+        {STATUSES.map(s => <option key={s} value={s}>{LABEL[s]}</option>)}
+      </select></label>}
+      <SearchInput label={tr('Найти заявку')} placeholder={tr('Имя, телефон или ник')} value={q} onChange={setQ} />
+      {rows && rows.length >= LIMIT && <p className="ks-muted">{tr('Показаны и участвуют в поиске {n} последних заявок.', { n: LIMIT })}</p>}
       {msg && <p role="alert" className="error">{msg}</p>}
-      {!rows ? <Loading /> : shown.length === 0 ? (
+      {!rows ? <Loading /> : shown.length === 0 ? narrowed ? (
+        <EmptyState icon="users" title={tr('Ничего не найдено')} text={filter === 'open' ? tr('Проверьте написание или откройте «Все»: там есть принятые и отказы.') : tr('Проверьте написание или выберите другой статус.')} />
+      ) : (
         <EmptyState icon="users" title={tr('Заявок нет')} text={tr('Здесь появятся родители, которые оставили заявку в боте клуба.')} />
       ) : shown.map(l => {
         const note = notes[l.id] ?? l.note ?? '';
@@ -111,6 +148,9 @@ export default function Leads() {
           {journey && <TrialJourney key={l.revision} row={{ ...l, group_name: l.groups?.name }} admin compact
             contactAction={l.status === 'new' && initial ? <button type="button" className="ks-btn" disabled={busy === l.id} onClick={() => void setStatus(l, 'contacted')}>{tr('Отметить контакт')}</button> : undefined}
             reload={() => { setRows(null); setReload(n => n + 1); }} />}
+          {l.status === 'declined' && <button type="button" className="ks-btn secondary" disabled={busy === l.id} onClick={() => void reopen(l)}>{tr('Открыть заявку снова')}</button>}
+          {cardError?.id === l.id && <p role="alert" className="error">{cardError.text}</p>}
+          <LeadHistory id={l.id} />
           <details>
             <summary className="ks-disclosure">{changed ? tr('Заметка · черновик') : tr('Заметка')}{!changed && note && <span aria-hidden="true"> •</span>}</summary>
             <input className="ks-input" aria-label={tr('Заметка')} placeholder={tr('Заметка')} maxLength={300} value={note}
