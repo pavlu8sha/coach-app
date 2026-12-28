@@ -136,12 +136,12 @@ describe('тренер: переходы из «Сегодня» в журнал
 });
 
 describe('нижняя панель по ролям', () => {
-  it('тренер видит «Посещаемость» и «Учет», активный пункт подсвечен', async () => {
+  it('тренер видит «Посещаемость» и «Еще», активный пункт подсвечен', async () => {
     fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'coach' }];
     fake.db.coach_groups = CG;
     fake.db.groups = GROUPS;
     render(<App />);
-    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Учет', 'Группа']);
+    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Группа', 'Еще']);
     expect(await current()).toEqual(['Отметки']);
     fireEvent.click((await bar()).getByRole('button', { name: 'Посещаемость' }));
     expect(await current()).toEqual(['Посещаемость']);
@@ -154,11 +154,12 @@ describe('нижняя панель по ролям', () => {
     render(<App />);
     fireEvent.click((await bar()).getByRole('button', { name: 'Посещаемость' }));
     expect(await screen.findByRole('tab', { name: 'Матчи' })).toBeInTheDocument();
-    fireEvent.click((await bar()).getByRole('button', { name: 'Учет' }));
+    fireEvent.click((await bar()).getByRole('button', { name: 'Еще' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Учет/ }));
     expect(await screen.findByRole('heading', { name: 'Учет' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Месяц' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Проведена|Изменить/ })).not.toBeInTheDocument();
-    expect(await current()).toEqual(['Учет']);
+    expect(await current()).toEqual(['Еще']);
   });
 
   it('тренер-родитель: панель тренера прежняя, «Посещаемость» на месте, есть переключатель', async () => {
@@ -168,7 +169,7 @@ describe('нижняя панель по ролям', () => {
     fake.db.groups = GROUPS;
     fake.db.player_guardians = [{ user_id: 'u', player_id: 'p1', consent_revoked_at: null, players: { id: 'p1', full_name: 'Аня' } }];
     render(<App />);
-    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Учет', 'Группа']);
+    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Группа', 'Еще']);
     expect(screen.getByText('Режим: тренер')).toBeInTheDocument();
   });
 
@@ -186,7 +187,7 @@ describe('нижняя панель по ролям', () => {
     render(<App />);
     expect(await labels()).toEqual(['Ребенок', 'Расписание', 'Матчи', 'Оплата', 'Профиль']);
     fireEvent.click(await screen.findByRole('button', { name: 'Вернуться к тренеру' }));
-    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Учет', 'Группа']);
+    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Группа', 'Еще']);
     expect(await current()).toEqual(['Отметки']);
     try { localStorage.removeItem('ks.parentMode'); } catch { /* нет хранилища */ }
   });
@@ -197,7 +198,7 @@ describe('нижняя панель по ролям', () => {
     fake.db.coach_groups = CG;
     fake.db.groups = GROUPS;
     const a = render(<App />);
-    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Учет', 'Группа']);
+    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Группа', 'Еще']);
     expect(screen.queryByText(/Режим:/)).not.toBeInTheDocument();
     a.unmount();
     fake.db.coach_groups = [];
@@ -220,7 +221,7 @@ describe('нижняя панель по ролям', () => {
     fake.db.groups = GROUPS;
     fake.rpc.my_locations = () => ['Исани', 'Отрачала'];
     render(<App />);
-    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Учет', 'Группа', 'Касса']);
+    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Группа', 'Еще', 'Касса']);
     fireEvent.click((await bar()).getByRole('button', { name: 'Касса' }));
     expect(await screen.findByText('Касса: Исани, Отрачала')).toBeInTheDocument();
   });

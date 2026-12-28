@@ -1,7 +1,3 @@
-import { CampDiary, DiaryLinks } from './CampDiary';
-import CoachEarnings from './CoachEarnings';
-import CoachProfile, { type ProfileInfo } from './CoachProfile';
-import CoachWorkspace from './CoachWorkspace';
 import CoachSquadRead from './CoachSquadRead';
 import ParentContacts from './ParentContacts';
 import { useEffect, useRef, useState } from 'react';
@@ -26,23 +22,18 @@ interface ManualStatus { active: boolean; remaining?: Record<string, number>; mo
 interface Parent { player_id: string; parent_name: string | null; telegram_id: number }
 
 // «Группа»: игроки группы; карточка игрока с ручными баллами и контактами родителей.
-type GroupProps = { groups: CoachGroup[]; notify?: boolean };
+type GroupProps = { groups: CoachGroup[]; coach?: boolean };
 
 export default function Group(props: GroupProps) {
   const nav = useNav();
-  const [info, setInfo] = useState<ProfileInfo | null>(null); // живет дольше экрана: «Назад» в профиль не мигает загрузкой
-  if (props.notify && nav.top.screen === 'diary.staff' && nav.top.params.id) return <CampDiary key={nav.top.params.id} cid={nav.top.params.id} />;
-  if (props.notify && nav.top.screen === 'myGroups') return <CoachWorkspace back={() => nav.back()} />;
-  if (props.notify && nav.top.screen === 'myEarnings') return <CoachEarnings back={() => nav.back()} />;
-  if (props.notify && nav.top.screen === 'coachMe') return <CoachProfile info={info} onInfo={setInfo} back={() => nav.back()} />;
-  const squad = props.notify && nav.top.screen === 'coachSquad' ? props.groups.find(g => g.id === nav.top.params.gid) : undefined;
+  const squad = props.coach && nav.top.screen === 'coachSquad' ? props.groups.find(g => g.id === nav.top.params.gid) : undefined;
   if (squad) return <CoachSquadRead key={squad.id} gid={squad.id} groupName={squad.name} back={() => nav.back()} />;
   const noted = nav.top.screen === 'quarterNotes' ? props.groups.find(g => g.id === nav.top.params.gid) : undefined;
   if (noted) return <QuarterNotes gid={noted.id} groupName={noted.name} onBack={() => nav.back()} />;
   return <GroupRoster {...props} />;
 }
 
-function GroupRoster({ groups, notify = false }: GroupProps) {
+function GroupRoster({ groups, coach = false }: GroupProps) {
   // Выбранная группа возвращается при «Назад» из карточки игрока; карточка — запись стека раздела
   const nav = useNav();
   const [gidPick, setGid] = useNavState('gid', groups[0]?.id ?? '', { entry: 0, persist: { kind: 'uuid' } });
@@ -77,8 +68,7 @@ function GroupRoster({ groups, notify = false }: GroupProps) {
     return () => { current = false; };
   }, [gid, reload, inPlayer]);
 
-  const profile = notify && <div style={{ marginBottom: 12 }}><ListRow icon="user" title={tr('Мой профиль')} sub={[tr('Группы, уведомления, тема, язык')]} onClick={() => nav.push('coachMe')} /></div>;
-  if (error?.gid === gid) return <Failure back={profile} title={tr('Не удалось загрузить группу')} text={error.text} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
+  if (error?.gid === gid) return <Failure title={tr('Не удалось загрузить группу')} text={error.text} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   const current = roster?.gid === gid ? roster : null;
   const players = current?.players;
   const totals = current?.totals;
@@ -89,10 +79,8 @@ function GroupRoster({ groups, notify = false }: GroupProps) {
   return (
     <main className="page ks-group-roster">
       <h1>{tr('Группа')}</h1>
-      {profile}
-      {notify && <DiaryLinks />}
       <GroupPicker groups={groups} value={gid} onChange={setGid} />
-      {notify && gid && <div><ListRow title={tr('Состав и посещаемость')} sub={[tr('Посещаемость за 30 дней')]} onClick={() => nav.push('coachSquad', { gid })} /></div>}
+      {coach && gid && <div><ListRow title={tr('Состав и посещаемость')} sub={[tr('Посещаемость за 30 дней')]} onClick={() => nav.push('coachSquad', { gid })} /></div>}
       {noteQuarters(todayTbilisi()).length > 0 && (!players || players.length > 0) && <div className="ks-roster-note">
         {!players ? <div className="ks-roster-note-loading" aria-hidden="true">
           <ListRow title={tr('Слово за 3 месяца')} sub={[tr('Пара фраз родителю о каждом ребенке')]} end={<span className="ks-chev" aria-hidden="true" />} />
