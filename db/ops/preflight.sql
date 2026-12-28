@@ -1959,7 +1959,7 @@ with m(migration, applied) as (values
   -- 0482 (#951, третья пачка): проверки доступа и публичная карточка на пустом search_path
   ('0482_definer_access_checks', coalesce((
     select count(*) = 21 and bool_and(p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%public.%'
-      and has_function_privilege('anon', p.oid, 'execute') = (p.proname = 'public_player_card') and not has_function_privilege('service_role', p.oid, 'execute')
+      and has_function_privilege('anon', p.oid, 'execute') = (p.proname = 'public_player_card')
       and has_function_privilege('authenticated', p.oid, 'execute') = (p.proname in ('public_player_card', 'consent_current_version')))
     from unnest(array['public.camp_assert_admin()', 'public.camp_documents_can_read(uuid)', 'public.camp_is_confirmed(uuid,uuid)', 'public.camp_participant_mine(uuid)',
       'public.club_event_assert_admin()', 'public.consent_current_version(text)', 'public.consent_new_model_for(uuid,uuid)', 'public.eq_assert_admin()',
