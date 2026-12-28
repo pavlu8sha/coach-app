@@ -5,9 +5,9 @@ import { useNavState } from '../nav';
 import { fmtDate, playerTeam, plural, errMsg } from '../lib/coach';
 import { seasonStart } from '../lib/seasonStats';
 import { fetchLedgerTotals } from '../lib/pointsLedger';
-import { firstRecordDate, participation, resultKind, type Part } from '../lib/parentMatches';
+import { participation, resultKind, type Part } from '../lib/parentMatches';
 import MatchResultRow, { ResultTiles } from '../ui/MatchResultRow';
-import { teamNames, tourLabel, type Tour } from './Matches';
+import { tourLabel, type Tour } from './Matches';
 import { groupInOrder } from '../lib/coach';
 import { trainingTitle } from '../lib/trainingTitle';
 import { supabase } from '../lib/supabase';
@@ -35,8 +35,8 @@ type Section = 'overview' | 'matches' | 'trainings' | 'points' | 'progress';
 type Player = CardPlayer;
 interface MatchInfo { played_on: string; team: string; opponent: string | null; goals_for: number | null; goals_against: number | null }
 interface MatchRow { match_id: string; played: boolean; goals: number; best?: boolean; performance_rating?: number | null; matches: MatchInfo | null }
-/** Строка списка матчей ребенка: матч и его участие (если запись есть) */
-interface ChildMatch { id: string; m: MatchInfo; part: Part | undefined }
+/** Строка списка матчей ребенка: матч и строка заявки ребенка на него */
+interface ChildMatch { id: string; m: MatchInfo; part: Part }
 export interface TrainingRow { day: string; starts_at: string | null; kind: 'group' | 'guest' | 'individual' | 'goalkeeper' | 'extra'; title: string; group_name: string | null; status: 'present' | 'absent' | 'excused' | 'unmarked' }
 
 const WINDOW = 90; // дней в одной порции ленты
@@ -114,14 +114,13 @@ function Trainings(props: { rows: TrainingRow[] | null; error: string | null; bu
   );
 }
 
-/** Вкладка «Матчи» ребенка: матчи команды с пометкой «Играл / Не играл» (у девочек «Играла / Не играла», #864), светофором результата и оценкой (условия К1-К4). */
+/** Вкладка «Матчи» ребенка: только матчи, на которые он заявлен (#940), с пометкой «Играл / Не играл» (у девочек «Играла / Не играла», #864), светофором результата и оценкой (условия К1-К4). */
 function ChildMatchesList({ list, tours, sex = null }: { list: ChildMatch[]; tours: Map<string, string>; sex?: Sex | null }) {
   const [partF, setPartF] = usePartFilter();
   const [tourF, setTourF] = useTourFilter();
-  const firstOn = firstRecordDate(list.filter(x => x.part).map(x => x.m.played_on));
-  // матчи раньше первой записи ребенка (его еще не было в команде) не показываем; будущие матчи без счета здесь не нужны
+  // будущие матчи без счета здесь не нужны
   const today = tbilisiToday();
-  const visible = list.filter(x => firstOn !== null && x.m.played_on >= firstOn && (x.m.goals_for !== null || x.m.played_on < today || x.part?.played));
+  const visible = list.filter(x => x.m.goals_for !== null || x.m.played_on < today || x.part.played);
   if (!visible.length) {
     return (
       <section className="ks-card" aria-label={tr('Матчи')}>
@@ -132,12 +131,12 @@ function ChildMatchesList({ list, tours, sex = null }: { list: ChildMatch[]; tou
   const tourNames = [...new Set(visible.map(x => tours.get(x.id)).filter((n): n is string => Boolean(n)))].sort();
   // выбранный турнир действует, только пока он есть среди доступных: иначе (ошибка запроса, турнир пропал) фильтр не применяется, чтобы список не оказался пустым без выхода
   const tourEff = tourNames.includes(tourF) ? tourF : '';
-  const shown = visible.filter(x => (partF === 'all' || participation(x.part, x.m.played_on, firstOn) === partF) && (!tourEff || tours.get(x.id) === tourEff));
+  const shown = visible.filter(x => (partF === 'all' || participation(x.part) === partF) && (!tourEff || tours.get(x.id) === tourEff));
   const scored = shown.filter(x => x.m.goals_for !== null && x.m.goals_against !== null);
   const kinds = scored.map(x => resultKind(x.m.goals_for, x.m.goals_against));
   const cnt = (k: string) => kinds.filter(v => v === k).length;
-  const playedN = shown.filter(x => x.part?.played).length;
-  const goals = shown.reduce((s, x) => s + (x.part?.played ? x.part.goals : 0), 0);
+  const playedN = shown.filter(x => x.part.played).length;
+  const goals = shown.reduce((s, x) => s + (x.part.played ? x.part.goals : 0), 0);
   const form = kinds.slice(0, 5) as ('w' | 'd' | 'l')[];
   const word = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? tr('матч') : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? tr('матча') : tr('матчей'));
   return (
@@ -177,7 +176,7 @@ function ChildMatchesList({ list, tours, sex = null }: { list: ChildMatch[]; tou
               meta={[fmtDate(x.m.played_on), x.m.team].join(' · ')}
               gf={x.m.goals_for}
               ga={x.m.goals_against}
-              kids={[{ status: participation(x.part, x.m.played_on, firstOn), goals: x.part?.goals, best: x.part?.best, rating: x.part?.rating, sex }]}
+              kids={[{ status: participation(x.part), goals: x.part.goals, best: x.part.best, rating: x.part.rating, sex }]}
             />
           ))}
         </details>
@@ -190,7 +189,7 @@ export default function PlayerProfile({ playerId, onBack, onPhotoChange }: { pla
   const [player, setPlayer] = useState<Player | null | undefined>(undefined); // undefined — загрузка, null — нет доступа
   const [matches, setMatches] = useState<MatchRow[]>([]); // матчи, где ребенок играл
   const [tours, setTours] = useState<Map<string, string>>(new Map()); // матч → подпись турнира (для фильтра)
-  const [list, setList] = useState<ChildMatch[]>([]); // все матчи команды ребенка для вкладки «Матчи»
+  const [list, setList] = useState<ChildMatch[]>([]); // матчи, на которые ребенок заявлен, для вкладки «Матчи»
   const [sex, setSex] = useState<Sex | null>(null); // #864: пол для подписей; не загрузился — как раньше
   useEffect(() => {
     let live = true;
@@ -289,16 +288,11 @@ export default function PlayerProfile({ playerId, onBack, onPhotoChange }: { pla
       const own = ((mp.data ?? []) as unknown as MatchRow[]).filter(r => r.matches);
       const rows = own.filter(r => r.played);
       rows.sort((a, b) => (a.matches!.played_on < b.matches!.played_on ? 1 : -1));
-      // матчи команды ребенка: чтобы показать и те, где он не играл; ошибка этого запроса не ломает профиль (остаются матчи с записью)
-      const gname = (pl.data as unknown as Player).groups?.name;
-      const tm = gname ? await supabase.from('matches').select('id, team, played_on, opponent, goals_for, goals_against').in('team', teamNames([gname])).order('played_on', { ascending: false }).limit(100) : null;
-      if (!live) return;
-      const byId = new Map<string, ChildMatch>();
-      for (const r of own) byId.set(r.match_id, { id: r.match_id, m: r.matches!, part: { played: r.played, goals: r.goals, best: r.best, rating: r.performance_rating } });
-      for (const x of ((tm && !tm.error ? tm.data : null) ?? []) as (MatchInfo & { id: string })[]) if (!byId.has(x.id)) byId.set(x.id, { id: x.id, m: x, part: undefined });
-      setList([...byId.values()].sort((a, b) => (a.m.played_on < b.m.played_on ? 1 : -1)));
+      // #940: личная история только по заявке (строка match_players); матчи команды без нее не добавляем
+      const listed = own.map((r): ChildMatch => ({ id: r.match_id, m: r.matches!, part: { played: r.played, goals: r.goals, best: r.best, rating: r.performance_rating } }));
+      setList(listed.sort((a, b) => (a.m.played_on < b.m.played_on ? 1 : -1)));
       // турниры нужны только для фильтра: при ошибке фильтр турнира просто не показывается
-      const tr = byId.size ? await supabase.rpc('match_tournaments', { p_match_ids: [...byId.keys()] }) : { data: [] as Tour[], error: null };
+      const tr = listed.length ? await supabase.rpc('match_tournaments', { p_match_ids: listed.map(x => x.id) }) : { data: [] as Tour[], error: null };
       if (!live) return;
       const tmap = new Map<string, string>();
       for (const t of ((tr.error ? [] : tr.data) ?? []) as Tour[]) { const l = tourLabel(t); if (l) tmap.set(t.match_id, l); }
