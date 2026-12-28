@@ -98,7 +98,7 @@ export default function Leads() {
       setRows(data as unknown as Lead[]);
     }
     void load().catch(e => {
-      if (active) setError(String(e?.message).includes('birth_year')
+      if (active) setError(e && /birth_year/.test(e.message)
         ? tr('Заявки еще не установлены в базе (миграция 0039).') : userError(e, genericKnown));
     });
     return () => { active = false; };
