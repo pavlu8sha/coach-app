@@ -168,6 +168,13 @@
     "screens/Events.tsx",
     "screens/Message.tsx"
   ],
+  "screens/CoachMore.tsx": [
+    "screens/CampDiary.tsx",
+    "screens/CoachEarnings.tsx",
+    "screens/CoachProfile.tsx",
+    "screens/CoachWorkspace.tsx",
+    "screens/TrainerLog.tsx"
+  ],
   "screens/CoachProfile.tsx": [
     "screens/Message.tsx"
   ],
@@ -263,11 +270,7 @@
     "screens/Message.tsx"
   ],
   "screens/Group.tsx": [
-    "screens/CampDiary.tsx",
-    "screens/CoachEarnings.tsx",
-    "screens/CoachProfile.tsx",
     "screens/CoachSquadRead.tsx",
-    "screens/CoachWorkspace.tsx",
     "screens/Message.tsx",
     "screens/ParentContacts.tsx",
     "screens/PlayerProgress.tsx",
@@ -426,10 +429,12 @@
     "screens/CampChat.tsx",
     "screens/CampDiary.tsx",
     "screens/CampSelfSignup.tsx",
-    "screens/Message.tsx"
+    "screens/Message.tsx",
+    "screens/NoChildEmpty.tsx"
   ],
   "screens/ParentEquipment.tsx": [
     "screens/Message.tsx",
+    "screens/NoChildEmpty.tsx",
     "screens/OrderLinePhoto.tsx",
     "screens/ParentEquipmentCatalog.tsx",
     "screens/ParentOrderForm.tsx"
