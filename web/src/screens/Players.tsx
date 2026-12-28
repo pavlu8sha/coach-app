@@ -14,7 +14,7 @@ import { FilterSheet } from '../ui/FilterSheet';
 import StaffPlayerAvatar, { createStaffPhotoQueue } from '../ui/StaffPlayerAvatar';
 import { BackNav } from '../ui/nav';
 import { Failure, Loading } from './Message';
-import { paidInFull, tariffFor } from './MonthPayments';
+import { paidInFull, tariffFor, type MonthlyPrice as Price } from '../lib/monthlyFinance';
 import PlayerCard, { type CardPlayer } from './PlayerCard';
 import PlayerEdit, { type PlayerForm } from './PlayerEdit';
 import GuardianCoverage, { CoverageLoading } from './GuardianCoverage';
@@ -24,7 +24,6 @@ import { tr } from '../i18n';
 interface ProfileRow { first_name: string | null; last_name: string | null; primary_position: string | null; jersey_number: number | null; jersey_team: string | null; jersey_season_start: string | null }
 interface Row extends Partial<PayMode> { id: string; club_id?: string | null; full_name: string; group_id: string | null; birth_date: string | null; status: PlayerStatus; external_id: string | null; joined_on?: string | null; player_profiles: ProfileRow | ProfileRow[] | null }
 interface GroupRow { id: string; name: string; club_id: string; has_subscription?: boolean | null }
-interface Price { group_id: string | null; amount: number; valid_from: string; valid_to: string | null }
 interface Sub { player_id: string; discount: boolean; written_off: boolean }
 type StatusFilter = 'active' | 'paused' | 'inactive' | 'trial' | 'all';
 // «Пробный» (#707, решение Павла 17.12.2026): открытая заявка на пробную (trials), как «В работе» в «Заявках»; это не статус игрока.
