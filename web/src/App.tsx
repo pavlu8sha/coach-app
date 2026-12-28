@@ -56,9 +56,9 @@ import ChildProfile from './screens/ChildProfile';
 import { errMsg, type CoachGroup } from './lib/coach';
 import { GroupOrderContext, useGroupOrderSource } from './lib/groupOrder';
 import { MobileTabs } from './ui/MobileTabs';
-import { coachBar } from './lib/coachMenu';
+import { COACH_BAR } from './lib/coachMenu';
 import Stats from './screens/Stats';
-import TrainerLog from './screens/TrainerLog';
+import CoachMore from './screens/CoachMore';
 import { DirtyGuardHost, NavProvider, clearNavStorage, useActiveRoot, useNavScope, useNavStore } from './nav';
 import { equipmentWanted, forgetEquipment, rememberEquipment } from './lib/equipmentLink';
 import { openedByNewClubLink, peekCampSlug, peekOpenTarget, takeCampSlug, takeOpenTarget } from './lib/startParam';
@@ -82,7 +82,7 @@ function writeParentMode(on: boolean) {
 
 type State = { kind: 'loading' } | { kind: 'ready' } | { kind: 'outside' } | { kind: 'config' } | { kind: 'create-club'; move: boolean } | { kind: 'error'; text: string; title?: string };
 
-type Tab = 'about' | 'home' | 'schedule' | 'matches' | 'payments' | 'profile' | 'more' | 'group' | 'attendance' | 'ledger' | 'cash' | SectionId;
+type Tab = 'about' | 'home' | 'schedule' | 'matches' | 'payments' | 'profile' | 'more' | 'group' | 'attendance' | 'cash' | SectionId;
 
 const PREVIEW_LABEL: Record<Role, string> = { parent: 'Родитель', child: 'Ребенок', guest: 'Гость', coach: 'Тренер без групп' };
 const PROFILE_ERR_AUTH = tr('Не удалось подтвердить вход. Закройте приложение и откройте его заново.');
@@ -400,7 +400,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
     guestOnly && role === 'child' ? ['home', 'matches', 'schedule', 'about', 'profile']
     : guestOnly && role !== 'parent' ? ['about', 'schedule']
     : admin ? [...bar, 'more']
-    : coach ? [...coachBar(false).map(i => i.value as string), ...(locAdmin ? ['cash'] : [])]
+    : coach ? [...COACH_BAR.map(i => i.value as string), ...(locAdmin ? ['cash'] : [])]
     : locAdmin ? ['cash', 'profile']
     : ['home', 'schedule', 'matches', 'payments', 'profile'];
   const navScope = uid && loaded ? `${uid}:${preview ?? (asParent ? 'parent' : 'real')}` : null;
@@ -582,9 +582,9 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
     : coach && tab === 'sessions' ? <CoachMarks groups={coachGroups} journalGroups={allGroups.length ? allGroups : coachGroups} isActorCurrent={isTodayActorCurrent} actorId={uid} actorSignal={actor.signal()} clubId={clubId} onClubChanged={onClubChanged} />
     : admin && tab === 'sessions' ? <Sessions groups={allGroups.length ? allGroups : coachGroups} admin={admin} />
     : (admin || coach) && tab === 'cmatches' ? <CoachMatches groups={allGroups.length ? allGroups : coachGroups} admin={admin} allTeams={!admin} mine={coachGroups} />
-    : coach && tab === 'group' ? <Group key={uid} groups={coachGroups} notify />
+    : coach && tab === 'group' ? <Group key={uid} groups={coachGroups} coach />
     : coach && tab === 'attendance' ? <Stats own />
-    : coach && tab === 'ledger' ? <TrainerLog key={uid} readOnly />
+    : coach && tab === 'more' ? <CoachMore key={uid} />
     : tab === 'schedule' ? (admin || coach || !hasKids ? <Schedule all={admin} results={!guestOnly} linkCta={!admin && !coach && !locAdmin && !hasKids} /> : <ParentSchedule />)
     : !admin && !coach && tab === 'matches' ? <Matches />
     : !admin && !coach && tab === 'profile' ? <Profile />
@@ -600,7 +600,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
           </button>
         </div>
       )}
-      {((admin && tab === 'more') || (coach && tab === 'group') || (!admin && !coach && tab === 'profile')) && ownerEntry}
+      {(((admin || coach) && tab === 'more') || (!admin && !coach && tab === 'profile')) && ownerEntry}
       {guestError && <p className="error" role="alert" style={{ margin: '8px 16px' }}>{guestError}</p>}
       <MobileTabs
         label={tr('Разделы')}
@@ -610,7 +610,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
           admin
             ? adminBarItems(bar)
             : coach
-              ? [...coachBar(false), ...(locAdmin ? [cashItem] : [])]
+              ? [...COACH_BAR, ...(locAdmin ? [cashItem] : [])]
               : locAdmin
                 ? [cashItem, { value: 'profile' as Tab, label: tr('Профиль'), icon: 'user' as const }]
                 : [
