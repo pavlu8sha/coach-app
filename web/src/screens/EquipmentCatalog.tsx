@@ -13,7 +13,7 @@ import { ONE_SIZE } from './ParentOrderForm';
 import { gel, num, errText } from './equipmentOrder';
 import {useEquipmentProductPhotos} from './useEquipmentProductPhotos';
 import EquipmentProductPhotoEditor from './EquipmentProductPhotoEditor';
-import {equipmentPhotoKey,ProductThumbnail} from './ParentEquipmentCatalog';
+import {equipmentPhotoKey,preloadDefaultProductPhotos,ProductThumbnail} from './ParentEquipmentCatalog';
 import {defaultPhoto} from '../lib/photos';
 
 interface Kit { kit: string; price: number }
@@ -34,6 +34,7 @@ export function useCatalog() {
 export function Catalog({ onBack }: { onBack: () => void }) {
   const { kits, refresh } = useCatalog();
   const photos=useEquipmentProductPhotos(kits);
+  useEffect(preloadDefaultProductPhotos,[]);
   const [selection,setSelection]=useState<{kit:string;id:string|null;awaiting:boolean}|null>(null);
   const row=selection?photos.entries.get(selection.kit):undefined;
   const selected=row&&row.product_id===selection?.id?row:undefined;
@@ -103,7 +104,7 @@ export function Catalog({ onBack }: { onBack: () => void }) {
     <main className="page">
       <BackNav onBack={onBack} managed />
       <h1>{tr('Каталог')}</h1>
-      {!kits ? <Loading /> : kits.map(k => <ListRow key={k.kit} title={k.kit} avatarContent={<ProductThumbnail key={(photos.entries.get(k.kit)?.product_id??k.kit)+':'+(photos.entries.get(k.kit)?.photo_version??'')} photo={photos.listState==='ok'?photos.entries.get(k.kit):undefined} fallback={equipmentPhotoKey(k.kit)?defaultPhoto(equipmentPhotoKey(k.kit)!):undefined} size={40}/>} sub={sizesReady ? [sizesBy[k.kit]?.length ? tr('Размеры: {x}', { x: sizesBy[k.kit].join(', ') }) : tr('Размеры не заданы')] : undefined} end={<b>{gel(k.price)}</b>} onClick={() => pickKit(k)} />)}
+      {!kits ? <Loading /> : kits.map(k => <ListRow key={k.kit} title={k.kit} avatarContent={<ProductThumbnail photo={photos.entries.get(k.kit)} fallback={equipmentPhotoKey(k.kit)?defaultPhoto(equipmentPhotoKey(k.kit)!):undefined} size={40}/>} sub={sizesReady ? [sizesBy[k.kit]?.length ? tr('Размеры: {x}', { x: sizesBy[k.kit].join(', ') }) : tr('Размеры не заданы')] : undefined} end={<b>{gel(k.price)}</b>} onClick={() => pickKit(k)} />)}
       <h3>{tr('Позиция и цена')}</h3>
       <p className="muted">{tr('Выберите позицию выше, чтобы изменить цену, или введите новое название. Новая цена действует с сегодняшнего дня.')}</p>
       <label className="field">{tr('Название')}<input value={kit} maxLength={80} onChange={e => {setKit(e.target.value);setSelection(null);}} /></label>
