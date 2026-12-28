@@ -20,6 +20,7 @@ import Leads from './Leads';
 import MenuSettings from './MenuSettings';
 import MissedTrainings from './MissedTrainings';
 import Money from './Money';
+import NotificationJournal from './NotificationJournal';
 import OwnerAccess from './OwnerAccess';
 import OwnerExpenses from './OwnerExpenses';
 import OwnerPayRates from './OwnerPayRates';
@@ -40,15 +41,16 @@ import Stats from './Stats';
 import TrainerLog from './TrainerLog';
 
 // Экран раздела администратора: одинаков, лежит ли раздел на нижней панели или в «Еще»
-export default function AdminSection({ id, groups, mine, onMenuChanged, onGroupsChanged, canOpenGuardianCoverage = false, clubEventActor }: { id: SectionId | 'owner' | 'owner-access' | 'owner-export' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | 'owner-directions' | 'owner-other-income' | 'cash-handover'; groups: CoachGroup[]; mine?: CoachGroup[]; onMenuChanged: () => void; onGroupsChanged?: () => void; canOpenGuardianCoverage?: boolean; clubEventActor?: TodayMutationActor }) {
+export default function AdminSection({ id, groups, mine, onMenuChanged, onGroupsChanged, canOpenGuardianCoverage = false, previewClubId = null, clubEventActor }: { id: SectionId | 'owner' | 'owner-access' | 'owner-export' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | 'owner-directions' | 'owner-other-income' | 'cash-handover'; groups: CoachGroup[]; mine?: CoachGroup[]; onMenuChanged: () => void; onGroupsChanged?: () => void; canOpenGuardianCoverage?: boolean; previewClubId?: string | null; clubEventActor?: TodayMutationActor }) {
   switch (id) {
     case 'sessions': return <Sessions groups={groups} admin intro={<FirstSteps />} />;
     case 'players': return <VerifiedPlayers />;
+    case 'journal': return <NotificationJournal />;
     case 'money': return <Money />;
     case 'cmatches': return <CoachMatches groups={groups} mine={mine} admin />;
     case 'clubevents': return <ClubEvents actor={clubEventActor} />;
     case 'requests': return <Admin canOpenGuardianCoverage={canOpenGuardianCoverage} />;
-    case 'ind': return <Individual />;
+    case 'ind': return <Individual previewClubId={previewClubId} />;
     case 'extra': return <Extra />;
     case 'schedule': return <Schedule all />;
     case 'equip': return <Equipment />;

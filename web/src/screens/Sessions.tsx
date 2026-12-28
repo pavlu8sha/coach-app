@@ -19,6 +19,7 @@ import SessionPick, { sessionKey, type SessionTarget } from './SessionPick';
 
 import { onRosterOn, type StatusLogPoint } from '../lib/playerStatus';
 import { tr } from '../i18n';
+import Testing from './Testing';
 
 // «Функции group_roster_on_date в базе нет» (0253 не применена): только PGRST202 либо точное сообщение об этой функции; остальные ошибки показываются.
 const isMissingRpc = (e: unknown): boolean => {
@@ -178,6 +179,7 @@ function SessionsJournal({ groups, admin, intro }: { groups: CoachGroup[]; admin
   const changeDate = guarded(setDate);
   const changeAll = guarded(setAll);
 
+  if (nav.top.screen === 'testing' || nav.top.screen === 'testingSheet') return <Testing />;
   if (error) return <Failure title={tr('Не удалось загрузить расписание')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   const openInd = nav.top.screen === 'ind' ? indList?.find(x => x.id === nav.top.params.id) : undefined;
   if (openInd) return <IndMarks managed session={openInd} onBack={() => { nav.back(); setReload(n => n + 1); }} />;
@@ -205,6 +207,7 @@ function SessionsJournal({ groups, admin, intro }: { groups: CoachGroup[]; admin
     <main className="page">
       <h1>{tr('Отметки')}</h1>
       {intro}
+      <button className="ks-btn secondary" type="button" onClick={() => dirtyGuard.leave(() => { if (isCurrent()) nav.push('testing'); })}>{tr('Тестирования')}</button>
       <SectionTabs label={tr('Тип занятий')} value={tab} onChange={changeTab} items={[{ value: 'grp', label: tr('Группы') }, { value: 'ind', label: tr('Индивидуальные') }]}>
       <div className={tab === 'grp' && shown.length > 0 ? 'ks-pair' : undefined} style={{ marginBottom: 12 }}>
         {tab === 'grp' && shown.length > 0 && <GroupPicker groups={shown} value={gid} onChange={changeGroup} />}

@@ -173,6 +173,53 @@ describe('Заметки тренеров', () => {
     await screen.findByText('Заметок пока нет.');
     expect(fake.rpcCalls('player_note_delete')).toEqual([{ g: 'g1', p: 'p1', p_id: 'n1' }]);
   });
+  it('#1577: при задержанном ответе формы нет, место занято; потом форма и список', async () => {
+    let answer!: (rows: unknown) => void;
+    fake.rpc.player_notes_list = () => new Promise(ok => { answer = ok; });
+    show();
+    const wait = await screen.findByText('Загрузка…');
+    expect((wait.closest('.ks-card') as HTMLElement).style.minHeight).not.toBe('');
+    expect(screen.queryByRole('textbox', { name: 'Новая заметка' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Добавить заметку' })).toBeNull();
+    await act(async () => answer([note]));
+    expect(await screen.findByText('Левая нога')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Новая заметка' })).toBeInTheDocument();
+    expect(screen.queryByText('Загрузка…')).toBeNull();
+  });
+  it('#1577: блок недоступен: форма не появляется ни на миг', async () => {
+    let answer!: (v: unknown) => void;
+    fake.rpc.player_notes_list = () => new Promise(ok => { answer = ok; });
+    show();
+    await screen.findByText('Загрузка…');
+    expect(screen.queryByRole('textbox', { name: 'Новая заметка' })).toBeNull();
+    await act(async () => answer(missing()));
+    await waitFor(() => expect(screen.queryByText('Заметки тренеров')).toBeNull());
+    expect(screen.queryByRole('textbox', { name: 'Новая заметка' })).toBeNull();
+  });
+  it('#1577: первое чтение не удалось: ошибка в той же карточке, без формы; повтор открывает пустой список', async () => {
+    fake.rpc.player_notes_list = () => ({ error: { message: 'offline' } });
+    show();
+    const err = await screen.findByText('Не удалось загрузить заметки.', { exact: false });
+    expect((err.closest('.ks-card') as HTMLElement).style.minHeight).not.toBe('');
+    expect(screen.queryByRole('textbox', { name: 'Новая заметка' })).toBeNull();
+    fake.rpc.player_notes_list = () => [];
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText('Заметок пока нет.')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Новая заметка' })).toBeInTheDocument();
+    expect(screen.queryByText('Не удалось загрузить заметки.', { exact: false })).toBeNull();
+  });
+  it('#1577: сбой обновления после сохранения: заметки и форма остаются', async () => {
+    let n = 0;
+    fake.rpc.player_notes_list = () => (n++ === 0 ? [note] : { error: { message: 'offline' } });
+    fake.rpc.player_note_add = () => null;
+    show();
+    await screen.findByText('Левая нога');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Новая заметка' }), { target: { value: 'Правая нога' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить заметку' }));
+    expect(await screen.findByText('Не удалось загрузить заметки.', { exact: false })).toBeInTheDocument();
+    expect(screen.getByText('Левая нога')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Новая заметка' })).toBeInTheDocument();
+  });
   it('М8: сбой загрузки не выдан за пустой список; без миграции блока нет', async () => {
     fake.rpc.player_notes_list = () => ({ error: { message: 'offline' } });
     show();

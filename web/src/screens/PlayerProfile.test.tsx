@@ -176,7 +176,7 @@ describe('профиль игрока: обзор и матчи', () => {
     expect(within(overview).getAllByRole('button').map(b => b.textContent)).toEqual(['Баллы0 баллов', 'Повторить']);
   });
 
-  it('К1, К3, О2: матчи команды с пометками «Играл / Не играл», голами и счетом; новые сверху', async () => {
+  it('К1, К3, О2, #940: только матчи с заявкой ребенка, пометки «Играл / Не играл», голы и счет; новые сверху', async () => {
     fake.db.players = [anya];
     fake.db.match_players = [
       mp('m1', 'p1', true, 2, { played_on: '2026-10-10', opponent: 'Динамо', goals_for: 3, goals_against: 1 }),
@@ -185,13 +185,12 @@ describe('профиль игрока: обзор и матчи', () => {
       mp('m4', 'p2', true, 5, { played_on: '2026-10-10', opponent: 'Чужой' }),
     ];
     fake.db.matches = [
-      { id: 'm5', team: 'U10', played_on: '2026-10-20', opponent: 'Урожай', goals_for: 2, goals_against: 2 }, // записи ребенка нет, матч позже первой записи: не играл
-      { id: 'm0', team: 'U10', played_on: '2026-09-01', opponent: 'Давний', goals_for: 1, goals_against: 0 }, // до первой записи: ребенка в команде не было
+      { id: 'm5', team: 'U10', played_on: '2026-10-20', opponent: 'Урожай', goals_for: 2, goals_against: 2 }, // #940: ребенка нет в заявке, хотя матч позже его первой записи
+      { id: 'm0', team: 'U10', played_on: '2026-09-01', opponent: 'Давний', goals_for: 1, goals_against: 0 },
     ];
     await open('Матчи');
     const list = screen.getByRole('region', { name: 'Матчи' });
-    expect(within(list).getAllByText(/^(Динамо|Локо|Торпедо|Урожай)$/).map(e => e.textContent)).toEqual(['Урожай', 'Торпедо', 'Локо', 'Динамо']);
-    expect(within(list).queryByText('Давний')).toBeNull();
+    expect(within(list).getAllByText(/^(Динамо|Локо|Торпедо|Урожай|Давний)$/).map(e => e.textContent)).toEqual(['Торпедо', 'Локо', 'Динамо']);
     expect(within(list).queryByText('Чужой')).toBeNull();
     const row = (t: string) => within(list).getByText(t).closest('.ks-mres') as HTMLElement;
     expect(row('Динамо')).toHaveTextContent('10.10.2026 · U10');
@@ -200,8 +199,6 @@ describe('профиль игрока: обзор и матчи', () => {
     expect(row('Динамо')).toHaveClass('w');
     expect(row('Торпедо')).toHaveTextContent('Не играл');
     expect(row('Торпедо')).toHaveClass('l');
-    expect(row('Урожай')).toHaveTextContent('Не играл');
-    expect(row('Урожай')).toHaveClass('d');
     expect(row('Локо')).toHaveTextContent('Без счета');
     expect(row('Локо')).toHaveClass('n');
   });
@@ -212,8 +209,9 @@ describe('профиль игрока: обзор и матчи', () => {
       mp('m1', 'p1', true, 2, { played_on: '2026-10-10', opponent: 'А', goals_for: 3, goals_against: 1 }),
       mp('m3', 'p1', false, 0, { played_on: '2026-10-14', opponent: 'Б', goals_for: 0, goals_against: 2 }),
     ];
+    fake.db.match_players.push(mp('m5', 'p1', false, 0, { played_on: '2026-10-20', opponent: 'В', goals_for: 2, goals_against: 2 }));
     fake.db.match_players.push(mp('m6', 'p1', true, 0, { played_on: '2026-10-22', opponent: 'Без счета' })); // сыгран, счета нет: считается в «матчей» и «играл», не в итоги
-    fake.db.matches = [{ id: 'm5', team: 'U10', played_on: '2026-10-20', opponent: 'В', goals_for: 2, goals_against: 2 }];
+    fake.db.matches = [{ id: 'm7', team: 'U10', played_on: '2026-10-21', opponent: 'Без заявки', goals_for: 9, goals_against: 0 }]; // #940: в плитки и форму не входит
     await open('Матчи');
     const sum = screen.getByLabelText('Итоги ребенка');
     expect(within(sum).getByText('матчей').parentElement).toHaveTextContent('4'); // не меньше, чем «играл»

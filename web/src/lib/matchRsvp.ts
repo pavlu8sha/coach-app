@@ -87,7 +87,7 @@ const ERRORS: [string, string][] = [
 ];
 export function rsvpError(message: string): string {
   if (message.includes('bad fee amount')) return tr('Укажите корректную сумму взноса.');
-  if (message.includes('bad fee')) return tr('Сумма взноса не может быть отрицательной');
+  if (message.includes('bad fee')) return tr('Сумма взноса должна быть больше нуля');
   const hit = ERRORS.find(([k]) => message.includes(k));
   return hit ? hit[1] : fallbackError(message);
 }

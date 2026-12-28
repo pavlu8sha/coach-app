@@ -17,6 +17,8 @@ select is(
       and p.proname not in ('group_rating', 'is_admin', 'is_coach_of_group', 'is_coach_of_player', 'is_coach_of_subscription', 'is_guardian_in_group', 'is_guardian_of',
       -- 0160: публичные данные сбора без входа (без участников и персональных данных)
       'camp_public',
+      -- 0480 (#1223): форма гостевой заявки (тарифы, только когда владелец открыл прием) и отправка черновика без чтения данных
+      'camp_guest_form', 'camp_guest_submit',
       -- 0273: публичная карточка игрока по случайному токену (только включённые родителем поля, без фото и фамилии)
       'public_player_card',
       -- 0394: только код цвета клуба по действующей ссылке на карточку
@@ -73,7 +75,9 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         ('public.service_waive_state(text,uuid[],boolean,boolean)'),
         -- 0453: подтвержденный статус только уже доступных семье начислений.
         ('public.parent_debt_status()'),
-        ('public.guardian_coverage()')) t(signature) where to_regprocedure(t.signature) = p.oid)
+        ('public.guardian_coverage()'),
+        -- 0471 (#699): ручной контакт родителя; только администратор клуба игрока, без аккаунта и чужому клубу отказ 42501.
+        ('public.player_manual_telegram_contact(uuid,text,text,boolean,text)')) t(signature) where to_regprocedure(t.signature) = p.oid)
       and p.proname not in (
         'award_bonus', 'booking_info_pending', 'booking_info_seen', 'first_wave_add', 'first_wave_friday', 'first_wave_list', 'first_wave_remove', 'booking_conflicts', 'waitlist_board', 'waitlist_claim', 'waitlist_join', 'waitlist_leave', 'waitlist_session', 'can_see_team', 'champ_guest_ids', 'cancel_link', 'child_linked', 'create_child_code', 'debtors', 'decide_link', 'delete_match',
         'erase_parent', 'export_my_data', 'group_parents', 'group_rating', 'is_admin', 'is_coach_of_group', 'is_coach_of_player',
@@ -193,12 +197,18 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'club_event_pay',
         -- 0286 (#269, реестр долгов): сводка «Все долги», только чтение; только администратор (is_admin() внутри), без пользователя отказ 42501
         'club_dues',
+        -- 0463 (#1240): тестирования; сотрудник своей группы и клуба (testing_staff), история: ещё родитель с доступом и сам ребёнок (проверка внутри)
+        'testing_groups', 'testing_catalog', 'testing_create_definition', 'testing_open', 'testing_sheet', 'testing_save', 'testing_publish', 'testing_history',
         -- 0287: статистика посещаемости по датам состава группы, только чтение; администратор своего клуба (club_event_current_club, без клуба 42501) или тренер своих групп (coach_groups, roster_access_ok), иначе 42501
         'attendance_stats',
+        -- 0461 (#712): журнал уведомлений, только чтение; только администратор своего клуба (is_admin() и club_event_current_club внутри)
+        'notification_journal_page', 'notification_journal_detail',
         -- 0288 (#988): напоминания должникам (только администратор своего клуба, проверка внутри; отправка ставит сообщения в очередь бота)
         -- 0455: то же по всем видам долгов
         'debt_notice_preview', 'debt_notice_send', 'debt_notice_log',
         'debt_reminder_preview', 'debt_reminder_send', 'debt_reminder_log', 'debt_reminder_recipients_list',
+        -- 0462 (#556): предпросмотр мест на выходных, только чтение; администратор или владелец именно этого клуба (проверка внутри)
+        'booking_weekend_preview',
         -- 0211 (#677): скрытие черновика мероприятия (только администратор своего клуба, проверка внутри)
         'club_event_delete_draft',
         -- 0270: отмена, возврат и удаление события (чемпионат, фестиваль, кубок); только администратор (проверка внутри)
@@ -226,6 +236,15 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'extra_waive', 'own_visit_waive',
         -- 0237 (#652): списки допустимых размеров по позициям (чтение любым вошедшим, нужно родителю для выбора; сохранение только глобальный администратор, проверка внутри)
         'eq_kit_sizes', 'eq_sizes_save',
+        -- 0478 (#987): приглашения на соревнования; управление только администратору своего клуба (competition_admin внутри), чтение и ответ родителю с parent_access_ok за своего ребенка, без пользователя отказ 42501
+        'competition_candidates', 'competition_list', 'competition_get', 'competition_history', 'competition_save', 'competition_invites_set', 'competition_publish',
+        'competition_cancel', 'competition_delete_draft', 'my_competition_invitations', 'competition_answer',
+        -- 0480 (#1223): гостевая веб-заявка; форма и отправка публичные, прием меняет только владелец клуба сбора (owner_me внутри), статус только своих заявок
+        'camp_guest_form', 'camp_guest_submit', 'camp_guest_intake_get', 'camp_guest_intake_set', 'camp_my_applications',
+        -- 0472 (#1329): фото товара по ID; чтение администратору клуба и родителю с parent_access_ok, запись только администратору клуба товара (eq_product_photo_club внутри), без пользователя отказ 42501
+        'eq_product_list', 'eq_product_photos_get', 'eq_product_photo_set', 'eq_product_photo_remove',
+        -- 0479 (#1228): возврат за мероприятие; только администратор клуба мероприятия (club_event_assert_admin внутри), наличные только у того, за кем числятся
+        'club_event_refund_sources', 'club_event_record_refund',
         -- 0240 (#269 PR-A): «я владелец?» для будущего финансового кабинета; отдаёт только собственные клубы вошедшего, пользователя и клуб указать нельзя
         'owner_me',
         -- 0242 (#269 PR-B): сводка и список подтверждённых поступлений; только активный Owner (проверка по реестру внутри), только чтение
@@ -324,10 +343,14 @@ select is(
         'attendance_stats',
         -- 0289: число мест на индивидуальном или вратарском занятии
         'ind_session_cap', 'ind_set_capacity',
+        -- 0471 (#699): ручной контакт родителя и его служебные функции
+        'player_manual_telegram_contact', 'player_manual_telegram_advance', 'player_manual_telegram_guardian_added', 'player_manual_telegram_source_changed', 'player_manual_telegram_policy_changed',
         -- 0334 (#951): RLS-помощники на пустом search_path
         'has_location_admin', 'my_locations', 'my_children', 'my_tournaments', 'parents_roster_snapshot', 'coach_squad',
         -- 0347 (#1234): долг мероприятия без отмененных записей
-        'club_event_get', 'club_event_participants_list', 'club_event_pay', 'service_payments_event_guard')
+        'club_event_get', 'club_event_participants_list', 'club_event_pay', 'service_payments_event_guard',
+        -- 0479 (#1228): возврат за мероприятие
+        'club_event_refund_sources', 'club_event_record_refund', 'club_event_refund_state', 'service_payments_event_refund_guard', 'club_event_participant_set_price')
       and not (p.prosecdef and p.proconfig = array['search_path=""'])),
   '', 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272, 0275, 0277, 0284, 0287, 0289, 0312, 0334, 0336) объявлены SECURITY DEFINER с search_path = пусто');
 select is(
@@ -339,11 +362,15 @@ select is(
         'attendance_stats',
         -- 0289: число мест на индивидуальном или вратарском занятии
         'ind_session_cap', 'ind_set_capacity',
+        -- 0471 (#699): ручной контакт родителя и его служебные функции
+        'player_manual_telegram_contact', 'player_manual_telegram_advance', 'player_manual_telegram_guardian_added', 'player_manual_telegram_source_changed', 'player_manual_telegram_policy_changed',
         -- 0334 (#951): RLS-помощники на пустом search_path
         'has_location_admin', 'my_locations', 'my_children', 'my_tournaments', 'parents_roster_snapshot', 'coach_squad',
         -- 0347 (#1234): долг мероприятия без отмененных записей
-        'club_event_get', 'club_event_participants_list', 'club_event_pay', 'service_payments_event_guard')),
-  130, 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272, 0275, 0277, 0284, 0287, 0289, 0312, 0323, 0325, 0326, 0334, 0336) на месте');
+        'club_event_get', 'club_event_participants_list', 'club_event_pay', 'service_payments_event_guard',
+        -- 0479 (#1228): возврат за мероприятие
+        'club_event_refund_sources', 'club_event_record_refund', 'club_event_refund_state', 'service_payments_event_refund_guard', 'club_event_participant_set_price')),
+  140, 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272, 0275, 0277, 0284, 0287, 0289, 0312, 0323, 0325, 0326, 0334, 0336) на месте');
 
 -- Синтетическая функция не читает данные и исчезает при откате теста.
 create function public.service_waive_state(text) returns jsonb

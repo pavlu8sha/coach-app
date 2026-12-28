@@ -17,7 +17,8 @@ interface Log { id: string; held_on: string; coach: string; location: string | n
 interface Item { label: string; kind: string; start: string | null; end: string | null; loc: string | null; plan: string[]; rows: Log[] }
 
 const errText = (m: string) =>
-  m.includes('date in the future') ? tr('Тренировку, которая еще не прошла, подтвердить нельзя.') : m.includes('coach already in') ? tr('Этот тренер уже записан на тренировку.') : m.includes('fields required') ? tr('Заполните все поля.') :
+  m.includes('date in the future') ? tr('Тренировку, которая еще не прошла, подтвердить нельзя.') : m.includes('coach already in') ? tr('Этот тренер уже записан на тренировку.') :
+  m.includes('session exists at new time') ? tr('На это время уже записана другая проведенная тренировка этой группы. Выберите другое время.') : m.includes('ambiguous session') ? tr('В журнале на это время записаны разные тренировки с одним названием, изменить их вместе нельзя.') : m.includes('fields required') ? tr('Заполните все поля.') :
   m.includes('Could not find the function') || m.includes('tl_') ? tr('Функция еще не установлена в базе (миграция 0038).') : coachError(m);
 const monthIso = (iso: string) => iso.slice(0, 7);
 const monthName = (iso: string) => monthYear(iso);
@@ -131,8 +132,12 @@ function Day({ readOnly }: { readOnly: boolean }) {
     setMsg(null);
     const r = await f();
     setBusy(null);
-    if (r.error) return setMsg(errText(r.error.message));
+    if (r.error) {
+      setMsg(errText(r.error.message));
+      return false;
+    }
     setReload(n => n + 1);
+    return true;
   };
 
   if (error) return <Failure title={tr('Не удалось загрузить тренировки')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
@@ -157,7 +162,7 @@ function Day({ readOnly }: { readOnly: boolean }) {
           if (form.end && form.end <= form.start) return setMsg(tr('Конец должен быть позже начала.'));
           setMsg(null);
           if (held.length > 0) {
-            void run(k, () => supabase.rpc('tl_edit_session', { d: date, label: it.label, old_st: orig.start, new_st: form.start, new_en: form.end || null, new_loc: form.loc })).then(() => setEditKey(null));
+            void run(k, () => supabase.rpc('tl_edit_session', { d: date, label: it.label, old_st: orig.start, new_st: form.start, new_en: form.end || null, new_loc: form.loc })).then(ok => ok && setEditKey(null));
           } else {
             setOv(x => ({ ...x, [k]: { start: form.start, end: form.end || null, loc: form.loc.trim() || null, coaches: form.coaches } }));
             setEditKey(null);

@@ -117,6 +117,62 @@ describe('«Новые клубы»', () => {
     vi.unstubAllGlobals();
   });
 
+  it('#1571: результат замены виден сразу, пока список еще читается, потом переходит в карточку', async () => {
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText: vi.fn(async () => undefined) } }));
+    let answer: (v: ClubInvite[]) => void = () => {};
+    fake.rpc.club_invite_create = () => {
+      fake.rpc.club_invite_list = () => new Promise<ClubInvite[]>(ok => { answer = ok; });
+      return { id: 'i9', token: TOKEN };
+    };
+    render(<NewClubs />);
+    await replace();
+    const box = await screen.findByText(LINK);
+    expect(box.closest('form')).not.toBeNull(); // список еще не ответил: ссылка под формой
+    expect(screen.getByRole('button', { name: 'Скопировано' })).toBeInTheDocument();
+    answer([inv({ id: 'i9' }), inv({ state: 'revoked' })]);
+    await waitFor(() => expect(screen.getByText(LINK).closest('article')).not.toBeNull());
+    expect(screen.getAllByText(LINK)).toHaveLength(1);
+    vi.unstubAllGlobals();
+  });
+
+  it('#1571: после замены список не прочитался: ссылка остается видна, повтор читает только список', async () => {
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText: vi.fn(async () => undefined) } }));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    fake.rpc.club_invite_create = () => { fake.rpc.club_invite_list = () => ({ error: { message: 'boom' } }); return { id: 'i9', token: TOKEN }; };
+    render(<NewClubs />);
+    await replace();
+    expect(await screen.findByText('Не удалось загрузить ссылки')).toBeInTheDocument();
+    expect(screen.getByText(LINK).closest('form')).not.toBeNull();
+    fake.rpc.club_invite_list = () => ({ error: { message: 'boom' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText('Не удалось загрузить ссылки')).toBeInTheDocument();
+    expect(screen.getByText(LINK)).toBeInTheDocument();
+    fake.rpc.club_invite_list = () => [inv({ id: 'i9' }), inv({ state: 'revoked' })];
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    await waitFor(() => expect(screen.getByText(LINK).closest('article')).not.toBeNull());
+    expect(fake.rpcCalls('club_invite_revoke')).toHaveLength(1);
+    expect(fake.rpcCalls('club_invite_create')).toHaveLength(1);
+    vi.unstubAllGlobals();
+  });
+
+  it('#1571: сначала список с новой строкой, затем сбой обычного чтения: ссылка не пропадает', async () => {
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText: vi.fn(async () => undefined) } }));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const order: string[] = [];
+    fake.rpc.club_invite_revoke = () => { order.push('revoke'); return null; };
+    fake.rpc.club_invite_create = () => { order.push('create'); return { id: 'i9', token: TOKEN }; };
+    fake.rpc.club_invite_list = () => (order.length ? [inv({ id: 'i9' }), inv({ id: 'i5', note: 'Анна' }), inv({ state: 'revoked' })] : [inv({}), inv({ id: 'i5', note: 'Анна' })]);
+    render(<NewClubs />);
+    await replace();
+    await waitFor(() => expect(screen.getByText(LINK).closest('article')).not.toBeNull());
+    fake.rpc.club_invite_list = () => ({ error: { message: 'boom' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Отозвать ссылку: Анна' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Отозвать' }));
+    expect(await screen.findByText('Не удалось загрузить ссылки')).toBeInTheDocument();
+    expect(screen.getByText(LINK).closest('form')).not.toBeNull();
+    vi.unstubAllGlobals();
+  });
+
   it('П6: телефон не дал скопировать сам, ошибки нет, остается кнопка', async () => {
     vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText: async () => { throw new Error('NotAllowed'); } } }));
     render(<NewClubs />);

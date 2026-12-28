@@ -156,13 +156,22 @@ export function NameDatalist({ id, names }: { id: string; names: string[] }) {
   return <datalist id={id}>{[...new Set(names)].map(n => <option key={n} value={n} />)}</datalist>;
 }
 
-/** Поле поиска со значком. */
-export function SearchInput(props: { value: string; onChange: (v: string) => void; placeholder: string; label: string; suggestions?: string[] }) {
+/** Поле поиска со значком и крестиком: крестик стирает текст, курсор остается в поле. id нужен, когда подпись над полем задана через label htmlFor. */
+export function SearchInput(props: { value: string; onChange: (v: string) => void; placeholder: string; label?: string; id?: string; suggestions?: string[] }) {
   const listId = useId();
+  const input = useRef<HTMLInputElement>(null);
   return (
     <div className="ks-search">
       {SEARCH_ICON}
-      <input className="ks-input" value={props.value} placeholder={props.placeholder} aria-label={props.label} onChange={e => props.onChange(e.target.value)} list={props.suggestions ? listId : undefined} autoComplete="off" {...searchFocusProps} />
+      <input ref={input} id={props.id} className="ks-input" value={props.value} placeholder={props.placeholder} aria-label={props.label} onChange={e => props.onChange(e.target.value)} list={props.suggestions ? listId : undefined} autoComplete="off" {...searchFocusProps} />
+      {props.value !== '' && (
+        // preventDefault на mousedown: поле не теряет фокус, клавиатура на телефоне не закрывается
+        <button type="button" className="ks-search-clear" aria-label={tr('Очистить поиск')} onMouseDown={e => e.preventDefault()} onClick={() => { props.onChange(''); input.current?.focus(); }}>
+          <span aria-hidden="true">
+            <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M2 2l8 8M10 2l-8 8" /></svg>
+          </span>
+        </button>
+      )}
       {props.suggestions && <NameDatalist id={listId} names={props.suggestions} />}
     </div>
   );
@@ -317,6 +326,7 @@ const NAV_ICONS = {
       <path d="M14 8v1.5M14 11.25v1.5M14 14.5V16" />
     </>
   ),
+  bell: <path d="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20a2.5 2.5 0 0 0 4 0" />,
   dumbbell: <path d="M6 8v8M3.5 10v4M18 8v8M20.5 10v4M6 12h12" />,
   package: ICONS.box,
   tent: <path d="M3 20h18M12 5L4.5 20M12 5l7.5 15M10 20l2-5 2 5" />,

@@ -101,11 +101,13 @@ export default function NewClubs() {
         setError(`${tr('Прежняя ссылка отозвана, а новая не создалась.')} ${errText(r.error ?? 'bad answer')}`);
       } else {
         const url = botLink(SHARED_BOT, `new_${token}`) ?? '';
+        // #1571: результат уже сделанной замены показывается сразу, не дожидаясь списка: пока новой строки в списке нет
+        // (список читается, не прочитался или устарел), ссылка стоит под формой, потом переходит в свою карточку.
         const auto = await navigator.clipboard?.writeText(url).then(() => true, () => false) ?? false;
-        await load();
         setLink({ id, url, inCard: true });
         setCopied(auto);
         setBusy(false);
+        void load();
         return;
       }
     }
@@ -115,7 +117,8 @@ export default function NewClubs() {
 
   const listFailure = failed && <Failure embedded={opened} title={tr('Не удалось загрузить ссылки')} text={failed} onRetry={() => { setFailed(null); setList(null); void load(); }} />;
   if (!opened) return listFailure || <Loading title={tr('Новые клубы')} card />;
-  const linkCard = link?.inCard ? list?.find(i => i.id === link.id)?.id : undefined;
+  // #1571: в карточке ссылка только когда список виден; при сбое или повторном чтении списка она остается под формой.
+  const linkCard = link?.inCard && !failed && list ? list.find(i => i.id === link.id)?.id : undefined;
   const linkBox = link && (
     <div role="status" style={{ marginTop: 12 }}>
       <p style={{ margin: '0 0 6px', overflowWrap: 'anywhere' }}>{link.url}</p>

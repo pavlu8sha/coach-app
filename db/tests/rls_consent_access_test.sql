@@ -229,11 +229,11 @@ select as_user(tx(11));
 select ok(not exists (select 1 from group_parents(tx(2)) where parent_name = 'Р24'), 'М3: версия без разрешения контактов не раскрывает телеграм тренеру');
 reset role;
 
--- С1: страж старого поля
+-- С1: страж старого поля. 0471 только замечает его изменение, чтобы стереть ручной контакт; точное тело закреплено в tests/consent-legacy-guard.test.mjs и preflight.
 select is((select coalesce(string_agg(x, ', ' order by x), '') from (
     select 'function ' || p.proname as x from pg_proc p
      where p.pronamespace = 'public'::regnamespace and p.prosrc like '%consent_revoked_at%'
-       and p.proname not in ('parent_access_ok', 'decide_link', 'revoke_consent', 'export_my_data')
+       and p.proname not in ('parent_access_ok', 'decide_link', 'revoke_consent', 'export_my_data', 'player_manual_telegram_source_changed')
     union all select 'policy ' || tablename || '.' || policyname from pg_policies where coalesce(qual, '') || coalesce(with_check, '') like '%consent_revoked_at%'
     union all select 'view ' || viewname from pg_views where schemaname = 'public' and definition like '%consent_revoked_at%' and viewname <> 'parental_consent_status'
     union all select 'matview ' || matviewname from pg_matviews where definition like '%consent_revoked_at%'
