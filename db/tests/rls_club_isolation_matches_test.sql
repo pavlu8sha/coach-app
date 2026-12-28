@@ -90,7 +90,7 @@ select is(
       and p.prosrc !~* '(match_assert_club|match_assert_fees\s*\(|is_admin_of|my_club|club_event_current_club|club_id)'),
   '', 'М8: каждая функция матчей с проверкой роли сверяет клуб');
 select ok((select prosrc ~ 'match_assert_club' from pg_proc where oid = 'public.match_assert_fees(uuid)'::regprocedure), 'М2: match_assert_fees сверяет клуб матча');
-select is((select proconfig from pg_proc where oid = 'public.match_assert_fees(uuid)'::regprocedure), array['search_path=public, pg_temp'], 'М2: search_path с pg_temp в конце');
+select is((select proconfig from pg_proc where oid = 'public.match_assert_fees(uuid)'::regprocedure), array['search_path=""'], 'М2: search_path пустой (0482)');
 
 select * from finish();
 rollback;

@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0480 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0482 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1388,7 +1388,7 @@ with m(migration, applied) as (values
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_assert_club(uuid)')
       and p.prosecdef and p.proconfig = array['search_path=""'] and not has_function_privilege('anon', p.oid, 'execute'))
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_assert_fees(uuid)')
-      and p.prosrc like '%match_assert_club%' and p.proconfig = array['search_path=public, pg_temp'])
+      and p.prosrc like '%match_assert_club%' and p.proconfig in (array['search_path=public, pg_temp'], array['search_path=""'])) -- второй вид после 0482
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_cancel_payment(uuid)') and p.prosrc like '%match_assert_club%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_rsvp_cancel(uuid,text)') and p.prosrc like '%is_admin_of%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_staff_list(date,date)') and p.prosrc like '%my_club()%')
@@ -1956,6 +1956,19 @@ with m(migration, applied) as (values
   ), false)),
   ('0477_group_plays_matches', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'groups'
     and column_name = 'plays_matches' and data_type = 'boolean' and is_nullable = 'YES' and column_default is null)),
+  -- 0482 (#951, третья пачка): проверки доступа и публичная карточка на пустом search_path
+  ('0482_definer_access_checks', coalesce((
+    select count(*) = 21 and bool_and(p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%public.%'
+      and has_function_privilege('anon', p.oid, 'execute') = (p.proname = 'public_player_card') and not has_function_privilege('service_role', p.oid, 'execute')
+      and has_function_privilege('authenticated', p.oid, 'execute') = (p.proname in ('public_player_card', 'consent_current_version')))
+    from unnest(array['public.camp_assert_admin()', 'public.camp_documents_can_read(uuid)', 'public.camp_is_confirmed(uuid,uuid)', 'public.camp_participant_mine(uuid)',
+      'public.club_event_assert_admin()', 'public.consent_current_version(text)', 'public.consent_new_model_for(uuid,uuid)', 'public.eq_assert_admin()',
+      'public.event_assert_admin()', 'public.event_assert_staff()', 'public.has_consent(uuid,uuid,text)', 'public.ind_assert_admin()',
+      'public.match_assert_fees(uuid)', 'public.parent_access_ok(uuid,uuid)', 'public.parental_consent_link_check(uuid,uuid)', 'public.pcl_parent_ok(uuid)',
+      'public.player_team_of(uuid)', 'public.public_player_card(text)', 'public.rsvp_assert_staff(uuid)', 'public.sdc_check_access(uuid)',
+      'public.tl_assert_admin()']) x(sig)
+    join pg_proc p on p.oid = to_regprocedure(x.sig)
+  ), false)),
   -- 0480: гостевая веб-заявка на сбор (#1223)
   ('0480_camp_guest_web', coalesce((
     (select count(*) from pg_class c where c.oid in (to_regclass('public.camp_guest_intake'), to_regclass('public.camp_guest_requests')) and c.relkind = 'r' and c.relrowsecurity
