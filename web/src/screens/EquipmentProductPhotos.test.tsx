@@ -146,6 +146,40 @@ describe('ordinary product photo WEB #1329',()=>{
   expect(product).toBeEnabled();fireEvent.click(retry);await waitFor(()=>expect(product.querySelector('img')?.getAttribute('src')).toBe('data:image/jpeg;base64,'+raw1));
   expect(fake.rpcCalls('eq_create_order')).toEqual([]);
  });
+ it('М1, М4: картинка строки каталога не пересоздается, когда приходят ID товаров',async()=>{
+  seed();let resolve!:(rows:P[])=>void;
+  const held=new Promise<P[]>(done=>{resolve=done;});fake.rpc.eq_product_list=()=>held;
+  render(<Catalog onBack={()=>{}}/>);
+  const row=await screen.findByRole('button',{name:new RegExp(hat)});
+  const before=row.querySelector('img');expect(before).toHaveAttribute('src','/img/kit-beanie.jpg');expect(before).not.toHaveAttribute('loading','lazy');
+  await act(async()=>{resolve([{product_id:A,kit:top,photo_version:null},{product_id:B,kit:hat,photo_version:v1}]);});
+  await waitFor(()=>expect(row.querySelector('img')).toHaveAttribute('src','data:image/jpeg;base64,'+raw1));
+  expect(row.querySelector('img')).toBe(before);
+ });
+ it('М2: картинка в «Новом заказе» не пересоздается, когда приходят ID товаров',async()=>{
+  seed();let resolve!:(rows:P[])=>void;
+  const held=new Promise<P[]>(done=>{resolve=done;});fake.rpc.eq_product_list=()=>held;
+  render(<ParentOrderForm kids={[{id:'demo-kid',name:'Synthetic Child'}]} onClose={()=>{}} onDone={()=>{}} onStale={()=>{}}/>);
+  const product=await screen.findByRole('button',{name:new RegExp(hat)});
+  const before=product.querySelector('img');expect(before).toHaveAttribute('src','/img/kit-beanie.jpg');
+  await act(async()=>{resolve([{product_id:A,kit:top,photo_version:null},{product_id:B,kit:hat,photo_version:v1}]);});
+  await waitFor(()=>expect(product.querySelector('img')).toHaveAttribute('src','data:image/jpeg;base64,'+raw1));
+  expect(product.querySelector('img')).toBe(before);
+ });
+ it('М3: пока список перечитывается после сохранения, фото других товаров на месте',async()=>{
+  seed();render(<Catalog onBack={()=>{}}/>);
+  const other=await screen.findByRole('button',{name:new RegExp(hat)});
+  await waitFor(()=>expect(other.querySelector('img')).toHaveAttribute('src','data:image/jpeg;base64,'+raw1));
+  await select(top);file();await region().findByAltText(tr('Новое фото товара'));
+  const list=fake.rpc.eq_product_list;let release!:()=>void;const gate=new Promise<void>(done=>{release=done;});
+  fake.rpc.eq_product_list=async()=>{await gate;return list({});};
+  fireEvent.click(btn('Сохранить фото'));await waitFor(()=>expect(btn('Выбрать фото')).toBeDisabled());
+  await region().findByText(tr('Загружаю данные выбранной позиции…'));
+  expect(other.querySelector('img')).toHaveAttribute('src','data:image/jpeg;base64,'+raw1);
+  await act(async()=>{release();});
+  await waitFor(()=>expect(region().getByAltText(tr('Текущее фото товара'))).toHaveAttribute('src','data:image/jpeg;base64,'+raw2));
+  expect(other.querySelector('img')).toHaveAttribute('src','data:image/jpeg;base64,'+raw1);
+ });
  it('batch only nonempty versioned current items, 12 per call',async()=>{
   const items=Array.from({length:14},(_,i)=>({product_id:'00000000-0000-4000-8000-'+String(i).padStart(12,'0'),kit:'Item '+i,photo_version:i===13?null:v1}));seed(items);
   const kits=items.map(p=>({kit:p.kit}));const {result}=renderHook(()=>useEquipmentProductPhotos(kits));
