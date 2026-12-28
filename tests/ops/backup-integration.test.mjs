@@ -133,12 +133,12 @@ test('дамп: в каталоге копий только файлы age, от
   const all = listFiles(dir);
   const files = all.filter(f => !f.startsWith('weekly' + path.sep) && !f.startsWith('weekly/'));
   const weekly = all.filter(f => !files.includes(f));
-  const size = canonical ? 4 : 3;
+  const size = canonical ? 5 : 4;
   assert.equal(files.length, size, all.join(','));
   assert.ok(weekly.length === 0 || weekly.length === size, 'weekly: ' + weekly.join(','));
   if (new Date().getDay() === 0) assert.equal(weekly.length, size, 'воскресенье: весь комплект должен дублироваться в weekly/');
   for (const f of all) {
-    assert.match(f, /\.(dump|manifest|waiver0351|ownergrants0240)\.age$/);
+    assert.match(f, /\.(dump|manifest|waiver0351|ownergrants0240|private)\.age$/);
     assert.equal(fs.readFileSync(path.join(dir, f)).subarray(0, 21).toString(), 'age-encryption.org/v1');
   }
   assert.deepEqual(r.tmpLeft, [], 'временная папка с открытым дампом удалена');
@@ -899,7 +899,7 @@ test('#716: monthly пишет в свою папку, удаляет тольк
   const dir = path.join(tmp, 'monthly');
   const old = (sub, days) => {
     fs.mkdirSync(path.join(dir, sub), { recursive: true });
-    for (const p of ['dump', 'manifest', 'waiver0351', 'ownergrants0240']) {
+    for (const p of ['dump', 'manifest', 'waiver0351', 'ownergrants0240', 'private']) {
       const f = path.join(dir, sub, `kickstart-old${days}.${p}.age`);
       fs.writeFileSync(f, 'x');
       const t = Date.now() / 1000 - days * 86400;
@@ -911,9 +911,76 @@ test('#716: monthly пишет в свою папку, удаляет тольк
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const files = listFiles(dir);
   assert.equal(files.filter(f => f.startsWith('monthly') && f.includes('old400')).length, 0, files.join(','));
-  assert.equal(files.filter(f => f.startsWith('monthly') && f.includes('old340')).length, 4);
-  assert.equal(files.filter(f => f.startsWith('daily')).length, 4);
-  assert.equal(files.filter(f => f.startsWith('premigration')).length, 4);
+  assert.equal(files.filter(f => f.startsWith('monthly') && f.includes('old340')).length, 5);
+  assert.equal(files.filter(f => f.startsWith('daily')).length, 5);
+  assert.equal(files.filter(f => f.startsWith('premigration')).length, 5);
   assert.equal(files.filter(f => f.startsWith('weekly')).length, 0);
-  assert.equal(files.filter(f => /^monthly.kickstart-\d{4}-/.test(f)).length, canonical ? 4 : 3);
+  assert.equal(files.filter(f => /^monthly.kickstart-\d{4}-/.test(f)).length, canonical ? 5 : 4);
+});
+
+// ---- Условия 14–17: зарплаты, расходы и касса в копии на компьютере владельца ----
+test('условие 14–15, 17: закрытые таблицы восстанавливаются полностью, в прочие части не попадают', { skip }, () => {
+  psql(SRC, `create table owner_private.finance_probe(id int primary key, camp uuid references public.camps(id), v text);
+    insert into owner_private.finance_probe values (1, null, 'SECRET_SALARY'), (2, null, 'x')`);
+  try {
+    const f = freshDump('private-ok');
+    const main = clearCopy(f);
+    try {
+      const toc = spawnSync('pg_restore', ['-l', main], { encoding: 'utf8' }).stdout;
+      assert.doesNotMatch(toc, /finance_probe|salary_accruals|TABLE DATA owner_private/);
+    } finally { fs.rmSync(main); }
+    const m = clearCopy(part(f, 'manifest'));
+    const text = fs.readFileSync(m, 'utf8');
+    fs.rmSync(m);
+    assert.match(text, /^# private: present$/m);
+    assert.match(text, /^# private_row: owner_private\.finance_probe\|2\|[0-9a-f]{64}$/m);
+    assert.match(text, /^# private_row: owner_private\.salary_accruals\|/m);
+    assert.doesNotMatch(text, /SECRET_SALARY/);
+    const r = restore(f, { KEEP_RESTORE_DB: 'full' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /ok - закрытые таблицы \(зарплаты, расходы, касса\) совпадают: \d+/);
+    assert.doesNotMatch(r.stdout + r.stderr, /SECRET_SALARY/);
+    const left = ownLeftovers();
+    assert.equal(left.length, 1, left.join(','));
+    try {
+      assert.equal(psql(left[0], 'select v from owner_private.finance_probe where id=1'), 'SECRET_SALARY');
+      const n = "select count(*) from pg_class where relnamespace='owner_private'::regnamespace and relkind='r'";
+      assert.equal(psql(left[0], n), psql(SRC, n));
+      const fn = "select count(*)||'|'||md5(string_agg(proname||md5(prosrc)||coalesce(proacl::text,''),',' order by oid::regprocedure::text collate \"C\")) from pg_proc where pronamespace='owner_private'::regnamespace";
+      assert.equal(psql(left[0], fn), psql(SRC, fn));
+      const trg = "select count(*) from pg_trigger t join pg_class c on c.oid=t.tgrelid where not t.tgisinternal and c.relnamespace in ('public'::regnamespace,'owner_private'::regnamespace)";
+      assert.equal(psql(left[0], trg), psql(SRC, trg));
+      for (const role of ['anon', 'authenticated', 'service_role']) assert.equal(psql(left[0], `select has_schema_privilege('${role}','owner_private','usage')`), 'f');
+    } finally { psql('postgres', `drop database "${left[0]}"`); }
+    bystandersIntact();
+  } finally { psql(SRC, 'drop table owner_private.finance_probe'); }
+});
+
+test('условие 15: нет файла, повреждён, другая сумма, пропущенная таблица, стёртая запись: отказ', { skip }, () => {
+  const good = freshDump('private-bad');
+  const bad = { missing: /нет зашифрованных закрытых таблиц/, corrupt: /повреждён|не расшифровывается/, hash: /закрытые таблицы не совпали/, row: /закрытые таблицы не совпали/, undeclared: /в manifest нет записи/ };
+  for (const [kind, message] of Object.entries(bad)) {
+    const dir = path.join(tmp, `private-bad-${kind}`);
+    fs.cpSync(path.dirname(good), dir, { recursive: true });
+    const f = path.join(dir, path.basename(good));
+    if (kind === 'missing') fs.rmSync(part(f, 'private'));
+    if (kind === 'corrupt') fs.writeFileSync(part(f, 'private'), 'synthetic corrupt archive');
+    if (kind === 'hash') replaceManifest(f, t => t.replace(/^(# private_row: owner_private\.grants\|\d+\|)[0-9a-f]{64}$/m, `$1${'0'.repeat(64)}`));
+    if (kind === 'row') replaceManifest(f, t => t.replace(/^# private_row: owner_private\.expenses\|.*\n/m, ''));
+    if (kind === 'undeclared') replaceManifest(f, t => t.replace(/^# private.*\n/gm, ''));
+    const r = restore(f, { KEEP_RESTORE_DB: 'full' });
+    assert.equal(r.status, 1, kind + r.stdout + r.stderr);
+    assert.match(r.stderr, message, kind);
+    assert.doesNotMatch(r.stdout, /ПРОЙДЕНО/);
+    assert.deepEqual(ownLeftovers(), [], kind);
+  }
+});
+
+test('условие 16: копия без закрытых таблиц проверяется и прямо говорит, что финансов в ней нет', { skip }, () => {
+  const f = freshDump('private-legacy');
+  fs.rmSync(part(f, 'private'));
+  replaceManifest(f, t => t.replace(/^# private.*\n/gm, ''));
+  const r = restore(f);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /зарплат, расходов и кассы в этой копии нет/);
 });

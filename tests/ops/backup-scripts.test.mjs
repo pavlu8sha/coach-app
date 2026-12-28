@@ -99,7 +99,10 @@ test('проверка восстановления не удаляет чужи
   assert.doesNotMatch(restore, /drop database if exists/);
   assert.doesNotMatch(restore, /^DB=kickstart_restore_check$/m);
   assert.match(restore, /DB="kickstart_restore_check_\$run_id"/);
-  assert.match(restore, /\[ "\$created" = 1 \] \|\| return 0/);
+  // обе базы (обычная и полная) удаляются, только если их создал этот запуск
+  assert.match(restore, /if \[ "\$created" = 1 \]; then\n[^\n]*\n\s+else drop_own_db "\$DB"; fi/);
+  assert.match(restore, /if \[ "\$full_created" = 1 \]; then\n[^\n]*\n\s+else drop_own_db "\$FULLDB"; fi/);
+  assert.equal([...restore.matchAll(/drop_own_db "/g)].length, 2);
   assert.match(restore, /comment on database/);
   assert.match(restore, /if \[ "\$c" = "\$MARK" \]/);
   // create database без if not exists: занятое имя — ошибка, а не повторное использование
@@ -200,7 +203,8 @@ test('закрытый снимок 0351 использует строго тр�
   assert.deepEqual(privateTables(commands.owner_dump), ['grants']);
   assert.deepEqual(privateTables(commands.plain), []);
   for (const command of Object.values(commands)) assert.equal([...command.matchAll(/--snapshot="\$snapshot"/g)].length,1);
-  assert.equal([...dump.matchAll(/--snapshot="\$snapshot"/g)].length, 3);
+  // четвёртый архив: закрытые схемы целиком (условие 14), из того же снимка
+  assert.equal([...dump.matchAll(/--snapshot="\$snapshot"/g)].length, 4);
   assert.match(dump, /begin isolation level repeatable read read only/);
   assert.match(dump, /waiver0351_sha256/);
   assert.match(restore, /waiver_main_markers/);
@@ -273,4 +277,13 @@ test('проверка восстановления создаёт служеб�
   for (const r of ['supabase_admin', 'supabase_auth_admin', 'supabase_storage_admin', 'dashboard_user']) {
     assert.ok(restore.includes(`if not exists (select 1 from pg_roles where rolname = '${r}') then create role ${r} nologin; end if;`), r);
   }
+});
+
+test('закрытые таблицы: отдельный файл, те же снимок и ротация (условия 14, 17)', () => {
+  assert.match(dump, /parts=\([^)]*private\.age/);
+  assert.match(dump, /"\$snap_base\.private\.age"/);
+  assert.match(dump, /--snapshot="\$snapshot"[^\n]*\\\n\s+"\$\{private_args\[@\]\}" -f "\$private_dump"/);
+  assert.match(docs, /\*\.private\.age/);
+  const body = read('db/ops/backup-private-state.sql').split('\n').filter(l => !l.trim().startsWith('--')).join('\n').toLowerCase();
+  assert.doesNotMatch(body, /\b(insert|update|delete|create|drop|alter|grant|revoke|truncate|commit)\b/);
 });
