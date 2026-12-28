@@ -7,6 +7,7 @@ import CoachHistory from './CoachHistory';
 import { Failure, Loading } from './Message';
 import { monthPeriod, StaffGames, StaffStats } from './TrainerStaff';
 import { useNavState } from '../nav';
+import { BackNav } from '../ui/nav';
 import { tr } from '../i18n';
 import { splitCoaches as planCoaches, trainerLabel, useTrainerOptions } from '../lib/trainerOptions';
 import TrainerNamesError from '../ui/TrainerNamesError';
@@ -33,8 +34,8 @@ type CoachTab = 'mine' | Tab;
 // Учет проведенных тренировок и часов тренеров (миграция 0038). Администратор правит; тренер (readOnly) только смотрит (миграция 0079).
 const TABS = (): { value: Tab; label: string }[] => [{ value: 'day', label: tr('День') }, { value: 'month', label: tr('Месяц') }, { value: 'games', label: tr('Игры') }, { value: 'stats', label: tr('Статистика') }];
 
-export default function TrainerLog({ readOnly = false }: { readOnly?: boolean }) {
-  return readOnly ? <CoachLog /> : <AdminLog />;
+export default function TrainerLog({ readOnly = false, back }: { readOnly?: boolean; back?: () => void }) {
+  return readOnly ? <CoachLog back={back} /> : <AdminLog />;
 }
 
 function AdminLog() {
@@ -50,10 +51,11 @@ function AdminLog() {
 }
 
 // Тренер: первой открывается своя история (#911), журнал клуба остается рядом только для просмотра
-function CoachLog() {
+function CoachLog({ back }: { back?: () => void }) {
   const [tab, setTab] = useNavState<CoachTab>('tl.coachTab', 'mine', { persist: { kind: 'enum', values: ['mine', 'day', 'month', 'games', 'stats'] } });
   return (
     <main className="page">
+      {back && <BackNav onBack={back} managed />}
       <h1>{tr('Учет')}</h1>
       <SectionTabs label={tr('Раздел')} value={tab} onChange={setTab} items={[{ value: 'mine', label: tr('Мои') }, ...TABS()]}>
         {tab === 'mine' ? <CoachHistory /> : <LogTab tab={tab} readOnly />}

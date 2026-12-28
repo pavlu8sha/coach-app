@@ -247,6 +247,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'eq_product_list', 'eq_product_photos_get', 'eq_product_photo_set', 'eq_product_photo_remove',
         -- 0479 (#1228): возврат за мероприятие; только администратор клуба мероприятия (club_event_assert_admin внутри), наличные только у того, за кем числятся
         'club_event_refund_sources', 'club_event_record_refund',
+        -- 0481 (#793): история заявки; только администратор клуба заявки (проверка внутри), только чтение
+        'trial_history',
         -- 0240 (#269 PR-A): «я владелец?» для будущего финансового кабинета; отдаёт только собственные клубы вошедшего, пользователя и клуб указать нельзя
         'owner_me',
         -- 0242 (#269 PR-B): сводка и список подтверждённых поступлений; только активный Owner (проверка по реестру внутри), только чтение

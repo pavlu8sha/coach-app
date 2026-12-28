@@ -16,17 +16,23 @@ const PHOTO_BY_KIT = new Map([
 
 export const equipmentPhotoKey = (kit: string) => PHOTO_BY_KIT.get(kit.trim().replace(/\s+/g, ' ').toLowerCase());
 
+// Стандартные картинки грузятся, пока строк каталога еще нет: иначе строки появляются с пустыми местами.
+export function preloadDefaultProductPhotos():void{
+  for(const key of new Set(PHOTO_BY_KIT.values())){const img=new Image();img.src=defaultPhoto(key);}
+}
+
+// Без key от ID или версии фото: смена key удаляет готовую картинку, и на iPhone она моргает.
 export function ProductThumbnail({photo,fallback,size,label}:{photo?:ProductPhotoView;fallback?:string;size?:number;label?:string}){
   const [failed,setFailed]=useState<string[]>([]);
   const custom=photo?.src;
   const src=custom&&!failed.includes(custom)?custom:fallback&&!failed.includes(fallback)?fallback:undefined;
   return <span className="ks-shop-photo" style={size?{width:size,height:size,flex:'0 0 auto'}:undefined}>
-    {src?<img src={src} alt={label??''} loading="lazy" onError={()=>setFailed(prev=>[...prev,src])} style={src===custom?{objectFit:'contain'}:undefined}/>:size&&size<=56?<span aria-hidden="true"><NavSvg icon="package" size={24}/></span>:<small>{tr('Нет фото товара')}</small>}
+    {src?<img src={src} alt={label??''} loading={size?undefined:'lazy'} onError={()=>setFailed(prev=>[...prev,src])} style={src===custom?{objectFit:'contain'}:undefined}/>:size&&size<=56?<span aria-hidden="true"><NavSvg icon="package" size={24}/></span>:<small>{tr('Нет фото товара')}</small>}
   </span>;
 }
 function ProductPhoto({kit,photo}:{kit:string;photo?:ProductPhotoView}){
   const key=equipmentPhotoKey(kit);
-  return <ProductThumbnail key={(photo?.product_id??kit)+':'+(photo?.photo_version??'')+':'+(key??'')} photo={photo} fallback={key?defaultPhoto(key):undefined}/>;
+  return <ProductThumbnail photo={photo} fallback={key?defaultPhoto(key):undefined}/>;
 }
 
 export function ParentEquipmentCatalog({ kits, sizes, value, onPick, label, initiallyOpen, selected, allowMissingSizes = false, sizesUnknown = false, productPhotos }: {

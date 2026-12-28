@@ -259,7 +259,7 @@ describe('«Матчи» родителя: светофор, участие и �
     expect(within(rowOf('Динамо')).getByText('Поражение')).toHaveClass('danger');
   });
 
-  it('В2, О2-О5: «играл» с голами, оценкой и звездой; «не играл» по записи и после первой записи; до нее пометки нет', async () => {
+  it('В2, О2-О5: «играл» с голами, оценкой и звездой; «не играл» только по записи (#940)', async () => {
     seed();
     fake.db.match_players = [
       { match_id: 'm1', player_id: 'p1', played: true, goals: 1, best: true, performance_rating: 5 },
@@ -273,10 +273,10 @@ describe('«Матчи» родителя: светофор, участие и �
     expect(within(rowOf('Олимп')).getByRole('img', { name: 'Оценка A+' })).toBeInTheDocument();
     expect(rowOf('Олимп')).toHaveTextContent('+6 б.');
     expect(rowOf('Динамо')).toHaveTextContent('Не играл');
-    expect(rowOf('Локомотив')).toHaveTextContent('Не играл'); // m3 позже первой записи (m1)
+    expect(rowOf('Локомотив')).not.toHaveTextContent(/Играл|Не играл/); // #940: ребенка нет в заявке на m3, матч команды остается без пометки
   });
 
-  it('В3: матч раньше первой записи ребенка без пометки; без записей пометок нет совсем', async () => {
+  it('В3: матч команды без записи ребенка остается в результатах без пометки', async () => {
     seed();
     (fake.db.matches as any[]).push({ id: 'm0', team: 'U9', played_on: '2026-09-01', opponent: 'Давний', goals_for: 1, goals_against: 0 });
     fake.db.match_players = [{ match_id: 'm2', player_id: 'p1', played: true, goals: 0, best: false, performance_rating: null }];

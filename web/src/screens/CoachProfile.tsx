@@ -12,20 +12,13 @@ import NotifyToggle from '../ui/NotifyToggle';
 import ThemePreference from '../ui/ThemePreference';
 import { Loading } from './Message';
 
-/** groups null: назначения не загрузились; earnings null: неизвестно, открыт ли заработок. */
-export type ProfileInfo = { groups: string[] | null; earnings: boolean | null };
-
-async function loadInfo(): Promise<ProfileInfo> {
-  const call = (name: string, args: object) => Promise.resolve(supabase.rpc(name, args)).catch(() => null);
-  const [w, e] = await Promise.all([call('coach_workspace', { p_audit: false }), call('coach_earnings', { p_month: null })]);
-  return {
-    groups: w && !w.error && Array.isArray(w.data?.rows) ? [...new Set((w.data.rows as { name: string }[]).map(r => r.name))] : null,
-    earnings: e?.error?.code === 'PGRST202' ? false : e && !e.error && e.data?.state ? e.data.state === 'ready' : null,
-  };
+async function loadGroups(): Promise<string[] | null> {
+  const w = await Promise.resolve(supabase.rpc('coach_workspace', { p_audit: false })).catch(() => null);
+  return w && !w.error && Array.isArray(w.data?.rows) ? [...new Set((w.data.rows as { name: string }[]).map(r => r.name))] : null;
 }
 
-/** «Мой профиль» тренера (#911): свои группы, заработок, если его открыл владелец, и личные настройки. */
-export default function CoachProfile({ info, onInfo, back }: { info: ProfileInfo | null; onInfo: (v: ProfileInfo) => void; back: () => void }) {
+/** «Мой профиль» тренера (#911): свои группы и личные настройки. groups: undefined — еще грузятся, null — не загрузились. */
+export default function CoachProfile({ groups, onGroups, back }: { groups: string[] | null | undefined; onGroups: (v: string[] | null) => void; back: () => void }) {
   const nav = useNav();
   const { ask, dialog } = useConfirm();
   const [attempt, setAttempt] = useState(0);
@@ -33,9 +26,9 @@ export default function CoachProfile({ info, onInfo, back }: { info: ProfileInfo
   const name = telegramName();
   useEffect(() => {
     let active = true;
-    void loadInfo().then(v => { if (active) onInfo(v); });
+    void loadGroups().then(v => { if (active) onGroups(v); });
     return () => { active = false; };
-  }, [attempt, onInfo]);
+  }, [attempt, onGroups]);
 
   const logout = async () => {
     if (!(await ask({ title: tr('Выйти из аккаунта?'), note: tr('Приложение закроется. При следующем открытии из Telegram вход произойдет снова.'), confirmLabel: tr('Выйти') }))) return;
@@ -48,7 +41,7 @@ export default function CoachProfile({ info, onInfo, back }: { info: ProfileInfo
     <main className="page">
       <BackNav onBack={back} managed />
       <h1>{tr('Мой профиль')}</h1>
-      {!info ? <Loading /> : <>
+      {groups === undefined ? <Loading /> : <>
         <div className="ks-card" style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 14 }}>
           <Avatar name={name ?? tr('Тренер')} large />
           <div style={{ minWidth: 0 }}>
@@ -56,9 +49,8 @@ export default function CoachProfile({ info, onInfo, back }: { info: ProfileInfo
             {name && <div className="ks-muted">{tr('Тренер')}</div>}
           </div>
         </div>
-        <ListRow title={tr('Мои группы')} sub={[info.groups === null ? tr('Не удалось загрузить') : info.groups.join(', ') || tr('Нет подтвержденных групп')]} onClick={() => nav.push('myGroups')} />
-        {info.earnings && <ListRow title={tr('Мой заработок')} sub={[tr('Начисления и выплаты по месяцам')]} onClick={() => nav.push('myEarnings')} />}
-        {(info.groups === null || info.earnings === null) && <p className="muted" role="alert">
+        <ListRow title={tr('Мои группы')} sub={[groups === null ? tr('Не удалось загрузить') : groups.join(', ') || tr('Нет подтвержденных групп')]} onClick={() => nav.push('myGroups')} />
+        {groups === null && <p className="muted" role="alert">
           {tr('Часть данных не загрузилась.')}{' '}
           <button type="button" className="ks-back" onClick={() => setAttempt(n => n + 1)}>{tr('Повторить')}</button>
         </p>}
