@@ -1,28 +1,108 @@
 {
   "contracts": {
-    "public.parent_calendar(uuid,date,date)": {
+    "public.club_event_refund_sources(uuid,uuid)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_calendar_same_day_sessions_test.sql",
-      "legacy": true
+      "test": "rls_club_event_refunds_test.sql"
     },
-    "public.tl_edit_session(date,text,time without time zone,time without time zone,time without time zone,text)": {
+    "public.club_event_record_refund(uuid,uuid,uuid,numeric,text,date,text,uuid,boolean)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_tl_edit_session_identity_test.sql",
-      "concurrency": "concurrency_training_confirm_916.sh",
-      "legacy": true
+      "test": "rls_club_event_refunds_test.sql",
+      "concurrency": "concurrency_club_event_refund.sh",
+      "idempotent": true
+    },
+    "public.club_event_refund_state(uuid,uuid,uuid)": {
+      "roles": [],
+      "test": "rls_club_event_refunds_test.sql"
+    },
+    "public.service_payments_event_refund_guard()": {
+      "roles": [],
+      "test": "rls_club_event_refunds_test.sql"
+    },
+    "public.club_event_pay(uuid,uuid,numeric,text,date,uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_club_event_refunds_test.sql",
+      "concurrency": "concurrency_club_event_pay.sh",
+      "idempotent": true
+    },
+    "public.club_event_participant_set_price(uuid,numeric,text)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_club_event_refunds_test.sql",
+      "concurrency": "concurrency_club_event_refund.sh"
+    },
+    "public.club_event_get(uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_club_event_refunds_test.sql"
+    },
+    "public.club_event_participants_list(uuid,text)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_club_event_refunds_test.sql"
+    },
+    "public.club_dues()": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_club_event_refunds_test.sql"
+    },
+    "public.parent_dues()": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_club_event_refunds_test.sql"
+    },
+    "public.parent_dues_with_payment_status()": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_club_event_refunds_test.sql"
+    },
+    "public.payment_method_source(text,uuid)": {
+      "roles": [],
+      "test": "rls_club_event_refunds_test.sql"
+    },
+    "public.payment_method_change(text,uuid,text,text)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_club_event_refunds_test.sql",
+      "concurrency": "concurrency_club_event_refund.sh"
+    },
+    "public.service_payments": {
+      "test": "rls_club_event_refunds_test.sql"
     }
   },
   "exceptions": [
     {
-      "id": "public.parent_calendar(uuid,date,date)",
+      "id": "public.club_dues()",
       "rule": "search-path",
-      "sha256": "906854e2ff80c92decaebc4440a23958a948b71d2bcd7ade994330cb6435180b",
+      "sha256": "18ff1b0cc57f7f223c83899066a5b012738445426c4725adfe16d84cfcc058e8",
       "issue": "#951",
-      "reason": "Прежний search_path = public, pg_temp: 0474 меняет в действующем теле только правила скрытия дублей и не переписывает его. Права на создание объектов в public у клиентских ролей нет, доступ проверяют тесты direct и cross-club. Срок: вместе с остальными прежними функциями в #951."
+      "reason": "Функция из прежних миграций, 0479 меняет в ней только сложение платежей. Прежний search_path (public, pg_temp) сверяет дословно строка preflight 0406, поэтому замена идет отдельной задачей. Подмена через pg_temp невозможна: pg_temp стоит последним. Проверка: rls_club_event_refunds_test.sql. Срок: пакет замены search_path по этой задаче."
+    },
+    {
+      "id": "public.parent_dues()",
+      "rule": "search-path",
+      "sha256": "175c41be5a809a8f60a7620c4d796fa1869e9643c57ba848e06957c3d6256e3a",
+      "issue": "#951",
+      "reason": "Функция из прежних миграций, 0479 меняет в ней только сложение платежей. Прежний search_path (public, pg_temp) сверяет дословно строка preflight 0406, поэтому замена идет отдельной задачей. Подмена через pg_temp невозможна: pg_temp стоит последним. Проверка: rls_club_event_refunds_test.sql. Срок: пакет замены search_path по этой задаче."
+    },
+    {
+      "id": "public.parent_dues_with_payment_status()",
+      "rule": "search-path",
+      "sha256": "94e339c4128d3b62b105907ef71dacc7bfc1bf43afbadf80237f1b1721f51449",
+      "issue": "#951",
+      "reason": "Функция из прежних миграций, 0479 меняет в ней только сложение платежей. Прежний search_path (public, pg_temp) сверяет дословно строка preflight 0406, поэтому замена идет отдельной задачей. Подмена через pg_temp невозможна: pg_temp стоит последним. Проверка: rls_club_event_refunds_test.sql. Срок: пакет замены search_path по этой задаче."
     }
   ]
 }
