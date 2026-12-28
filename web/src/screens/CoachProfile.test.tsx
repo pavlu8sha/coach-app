@@ -4,6 +4,7 @@ import App from '../App';
 import { fake } from '../test/fakeSupabase';
 import { mockShellAuth } from '../test/shellAuth';
 import { NavProvider, NavRoot } from '../nav';
+import { backStack } from '../nav/backStack';
 import CoachEarnings from './CoachEarnings';
 import OwnerCoachEarnings from './OwnerCoachEarnings';
 import PlayerNotes from './PlayerNotes';
@@ -27,11 +28,11 @@ describe('Мой профиль', () => {
     auth = mockShellAuth();
   });
   afterEach(() => auth.restore());
-  const openGroup = async () => { render(<App />); fireEvent.click(await screen.findByRole('button', { name: 'Группа' })); await screen.findByRole('button', { name: /Мой профиль/ }); };
-  const openMe = async () => { await openGroup(); fireEvent.click(screen.getByRole('button', { name: /Мой профиль/ })); return screen.findByRole('button', { name: /Мои группы/ }); };
+  const openMore = async () => { render(<App />); fireEvent.click(await screen.findByRole('button', { name: 'Еще' })); await screen.findByRole('button', { name: /Мой профиль/ }); };
+  const openMe = async () => { await openMore(); fireEvent.click(screen.getByRole('button', { name: /Мой профиль/ })); return screen.findByRole('button', { name: /Мои группы/ }); };
 
-  it('П1–П4: настройки в профиле, на «Группе» дублей нет, «Назад» по шагам', async () => {
-    await openGroup();
+  it('П1–П4: настройки в профиле, в «Еще» дублей нет, «Назад» по шагам', async () => {
+    await openMore();
     expect(screen.queryByRole('radiogroup', { name: 'Тема оформления' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Мои группы/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Мой профиль/ }));
@@ -48,39 +49,72 @@ describe('Мой профиль', () => {
     fireEvent.click(screen.getByRole('button', { name: /Назад/ }));
     screen.getByRole('button', { name: /Мои группы/ }); // сразу, без загрузки
     fireEvent.click(screen.getByRole('button', { name: /Назад/ }));
-    expect(await screen.findByRole('heading', { name: 'Группа' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Еще' })).toBeInTheDocument();
   });
 
   it('П5: до ответа строк нет, сбой назван, настройки работают, повтор', async () => {
     let release!: (v: unknown) => void;
-    fake.rpc.coach_workspace = () => ({ error: { message: 'offline' } });
-    fake.rpc.coach_earnings = () => new Promise(ok => { release = ok; });
-    await openGroup();
+    fake.rpc.coach_workspace = () => new Promise(ok => { release = ok; });
+    await openMore();
     fireEvent.click(screen.getByRole('button', { name: /Мой профиль/ }));
-    await waitFor(() => expect(fake.rpcCalls('coach_earnings')).toHaveLength(1));
+    await waitFor(() => expect(fake.rpcCalls('coach_workspace')).toHaveLength(1));
     expect(screen.queryByRole('button', { name: /Мои группы/ })).toBeNull();
-    await act(async () => release({ state: 'ready' }));
+    await act(async () => release({ error: { message: 'offline' } }));
     expect(screen.getByRole('button', { name: /Мои группы/ })).toHaveTextContent('Не удалось загрузить');
-    screen.getByRole('button', { name: /Мой заработок/ });
     screen.getByRole('button', { name: 'Выйти' });
     fake.rpc.coach_workspace = () => ({ rows: [] });
-    fake.rpc.coach_earnings = missing;
     fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
     await screen.findByText('Нет подтвержденных групп');
-    expect(screen.queryByText('Часть данных не загрузилась.')).toBeNull();
-    expect(screen.queryByText('Мой заработок')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Повторить' })).toBeNull();
   });
 
-  it('П2 и З4: выход спрашивает, заработок открывается и возвращает в профиль', async () => {
-    fake.rpc.coach_earnings = () => earn();
+  it('П2: выход спрашивает подтверждение', async () => {
     await openMe();
     fireEvent.click(screen.getByRole('button', { name: 'Выйти' }));
     within(await screen.findByRole('dialog')).getByText('Выйти из аккаунта?');
     fireEvent.click(screen.getByRole('button', { name: 'Отмена' }));
-    fireEvent.click(screen.getByRole('button', { name: /Мой заработок/ }));
+  });
+
+  // Условия: docs/acceptance/coach-more-911.md
+  it('Е2–Е4: «Учет», заработок и дневник открываются из «Еще», обе «Назад» возвращают туда', async () => {
+    fake.rpc.coach_earnings = () => earn();
+    fake.rpc.camp_diary_list = () => [{ id: 'camp-1', name: 'Surami', role: 'coach' }];
+    await openMore();
+    const back = async (how: () => void) => { await act(async () => how()); await screen.findByRole('heading', { name: 'Еще' }); };
+    fireEvent.click(screen.getByRole('button', { name: /^Учет/ }));
+    await screen.findByRole('heading', { name: 'Учет' });
+    expect(screen.getByRole('tab', { name: 'Мои' })).toHaveAttribute('aria-selected', 'true');
+    await back(() => fireEvent.click(screen.getByRole('button', { name: /Назад/ })));
+    fireEvent.click(screen.getByRole('button', { name: /^Учет/ }));
+    await screen.findByRole('heading', { name: 'Учет' });
+    await back(() => { backStack().invoke(); });
+    fireEvent.click(await screen.findByRole('button', { name: /Мой заработок/ }));
     await screen.findByText('80 ₾');
-    fireEvent.click(screen.getByRole('button', { name: /Назад/ }));
-    screen.getByRole('heading', { name: 'Мой профиль' });
+    await back(() => { backStack().invoke(); });
+    screen.getByRole('button', { name: /Дневник сборов/ });
+    fireEvent.click(screen.getByRole('button', { name: /Мой профиль/ }));
+    await screen.findByRole('button', { name: /Мои группы/ });
+    expect(screen.queryByText('Мой заработок')).toBeNull();
+  });
+
+  it('Е5: на «Группе» нет профиля и дневника', async () => {
+    fake.rpc.camp_diary_list = () => [{ id: 'camp-1', name: 'Surami', role: 'coach' }];
+    await openMore();
+    await screen.findByRole('button', { name: /Дневник сборов/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Группа' }));
+    await screen.findByRole('button', { name: /Состав и посещаемость/ });
+    expect(screen.queryByRole('button', { name: /Мой профиль|Дневник сборов/ })).toBeNull();
+  });
+
+  it('Е6: сбой заработка назван, остальное работает, повтор; функции нет — строки нет', async () => {
+    fake.rpc.coach_earnings = () => ({ error: { message: 'offline' } });
+    await openMore();
+    await screen.findByText('Не удалось проверить, открыт ли заработок.');
+    screen.getByRole('button', { name: /^Учет/ });
+    fake.rpc.coach_earnings = missing;
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Повторить' })).toBeNull());
+    expect(screen.queryByText('Мой заработок')).toBeNull();
   });
 });
 

@@ -380,12 +380,10 @@ describe('экран на английском', () => {
     expect(orderStatusLabel('ready')).toBe('Готов к выдаче');
   });
   it('Я14: в меню тренера и админа на английском нет двух одинаковых пунктов («Отметки» и «Посещаемость»)', async () => {
-    const { coachBar } = await import('../lib/coachMenu');
+    const { COACH_BAR } = await import('../lib/coachMenu');
     setLangForTests('en');
-    for (const withKid of [false, true]) {
-      const labels = coachBar(withKid).map(x => tr(x.label));
-      expect(new Set(labels).size).toBe(labels.length);
-    }
+    const labels = COACH_BAR.map(x => tr(x.label));
+    expect(new Set(labels).size).toBe(labels.length);
     expect(tr('Отметки')).not.toBe(tr('Посещаемость'));
   });
 });
