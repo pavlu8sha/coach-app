@@ -1,5 +1,11 @@
 {
   "contracts": {
+    "public.session_guests": {
+      "test": "rls_visit_branch_snapshot_test.sql"
+    },
+    "public.own_visits": {
+      "test": "rls_visit_branch_snapshot_test.sql"
+    },
     "public.club_event_refund_sources(uuid,uuid)": {
       "roles": [
         "authenticated"

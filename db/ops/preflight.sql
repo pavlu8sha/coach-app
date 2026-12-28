@@ -1992,6 +1992,16 @@ with m(migration, applied) as (values
         and p.prosrc like '%other.kind = tl.kind and other.starts_at = tl.starts_at%' and p.prosrc not like '%@TZ@%')
       from pg_proc p where p.oid in (to_regprocedure('public.parent_calendar(uuid,date,date)'), to_regprocedure('calendar_private.child_calendar_rows(uuid,date,date)'))
   ), false)),
+  ('0473_visit_branch_snapshot', coalesce((
+    select p.prosecdef and p.proconfig = array['search_path=""'] and position('player_group_history' in p.prosrc) > 0
+        and (select count(*) = 2 from pg_trigger t where t.tgname in ('session_guests_branch_snap', 'own_visits_branch_snap')
+          and t.tgrelid in (to_regclass('public.session_guests'), to_regclass('public.own_visits'))
+          and t.tgfoid = to_regprocedure('public.visit_branch_snap()') and t.tgenabled = 'O' and not t.tgisinternal)
+        and exists (select 1 from pg_proc f where f.oid = to_regprocedure('owner_private.income_dims(uuid[],date,date)')
+          and position('vis.branch_snap_at' in f.prosrc) > 0 and position('ov.branch_snap_at' in f.prosrc) > 0)
+        and not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r where has_function_privilege(r, p.oid, 'execute'))
+      from pg_proc p where p.oid = to_regprocedure('public.visit_branch_snap()')
+  ), false)),
   -- 0472: фото товара экипировки по ID из 0405 (#1329)
   ('0472_equipment_product_photo', coalesce((
     exists (select 1 from pg_class c where c.oid = to_regclass('public.equipment_product_photos') and c.relkind = 'r' and c.relrowsecurity
