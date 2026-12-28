@@ -1956,7 +1956,7 @@ with m(migration, applied) as (values
   ), false)),
   ('0477_group_plays_matches', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'groups'
     and column_name = 'plays_matches' and data_type = 'boolean' and is_nullable = 'YES' and column_default is null)),
-  -- 0480: гостевая веб-заявка на сбор (#1223)
+  -- 0481: заявки, история и причина отказа (#793)
   ('0481_leads_history', coalesce((
     exists (select 1 from pg_class c where c.oid = to_regclass('public.trial_events') and c.relkind = 'r' and c.relrowsecurity
       and not exists (select 1 from pg_policy p where p.polrelid = c.oid)
@@ -1969,6 +1969,7 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.trial_move(uuid,integer,text,jsonb)')
       and p.prosrc like '%reason required%' and p.prosrc like '%closed by family%' and p.prosrc like '%active trial exists%')
   ), false)),
+  -- 0480: гостевая веб-заявка на сбор (#1223)
   ('0480_camp_guest_web', coalesce((
     (select count(*) from pg_class c where c.oid in (to_regclass('public.camp_guest_intake'), to_regclass('public.camp_guest_requests')) and c.relkind = 'r' and c.relrowsecurity
       and not exists (select 1 from pg_policy p where p.polrelid = c.oid)
