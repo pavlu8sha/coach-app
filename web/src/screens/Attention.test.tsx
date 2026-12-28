@@ -1,4 +1,5 @@
 // «Требует внимания» вверху «Еще» (#1004, первая версия): заявки, отмены без решения, долги.
+import { failNth } from '../test/failNth';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fake } from '../test/fakeSupabase';
@@ -286,4 +287,33 @@ describe('без прыжка при загрузке (18.12.2026)', () => {
     expect(status()).toBeInTheDocument();
     expect(screen.queryByText('Новые заявки')).not.toBeInTheDocument();
   });
+});
+
+it('отделяет старые новые заявки от обработанных и считает детей, а не родителей', async () => {
+  fake.db.trials = [
+    { status: 'new', created_at: '2020-01-01T00:00:00Z' },
+    { status: 'new', created_at: new Date().toISOString() },
+    { status: 'contacted', created_at: '2020-01-01T00:00:00Z' },
+  ];
+  fake.rpc.missed_trainings_list = () => [missed('a', null), missed('b', '2027-01-01'),
+    { ...missed('c', null), parents: [{ username: 'test1', name: null }, { username: 'test2', name: null }] }];
+  const signals = await loadSignals();
+  expect(signals[0]).toMatchObject({ count: 2, overdue: 1 });
+  expect(signals[4]).toMatchObject({ count: 2, unreachable: 1 });
+});
+
+it('при сбое детализации сохраняет число заявок и позволяет обновить сводку', async () => {
+  fake.db.trials = [{ id: 't1', status: 'new', created_at: '2020-01-01T00:00:00Z' }];
+  const failure = failNth('trials', 2);
+  try {
+    more();
+    const b = within(await block());
+    const hint = await b.findByText('Срок ожидания неизвестен. Обновите сводку.');
+    expect(hint.closest('button')).toHaveTextContent('1');
+    fireEvent.click(b.getByRole('button', { name: 'Обновить сводку' }));
+    expect(await b.findByText('Ждут первого контакта более суток: 1')).toBeVisible();
+    expect(fake.rpcCalls('attention_debt_summary')).toHaveLength(2);
+  } finally {
+    failure.restore();
+  }
 });

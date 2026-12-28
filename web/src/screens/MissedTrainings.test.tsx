@@ -68,3 +68,28 @@ describe('«Давно не были»', () => {
     expect(await screen.findByText('5 подряд')).toBeInTheDocument();
   });
 });
+
+it('очередь по серии пропусков, группе, имени и доступности контакта', async () => {
+  fake.rpc.missed_trainings_list = () => [row({}), row({ player_id: 'b', full_name: 'Боря', group_name: 'U12', missed: 7, parents: [] }),
+    row({ player_id: 'c', full_name: 'Вера', away_until: '2027-01-10' })];
+  render(<MissedTrainings />);
+  await card('Боря');
+  expect(screen.getAllByRole('article')[0]).toHaveTextContent('Боря');
+  fireEvent.change(screen.getByLabelText('Связь с семьей'), { target: { value: 'missing' } });
+  expect(screen.getAllByRole('article')).toHaveLength(1);
+  expect(screen.getByRole('article')).toHaveTextContent('Боря');
+  fireEvent.change(screen.getByLabelText('Группа'), { target: { value: 'U9-A' } });
+  expect(screen.getByText('Ничего не найдено')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Сбросить отбор' }));
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: ' веРА ' } });
+  expect(screen.getByRole('article')).toHaveTextContent('Вера');
+  expect(screen.queryByRole('link')).toBeNull();
+  expect(fake.rpcCalls('missed_trainings_list')).toHaveLength(1);
+});
+
+it('поврежденный ответ не означает, что все ходят', async () => {
+  fake.rpc.missed_trainings_list = () => [row({ parents: null as never })];
+  render(<MissedTrainings />);
+  expect(await screen.findByRole('button', { name: 'Повторить' })).toBeVisible();
+  expect(screen.queryByText('Все ходят')).toBeNull();
+});
