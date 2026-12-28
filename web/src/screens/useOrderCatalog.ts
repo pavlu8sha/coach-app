@@ -42,5 +42,5 @@ export function useOrderCatalog(includeProductPhotos=false) {
   }, [reload]);
 
   const photos=useEquipmentProductPhotos(includeProductPhotos?kits:null);
-  return { kits, sizes, productPhotos:photos.listState==='ok'?photos.entries:undefined, photoError:photos.listState==='error'||photos.photoState==='error', refreshPhotos:photos.refresh, catalogError, sizesError, sizesLoading, loadError: catalogError || sizesError, refresh: () => setReload(n => n + 1) };
+  return { kits, sizes, productPhotos:photos.entries, photoError:photos.listState==='error'||photos.photoState==='error', refreshPhotos:photos.refresh, catalogError, sizesError, sizesLoading, loadError: catalogError || sizesError, refresh: () => setReload(n => n + 1) };
 }
