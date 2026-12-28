@@ -50,6 +50,45 @@ rows=$(q -c "select count(*) from service_payments where cancels = '$PID'")
 paid=$(q -c "select paid from equipment_orders where id = '$O2'")
 [ "$rows" = 1 ] && [ "$paid" = "0.00" ] && ok "сторно: три одновременных сторно одной оплаты дали одну строку, paid = 0" || bad "сторно: строк $rows, paid $paid"
 
+# Удерживаем первый возврат до подтверждённого ожидания второй сессии.
+refund_race() {
+  local key=$1 expected=$2 second blocked='' first_pid second_pid
+  coproc FIRST { q -X; }
+  first_pid=$FIRST_PID
+  { as; echo "begin; select eq_refund('$O1', 60, null, 'Наличные', 'возврат', '$refund_key');"; } >&"${FIRST[1]}"
+  read -rt 10 -u "${FIRST[0]}" _ # set_config
+  read -rt 10 -u "${FIRST[0]}" result
+  [[ "$result" == 40.00 ]]
+  { as; echo "set statement_timeout='15s'; select eq_refund('$O1', 60, null, 'Наличные', 'возврат', '$key');"; } > "$T/refund.sql"
+  PGAPPNAME="eq_refund_$$" q -X -f "$T/refund.sql" >"$T/refund.out" 2>&1 &
+  second_pid=$!
+  for ((i=0; i<100; ++i)); do
+    blocked=$(q -X -c "select count(*) from pg_stat_activity where application_name='eq_refund_$$' and cardinality(pg_blocking_pids(pid))>0")
+    [[ "$blocked" == 1 ]] && break
+    sleep 0.04
+  done
+  printf 'commit;\n\\q\n' >&"${FIRST[1]}"
+  wait "$first_pid"
+  second=0
+  wait "$second_pid" || second=$?
+  [[ "$blocked" == 1 ]] || bad "не подтверждено ожидание блокировки возврата"
+  if [[ "$expected" == replay ]]; then
+    [[ "$second" == 0 && "$(tail -1 "$T/refund.out")" == 40.00 ]] || bad "повтор возврата не вернул остаток"
+  else
+    [[ "$second" == 3 ]] && grep -q 'refund above paid' "$T/refund.out" || bad "лишний возврат не отклонён по сумме"
+  fi
+  [[ "$(q -c "select count(*) from service_payments where ref_id='$O1' and op='refund'")" == 1 &&
+     "$(q -c "select paid from equipment_orders where id='$O1'")" == 40.00 ]] || bad "возврат списан неверно"
+}
+refund_key=00000000-0000-0000-0000-00000047e031
+refund_race "$refund_key" replay
+# Другой заказ, чтобы обе транзакции снова начинались с достаточной суммы.
+O1=$(mk)
+{ as; echo "select eq_add_payment('$O1',100,null,'Наличные',null);"; } | q >/dev/null
+refund_key=00000000-0000-0000-0000-00000047e032
+refund_race 00000000-0000-0000-0000-00000047e033 excess
+if [[ "$fail" == 0 ]]; then ok "два возврата с одинаковыми и разными ключами"; fi
+
 # 4. Инвариант: paid = сумма журнала по заказам прогона
 bad_n=$(q -c "select count(*) from equipment_orders o where o.club_id = '$CL' and o.paid <> coalesce((select sum(amount) from service_payments where kind = 'equipment' and ref_id = o.id), 0)")
 [ "$bad_n" = 0 ] && ok "инвариант: paid равен сумме журнала у всех заказов прогона" || bad "инвариант: расхождений $bad_n"
