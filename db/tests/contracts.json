@@ -32,7 +32,7 @@
       "roles": [],
       "test": "rls_definer_sql_helpers_951_test.sql"
     },
-    "public.camp_document_is_current(camp_documents)": {
+    "public.camp_document_is_current(public.camp_documents)": {
       "roles": [],
       "test": "rls_definer_sql_helpers_951_test.sql"
     },
@@ -239,7 +239,7 @@
       "roles": [],
       "test": "rls_definer_sql_helpers_951_test.sql"
     },
-    "public.rsvp_log(matches,text,jsonb)": {
+    "public.rsvp_log(public.matches,text,jsonb)": {
       "roles": [],
       "test": "rls_definer_sql_helpers_951_test.sql"
     },

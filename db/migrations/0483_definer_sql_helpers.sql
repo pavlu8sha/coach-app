@@ -29,8 +29,8 @@ begin
     'service_payment_original(text,uuid,uuid)', 'tariff_for(uuid,uuid,date)', 'tp_paid(uuid,uuid)']) x(sig)
   loop
     f := to_regprocedure('public.' || r.sig);
-    -- на неполной базе (без более старой миграции) функции может не быть; строка preflight 0483 тогда остается NOT_APPLIED
-    if f is null then raise notice '0483: пропущена %', r.sig; continue; end if;
+    -- на неполной базе (без более старой миграции) функции может не быть или она еще в прежнем виде на plpgsql: пропускаем, строка preflight 0483 остается NOT_APPLIED
+    if f is null or not exists (select 1 from pg_catalog.pg_proc p join pg_catalog.pg_language l on l.oid = p.prolang where p.oid = f and l.lanname = 'sql') then raise notice '0483: пропущена %', r.sig; continue; end if;
     select p.proacl into acl from pg_catalog.pg_proc p where p.oid = f;
     def := pg_catalog.pg_get_functiondef(f);
     def := pg_catalog.regexp_replace(def, '(?<![\w.''])(' || tabs || ')\M(?!'')', 'public.\1', 'g');
