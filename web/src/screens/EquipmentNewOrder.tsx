@@ -21,7 +21,7 @@ interface SizeRow { id: number; size: string; quantity: number }
 interface JerseyRow { jersey_number: number | null; jersey_team: string | null; jersey_season_start: string | null }
 
 export function NewOrder({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
-  const { kits, sizes, catalogError: loadError, sizesError, sizesLoading, refresh } = useOrderCatalog();
+  const { kits, sizes, catalogError: loadError, sizesError, sizesLoading, refresh, productPhotos, photoError, refreshPhotos } = useOrderCatalog(true);
   const [q, setQ] = useState('');
   const [found, setFound] = useState<{ id: string; full_name: string; groups?: { location: string | null; name?: string | null } | null }[]>([]);
   const [player, setPlayer] = useState<{ id: string; full_name: string; groups?: { name?: string | null } | null } | null>(null);
@@ -111,7 +111,8 @@ export function NewOrder({ onBack, onDone }: { onBack: () => void; onDone: () =>
       {sizesError && <div className="ks-card"><p role="alert">{tr('Не удалось загрузить размеры. Введите размер вручную или повторите.')}</p><button type="button" className="ks-btn secondary" onClick={refresh}>{tr('Повторить')}</button></div>}
       {sizesLoading && <p role="status">{tr('Загрузка…')}</p>}
       {unavailable.length > 0 && <div className="ks-card"><p role="alert">{tr('В каталоге больше нет выбранных вещей: {x}. Уберите их и проверьте состав и сумму заказа.', { x: unavailable.join(', ') })}</p><button type="button" className="ks-btn secondary" onClick={removeUnavailable}>{tr('Убрать недоступные вещи')}</button></div>}
-      <ParentEquipmentCatalog kits={kits.map(k => ({ kit: k.kit, priceText: gel(k.price) }))} sizes={sizes} value="" selected={Object.keys(pick)} onPick={kit => toggle(kit)} label={tr('Что заказываем')} initiallyOpen allowMissingSizes sizesUnknown={sizesLoading || sizesError} />
+      {photoError&&<p className="muted" role="status">{tr('Не удалось загрузить фото товаров.')} <button type="button" className="ks-btn secondary" onClick={refreshPhotos}>{tr('Повторить загрузку фото')}</button></p>}
+      <ParentEquipmentCatalog productPhotos={productPhotos} kits={kits.map(k => ({ kit: k.kit, priceText: gel(k.price) }))} sizes={sizes} value="" selected={Object.keys(pick)} onPick={kit => toggle(kit)} label={tr('Что заказываем')} initiallyOpen allowMissingSizes sizesUnknown={sizesLoading || sizesError} />
       {kits.map(k => {
         const rows = pick[k.kit];
         return (

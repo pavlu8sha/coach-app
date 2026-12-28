@@ -29,6 +29,8 @@ export interface SupabaseState {
   rsvpError: string | null;
   bookingResults: Record<string, Json>;
   bookingError: string | null;
+  // tg-bot, гостевая заявка на сбор (camp_guest_*_by_telegram, 0480): ответы по порядку вызовов; нет ответа — ошибка базы
+  campGuest: unknown[];
   finish: Array<
     { id: string; ok: boolean; err: string | null; give_up: boolean; token: string | null }
   >;
@@ -97,6 +99,7 @@ function freshState(): SupabaseState {
     rsvpError: null,
     bookingResults: {},
     bookingError: null,
+    campGuest: [],
     finish: [],
     renewed: [],
     renewChats: [],
@@ -256,6 +259,10 @@ export function createSupabaseFake() {
     if (/^\/rest\/v1\/rpc\/(booking_options_by_telegram|booking_signup_by_telegram|waitlist_join_by_telegram)$/.test(url.pathname)) {
       if (state.bookingError) return postgrestError(state.bookingError);
       return json(state.bookingResults[url.pathname.split("/").pop()!] ?? { ok: false, code: "error" });
+    }
+
+    if (/^\/rest\/v1\/rpc\/camp_guest_(open|confirm|discard)_by_telegram$/.test(url.pathname)) {
+      return state.campGuest.length ? json(state.campGuest.shift()) : postgrestError("camp guest failed");
     }
 
     if (url.pathname === "/rest/v1/rpc/renew_notifications_v2") {
