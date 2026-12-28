@@ -202,7 +202,7 @@ select is((select count(*)::int from information_schema.tables where table_schem
 -- ===== PAY18. границы объёма =====
 select is((select string_agg(column_name, ',' order by column_name) from information_schema.columns where table_schema = 'public' and table_name = 'service_payments'),
           'amount,cancels,created_at,id,kind,method,note,op,paid_on,player_id,recorded_at,recorded_by,ref_id,request_id', 'PAY18 в service_payments нет новых столбцов');
-select is((select count(*)::int from pg_proc where proname like 'club\_event\_%' and proname ~ '(refund|transfer|reverse|storno|writeoff|write_off)|pay(ment)?_(cancel|edit|update|delete|remove|correct)'), 0, 'PAY18/RF/TR функций возврата, переноса, сторно, списания, отмены и правки платежа мероприятий нет');
+select is((select count(*)::int from pg_proc where proname like 'club\_event\_%' and proname ~ '(refund|transfer|reverse|storno|writeoff|write_off)|pay(ment)?_(cancel|edit|update|delete|remove|correct)' and proname not in ('club_event_record_refund', 'club_event_refund_sources', 'club_event_refund_state')), 0, 'PAY18/TR кроме возвратов 0479 функций возврата, переноса, сторно, списания, отмены и правки платежа мероприятий нет');
 select is((select pg_get_constraintdef(oid) ~ '^CHECK \(\(op = ANY \(ARRAY\[''payment''::text, ''reversal''::text, ''refund''::text, ''opening_balance''::text\]\)\)\)$' from pg_constraint where conname = 'service_payments_op_check'), true, 'PAY18 набор значений op не изменён');
 
 -- ===== PAY19. kind_check =====

@@ -144,6 +144,8 @@ select is(has_consent('00000000-0000-0000-0000-0000000000b1', '00000000-0000-000
 select as_user('00000000-0000-0000-0000-0000000000b1');
 select lives_ok($$select accept_consent('00000000-0000-0000-0000-00000000d001', 'data_processing', '00000000-0000-0000-0000-0000000f0004')$$, 'родитель снова принимает согласие');
 reset role;
+-- Отложенные триггеры 0471 выполняются сейчас: иначе PostgreSQL отказывает из-за ожидающих событий раньше проверяемой защиты.
+set constraints all immediate; set constraints all deferred;
 alter table player_guardians disable trigger user;
 delete from player_guardians where user_id = '00000000-0000-0000-0000-0000000000b1' and player_id = '00000000-0000-0000-0000-00000000d001';
 alter table player_guardians enable trigger user;
