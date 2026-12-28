@@ -5,13 +5,14 @@
 -- таблица или функция без схемы, миграция откажет целиком. Данные не меняются. Повторное применение безопасно.
 do $m$
 declare r record; f regprocedure; def text; acl aclitem[];
+  -- points_start без аргументов нужна прежнему виду points_rules_for (до 0382)
   -- таблицы: после from, join, update и insert into, а также типы в заголовке; функции: только перед скобкой
   tabs constant text := 'camp_documents|camp_participants|camp_payments|club_event_groups|club_event_log|club_events|club_settings|clubs|debt_reminder_recipients|debt_reminders'
     || '|equipment_catalog|equipment_orders|extra_activity|extra_session_groups|extra_session_players|extra_sessions|groups|individual_bookings'
     || '|individual_sessions|match_activity|match_fees|match_payments|match_players|matches|notification_prefs|player_group_history|player_guardians'
     || '|player_status_log|players|points_rule_versions|prices|rules|service_payments|tournament_fees|tournament_payments|tournaments|users';
   funs constant text := 'camp_broadcast_audience|camp_broadcast_targets|champ_guest_scope|current_user_id|debtors|eq_bundle_run|eq_num_norm|extra_cap|extra_eligible'
-    || '|notify_pref_default|parent_access_ok|player_added_day|points_group_at|points_start_of|tbilisi_day';
+    || '|notify_pref_default|parent_access_ok|player_added_day|points_group_at|points_start_of|points_start|tbilisi_day';
 begin
   set local check_function_bodies = on;
   for r in select x.sig from unnest(array[
