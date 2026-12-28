@@ -11,7 +11,7 @@ import { type MyRsvp } from '../lib/matchRsvp';
 import Message, { Failure, Loading } from './Message';
 import RsvpSection from './MatchRsvp';
 import MatchResultRow, { ResultTiles } from '../ui/MatchResultRow';
-import { firstRecordDate, participation, type Part } from '../lib/parentMatches';
+import { participation, type Part } from '../lib/parentMatches';
 import { tr } from '../i18n';
 import { loadPlayerSex, playedWord, type Sex } from '../lib/playerSex';
 import { tbilisiNow } from '../lib/extraSessionPhase';
@@ -212,9 +212,7 @@ export default function Matches() {
       return r?.played ? [`${kids.length > 1 ? kidShort(k.name) + ': ' : ''}${playedWord(k.sex)}${r.goals > 0 ? tr(', голов: {goals}', { goals: r.goals }) : ''}`] : [];
     });
 
-  // первая запись ребенка в матчах: до нее «не играл» не ставим (его еще не было в команде)
-  const firstOn = new Map(kids.map(k => [k.id, firstRecordDate(matches0.filter(m => parts.has(`${m.id}|${k.id}`)).map(m => m.played_on))]));
-  const kidRows = (m: Match) => kids.map(k => { const r = parts.get(`${m.id}|${k.id}`); return { name: kids.length > 1 ? kidShort(k.name) : undefined, status: participation(r, m.played_on, firstOn.get(k.id) ?? null), goals: r?.goals, best: r?.best, rating: r?.rating, sex: k.sex }; });
+  const kidRows = (m: Match) => kids.map(k => { const r = parts.get(`${m.id}|${k.id}`); return { name: kids.length > 1 ? kidShort(k.name) : undefined, status: participation(r), goals: r?.goals, best: r?.best, rating: r?.rating, sex: k.sex }; });
 
   return (
     <main className="page">

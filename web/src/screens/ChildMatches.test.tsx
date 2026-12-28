@@ -54,7 +54,7 @@ describe('экран ребенка «Матчи»: светофор, участ
     expect(await row('Динамо')).toHaveClass('l');
     expect(await row('Динамо')).toHaveTextContent('Не играл');
     expect(await row('Локо')).toHaveClass('d');
-    expect(await row('Локо')).toHaveTextContent('Не играл'); // запись другого ребенка не считается
+    expect(await row('Локо')).not.toHaveTextContent(/Играл|Не играл/); // #940: своей записи нет, запись другого ребенка не считается
     expect(within(await row('Локо')).queryByRole('img', { name: /Оценка/ })).toBeNull();
   });
 });

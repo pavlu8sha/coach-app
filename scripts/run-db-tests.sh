@@ -1532,6 +1532,8 @@ echo "== db/tests/concurrency_pay_mode_return.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_pay_mode_return.sh || fail=1
 echo "== db/tests/concurrency_camp_refund.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_camp_refund.sh || fail=1
+echo "== db/tests/concurrency_fees_1429.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_fees_1429.sh || fail=1
 echo "== db/tests/concurrency_camp_pay_idem.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_camp_pay_idem.sh || fail=1
 echo "== db/tests/concurrency_camp_refund_idem.sh"
@@ -1553,6 +1555,8 @@ echo "== db/tests/eq_freeze_2c_cycle.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/eq_freeze_2c_cycle.sh || fail=1
 echo "== db/tests/concurrency_eq_freeze_late.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_freeze_late.sh || fail=1
+echo "== db/tests/concurrency_visit_payments_1429.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_visit_payments_1429.sh || fail=1
 echo "== db/tests/concurrency_eq_payments.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_payments.sh || fail=1
 echo "== db/tests/concurrency_eq_create_order.sh"
