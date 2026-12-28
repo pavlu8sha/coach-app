@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0482 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0483 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1967,6 +1967,26 @@ with m(migration, applied) as (values
       'public.match_assert_fees(uuid)', 'public.parent_access_ok(uuid,uuid)', 'public.parental_consent_link_check(uuid,uuid)', 'public.pcl_parent_ok(uuid)',
       'public.player_team_of(uuid)', 'public.public_player_card(text)', 'public.rsvp_assert_staff(uuid)', 'public.sdc_check_access(uuid)',
       'public.tl_assert_admin()']) x(sig)
+    join pg_proc p on p.oid = to_regprocedure(x.sig)
+  ), false)),
+  -- 0483 (#951, четвертая пачка): внутренние функции на языке SQL на пустом search_path
+  ('0483_definer_sql_helpers', coalesce((
+    select count(*) = 46 and bool_and(p.prosecdef and p.proconfig = array['search_path=""']
+      and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('authenticated', p.oid, 'execute'))
+    from unnest(array['public.booking_notify_enabled(uuid)', 'public.booking_tg_kind(uuid)', 'public.camp_broadcast_participant_ids(uuid,uuid)',
+      'public.camp_broadcast_player_ids(uuid,uuid)', 'public.camp_broadcast_targets(uuid,text,text)', 'public.camp_broadcast_unreachable(uuid)',
+      'public.camp_broadcast_unreachable_participants(uuid)', 'public.camp_document_is_current(camp_documents)', 'public.camp_notify_enabled(uuid)',
+      'public.camp_tariff_reprice_counts(uuid,numeric,numeric)', 'public.champ_guest_eligible(uuid)', 'public.champ_guest_scope(uuid,boolean)',
+      'public.club_event_isolation_ok()', 'public.club_event_log_add(uuid,text,jsonb,jsonb)', 'public.club_event_snapshot(uuid)',
+      'public.debt_reminder_plan(uuid,date)', 'public.eq_bundle_run(uuid,text,boolean,text)', 'public.eq_bundle_run(uuid,text,boolean,text,uuid)',
+      'public.eq_bundle_setting(uuid,text)', 'public.eq_number_taken(uuid,uuid,text)', 'public.eq_price(uuid,text,date)',
+      'public.event_fee_recalc(uuid,uuid)', 'public.event_player_covered(uuid,uuid)', 'public.extra_eligible(uuid,uuid)',
+      'public.extra_log(uuid,text,jsonb)', 'public.extra_recipients(uuid)', 'public.extra_session_cap(uuid)', 'public.first_wave_has_booking(uuid,text)',
+      'public.ind_price(uuid,date)', 'public.match_fee_recalc(uuid,uuid)', 'public.mp_paid(uuid,uuid)', 'public.notify_direction_enabled(uuid,text)',
+      'public.notify_pref_default(text)', 'public.player_added_day(uuid)', 'public.player_added_month(uuid)', 'public.player_paused_month(uuid,date)',
+      'public.points_group_at(uuid,date)', 'public.points_rules_for(uuid,date)', 'public.rsvp_fee_allowed(text,uuid)',
+      'public.rsvp_log(matches,text,jsonb)', 'public.rule_for(uuid,text,date)', 'public.sdc_notify_enabled(uuid)', 'public.sdc_recipients(uuid,date)',
+      'public.service_payment_original(text,uuid,uuid)', 'public.tariff_for(uuid,uuid,date)', 'public.tp_paid(uuid,uuid)']) x(sig)
     join pg_proc p on p.oid = to_regprocedure(x.sig)
   ), false)),
   -- 0480: гостевая веб-заявка на сбор (#1223)
