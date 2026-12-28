@@ -92,5 +92,13 @@
       "test": "rls_definer_access_checks_951_test.sql"
     }
   },
-  "exceptions": []
+  "exceptions": [
+    {
+      "id": "public.public_player_card(text)",
+      "rule": "public-execute",
+      "sha256": "5dcfab4e18ad91a0a943b5e787c090dd067481edfe64661713e6f245fcc46899",
+      "issue": "#951",
+      "reason": "Публичная карточка открывается гостю по случайному токену с 0273 (решение владельца). 0482 не меняет ни права, ни ответ, только путь поиска. Отдаются только включенные родителем поля своего токена и только при действующем согласии. Проверка: rls_definer_access_checks_951_test.sql, rls_player_card_link_test.sql. Срок: пока существует публичная карточка."
+    }
+  ]
 }

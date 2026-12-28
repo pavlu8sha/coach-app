@@ -132,7 +132,7 @@ select set_config('role', 'authenticated', true), set_config('request.jwt.claims
 select is(public.consent_current_version('data_processing')::text, '00000000-0000-0000-0482-000000000071', '[public.consent_current_version(text)] direct');
 select set_config('request.jwt.claims', json_build_object('sub', pg_temp.u(12), 'role', 'authenticated')::text, true);
 select is(public.consent_current_version('data_processing')::text, '00000000-0000-0000-0482-000000000071', '[public.consent_current_version(text)] cross-club'); -- версии общие, данных клуба в ответе нет
-select is(public.consent_current_version('нет такого'), null, '[public.consent_current_version(text)] legacy: неизвестный вид');
+select is(public.consent_current_version('нет такого'), null, '[public.consent_current_version(text)] legacy');
 reset role;
 select set_config('request.jwt.claims', '{}', true);
 set local session_replication_role = replica;
@@ -141,7 +141,7 @@ set local session_replication_role = origin;
 
 -- П5: публичная карточка: гость получает только данные своего токена
 set local role anon;
-select is(public.public_player_card('token-0482-alpha-alpha-alpha'), null, '[public.public_player_card(text)] legacy: без действующего согласия карточки нет');
+select is(public.public_player_card('token-0482-alpha-alpha-alpha'), null, '[public.public_player_card(text)] legacy');
 reset role;
 delete from consent_test_parents where parent_user_id = pg_temp.u(3);
 set local role anon;
