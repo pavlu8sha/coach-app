@@ -1,28 +1,104 @@
 {
   "contracts": {
-    "public.trial_events": {
-      "test": "rls_leads_history_test.sql"
+    "public.camp_assert_admin()": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
     },
-    "public.trial_history(uuid)": {
+    "public.camp_documents_can_read(uuid)": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.camp_is_confirmed(uuid,uuid)": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.camp_participant_mine(uuid)": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.club_event_assert_admin()": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.consent_current_version(text)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_leads_history_test.sql"
+      "test": "rls_definer_access_checks_951_test.sql",
+      "legacy": true
     },
-    "public.trial_move(uuid,integer,text,jsonb)": {
+    "public.consent_new_model_for(uuid,uuid)": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.eq_assert_admin()": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.event_assert_admin()": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.event_assert_staff()": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.has_consent(uuid,uuid,text)": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.ind_assert_admin()": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.match_assert_fees(uuid)": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.parent_access_ok(uuid,uuid)": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.parental_consent_link_check(uuid,uuid)": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.pcl_parent_ok(uuid)": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.player_team_of(uuid)": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.public_player_card(text)": {
       "roles": [
+        "anon",
         "authenticated"
       ],
-      "test": "rls_leads_history_test.sql",
-      "concurrency": "concurrency_leads_history.sh"
+      "test": "rls_definer_access_checks_951_test.sql",
+      "legacy": true
     },
-    "public.lead_set_status(uuid,text,text)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_leads_history_test.sql",
-      "concurrency": "concurrency_leads_history.sh"
+    "public.rsvp_assert_staff(uuid)": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.sdc_check_access(uuid)": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.tl_assert_admin()": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
     }
   },
-  "exceptions": []
+  "exceptions": [
+    {
+      "id": "public.public_player_card(text)",
+      "rule": "public-execute",
+      "sha256": "27adc7f1e05e53da3795e1832b86f0914a48e7264dbb596bcaa06b74ad241a23",
+      "issue": "#951",
+      "reason": "Публичная карточка открывается гостю по случайному токену с 0273 (решение владельца). 0482 не меняет ни права, ни ответ, только путь поиска. Отдаются только включенные родителем поля своего токена и только при действующем согласии. Проверка: rls_definer_access_checks_951_test.sql, rls_player_card_link_test.sql. Срок: пока существует публичная карточка."
+    }
+  ]
 }

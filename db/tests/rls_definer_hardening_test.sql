@@ -352,7 +352,9 @@ select is(
         -- 0347 (#1234): долг мероприятия без отмененных записей
         'club_event_get', 'club_event_participants_list', 'club_event_pay', 'service_payments_event_guard',
         -- 0479 (#1228): возврат за мероприятие
-        'club_event_refund_sources', 'club_event_record_refund', 'club_event_refund_state', 'service_payments_event_refund_guard', 'club_event_participant_set_price')
+        'club_event_refund_sources', 'club_event_record_refund', 'club_event_refund_state', 'service_payments_event_refund_guard', 'club_event_participant_set_price',
+        -- 0482 (#951): проверки доступа и публичная карточка
+        'camp_assert_admin', 'camp_documents_can_read', 'camp_is_confirmed', 'camp_participant_mine', 'club_event_assert_admin', 'consent_current_version', 'consent_new_model_for', 'eq_assert_admin', 'event_assert_admin', 'event_assert_staff', 'has_consent', 'ind_assert_admin', 'match_assert_fees', 'parent_access_ok', 'parental_consent_link_check', 'pcl_parent_ok', 'player_team_of', 'public_player_card', 'rsvp_assert_staff', 'sdc_check_access', 'tl_assert_admin')
       and not (p.prosecdef and p.proconfig = array['search_path=""'])),
   '', 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272, 0275, 0277, 0284, 0287, 0289, 0312, 0334, 0336) объявлены SECURITY DEFINER с search_path = пусто');
 select is(
@@ -371,8 +373,10 @@ select is(
         -- 0347 (#1234): долг мероприятия без отмененных записей
         'club_event_get', 'club_event_participants_list', 'club_event_pay', 'service_payments_event_guard',
         -- 0479 (#1228): возврат за мероприятие
-        'club_event_refund_sources', 'club_event_record_refund', 'club_event_refund_state', 'service_payments_event_refund_guard', 'club_event_participant_set_price')),
-  140, 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272, 0275, 0277, 0284, 0287, 0289, 0312, 0323, 0325, 0326, 0334, 0336) на месте');
+        'club_event_refund_sources', 'club_event_record_refund', 'club_event_refund_state', 'service_payments_event_refund_guard', 'club_event_participant_set_price',
+        -- 0482 (#951): проверки доступа и публичная карточка
+        'camp_assert_admin', 'camp_documents_can_read', 'camp_is_confirmed', 'camp_participant_mine', 'club_event_assert_admin', 'consent_current_version', 'consent_new_model_for', 'eq_assert_admin', 'event_assert_admin', 'event_assert_staff', 'has_consent', 'ind_assert_admin', 'match_assert_fees', 'parent_access_ok', 'parental_consent_link_check', 'pcl_parent_ok', 'player_team_of', 'public_player_card', 'rsvp_assert_staff', 'sdc_check_access', 'tl_assert_admin')),
+  161, 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272, 0275, 0277, 0284, 0287, 0289, 0312, 0323, 0325, 0326, 0334, 0336) на месте');
 
 -- Синтетическая функция не читает данные и исчезает при откате теста.
 create function public.service_waive_state(text) returns jsonb
