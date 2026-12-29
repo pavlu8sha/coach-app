@@ -133,12 +133,12 @@ test('дамп: в каталоге копий только файлы age, от
   const all = listFiles(dir);
   const files = all.filter(f => !f.startsWith('weekly' + path.sep) && !f.startsWith('weekly/'));
   const weekly = all.filter(f => !files.includes(f));
-  const size = canonical ? 4 : 3;
+  const size = canonical ? 5 : 4;
   assert.equal(files.length, size, all.join(','));
   assert.ok(weekly.length === 0 || weekly.length === size, 'weekly: ' + weekly.join(','));
   if (new Date().getDay() === 0) assert.equal(weekly.length, size, 'воскресенье: весь комплект должен дублироваться в weekly/');
   for (const f of all) {
-    assert.match(f, /\.(dump|manifest|waiver0351|ownergrants0240)\.age$/);
+    assert.match(f, /\.(dump|manifest|waiver0351|ownergrants0240|private)\.age$/);
     assert.equal(fs.readFileSync(path.join(dir, f)).subarray(0, 21).toString(), 'age-encryption.org/v1');
   }
   assert.deepEqual(r.tmpLeft, [], 'временная папка с открытым дампом удалена');
@@ -847,4 +847,140 @@ test('0324: soft disabled archive retains immutable history but cannot resume ol
   assert.match(diaryState(DIARY),/^PRESENT\|/);
   assert.equal(psql(DIARY,"select count(*) from public.notifications where kind='camp_diary' and state='pending'"),'0');
   assert.equal(psql(DIARY,"select count(*) from diary.publications"),'2');
+});
+
+test('#716: копия с ролями Supabase и схемой cron от расширения проходит на сервере без них', { skip }, () => {
+  const db = `kickstart_it_supa_${rnd}`;
+  const roles = ['supabase_admin', 'supabase_auth_admin', 'supabase_storage_admin', 'dashboard_user'];
+  const mine = roles.filter(r => psql('postgres', `select count(*) from pg_roles where rolname='${r}'`) === '0');
+  // Роли общие на весь сервер: удаляются только те, которых до теста не было.
+  const dropMine = () => mine.forEach(r => psql('postgres', `drop role if exists ${r}`));
+  let live = false;
+  try {
+    mine.forEach(r => psql('postgres', `create role ${r} nologin`));
+    psql('postgres', `create database ${db} template ${SRC}`);
+    live = true;
+    // pg_cron на стенде нет. Схема cron, принадлежащая расширению, в дамп не входит, а права по умолчанию в ней входят: как в Supabase.
+    psql(db, `
+      create schema cron;
+      alter extension plpgsql add schema cron;
+      alter default privileges for role supabase_admin in schema cron grant all on tables to service_role;
+      alter default privileges for role supabase_auth_admin in schema auth grant all on tables to dashboard_user;
+      create table auth.witness_716(id int); insert into auth.witness_716 values (1),(2);
+      grant all on schema auth to supabase_auth_admin, dashboard_user;
+      grant select on auth.witness_716 to supabase_storage_admin;`);
+    const f = freshDump('supabase-roles', db);
+    psql('postgres', `drop database ${db}`);
+    live = false;
+    dropMine();
+    const r = restore(f, { KEEP_RESTORE_DB: '1' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /ПРОЙДЕНО/);
+    const [left] = ownLeftovers();
+    try { assert.equal(psql(left, 'select count(*) from auth.witness_716'), '2'); }
+    finally { psql('postgres', `drop database "${left}"`); }
+    assert.equal(psql('postgres', `select count(*) from pg_roles where rolname = any('{${roles}}') and rolcanlogin`), '0');
+  } finally {
+    if (live) psql('postgres', `drop database if exists ${db}`);
+    ownLeftovers().forEach(d => psql('postgres', `drop database "${d}"`));
+    dropMine();
+  }
+});
+
+test('#716: схема cron внутри архива восстанавливается без конфликта', { skip }, () => {
+  psql(SRC, 'create schema cron; create table cron.witness(id int)');
+  try {
+    const r = restore(freshDump('cron-inside'));
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+  } finally { psql(SRC, 'drop schema cron cascade'); }
+});
+
+test('#716: monthly пишет в свою папку, удаляет только свои комплекты старше 12 месяцев', { skip }, () => {
+  const dir = path.join(tmp, 'monthly');
+  const old = (sub, days) => {
+    fs.mkdirSync(path.join(dir, sub), { recursive: true });
+    for (const p of ['dump', 'manifest', 'waiver0351', 'ownergrants0240', 'private']) {
+      const f = path.join(dir, sub, `kickstart-old${days}.${p}.age`);
+      fs.writeFileSync(f, 'x');
+      const t = Date.now() / 1000 - days * 86400;
+      fs.utimesSync(f, t, t);
+    }
+  };
+  old('monthly', 400); old('monthly', 340); old('daily', 400); old('premigration', 400);
+  const r = dump(dir, { BACKUP_KIND: 'monthly' });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const files = listFiles(dir);
+  assert.equal(files.filter(f => f.startsWith('monthly') && f.includes('old400')).length, 0, files.join(','));
+  assert.equal(files.filter(f => f.startsWith('monthly') && f.includes('old340')).length, 5);
+  assert.equal(files.filter(f => f.startsWith('daily')).length, 5);
+  assert.equal(files.filter(f => f.startsWith('premigration')).length, 5);
+  assert.equal(files.filter(f => f.startsWith('weekly')).length, 0);
+  assert.equal(files.filter(f => /^monthly.kickstart-\d{4}-/.test(f)).length, canonical ? 5 : 4);
+});
+
+// ---- Условия 14–17: зарплаты, расходы и касса в копии на компьютере владельца ----
+test('условие 14–15, 17: закрытые таблицы восстанавливаются полностью, в прочие части не попадают', { skip }, () => {
+  psql(SRC, `create table owner_private.finance_probe(id int primary key, camp uuid references public.camps(id), v text);
+    insert into owner_private.finance_probe values (1, null, 'SECRET_SALARY'), (2, null, 'x')`);
+  try {
+    const f = freshDump('private-ok');
+    const main = clearCopy(f);
+    try {
+      const toc = spawnSync('pg_restore', ['-l', main], { encoding: 'utf8' }).stdout;
+      assert.doesNotMatch(toc, /finance_probe|salary_accruals|TABLE DATA owner_private/);
+    } finally { fs.rmSync(main); }
+    const m = clearCopy(part(f, 'manifest'));
+    const text = fs.readFileSync(m, 'utf8');
+    fs.rmSync(m);
+    assert.match(text, /^# private: present$/m);
+    assert.match(text, /^# private_row: owner_private\.finance_probe\|2\|[0-9a-f]{64}$/m);
+    assert.match(text, /^# private_row: owner_private\.salary_accruals\|/m);
+    assert.doesNotMatch(text, /SECRET_SALARY/);
+    const r = restore(f, { KEEP_RESTORE_DB: 'full' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /ok - закрытые таблицы \(зарплаты, расходы, касса\) совпадают: \d+/);
+    assert.doesNotMatch(r.stdout + r.stderr, /SECRET_SALARY/);
+    const left = ownLeftovers();
+    assert.equal(left.length, 1, left.join(','));
+    try {
+      assert.equal(psql(left[0], 'select v from owner_private.finance_probe where id=1'), 'SECRET_SALARY');
+      const n = "select count(*) from pg_class where relnamespace='owner_private'::regnamespace and relkind='r'";
+      assert.equal(psql(left[0], n), psql(SRC, n));
+      const fn = "select count(*)||'|'||md5(string_agg(proname||md5(prosrc)||coalesce(proacl::text,''),',' order by oid::regprocedure::text collate \"C\")) from pg_proc where pronamespace='owner_private'::regnamespace";
+      assert.equal(psql(left[0], fn), psql(SRC, fn));
+      const trg = "select count(*) from pg_trigger t join pg_class c on c.oid=t.tgrelid where not t.tgisinternal and c.relnamespace in ('public'::regnamespace,'owner_private'::regnamespace)";
+      assert.equal(psql(left[0], trg), psql(SRC, trg));
+      for (const role of ['anon', 'authenticated', 'service_role']) assert.equal(psql(left[0], `select has_schema_privilege('${role}','owner_private','usage')`), 'f');
+    } finally { psql('postgres', `drop database "${left[0]}"`); }
+    bystandersIntact();
+  } finally { psql(SRC, 'drop table owner_private.finance_probe'); }
+});
+
+test('условие 15: нет файла, повреждён, другая сумма, пропущенная таблица, стёртая запись: отказ', { skip }, () => {
+  const good = freshDump('private-bad');
+  const bad = { missing: /нет зашифрованных закрытых таблиц/, corrupt: /повреждён|не расшифровывается/, hash: /закрытые таблицы не совпали/, row: /закрытые таблицы не совпали/, undeclared: /в manifest нет записи/ };
+  for (const [kind, message] of Object.entries(bad)) {
+    const dir = path.join(tmp, `private-bad-${kind}`);
+    fs.cpSync(path.dirname(good), dir, { recursive: true });
+    const f = path.join(dir, path.basename(good));
+    if (kind === 'missing') fs.rmSync(part(f, 'private'));
+    if (kind === 'corrupt') fs.writeFileSync(part(f, 'private'), 'synthetic corrupt archive');
+    if (kind === 'hash') replaceManifest(f, t => t.replace(/^(# private_row: owner_private\.grants\|\d+\|)[0-9a-f]{64}$/m, `$1${'0'.repeat(64)}`));
+    if (kind === 'row') replaceManifest(f, t => t.replace(/^# private_row: owner_private\.expenses\|.*\n/m, ''));
+    if (kind === 'undeclared') replaceManifest(f, t => t.replace(/^# private.*\n/gm, ''));
+    const r = restore(f, { KEEP_RESTORE_DB: 'full' });
+    assert.equal(r.status, 1, kind + r.stdout + r.stderr);
+    assert.match(r.stderr, message, kind);
+    assert.doesNotMatch(r.stdout, /ПРОЙДЕНО/);
+    assert.deepEqual(ownLeftovers(), [], kind);
+  }
+});
+
+test('условие 16: копия без закрытых таблиц проверяется и прямо говорит, что финансов в ней нет', { skip }, () => {
+  const f = freshDump('private-legacy');
+  fs.rmSync(part(f, 'private'));
+  replaceManifest(f, t => t.replace(/^# private.*\n/gm, ''));
+  const r = restore(f);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /зарплат, расходов и кассы в этой копии нет/);
 });
