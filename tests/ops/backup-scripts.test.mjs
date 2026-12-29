@@ -99,7 +99,10 @@ test('проверка восстановления не удаляет чужи
   assert.doesNotMatch(restore, /drop database if exists/);
   assert.doesNotMatch(restore, /^DB=kickstart_restore_check$/m);
   assert.match(restore, /DB="kickstart_restore_check_\$run_id"/);
-  assert.match(restore, /\[ "\$created" = 1 \] \|\| return 0/);
+  // обе базы (обычная и полная) удаляются, только если их создал этот запуск
+  assert.match(restore, /if \[ "\$created" = 1 \]; then\n[^\n]*\n\s+else drop_own_db "\$DB"; fi/);
+  assert.match(restore, /if \[ "\$full_created" = 1 \]; then\n[^\n]*\n\s+else drop_own_db "\$FULLDB"; fi/);
+  assert.equal([...restore.matchAll(/drop_own_db "/g)].length, 2);
   assert.match(restore, /comment on database/);
   assert.match(restore, /if \[ "\$c" = "\$MARK" \]/);
   // create database без if not exists: занятое имя — ошибка, а не повторное использование
@@ -200,7 +203,8 @@ test('закрытый снимок 0351 использует строго тр�
   assert.deepEqual(privateTables(commands.owner_dump), ['grants']);
   assert.deepEqual(privateTables(commands.plain), []);
   for (const command of Object.values(commands)) assert.equal([...command.matchAll(/--snapshot="\$snapshot"/g)].length,1);
-  assert.equal([...dump.matchAll(/--snapshot="\$snapshot"/g)].length, 3);
+  // четвёртый архив: закрытые схемы целиком (условие 14), из того же снимка
+  assert.equal([...dump.matchAll(/--snapshot="\$snapshot"/g)].length, 4);
   assert.match(dump, /begin isolation level repeatable read read only/);
   assert.match(dump, /waiver0351_sha256/);
   assert.match(restore, /waiver_main_markers/);
@@ -233,4 +237,53 @@ test('0324 diary archive is conditional and shares the existing encrypted snapsh
   assert.match(restore, /"\$diary_restored" = "\$diary_expected"/);
   assert.ok(restore.indexOf('owner_restored=') < restore.indexOf('diary_restored='));
   assert.doesNotMatch(dump, /-n owner_private|--schema=owner_private/);
+});
+
+// ---- #716: Supabase Pro и ежемесячная копия вне Supabase (условия 11–13) ----
+const guide = read('docs/BACKUP_SETUP_GUIDE.md');
+
+test('ежемесячная копия: своя папка, 12 месяцев, ротация только в monthly (условие 12)', () => {
+  assert.match(dump, /KEEP_MONTHLY:-12/);
+  assert.match(dump, /daily\|premigration\|monthly\) ;;/);
+  assert.match(dump, /if \[ "\$BACKUP_KIND" = monthly \]; then\n\s+rotate "\$dest_dir" \$\(\(KEEP_MONTHLY \* 31\)\)/);
+});
+
+test('BACKUP.md и инструкция описывают Pro и одно расписание (условие 13)', () => {
+  for (const [name, text] of [['BACKUP.md', docs], ['BACKUP_SETUP_GUIDE.md', guide]]) {
+    assert.match(text, /Supabase Pro/, name);
+    assert.match(text, /7 дней/, name);
+    assert.match(text, /раз в 4 недели, в воскресенье в 21:30/, name);
+    assert.match(text, /BACKUP_KIND=monthly/, name);
+    assert.doesNotMatch(text, /03:30|копий сейчас нет|до 1 декабря/, name);
+  }
+  assert.match(guide, /-Weekly -WeeksInterval 4 -DaysOfWeek Sunday -At 9:30PM/);
+  assert.match(docs, /Задания `pg_cron`/);
+});
+
+test('план восстановления настроек: все функции и секреты, без значений (условие 13)', () => {
+  const plan = read('docs/RESTORE_CONFIG_PLAN.md');
+  const dir = path.join(ROOT, 'supabase/functions');
+  const fns = fs.readdirSync(dir, { withFileTypes: true }).filter(d => d.isDirectory() && !d.name.startsWith('_')).map(d => d.name);
+  assert.ok(fns.length >= 6);
+  for (const f of fns) assert.ok(plan.includes(`\`${f}\``), `нет функции ${f}`);
+  const files = fns.flatMap(f => fs.readdirSync(path.join(dir, f), { recursive: true }).map(x => path.join(dir, f, x))).filter(f => /\.(ts|js)$/.test(f));
+  const secrets = new Set(files.flatMap(f => [...fs.readFileSync(f, 'utf8').matchAll(/Deno\.env\.get\(['"]([A-Z_]+)/g)].map(m => m[1])));
+  for (const s of secrets) assert.ok(plan.includes(`\`${s}\``), `нет переменной ${s}`);
+  assert.doesNotMatch(plan, /\d{8,}:[A-Za-z0-9_-]{30,}|eyJ[A-Za-z0-9_-]{20,}|sb_secret_[A-Za-z0-9]{8,}|postgres(ql)?:\/\/[^\s<]+:[^\s<]+@/);
+});
+
+test('проверка восстановления создаёт служебные роли Supabase без входа (условие 11)', () => {
+  // Роли общие на сервер, и после первой проверки они уже есть: отсутствие строки здесь ловит статический тест.
+  for (const r of ['supabase_admin', 'supabase_auth_admin', 'supabase_storage_admin', 'dashboard_user']) {
+    assert.ok(restore.includes(`if not exists (select 1 from pg_roles where rolname = '${r}') then create role ${r} nologin; end if;`), r);
+  }
+});
+
+test('закрытые таблицы: отдельный файл, те же снимок и ротация (условия 14, 17)', () => {
+  assert.match(dump, /parts=\([^)]*private\.age/);
+  assert.match(dump, /"\$snap_base\.private\.age"/);
+  assert.match(dump, /--snapshot="\$snapshot"[^\n]*\\\n\s+"\$\{private_args\[@\]\}" -f "\$private_dump"/);
+  assert.match(docs, /\*\.private\.age/);
+  const body = read('db/ops/backup-private-state.sql').split('\n').filter(l => !l.trim().startsWith('--')).join('\n').toLowerCase();
+  assert.doesNotMatch(body, /\b(insert|update|delete|create|drop|alter|grant|revoke|truncate|commit)\b/);
 });
