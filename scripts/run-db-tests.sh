@@ -85,7 +85,7 @@ $PSQL -q -d postgres -c "drop database if exists $db429"
 # Пакет второго клуба (#1236: 0359-0363, 0367, 0368, 0376-0384, 0387) пересоздаёт функции многих старых миграций.
 # Откат идёт от новых миграций к старым, поэтому откат старой миграции проверяется на базе без этого пакета;
 # откаты самого пакета проверяются ниже своими блоками.
-club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421|0423|0429|0425|0431|0432|0426|0439|0440|0446|0447|0450|0451|0452|0454|0455|0457|0461|0462|0463|0470|0479)_ ]]; }
+club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421|0423|0429|0425|0431|0432|0426|0439|0440|0446|0447|0450|0451|0452|0454|0455|0457|0461|0462|0463|0470|0479|0483)_ ]]; }
 preflight_partial() {  # $1 метка, $2 шаблон пропускаемых файлов (egrep), остальные аргументы: ожидаемые NOT_APPLIED строки
   local label=$1 skip=$2; shift 2
   local pdb="${DB}_pre"
@@ -606,6 +606,10 @@ preflight_partial "без 0467" '0467_order_branch_snapshot' 0467_order_branch_s
 preflight_partial "без 0468" '0468_training_branch_snapshot' 0468_training_branch_snapshot
 # 0469 (#1308, снимок филиала у взноса за турнир): без нее строка NOT_APPLIED, preflight не падает.
 preflight_partial "без 0469" '0469_tournament_fee_branch_snapshot' 0469_tournament_fee_branch_snapshot
+# 0483 (#951, внутренние функции на языке SQL): без нее строка NOT_APPLIED, preflight не падает.
+preflight_partial "без 0483" '0483_definer_sql_helpers' 0483_definer_sql_helpers
+# 0482 (#951, проверки доступа на пустом search_path): без нее строка NOT_APPLIED, preflight не падает.
+preflight_partial "без 0482" '0482_definer_access_checks' 0482_definer_access_checks
 # 0477 (#1008, участие группы в матчах): без нее строка NOT_APPLIED, preflight не падает.
 preflight_partial "без 0477" '0477_group_plays_matches' 0477_group_plays_matches
 # 0474 (#1019, две тренировки в день в календаре), 0475 (#1020, перенос у ребенка) и 0476 (#915, перенос тренировки в журнале): без них строки NOT_APPLIED.
@@ -1745,6 +1749,39 @@ echo "== rollback 0359 (db/ops/rollback-0359-club-profile.sql)"
 st359() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0359_club_profile" {print $3}'; }
 st360() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0360_club_profile_short_logo" {print $3}'; }
 st362() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0362_club_invite_login" {print $3}'; }
+# Откат 0483 (#951, внутренние функции на языке SQL): прежний search_path, строка NOT_APPLIED, остальные строки прежние; повторное применение дважды дает APPLIED и тест проходит.
+# Затем 0483 снимается перед 0482 и остальными откатами.
+echo "== rollback 0483 (db/ops/rollback-0483-definer-sql-helpers.sql)"
+st483() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0483_definer_sql_helpers" {print $3}'; }
+rest483() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | grep -v '^0483_' | md5sum; }
+out483=; ref483=$(rest483)
+if [ "$(st483)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0483-definer-sql-helpers.sql >/dev/null 2>&1 \
+   && [ "$(st483)" = NOT_APPLIED ] && [ "$(rest483)" = "$ref483" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0483_definer_sql_helpers.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0483_definer_sql_helpers.sql >/dev/null 2>&1 \
+   && [ "$(st483)" = APPLIED ] && [ "$(rest483)" = "$ref483" ] \
+   && out483=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_definer_sql_helpers_951_test.sql 2>&1) \
+   && ! printf '%s\n' "$out483" | grep '^not ok' >/dev/null && printf '%s\n' "$out483" | grep '^ok' >/dev/null; then
+  echo "ok - rollback 0483 вернул прежний search_path, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
+else echo "${out483:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0483 не отработал ($(st483))"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0483-definer-sql-helpers.sql >/dev/null 2>&1 || { echo "not ok - rollback 0483 перед остальными"; fail=1; }
+# Откат 0482 (#951, проверки доступа): прежний search_path, строка NOT_APPLIED, 0367 и 0173 на месте; повторное применение дважды дает APPLIED и тест проходит.
+# Затем 0482 снимается перед остальными откатами.
+echo "== rollback 0482 (db/ops/rollback-0482-definer-access-checks.sql)"
+st482() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
+out482=
+if [ "$(st482 0482_definer_access_checks)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0482-definer-access-checks.sql >/dev/null 2>&1 \
+   && [ "$(st482 0482_definer_access_checks)" = NOT_APPLIED ] && [ "$(st482 0367_club_isolation_matches)" = APPLIED ] && [ "$(st482 0173_consent_access)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0482_definer_access_checks.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0482_definer_access_checks.sql >/dev/null 2>&1 \
+   && [ "$(st482 0482_definer_access_checks)" = APPLIED ] && [ "$(st482 0367_club_isolation_matches)" = APPLIED ] \
+   && out482=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_definer_access_checks_951_test.sql 2>&1) \
+   && ! printf '%s\n' "$out482" | grep '^not ok' >/dev/null && printf '%s\n' "$out482" | grep '^ok' >/dev/null; then
+  echo "ok - rollback 0482 вернул прежний search_path, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
+else echo "${out482:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0482 не отработал ($(st482 0482_definer_access_checks))"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0482-definer-access-checks.sql >/dev/null 2>&1 || { echo "not ok - rollback 0482 перед остальными"; fail=1; }
 # 0479 (#1228) правит функции из 0349, 0406, 0210 и 0442 и снимается первой, перед их откатами. Сам откат проверен в migration_0479_club_event_refunds.sh.
 $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0479-club-event-refunds.sql >/dev/null 2>&1 || { echo "not ok - rollback 0479 перед остальными"; fail=1; }
 # Откат 0471 (#699, ручной контакт родителя): с сохраненным контактом отказывает и ничего не меняет; пустой снимается, 0173 и 0218 остаются APPLIED;

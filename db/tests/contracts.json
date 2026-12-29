@@ -1,28 +1,288 @@
 {
   "contracts": {
-    "public.trial_events": {
-      "test": "rls_leads_history_test.sql"
+    "public.booking_notify_enabled(uuid)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
     },
-    "public.trial_history(uuid)": {
+    "public.booking_tg_kind(uuid)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.camp_assert_admin()": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.camp_broadcast_participant_ids(uuid,uuid)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.camp_broadcast_player_ids(uuid,uuid)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.camp_broadcast_targets(uuid,text,text)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.camp_broadcast_unreachable(uuid)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.camp_broadcast_unreachable_participants(uuid)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.camp_document_is_current(public.camp_documents)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.camp_documents_can_read(uuid)": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.camp_is_confirmed(uuid,uuid)": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.camp_notify_enabled(uuid)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.camp_participant_mine(uuid)": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.camp_tariff_reprice_counts(uuid,numeric,numeric)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.champ_guest_eligible(uuid)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.champ_guest_scope(uuid,boolean)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.club_event_assert_admin()": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.club_event_isolation_ok()": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.club_event_log_add(uuid,text,jsonb,jsonb)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.club_event_snapshot(uuid)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.consent_current_version(text)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_leads_history_test.sql"
+      "test": "rls_definer_access_checks_951_test.sql",
+      "legacy": true
     },
-    "public.trial_move(uuid,integer,text,jsonb)": {
+    "public.consent_new_model_for(uuid,uuid)": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.debt_reminder_plan(uuid,date)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.eq_assert_admin()": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.eq_bundle_run(uuid,text,boolean,text)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.eq_bundle_run(uuid,text,boolean,text,uuid)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.eq_bundle_setting(uuid,text)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.eq_number_taken(uuid,uuid,text)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.eq_price(uuid,text,date)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.event_assert_admin()": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.event_assert_staff()": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.event_fee_recalc(uuid,uuid)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.event_player_covered(uuid,uuid)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.extra_eligible(uuid,uuid)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.extra_log(uuid,text,jsonb)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.extra_recipients(uuid)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.extra_session_cap(uuid)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.first_wave_has_booking(uuid,text)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.has_consent(uuid,uuid,text)": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.ind_assert_admin()": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.ind_price(uuid,date)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.match_assert_fees(uuid)": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.match_fee_recalc(uuid,uuid)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.mp_paid(uuid,uuid)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.notify_direction_enabled(uuid,text)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.notify_pref_default(text)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.parent_access_ok(uuid,uuid)": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.parental_consent_link_check(uuid,uuid)": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.pcl_parent_ok(uuid)": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.player_added_day(uuid)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.player_added_month(uuid)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.player_paused_month(uuid,date)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.player_team_of(uuid)": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.points_group_at(uuid,date)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.points_rules_for(uuid,date)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.public_player_card(text)": {
       "roles": [
+        "anon",
         "authenticated"
       ],
-      "test": "rls_leads_history_test.sql",
-      "concurrency": "concurrency_leads_history.sh"
+      "test": "rls_definer_access_checks_951_test.sql",
+      "legacy": true
     },
-    "public.lead_set_status(uuid,text,text)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_leads_history_test.sql",
-      "concurrency": "concurrency_leads_history.sh"
+    "public.rsvp_assert_staff(uuid)": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.rsvp_fee_allowed(text,uuid)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.rsvp_log(public.matches,text,jsonb)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.rule_for(uuid,text,date)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.sdc_check_access(uuid)": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.sdc_notify_enabled(uuid)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.sdc_recipients(uuid,date)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.service_payment_original(text,uuid,uuid)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.tariff_for(uuid,uuid,date)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
+    },
+    "public.tl_assert_admin()": {
+      "roles": [],
+      "test": "rls_definer_access_checks_951_test.sql"
+    },
+    "public.tp_paid(uuid,uuid)": {
+      "roles": [],
+      "test": "rls_definer_sql_helpers_951_test.sql"
     }
   },
-  "exceptions": []
+  "exceptions": [
+    {
+      "id": "public.public_player_card(text)",
+      "rule": "public-execute",
+      "sha256": "27adc7f1e05e53da3795e1832b86f0914a48e7264dbb596bcaa06b74ad241a23",
+      "issue": "#951",
+      "reason": "Публичная карточка открывается гостю по случайному токену с 0273 (решение владельца). 0482 не меняет ни права, ни ответ, только путь поиска. Отдаются только включенные родителем поля своего токена и только при действующем согласии. Проверка: rls_definer_access_checks_951_test.sql, rls_player_card_link_test.sql. Срок: пока существует публичная карточка."
+    }
+  ]
 }

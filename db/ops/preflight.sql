@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0481 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0483 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1405,7 +1405,7 @@ with m(migration, applied) as (values
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_assert_club(uuid)')
       and p.prosecdef and p.proconfig = array['search_path=""'] and not has_function_privilege('anon', p.oid, 'execute'))
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_assert_fees(uuid)')
-      and p.prosrc like '%match_assert_club%' and p.proconfig = array['search_path=public, pg_temp'])
+      and p.prosrc like '%match_assert_club%' and p.proconfig in (array['search_path=public, pg_temp'], array['search_path=""'])) -- второй вид после 0482
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_cancel_payment(uuid)') and p.prosrc like '%match_assert_club%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_rsvp_cancel(uuid,text)') and p.prosrc like '%is_admin_of%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_staff_list(date,date)') and p.prosrc like '%my_club()%')
@@ -1973,6 +1973,39 @@ with m(migration, applied) as (values
   ), false)),
   ('0477_group_plays_matches', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'groups'
     and column_name = 'plays_matches' and data_type = 'boolean' and is_nullable = 'YES' and column_default is null)),
+  -- 0482 (#951, третья пачка): проверки доступа и публичная карточка на пустом search_path
+  ('0482_definer_access_checks', coalesce((
+    select count(*) = 21 and bool_and(p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%public.%'
+      and has_function_privilege('anon', p.oid, 'execute') = (p.proname = 'public_player_card')
+      and has_function_privilege('authenticated', p.oid, 'execute') = (p.proname in ('public_player_card', 'consent_current_version')))
+    from unnest(array['public.camp_assert_admin()', 'public.camp_documents_can_read(uuid)', 'public.camp_is_confirmed(uuid,uuid)', 'public.camp_participant_mine(uuid)',
+      'public.club_event_assert_admin()', 'public.consent_current_version(text)', 'public.consent_new_model_for(uuid,uuid)', 'public.eq_assert_admin()',
+      'public.event_assert_admin()', 'public.event_assert_staff()', 'public.has_consent(uuid,uuid,text)', 'public.ind_assert_admin()',
+      'public.match_assert_fees(uuid)', 'public.parent_access_ok(uuid,uuid)', 'public.parental_consent_link_check(uuid,uuid)', 'public.pcl_parent_ok(uuid)',
+      'public.player_team_of(uuid)', 'public.public_player_card(text)', 'public.rsvp_assert_staff(uuid)', 'public.sdc_check_access(uuid)',
+      'public.tl_assert_admin()']) x(sig)
+    join pg_proc p on p.oid = to_regprocedure(x.sig)
+  ), false)),
+  -- 0483 (#951, четвертая пачка): внутренние функции на языке SQL на пустом search_path
+  ('0483_definer_sql_helpers', coalesce((
+    select count(*) = 46 and bool_and(p.prosecdef and p.proconfig = array['search_path=""']
+      and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('authenticated', p.oid, 'execute'))
+    from unnest(array['public.booking_notify_enabled(uuid)', 'public.booking_tg_kind(uuid)', 'public.camp_broadcast_participant_ids(uuid,uuid)',
+      'public.camp_broadcast_player_ids(uuid,uuid)', 'public.camp_broadcast_targets(uuid,text,text)', 'public.camp_broadcast_unreachable(uuid)',
+      'public.camp_broadcast_unreachable_participants(uuid)', 'public.camp_document_is_current(camp_documents)', 'public.camp_notify_enabled(uuid)',
+      'public.camp_tariff_reprice_counts(uuid,numeric,numeric)', 'public.champ_guest_eligible(uuid)', 'public.champ_guest_scope(uuid,boolean)',
+      'public.club_event_isolation_ok()', 'public.club_event_log_add(uuid,text,jsonb,jsonb)', 'public.club_event_snapshot(uuid)',
+      'public.debt_reminder_plan(uuid,date)', 'public.eq_bundle_run(uuid,text,boolean,text)', 'public.eq_bundle_run(uuid,text,boolean,text,uuid)',
+      'public.eq_bundle_setting(uuid,text)', 'public.eq_number_taken(uuid,uuid,text)', 'public.eq_price(uuid,text,date)',
+      'public.event_fee_recalc(uuid,uuid)', 'public.event_player_covered(uuid,uuid)', 'public.extra_eligible(uuid,uuid)',
+      'public.extra_log(uuid,text,jsonb)', 'public.extra_recipients(uuid)', 'public.extra_session_cap(uuid)', 'public.first_wave_has_booking(uuid,text)',
+      'public.ind_price(uuid,date)', 'public.match_fee_recalc(uuid,uuid)', 'public.mp_paid(uuid,uuid)', 'public.notify_direction_enabled(uuid,text)',
+      'public.notify_pref_default(text)', 'public.player_added_day(uuid)', 'public.player_added_month(uuid)', 'public.player_paused_month(uuid,date)',
+      'public.points_group_at(uuid,date)', 'public.points_rules_for(uuid,date)', 'public.rsvp_fee_allowed(text,uuid)',
+      'public.rsvp_log(matches,text,jsonb)', 'public.rule_for(uuid,text,date)', 'public.sdc_notify_enabled(uuid)', 'public.sdc_recipients(uuid,date)',
+      'public.service_payment_original(text,uuid,uuid)', 'public.tariff_for(uuid,uuid,date)', 'public.tp_paid(uuid,uuid)']) x(sig)
+    join pg_proc p on p.oid = to_regprocedure(x.sig)
+  ), false)),
   -- 0481: заявки, история и причина отказа (#793)
   ('0481_leads_history', coalesce((
     exists (select 1 from pg_class c where c.oid = to_regclass('public.trial_events') and c.relkind = 'r' and c.relrowsecurity
