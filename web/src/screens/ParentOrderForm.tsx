@@ -77,7 +77,34 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
   const used = [player, ...extra.map(x => x.player)];
   const nameOf = (id: string) => kids.find(k => k.id === id)?.name ?? '';
   const canAddKid = !order && extra.length + 1 < Math.min(kids.length, 10);
-  const addKid = () => { const free = kids.find(k => !used.includes(k.id)); if (free) setExtra(xs => [...xs, { player: free.id, lines: [{ kit: '', size: '', quantity: 1 }], insc: '', num: '' }]); };
+  // Только снятые с выбора черновики. Активные дети остаются единственным
+  // источником для суммы, подтверждения и RPC. Удаление секции не сохраняет ее.
+  const drafts = useRef(new Map<string, ExtraKid>());
+  const takeDraft = (id: string): ExtraKid => {
+    const saved = drafts.current.get(id);
+    drafts.current.delete(id);
+    return saved ?? { player: id, lines: [{ kit: '', size: '', quantity: 1 }], insc: '', num: '' };
+  };
+  const selectKid = (id: string, index?: number) => {
+    if (order || busyRef.current || used.includes(id) || !kids.some(k => k.id === id)) return;
+    const current = index === undefined ? { player, lines, insc, num } : extra[index];
+    drafts.current.set(current.player, current);
+    const next = takeDraft(id);
+    if (index === undefined) {
+      setPlayer(id);
+      setLines(next.lines);
+      setInsc(next.insc);
+      setNum(next.num);
+    } else {
+      setExtra(xs => xs.map((x, i) => i === index ? next : x));
+    }
+  };
+  const addKid = () => {
+    const free = kids.find(k => !used.includes(k.id));
+    if (!free || !canAddKid || busyRef.current) return;
+    const next = takeDraft(free.id);
+    setExtra(xs => [...xs, next]);
+  };
   const patchKid = (i: number, patch: Partial<ExtraKid>) => setExtra(xs => xs.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const setLine = (i: number, patch: Partial<FormLine>) => setLines(ls => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   const norm = (ls: FormLine[]) => JSON.stringify(ls.map(l => [l.kit, l.size, l.quantity]));
@@ -127,7 +154,7 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
   const kidName = kids.find(k => k.id === player)?.name ?? '';
   // Same current/snapshot price as the line total; server still owns all financial calculations.
   const choices = kits.map(k => ({ kit: k.kit, priceText: money(price(k.kit)) }));
-  const renderLines = (ls: FormLine[], upd: (f: (cur: FormLine[]) => FormLine[]) => void, pre: string) => ls.map((l, i) => {
+  const renderLines = (owner: string, ls: FormLine[], upd: (f: (cur: FormLine[]) => FormLine[]) => void, pre: string) => ls.map((l, i) => {
     const list = sizes[l.kit] ?? [];
     const opts = l.size && !list.includes(l.size) ? [l.size, ...list] : list;
     const setL = (patch: Partial<FormLine>) => upd(cur => cur.map((x, j) => (j === i ? { ...x, ...patch } : x)));
@@ -135,7 +162,7 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
       if (kit !== l.kit) setL({ kit, size: isOneSize(sizes[kit]) ? ONE_SIZE : '' });
     };
     return (
-      <div key={i} style={{ display: 'grid', gap: 6, minWidth: 0 }}>
+      <div key={owner + ':' + i} style={{ display: 'grid', gap: 6, minWidth: 0 }}>
         <ParentEquipmentCatalog productPhotos={productPhotos} kits={choices} sizes={sizes} value={l.kit} onPick={pick} label={tr('{pre}Позиция {x}', { pre, x: i + 1 })} initiallyOpen={!l.kit} />
         <label className="field">{tr('{pre}Позиция {x}', { pre, x: i + 1 })}
           <select aria-label={tr('{pre}Позиция {x}', { pre, x: i + 1 })} value={l.kit} onChange={e => pick(e.target.value)}>
@@ -165,7 +192,7 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
 
   return (
     <>
-    <form className="ks-card" inert={reviewing} aria-label={order ? tr('Изменить заказ') : tr('Новый заказ')} style={{ padding: 14, display: 'grid', gap: 10 }} onSubmit={e => {
+    <form className="ks-card" inert={reviewing || busy} aria-label={order ? tr('Изменить заказ') : tr('Новый заказ')} style={{ padding: 14, display: 'grid', gap: 10 }} onSubmit={e => {
       e.preventDefault();
       if (busyRef.current || !complete || reviewing) return;
       if (order) void submit();
@@ -173,11 +200,11 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
     }}>
       <b>{order ? tr('Изменить заказ') : tr('Новый заказ')}</b>
       {order ? <div className="ks-muted">{kidName}</div> : kids.length > 1
-        ? <label className="field">{tr('Ребенок')}<select aria-label={tr('Ребенок')} value={player} onChange={e => setPlayer(e.target.value)}>{kids.map(k => <option key={k.id} value={k.id} disabled={extra.some(x => x.player === k.id)}>{k.name}</option>)}</select></label>
+        ? <label className="field">{tr('Ребенок')}<select aria-label={tr('Ребенок')} value={player} onChange={e => selectKid(e.target.value)}>{kids.map(k => <option key={k.id} value={k.id} disabled={extra.some(x => x.player === k.id)}>{k.name}</option>)}</select></label>
         : <div className="ks-muted">{kidName}</div>}
       {extra.length > 0 && <b data-testid="first-kid">{kidName}</b>}
       {photoError&&<p className="muted" role="status">{tr('Не удалось загрузить фото товаров.')} <button type="button" className="ks-btn secondary" onClick={refreshPhotos}>{tr('Повторить загрузку фото')}</button></p>}
-      {renderLines(lines, setLines, '')}
+      {renderLines(player, lines, setLines, '')}
       <button type="button" className="ks-btn secondary" disabled={lines.length >= 20} onClick={() => setLines(ls => [...ls, { kit: '', size: '', quantity: 1 }])}>{tr('Добавить вещь')}</button>
       <label className="field">{tr('Надпись')}<input aria-label={tr('Надпись')} value={insc} maxLength={40} onChange={e => setInsc(e.target.value)} /></label>
       <label className="field">{tr('Номер')}<input aria-label={tr('Номер')} value={num} maxLength={40} onChange={e => setNum(e.target.value)} /></label>
@@ -187,11 +214,11 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
           <fieldset key={i} className="ks-card" style={{ padding: 10, display: 'grid', gap: 8, margin: 0 }}>
             <legend><b>{nameOf(x.player)}</b></legend>
             <label className="field">{tr('Ребенок {x}', { x: i + 2 })}
-              <select aria-label={tr('Ребенок {x}', { x: i + 2 })} value={x.player} onChange={e => patchKid(i, { player: e.target.value })}>
+              <select aria-label={tr('Ребенок {x}', { x: i + 2 })} value={x.player} onChange={e => selectKid(e.target.value, i)}>
                 {kids.map(k => <option key={k.id} value={k.id} disabled={k.id !== x.player && used.includes(k.id)}>{k.name}</option>)}
               </select>
             </label>
-            {renderLines(x.lines, f => setExtra(xs => xs.map((y, j) => (j === i ? { ...y, lines: f(y.lines) } : y))), pre)}
+            {renderLines(x.player, x.lines, f => setExtra(xs => xs.map((y, j) => (j === i ? { ...y, lines: f(y.lines) } : y))), pre)}
             <button type="button" className="ks-btn secondary" disabled={x.lines.length >= 20} onClick={() => patchKid(i, { lines: [...x.lines, { kit: '', size: '', quantity: 1 }] })}>{tr('{pre}Добавить вещь', { pre })}</button>
             <label className="field">{tr('{pre}Надпись', { pre })}<input aria-label={tr('{pre}Надпись', { pre })} value={x.insc} maxLength={40} onChange={e => patchKid(i, { insc: e.target.value })} /></label>
             <label className="field">{tr('{pre}Номер', { pre })}<input aria-label={tr('{pre}Номер', { pre })} value={x.num} maxLength={40} onChange={e => patchKid(i, { num: e.target.value })} /></label>
