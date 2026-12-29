@@ -92,8 +92,12 @@ select ok(not has_function_privilege('anon', 'public.coach_week(uuid,boolean)', 
 select ok((select prosecdef and provolatile = 's' and proconfig = array['search_path=""'] from pg_proc where oid = 'public.coach_week(uuid,boolean)'::regprocedure), 'только чтение, закрытый search_path');
 -- Н2: пояс клуба, а не Тбилиси
 insert into club_profile (club_id, title, time_zone) values (pg_temp.u(1), 'Клуб А448', 'Europe/Lisbon') on conflict (club_id) do update set time_zone = excluded.time_zone;
+-- неделя клуба, а не Тбилиси: с 00:00 до 04:00 понедельника по Тбилиси в Лиссабоне еще воскресенье и прошлая неделя.
+-- Матч в воскресенье следующей недели клуба, в Тбилиси это уже понедельник.
+update matches set starts_at = (date_trunc('week', now() at time zone 'Europe/Lisbon') + interval '13 days 23:30') at time zone 'Europe/Lisbon' where club_id = pg_temp.u(1) and opponent = 'Другой';
 select pg_temp.login(11);
 select is((select array[r ->> 'time_zone', r ->> 'day'] from coach_week(pg_temp.u(1)) r), array['Europe/Lisbon', to_char(now() at time zone 'Europe/Lisbon', 'YYYY-MM-DD')], 'Н2: день по поясу клуба');
-select is((select v ->> 'time' from jsonb_array_elements(coach_week(pg_temp.u(1), true) -> 'items') v where v ->> 'opponent' = 'Другой'), to_char((pg_temp.mon() + 6 + time '23:59') at time zone 'Asia/Tbilisi' at time zone 'Europe/Lisbon', 'HH24:MI'), 'Н2: время матча по поясу клуба');
+select is((select array[v ->> 'day', v ->> 'time'] from jsonb_array_elements(coach_week(pg_temp.u(1), true) -> 'items') v where v ->> 'opponent' = 'Другой'),
+  array[to_char(date_trunc('week', now() at time zone 'Europe/Lisbon') + interval '13 days', 'YYYY-MM-DD'), '23:30'], 'Н2: день и время матча по поясу клуба');
 select * from finish();
 rollback;
