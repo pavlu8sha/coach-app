@@ -878,7 +878,7 @@ describe('0479: возврат за мероприятие через карто
     expect(await screen.findByText(/Не удалось загрузить платежи/)).toBeVisible();
     expect(screen.queryByText(/Доступно к возврату: 0/)).toBeNull();
   });
-  it('перевод: изменение остатка до подтверждения не даёт записать операцию',async()=>{
+  it('перевод: изменение остатка до подтверждения не дает записать операцию',async()=>{
     let n=0; await start(()=>snap({...receipt,available:++n===1?150:80}));
     await fill(); expect(await screen.findByText('Не удалось подтвердить доступный остаток. Обновите журнал.')).toBeVisible();
     expect(screen.queryByRole('dialog')).toBeNull();expect(fake.rpcCalls('club_event_record_refund')).toHaveLength(0);

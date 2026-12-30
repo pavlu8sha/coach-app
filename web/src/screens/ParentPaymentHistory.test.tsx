@@ -167,7 +167,7 @@ it('#698: при ошибке более ранней страницы стар�
   expect(await reopened.findByText(/В загруженной части нет платежей/)).toBeVisible();
 });
 
-it('отрицательная строка мероприятия видна один раз как возврат, исходный платёж остаётся оплатой', async () => {
+it('отрицательная строка мероприятия видна один раз как возврат, исходный платеж остается оплатой', async () => {
   configureKids();
   fake.rpc.parent_payment_history = () => ({ snapshot: 'test', changed: false, rows: [
     { kind: 'event', purpose: 'Тест', paid_on: '2026-12-03', amount: -10, method: 'Перевод' },
