@@ -31,8 +31,8 @@ const DIARY_PARALLEL = 'db/migrations/0420_camp_diary_parallel.sql'; // меня
 const DIARY_SCORE_ALL = 'db/migrations/0428_camp_diary_score_all.sql'; // а эта вслед за 0420
 const diarySkip = skip || (!fs.existsSync(path.join(ROOT, DIARY_MIGRATION)) && '0324 candidate not present');
 const MIGRATION = 'db/migrations/0351_service_waive.sql';
-// Пакет второго клуба (#1236) пересоздаёт функции, тела которых 0351 сверяет дословно: в проде он применяется после 0351. 0422 (#1020) идет после пакета, 0435, 0436, 0474 и 0475 требуют 0422. 0479 (#1228) правит функции долгов и мероприятий после них.
-const CLUB_STACK = /\/(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0388|0421|0422|0423|0429|0425|0431|0432|0435|0436|0439|0440|0446|0447|0450|0451|0452|0454|0455|0457|0461|0462|0463|0474|0475|0479)_/;
+// Пакет второго клуба (#1236) пересоздаёт функции, тела которых 0351 сверяет дословно: в проде он применяется после 0351. 0422 (#1020) идет после пакета, 0435, 0436, 0474 и 0475 требуют 0422. 0479 (#1228) правит функции долгов и мероприятий после них, 0484 дополняет 0479.
+const CLUB_STACK = /\/(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0388|0421|0422|0423|0429|0425|0431|0432|0435|0436|0439|0440|0446|0447|0450|0451|0452|0454|0455|0457|0461|0462|0463|0474|0475|0479|0484)_/;
 // 0406 переписывает parent_dues поверх тела 0351 и без 0351 не применяется.
 const AFTER_WAIVER = 'db/migrations/0406_guest_visit_waived_debt.sql';
 const canonical = /create function public\.service_waive_state\(/.test(fs.readFileSync(path.join(ROOT, MIGRATION), 'utf8'));
@@ -419,6 +419,8 @@ test('0479: возврат за мероприятие, его правила и
       insert into public.club_event_participants(event_id,player_id) values ('${id(4)}','${id(3)}');`);
     psql(db, `${as} select public.club_event_pay('${id(4)}','${id(3)}',100,'Перевод',null,'${id(5)}');`);
     refund(db, 30, 6);
+    const fin = (d, key) => psql(d, `${as} select public.club_event_refund_finalize('${id(4)}','${id(3)}','${id(key)}');`).split('\n').at(-1);
+    const closed = fin(db, 7);
     const f = freshDump('event-refund', db);
     const r = restore(f, { KEEP_RESTORE_DB: '1' });
     assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -428,12 +430,18 @@ test('0479: возврат за мероприятие, его правила и
       assert.match(rows(copy), /refund\|-30\.00/);
       assert.equal(rows(copy), rows(db));
       assert.equal(counted(copy), '70.00');
+      // 0484: закрытый ключ остается закрытым, записанный возврат узнается по ключу
+      assert.match(closed, /"state": "cancelled"/);
+      assert.equal(fin(copy, 7), closed);
+      assert.equal(JSON.parse(fin(copy, 6)).state, 'recorded');
+      assert.throws(() => refund(copy, 5, 7), /refund request cancelled/, '0484: закрытый ключ после восстановления');
       assert.throws(() => raw(copy, -70.01), /refund exceeds remainder/, 'триггер восстановлен');
       raw(copy, -70);
       assert.throws(() => raw(copy, -0.01), /refund exceeds remainder/);
       assert.equal(counted(copy), '0.00');
       const pf = spawnSync('psql', [`${BASE}/${copy}`, '-X', '-Atq', '-f', path.join(ROOT, 'db/ops/preflight.sql')], { encoding: 'utf8' });
       assert.match(pf.stdout, /^0479_club_event_refunds\|t\|APPLIED/m);
+      assert.match(pf.stdout, /^0484_club_event_refund_key\|t\|APPLIED/m);
     } finally { psql('postgres', `drop database "${copy}"`); }
   } finally { psql('postgres', `drop database if exists "${db}"`); }
 });
