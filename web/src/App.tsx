@@ -1,3 +1,5 @@
+import ClubEntry from './ui/ClubEntry';
+import { sharedBotAddress } from './lib/sharedBotAddress';
 import { settingsClub } from './lib/settingWrite';
 import CoachMarks from './screens/CoachMarks';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -81,7 +83,7 @@ function writeParentMode(on: boolean) {
   }
 }
 
-type State = { kind: 'loading' } | { kind: 'ready' } | { kind: 'outside' } | { kind: 'config' } | { kind: 'create-club'; move: boolean } | { kind: 'error'; text: string; title?: string };
+type State = { kind: 'loading' } | { kind: 'ready' } | { kind: 'outside' } | { kind: 'config' } | { kind: 'create-club'; move: boolean } | { kind: 'error'; text: string; title?: string; code?: string };
 
 type Tab = 'about' | 'home' | 'schedule' | 'matches' | 'payments' | 'profile' | 'more' | 'group' | 'attendance' | 'cash' | SectionId;
 
@@ -646,10 +648,10 @@ function OutsideGate({ onUser }: { onUser: (u: Record<string, unknown>) => void 
 }
 
 /** Текст ошибки входа: AuthError уже написан для пользователя (коды в detail идут в журнал), все остальное — по общим правилам. */
-const loginError = (e: unknown): { kind: 'error'; text: string; title?: string } => {
+const loginError = (e: unknown): { kind: 'error'; text: string; title?: string; code?: string } => {
   if (e instanceof AuthError) {
     console.error('вход', e.code, e.detail);
-    return { kind: 'error', text: e.text, title: e.title };
+    return { kind: 'error', text: e.text, title: e.title, code: e.code };
   }
   return { kind: 'error', text: errMsg(e) };
 };
@@ -713,6 +715,7 @@ export default function App() {
     case 'create-club':
       return <CreateClub move={state.move} onDone={() => setState({ kind: 'ready' })} onRefused={e => setState(loginError(e))} />;
     case 'error':
+      if (state.code === 'no_club_invite' && sharedBotAddress()) return <ClubEntry retry={() => void start()} />;
       return <Message title={state.title ?? tr('Не получилось войти')} text={state.text} action={{ label: tr('Повторить'), run: () => void start() }} />;
     case 'ready':
       return <Shell onOpenLost={autoEntry && inTelegram() ? () => { setAutoEntry(false); void start(); } : undefined} onReenter={() => {

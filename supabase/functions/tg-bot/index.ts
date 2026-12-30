@@ -102,7 +102,7 @@ Deno.serve(async (req: Request) => {
     const club = isShared ? await sharedClub(typeof from === 'number' ? from : undefined, start) : await loadClub();
     // приглашение работает, только если по нему нашёлся клуб (код этого бота)
     const invite = isShared && club && start ? { bot: SHARED_NAME, code: start.slice('club_'.length) } : null;
-    let calls = route(update, isShared ? clubsAppUrl(APP_URL) : APP_URL, club, { invite });
+    let calls = route(update, isShared ? clubsAppUrl(APP_URL) : APP_URL, club, { invite, shared: isShared });
     // Нажатие «Будет» / «Не будет» в уведомлении о матче: ответ записывает база (rsvp_answer_by_telegram), включено при ключе службы
     const rsvp = parseRsvp(update?.callback_query?.data);
     const rsvpFrom = update?.callback_query?.from?.id;

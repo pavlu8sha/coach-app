@@ -287,7 +287,10 @@ Deno.test("tg-bot 1236 этап 2: общий бот — свой webhook, от�
       supa.reset(); telegram.reset();
       await shared({ message: { chat: { id: 5, type: "private" }, from: { id: 5 }, text: "/start" } });
       assert.deepEqual(telegram.state.tokens, [SHARED]);
-      assert.equal(telegram.state.calls[0].body?.text, welcomeText(null), "без приглашения — нейтральные тексты");
+      const guest = telegram.state.calls[0].body;
+      assert.match(String(guest?.text), /MyFCApp.*[\s\S]*демоверсию/);
+      assert.doesNotMatch(String(guest?.text), /Kickstart|KicksApp|Академия Б/i);
+      assert.deepEqual(guest?.reply_markup, { inline_keyboard: [[{ text: "Открыть приложение", web_app: { url: APP_URL + "?app=clubs" } }]] });
       telegram.reset();
       await postJson(fn.url, update("/start"), { "x-telegram-bot-api-secret-token": WEBHOOK_SECRET });
       assert.deepEqual(telegram.state.tokens, [TOKEN]);

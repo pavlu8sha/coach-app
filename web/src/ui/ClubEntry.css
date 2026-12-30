@@ -1,0 +1,19 @@
+.fc-entry { max-width: 520px; margin: auto; display: grid; gap: 16px; overflow-wrap:anywhere }
+.fc-entry > * { min-width:0 }
+.fc-entry p { line-height:1.5; margin: 8px 0 14px }
+.fc-entry .link-btn { justify-self:start; min-height:44px }
+.fc-pitch { position:relative; isolation:isolate; overflow:hidden; padding:28px 20px; border-radius:24px; color:white; background:linear-gradient(125deg,#101e3b,#114b71) }
+.fc-pitch::before { content:''; position:absolute; z-index:-1; width:245px; height:245px; right:-115px; top:-45px; border:2px solid #ffffff2b; border-radius:50%; background:linear-gradient(70deg,transparent 49.5%,#ffffff2b 50%,transparent 50.5%) }
+.fc-pitch h1 { font-size:34px; letter-spacing:-1px; margin:0; color:white }
+.fc-pitch button,.fc-tabs button { font:inherit; font-weight:700; border:0; border-radius:14px; min-height:46px; padding:10px 14px; color:#10233d; background:#a9f2df }
+.fc-entry .fc-row { background:none; border:none; color:inherit; display:flex; justify-content:space-between; align-items:center; padding:16px 4px; width:100%; text-align:left; font:inherit; font-weight:650; gap:12px }
+.fc-entry .fc-row + .fc-row { border-top:1px solid var(--ks-border) }
+.fc-row small { display:block; color:var(--ks-text-muted); font-weight:400; margin-top:4px }
+.fc-row input { width:24px; height:24px }
+.fc-tabs { display:flex; gap:12px }
+.fc-tabs button { flex:1 }
+.fc-tabs button[aria-pressed=false] { background:var(--ks-surface); color:var(--ks-text) }
+.fc-preview { white-space:pre-line }
+.fc-entry [aria-disabled=true] { opacity:.55 }
+.fc-entry .field { margin-bottom:12px; display:grid; gap:6px }
+.fc-entry .field input { min-width:0; width:100%; box-sizing:border-box; padding:12px; border:1px solid var(--ks-border-strong); border-radius:12px; background:var(--ks-surface); color:inherit; font-size:16px }
