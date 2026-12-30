@@ -23,6 +23,18 @@ it('keeps attendance separate per group and resets on exit', () => {
   expect(screen.getByLabelText('Mia')).not.toBeChecked();
 });
 
+it('opens the personal MyFCApp owner chat by default with a single encoded draft', () => {
+  vi.stubEnv('VITE_MYFCAPP_CONTACT', undefined);
+  render(<ClubEntry />);
+  fireEvent.click(screen.getByText('Я владелец клуба'));
+  expect(screen.getByText('@pavlu8sha')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Название клуба'), { target: { value: 'FC Nova & Co' } });
+  fireEvent.change(screen.getByLabelText('Город'), { target: { value: 'Тбилиси' } });
+  const link = new URL(screen.getByRole('link').getAttribute('href')!);
+  expect(link.origin + link.pathname).toBe('https://t.me/pavlu8sha');
+  expect([...link.searchParams.entries()]).toEqual([['text', 'Хочу подключить клуб к MyFCApp\nFC Nova & Co\nТбилиси']]);
+});
+
 it('requires both fields and encodes the draft for the configured contact', () => {
   vi.stubEnv('VITE_MYFCAPP_CONTACT', '@demo_contact');
   render(<ClubEntry />);

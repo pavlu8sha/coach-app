@@ -43,7 +43,7 @@ function Request({ inactive }: { inactive: boolean }) {
   const url = ownerInvitation(link);
   const [club, setClub] = useState('');
   const [city, setCity] = useState('');
-  const recipient = (import.meta.env.VITE_MYFCAPP_CONTACT as string | undefined)?.trim().replace(/^@/, '');
+  const recipient = (import.meta.env.VITE_MYFCAPP_CONTACT ?? 'pavlu8sha').trim().replace(/^@/, '');
   const direct = recipient && /^[a-zA-Z][a-zA-Z0-9_]{4,31}$/.test(recipient) && !/bot$/i.test(recipient);
   const message = [tr('Хочу подключить клуб к MyFCApp'), club.trim(), city.trim()].join('\n');
   const target = direct && club.trim() && city.trim() ? 'https://t.me/' + recipient + '?text=' + encodeURIComponent(message) : undefined;
