@@ -85,6 +85,11 @@ for i in $(seq 20); do
 done
 [ "$wrong" = 0 ] && ok "Д5: 20 кругов в случайном порядке без потерянных изменений и взаимных блокировок" || bad "Д5: случайный порядок, расхождений $wrong"
 [ "$(q -c "select count(*) from audit_log where entity = 'club_settings' and entity_id = '$CB'")" = 0 ] && ok "соседний клуб не затронут" || bad "соседний клуб"
+# Д9 (#1645): чтение без записи отвечает цветом и версией одного момента. Только в этой копии проверка права спит секунду: администратор успевает между двумя чтениями.
+start null; r=$(rev)
+q -c "create or replace function owner_private.is_app_owner() returns boolean language sql volatile security definer set search_path = '' as \$\$ select pg_catalog.pg_sleep(1) is not null and exists (select 1 from owner_private.grants g where g.user_id = public.current_user_id() and g.role = 'super_admin' and g.revoked_at is null) \$\$"
+q -c "$(as "$OWN") select app_club_color_set('$CL', null, $r)" >"$T/b" 2>&1 & sleep 1.5; q -c "$(as "$AD") $(own '#c8102e')" >"$T/a" 2>&1; wait
+conflict && [ "$(color)" = '#c8102e' ] && ok "Д9: сброс, пока администратор ставил цвет: отказ, а не старый цвет с новой версией" || bad "Д9: цвет и версия из разных моментов"
 q -c "begin isolation level repeatable read; $(as "$OWN") $(set_ '#c8102e' 0) commit" >"$T/i" 2>&1 || true
 grep -q 'color requires read committed' "$T/i" && ok "застывший снимок отклоняется" || bad "застывший снимок"
 exit $fail

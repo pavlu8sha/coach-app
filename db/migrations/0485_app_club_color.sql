@@ -48,10 +48,11 @@ begin
   if not found then raise exception 'club not found' using errcode = 'P0002'; end if;
 
   loop
-    select s.value into cur from public.club_settings s where s.club_id = p_club and s.key = 'brand.color' and s.scope = '' for update;
+    perform 1 from public.club_settings s where s.club_id = p_club and s.key = 'brand.color' and s.scope = '' for update;
     -- Право могли отозвать, пока запрос ждал
     if owner_private.is_app_owner() is not true then raise exception 'forbidden' using errcode = '42501'; end if;
-    rev := public.club_color_revision(p_club);
+    -- Одним запросом: без строки цвета блокировать нечего, и два чтения могли бы дать цвет и версию разных моментов (#1645)
+    select (select s.value from public.club_settings s where s.club_id = p_club and s.key = 'brand.color' and s.scope = ''), public.club_color_revision(p_club) into cur, rev;
     -- Повтор после потерянного ответа: цвет уже такой, вторая запись не нужна
     if cur is not distinct from p_color then
       return jsonb_build_object('club_id', p_club, 'color', cur, 'revision', rev, 'changed', false);
@@ -64,13 +65,12 @@ begin
       update public.club_settings s set value = p_color, updated_at = day where s.club_id = p_club and s.key = 'brand.color' and s.scope = '';
     else
       insert into public.club_settings (club_id, key, scope, value, updated_at) values (p_club, 'brand.color', '', p_color, day) on conflict do nothing;
-      if not found then continue; end if; -- цвет только что задал другой: сверить заново
     end if;
-    exit;
+    exit when found; -- иначе цвет только что задал или сбросил другой: сверить заново
   end loop;
   -- Вставка тоже могла ждать чужую запись или строку клуба: право проверяется и после нее, отказ отменяет запись вместе с журналом
   if owner_private.is_app_owner() is not true then raise exception 'forbidden' using errcode = '42501'; end if;
-  -- Строки не было, и блокировать было нечего: цвет могли задать и сбросить между проверкой и вставкой
+  -- Если строки не было, цвет могли задать или сбросить между проверкой и записью: в журнале должна быть только своя запись
   if (select count(*) from public.audit_log a where a.entity = 'club_settings' and a.entity_id = p_club and a.id > p_revision
         and coalesce(a.after, a.before) ->> 'key' = 'brand.color') <> 1 then
     raise exception 'conflict' using errcode = '55000';
