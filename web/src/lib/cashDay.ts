@@ -28,7 +28,7 @@ const CAMP_KIND: Record<string, string> = { booking: 'Бронь', payment: 'О�
 // «Абонемент 10.26, U7-A, Оплата, Перевод» · «Экипировка: Форма + Куртка, Наличные» · «Индивидуальное, U9-A, Оплата, Перевод»
 function payLine(x: TodayRow, group: string | undefined, detail: string | undefined): string {
   const neg = Number(x.amount) < 0;
-  const kind = neg ? tr('Исправление') : x.what === 'Сбор' ? tr(CAMP_KIND[x.kind ?? ''] ?? 'Оплата') : tr('Оплата');
+  const kind = neg ? (x.what === 'Мероприятие' ? tr('Возврат') : tr('Исправление')) : x.what === 'Сбор' ? tr(CAMP_KIND[x.kind ?? ''] ?? 'Оплата') : tr('Оплата');
   const method = x.method && x.method !== 'Исправление' ? tr(x.method) : null;
   if (x.what === 'Экипировка') return [detail ? tr('Экипировка: {detail}', { detail }) : tr('Экипировка'), neg ? kind : null, method].filter(Boolean).join(', ');
   let head = tr(x.what);

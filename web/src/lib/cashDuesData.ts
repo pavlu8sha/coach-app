@@ -141,7 +141,7 @@ export async function readDuesData(p: Pl, auth: CashAuthorization): Promise<Dues
     optional(() => counted(() => supabase.from('session_guests').select('session_id, amount, sessions(starts_at, groups(name))', { count: 'exact' }).eq('player_id', p.id).eq('paid', false)), r => str(r.session_id) && money(r) && sessions(r.sessions), session),
     optional(() => counted(() => supabase.from('own_visits').select('session_id, amount, sessions(starts_at, groups(name))', { count: 'exact' }).eq('player_id', p.id).eq('paid', false)), r => str(r.session_id) && money(r) && sessions(r.sessions), session),
     optional(() => counted(() => supabase.from('club_event_participants').select('event_id, status, individual_price, club_events(name, starts_on, place, base_price, status)', { count: 'exact' }).eq('player_id', p.id).eq('status', 'active')), r => str(r.event_id) && r.status === 'active' && (r.individual_price === null || finite(r.individual_price)) && row(r.club_events) && finite(r.club_events.base_price) && str(r.club_events.status), r => r.event_id),
-    optional(() => counted(() => supabase.from('service_payments').select('ref_id, amount', { count: 'exact' }).eq('player_id', p.id).eq('kind', 'event').eq('op', 'payment')), r => str(r.ref_id) && money(r)),
+    optional(() => counted(() => supabase.from('service_payments').select('ref_id, amount', { count: 'exact' }).eq('player_id', p.id).eq('kind', 'event').in('op', ['payment', 'refund'])), r => str(r.ref_id) && money(r)),
   ]);
   requireCashAuthorization(auth);
   return { prices: prices ?? [], pays: pays ?? [], subs: subs ?? [], orders: required(orders), ind: required(ind), extra: required(extra), camps,
