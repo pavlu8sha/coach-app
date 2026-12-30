@@ -1,7 +1,4 @@
 {
-  "lib/cashDuesCalculation.ts": [
-    "screens/MonthPayments.tsx"
-  ],
   "screens/About.tsx": [
     "screens/ClubArticles.tsx",
     "screens/GuestHome.tsx",
@@ -519,7 +516,6 @@
   "screens/Players.tsx": [
     "screens/GuardianCoverage.tsx",
     "screens/Message.tsx",
-    "screens/MonthPayments.tsx",
     "screens/PlayerCard.tsx",
     "screens/PlayerEdit.tsx",
     "screens/PlayersImport.tsx"

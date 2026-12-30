@@ -22,13 +22,12 @@ import { isMissingColumn, loadPayMode, perVisitMonth, type PayMode } from '../li
 import { useClubSettings } from '../lib/clubSettings';
 import { nextMonthDueFor } from '../lib/nextMonth';
 import { monthIso, monthName, nextMonth } from '../lib/monthFormat';
-import type { MonthlySubscription as Sub } from '../lib/monthlyFinance';
-import { Row, tariffFor } from './MonthPayments';
+import { tariffFor, type MonthlyPrice as Price, type MonthlySubscription as Sub } from '../lib/monthlyFinance';
+import { Row } from './MonthPayments';
 import type { PlayerForm } from './PlayerEdit';
 import { tr } from '../i18n';
 import './PlayerCard.css';
 
-interface Price { group_id: string | null; amount: number; valid_from: string; valid_to: string | null }
 interface Pay { amount: number; paid_on: string; pay_month?: string | null }
 
 /** История платежей начинается с первого месяца игрока: самый ранний из месяца создания, абонемента и платежа. Месяцы до него не показываем (пришел в декабре, значит история с декабря). */

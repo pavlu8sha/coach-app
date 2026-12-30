@@ -1,3 +1,5 @@
+import { paidInFull, tariffFor } from '../lib/monthlyFinance';
+export { paidInFull, tariffFor } from '../lib/monthlyFinance';
 import type { MonthlyPlayer as Player, MonthlyPrice as Price, MonthlySubscription as Sub } from '../lib/monthlyFinance';
 export type { MonthlyPlayer as Player, MonthlySubscription as Sub } from '../lib/monthlyFinance';
 import { formatGroupedClubAmount as gel, maxAmount } from '../lib/currency';
@@ -27,16 +29,6 @@ import { tr } from '../i18n';
 interface Group { id: string; name: string; has_subscription?: boolean | null }
 // Заглушка миграции 0100 для закрытий, сделанных до появления причины: настоящей причины нет, не показываем
 const LEGACY_REASON = tr('до 02.11.2026');
-
-/** Цена абонемента на месяц: своя цена группы важнее общей, берется последняя из действующих (как tariff_for в базе). */
-export function tariffFor(prices: Price[], group: string, month: string): number | null {
-  const ok = prices.filter(p => p.valid_from <= month && (!p.valid_to || p.valid_to >= month) && (p.group_id === group || p.group_id === null));
-  ok.sort((a, b) => Number(b.group_id !== null) - Number(a.group_id !== null) || b.valid_from.localeCompare(a.valid_from));
-  return ok[0] ? Number(ok[0].amount) : null;
-}
-
-/** За месяц внесена вся цена: отметка «Скидка» тогда не нужна. */
-export const paidInFull = (got: number, tariff: number | null) => tariff !== null && tariff > 0 && got >= tariff;
 
 interface Pl extends Player { group_id: string }
 
