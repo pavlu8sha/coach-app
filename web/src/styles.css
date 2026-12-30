@@ -269,3 +269,11 @@ h3 { font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color
 .guardian-coverage .ks-seg { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .guardian-coverage .ks-seg button { white-space: normal; overflow-wrap: anywhere; padding-inline: 2px; }
 .guardian-coverage .ks-row-title { overflow-wrap: anywhere; white-space: normal; }
+
+.guardian-coverage .coverage-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-bottom: 8px;
+  font-size: 0.875rem;
+}
