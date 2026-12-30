@@ -1,3 +1,4 @@
+import { setLangForTests } from '../i18n';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { fake } from '../test/fakeSupabase';
@@ -156,4 +157,90 @@ describe('Э6. Правка', () => {
     await screen.findByRole('form', { name: 'Изменить заказ' });
     expect(screen.queryByRole('button', { name: 'Добавить еще ребенка' })).toBeNull();
   });
+});
+
+describe('#1267 · черновик принадлежит ребенку', () => {
+  it('смена ребенка, возврат с подтверждения и отправка только выбранного заказа', async () => {
+    setup();
+    await openCreate();
+    fillFirst();
+    pick('Надпись', 'AAA'); pick('Номер', '12');
+    pick('Ребенок', 'p2');
+    expect(screen.getByLabelText('Позиция 1')).toHaveValue('');
+    expect(screen.getByLabelText('Надпись')).toHaveValue('');
+    expect(screen.getByLabelText('Номер')).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Оформить заказ' })).toBeDisabled();
+    pick('Позиция 1', 'Дождевик'); pick('Размер 1', 'L');
+    pick('Ребенок', 'p1');
+    expect(screen.getByLabelText('Размер 1')).toHaveValue('M');
+    expect(screen.getByLabelText('Надпись')).toHaveValue('AAA');
+    expect(screen.getByLabelText('Номер')).toHaveValue('12');
+    fireEvent.click(screen.getByRole('button', { name: 'Оформить заказ' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Назад' }));
+    pick('Ребенок', 'p2');
+    expect(screen.getByLabelText('Размер 1')).toHaveValue('L');
+    fake.rpc.eq_parent_create_order = () => ({ order_id: 'o2' });
+    fireEvent.click(screen.getByRole('button', { name: 'Оформить заказ' }));
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('AAA');
+    confirmCreate();
+    await screen.findByText('Заказ оформлен');
+    expect(fake.rpcCalls('eq_parent_create_order')).toEqual([expect.objectContaining({
+      p: 'p2', insc: '', num: '', lines: [{ kit: 'Дождевик', size: 'L', quantity: 1 }],
+    })]);
+  });
+
+  it('переносит черновик между секциями по ID и исключает скрытого ребенка из суммы и отправки', async () => {
+    setup();
+    await openCreate();
+    fillFirst(); addKid(); fillSecond();
+    pick('Боря: Номер', '7');
+    pick('Ребенок 2', 'p3');
+    expect(screen.getByLabelText('Вера: Позиция 1')).toHaveValue('');
+    expect(screen.getByLabelText('Вера: Номер')).toHaveValue('');
+    pick('Вера: Позиция 1', 'Игровая форма'); pick('Вера: Размер 1', 'S');
+    pick('Ребенок', 'p2');
+    expect(screen.getByLabelText('Номер')).toHaveValue('7');
+    expect(screen.getByRole('form')).toHaveTextContent('370 ₾');
+    fake.rpc.eq_parent_create_batch = () => ({ orders: [] });
+    fireEvent.click(screen.getByRole('button', { name: 'Оформить заказ' }));
+    confirmCreate();
+    await screen.findByText('Заказы оформлены');
+    expect(fake.rpcCalls('eq_parent_create_batch')[0].items).toEqual([
+      { player_id: 'p2', inscription: '', number: '7', lines: [{ kit: 'Дождевик', size: 'L', quantity: 2 }] },
+      { player_id: 'p3', inscription: '', number: '', lines: [{ kit: 'Игровая форма', size: 'S', quantity: 1 }] },
+    ]);
+  });
+
+  it('добавление восстанавливает черновик, явное удаление и закрытие очищают его', async () => {
+    setup();
+    await openCreate();
+    fillFirst(); pick('Ребенок', 'p2'); addKid();
+    expect(screen.getByLabelText('Аня: Размер 1')).toHaveValue('M');
+    fireEvent.click(screen.getByRole('button', { name: 'Убрать ребенка Аня' }));
+    addKid();
+    expect(screen.getByLabelText('Аня: Позиция 1')).toHaveValue('');
+    pick('Ребенок 2', 'p3');
+    pick('Ребенок', 'p1'); fillFirst(); pick('Ребенок', 'p2');
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Заказать экипировку' }));
+    expect(await screen.findByLabelText('Позиция 1')).toHaveValue('');
+  });
+});
+
+it('#1267 · одинаковые имена не смешивают черновики в английской форме', async () => {
+  setLangForTests('en');
+  try {
+    setup([kid('p1', 'Alex'), kid('p2', 'Alex')]);
+    render(<ParentEquipment onBack={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Order equipment' }));
+    await screen.findByRole('form', { name: 'New order' });
+    pick('Item 1', 'Игровая форма');
+    pick('Child', 'p2');
+    expect(screen.getByLabelText('Item 1')).toHaveValue('');
+    pick('Item 1', 'Дождевик');
+    pick('Child', 'p1');
+    expect(screen.getByLabelText('Item 1')).toHaveValue('Игровая форма');
+  } finally {
+    setLangForTests(null);
+  }
 });

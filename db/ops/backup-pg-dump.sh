@@ -7,9 +7,11 @@
 #   AGE_RECIPIENT    публичный ключ age (age1...). Обязателен всегда: незашифрованная копия не пишется ни при каких настройках.
 #   BACKUP_DIR       каталог копий, по умолчанию ~/kickstart-backups. Внутри репозитория запрещён.
 #   BACKUP_KIND      daily (по умолчанию: ротация 14 дней, воскресенье дублируется в weekly/)
-#                    или premigration (перед миграцией: папка premigration/, без ротации).
+#                    или premigration (перед миграцией: папка premigration/, без ротации)
+#                    или monthly (копия вне Supabase: папка monthly/, хранится 12 месяцев).
 #   KEEP_DAILY       сколько дней хранить daily, по умолчанию 14.
 #   KEEP_WEEKLY      сколько недель хранить weekly, по умолчанию 8.
+#   KEEP_MONTHLY     сколько месяцев хранить monthly, по умолчанию 12.
 #   PG_BIN           каталог с pg_dump, psql, pg_restore, если их нет в PATH.
 set -euo pipefail
 
@@ -54,9 +56,10 @@ command -v "$PSQL" >/dev/null 2>&1 || die "нет psql"
 command -v "$PG_RESTORE" >/dev/null 2>&1 || die "нет pg_restore"
 
 BACKUP_KIND="${BACKUP_KIND:-daily}"
-case "$BACKUP_KIND" in daily|premigration) ;; *) die "BACKUP_KIND: daily или premigration";; esac
+case "$BACKUP_KIND" in daily|premigration|monthly) ;; *) die "BACKUP_KIND: daily, premigration или monthly";; esac
 KEEP_DAILY="${KEEP_DAILY:-14}"
 KEEP_WEEKLY="${KEEP_WEEKLY:-8}"
+KEEP_MONTHLY="${KEEP_MONTHLY:-12}"
 
 BACKUP_DIR="${BACKUP_DIR:-$HOME/kickstart-backups}"
 case "$BACKUP_DIR" in /*) ;; *) BACKUP_DIR="$PWD/$BACKUP_DIR";; esac
@@ -76,7 +79,7 @@ fi
 
 # ---- 3. Дамп в приватную временную папку (вне BACKUP_DIR) ----
 ts="$(date +%Y-%m-%d_%H%M)"
-case "$BACKUP_KIND" in premigration) sub=premigration;; *) sub=daily;; esac
+case "$BACKUP_KIND" in premigration|monthly) sub="$BACKUP_KIND";; *) sub=daily;; esac
 dest_dir="$BACKUP_DIR/$sub"
 mkdir -p "$dest_dir"
 base="$dest_dir/kickstart-$ts"
@@ -92,7 +95,7 @@ weekly_lock=""
 weekly_base=""
 weekly_publishing=0
 weekly_committed=0
-parts=(waiver0351.age ownergrants0240.age manifest.age dump.age)
+parts=(private.age waiver0351.age ownergrants0240.age manifest.age dump.age)
 cleanup() {
   if [ -n "$snapshot_pid" ]; then exec 3>&-; wait "$snapshot_pid" 2>/dev/null || true; fi
   if [ -n "$work" ]; then rm -rf -- "$work"; fi
@@ -122,6 +125,7 @@ chmod 700 "$work"
 plain="$work/$name.dump"
 waiver_dump="$work/$name.waiver0351"
 owner_dump="$work/$name.ownergrants0240"
+private_dump="$work/$name.private"
 
 # Один read-only снимок для публичных флагов оплаты, приватных записей и manifest.
 # Экспортирующее соединение живет до конца всех читающих транзакций.
@@ -216,6 +220,22 @@ else
   [ "$waiver_status" = absent ] || die "публичный дамп не содержит обязательный контур 0351"
 fi
 
+# Закрытые схемы целиком: зарплаты, расходы, касса (решение владельца 2026-12-28). Отдельный файл, основной архив их не содержит.
+printf '%s\n' "select nspname from pg_namespace where nspname in ('owner_private','club_settings_private','calendar_private') order by 1;" >"$work/private-schemas.sql"
+private_schemas="$(snapshot_sql "$work/private-schemas.sql")" || die "не удалось прочитать список закрытых схем; копия не записана"
+private_status=absent
+if [ -n "$private_schemas" ]; then
+  private_status=present
+  private_args=()
+  while IFS= read -r schema; do private_args+=(-n "$schema"); done <<<"$private_schemas"
+  "$PG_DUMP" "$SUPABASE_DB_URL" --snapshot="$snapshot" --format=custom --no-owner --compress=6 --lock-wait-timeout=15000 \
+    "${private_args[@]}" -f "$private_dump" || die "не удалось снять закрытые таблицы; копия не записана"
+  "$PG_RESTORE" -l "$private_dump" >/dev/null || die "pg_restore -l не читает закрытые таблицы; копия не записана"
+  snapshot_sql "$SCRIPT_DIR/backup-private-state.sql" >"$work/private.rows" 2>"$work/private-state.log" \
+    || die "не сняты контрольные суммы закрытых таблиц; копия не записана"
+  private_sha_line="$(hash_file "$private_dump")"; private_sha="${private_sha_line%% *}"
+fi
+
 # ---- 4. Сверяемый manifest из того же снимка ----
 sha_line="$(hash_file "$plain")"
 sha="${sha_line%% *}"
@@ -238,6 +258,11 @@ sha="${sha_line%% *}"
     echo "# waiver0351_sha256: $waiver_sha"
     echo "# waiver0351_rows: $waiver_rows"
     echo "# waiver0351_helpers_sha256: $helper_sha"
+  fi
+  echo "# private: $private_status"
+  if [ "$private_status" = present ]; then
+    echo "# private_sha256: $private_sha"
+    sed 's/^/# private_row: /' "$work/private.rows"
   fi
   snapshot_sql "$SCRIPT_DIR/backup-manifest-counts.sql" \
     || die "не сняты счетчики строк для manifest"
@@ -264,6 +289,12 @@ if [ "$owner_status" = present ]; then
     || die "age не зашифровал реестр прав 0240; копия не записана"
   is_age "$base.ownergrants0240.age.partial" || die "реестр 0240 не в формате age; копия не записана"
 fi
+if [ "$private_status" = present ]; then
+  age -r "$AGE_RECIPIENT" -o "$base.private.age.partial" "$private_dump" \
+    || die "age не зашифровал закрытые таблицы; копия не записана"
+  is_age "$base.private.age.partial" || die "закрытые таблицы не в формате age; копия не записана"
+  mv "$base.private.age.partial" "$base.private.age"
+fi
 if [ "$waiver_status" = present ]; then mv "$base.waiver0351.age.partial" "$base.waiver0351.age"; fi
 if [ "$owner_status" = present ]; then mv "$base.ownergrants0240.age.partial" "$base.ownergrants0240.age"; fi
 mv "$base.manifest.age.partial" "$base.manifest.age"
@@ -271,15 +302,18 @@ mv "$base.dump.age.partial" "$base.dump.age"
 committed=1
 final="$base.dump.age"
 
-# ---- 6. Дневные/недельные части удаляются как один комплект по возрасту .dump.age ----
+# ---- 6. Дневные/недельные/ежемесячные части удаляются как один комплект по возрасту .dump.age ----
 rotate() {
   local dir="$1" days="$2" marker snap_base
   while IFS= read -r -d '' marker; do
     snap_base="${marker%.dump.age}"
     echo "$marker"
-    rm -f -- "$marker" "$snap_base.manifest.age" "$snap_base.waiver0351.age" "$snap_base.ownergrants0240.age"
+    rm -f -- "$marker" "$snap_base.manifest.age" "$snap_base.waiver0351.age" "$snap_base.ownergrants0240.age" "$snap_base.private.age"
   done < <(find "$dir" -maxdepth 1 -type f -name 'kickstart-*.dump.age' -mtime +"$days" -print0)
 }
+if [ "$BACKUP_KIND" = monthly ]; then
+  rotate "$dest_dir" $((KEEP_MONTHLY * 31))
+fi
 if [ "$BACKUP_KIND" = daily ]; then
   rotate "$dest_dir" "$KEEP_DAILY"
   if [ "$(date +%u)" = 7 ]; then
@@ -301,6 +335,9 @@ if [ "$BACKUP_KIND" = daily ]; then
     fi
     if [ "$owner_status" = present ]; then
       [ -s "$base.ownergrants0240.age" ] || die "дневной реестр 0240 отсутствует, воскресный комплект не записан"
+    fi
+    if [ "$private_status" = present ]; then
+      [ -s "$base.private.age" ] || die "дневной файл закрытых таблиц отсутствует, воскресный комплект не записан"
     fi
     weekly_publishing=1
     for part in "${parts[@]}"; do

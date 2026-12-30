@@ -31,8 +31,8 @@ const DIARY_PARALLEL = 'db/migrations/0420_camp_diary_parallel.sql'; // меня
 const DIARY_SCORE_ALL = 'db/migrations/0428_camp_diary_score_all.sql'; // а эта вслед за 0420
 const diarySkip = skip || (!fs.existsSync(path.join(ROOT, DIARY_MIGRATION)) && '0324 candidate not present');
 const MIGRATION = 'db/migrations/0351_service_waive.sql';
-// Пакет второго клуба (#1236) пересоздаёт функции, тела которых 0351 сверяет дословно: в проде он применяется после 0351. 0422 (#1020) идет после пакета, 0435 и 0436 требуют 0422.
-const CLUB_STACK = /\/(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0388|0421|0422|0423|0429|0425|0431|0432|0435|0436|0439|0440|0446|0447|0450|0451|0452|0454|0455|0457|0461|0462|0463)_/;
+// Пакет второго клуба (#1236) пересоздаёт функции, тела которых 0351 сверяет дословно: в проде он применяется после 0351. 0422 (#1020) идет после пакета, 0435, 0436, 0474 и 0475 требуют 0422. 0479 (#1228) правит функции долгов и мероприятий после них.
+const CLUB_STACK = /\/(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0388|0421|0422|0423|0429|0425|0431|0432|0435|0436|0439|0440|0446|0447|0450|0451|0452|0454|0455|0457|0461|0462|0463|0474|0475|0479)_/;
 // 0406 переписывает parent_dues поверх тела 0351 и без 0351 не применяется.
 const AFTER_WAIVER = 'db/migrations/0406_guest_visit_waived_debt.sql';
 const canonical = /create function public\.service_waive_state\(/.test(fs.readFileSync(path.join(ROOT, MIGRATION), 'utf8'));
@@ -133,12 +133,12 @@ test('дамп: в каталоге копий только файлы age, от
   const all = listFiles(dir);
   const files = all.filter(f => !f.startsWith('weekly' + path.sep) && !f.startsWith('weekly/'));
   const weekly = all.filter(f => !files.includes(f));
-  const size = canonical ? 4 : 3;
+  const size = canonical ? 5 : 4;
   assert.equal(files.length, size, all.join(','));
   assert.ok(weekly.length === 0 || weekly.length === size, 'weekly: ' + weekly.join(','));
   if (new Date().getDay() === 0) assert.equal(weekly.length, size, 'воскресенье: весь комплект должен дублироваться в weekly/');
   for (const f of all) {
-    assert.match(f, /\.(dump|manifest|waiver0351|ownergrants0240)\.age$/);
+    assert.match(f, /\.(dump|manifest|waiver0351|ownergrants0240|private)\.age$/);
     assert.equal(fs.readFileSync(path.join(dir, f)).subarray(0, 21).toString(), 'age-encryption.org/v1');
   }
   assert.deepEqual(r.tmpLeft, [], 'временная папка с открытым дампом удалена');
@@ -363,6 +363,77 @@ test('0405 и 0472: ID товаров, фото и закрытые права �
       assert.equal(psql(copy, "select bool_and(relrowsecurity) from pg_class where oid in ('public.equipment_products'::regclass,'public.equipment_product_photos'::regclass)"), 't');
       psql(copy, `delete from public.equipment_catalog where club_id='${club(1)}' and kit='Synthetic cap'`);
       assert.equal(photos(copy), '', 'триггер очистки работает и в восстановленной базе');
+    } finally { psql('postgres', `drop database "${copy}"`); }
+  } finally { psql('postgres', `drop database if exists "${db}"`); }
+});
+
+test('0478: приглашения, ответы, история и права после восстановления; родитель отвечает в копии', { skip }, () => {
+  const db = `kickstart_it_comp_${rnd}`;
+  psql('postgres', `create database ${db} template ${SRC}`);
+  const k = n => `04780000-0000-0000-0003-0000000000${n}`;
+  const as = n => `set role authenticated; select set_config('request.jwt.claims','{"sub":"${k(n)}","role":"authenticated"}',false);`;
+  const rows = d => psql(d, `select jsonb_build_array((select jsonb_agg(to_jsonb(c)) from public.competitions c), (select jsonb_agg(to_jsonb(i) order by i.player_id) from public.competition_invites i),
+    (select jsonb_agg(to_jsonb(l) order by l.id) from public.competition_log l))`);
+  const answer = (d, a) => psql(d, `${as(12)} select (public.competition_answer(m.competition_id, m.player_id, '${a}', m.terms_token, m.rev)) ->> 'answer' from public.my_competition_invitations() m where m.player_id = '${k(21)}';`).split('\n').at(-1);
+  try {
+    psql(db, `insert into public.clubs(id,name) values ('${k(10)}','Synthetic competition');
+      insert into public.users(id,telegram_id,display_name,is_admin,club_id) values ('${k(11)}',4780011,'Synthetic admin',true,'${k(10)}'),('${k(12)}',4780012,'Synthetic parent',false,'${k(10)}');
+      insert into public.players(id,club_id,full_name,status) values ('${k(21)}','${k(10)}','Synthetic child 1','active'),('${k(22)}','${k(10)}','Synthetic child 2','active');
+      insert into public.player_guardians(player_id,user_id,relation,consent_version,consent_given_at) values ('${k(21)}','${k(12)}','parent','v1',now());
+      insert into public.tournaments(id,club_id,team,kind,name,fee,starts_on) values ('${k(31)}','${k(10)}','U9','cup','Synthetic cup',50,current_date+30);`);
+    psql(db, `${as(11)} select public.competition_save('${k(41)}', null, jsonb_build_object('tournament_id','${k(31)}','kind',null,'name',null,'starts_on',null,'ends_on',null,'starts_time',null,'place','Synthetic place','terms',null,'fee',null,'answer_until',null));
+      select public.competition_invites_set('${k(41)}', 1, array['${k(21)}','${k(22)}']::uuid[]);
+      select public.competition_publish('${k(41)}', 2, public.competition_get('${k(41)}') ->> 'terms_token');`);
+    assert.equal(answer(db, 'yes'), 'yes');
+    const f = freshDump('competition', db);
+    const r = restore(f, { KEEP_RESTORE_DB: '1' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const [copy] = ownLeftovers();
+    assert.ok(copy);
+    try {
+      assert.equal(rows(copy), rows(db));
+      assert.equal(answer(copy, 'no'), 'no', 'родитель меняет ответ в восстановленной базе');
+      assert.equal(psql(copy, `${as(11)} select declined || '|' || waiting from public.competition_list();`).split('\n').at(-1), '1|1');
+      assert.equal(psql(copy, "select count(*) from unnest(array['competitions','competition_invites','competition_log']) t, unnest(array['anon','authenticated','service_role']) r where has_table_privilege(r,'public.'||t,'select,insert,update,delete')"), '0');
+      assert.throws(() => psql(copy, `${as(11)} select public.event_delete('${k(31)}');`), /event not empty/);
+    } finally { psql('postgres', `drop database "${copy}"`); }
+  } finally { psql('postgres', `drop database if exists "${db}"`); }
+});
+
+test('0479: возврат за мероприятие, его правила и расчет после восстановления из зашифрованной копии', { skip: waiverSkip }, () => {
+  const db = `kickstart_it_refund_${rnd}`;
+  psql('postgres', `create database ${db} template ${SRC}`);
+  const id = n => `04790000-0000-0000-0002-00000000000${n}`;
+  const as = `set role authenticated; select set_config('request.jwt.claims','{"sub":"${id(2)}","role":"authenticated"}',false);`;
+  const rows = d => psql(d, `select op, amount, method, paid_on, note, cancels, request_id, recorded_by from public.service_payments where ref_id='${id(4)}' order by amount`);
+  const refund = (d, amount, key) => psql(d, `${as} select public.club_event_record_refund('${id(4)}','${id(3)}',(select id from public.service_payments where request_id='${id(5)}'),${amount},'Перевод',public.tbilisi_day((select public.club_tz()), now()),'Болезнь','${id(key)}');`).split('\n').at(-1);
+  const counted = d => psql(d, `${as} select public.club_event_participants_list('${id(4)}')->0->>'counted';`).split('\n').at(-1);
+  // Напрямую от владельца базы: RPC возврата читает функции кассы из owner_private, их в копии нет (как и у остальной передачи наличных, 0284 и 0325).
+  const raw = (d, amount) => psql(d, `select set_config('request.jwt.claims','{"sub":"${id(2)}"}',false);
+    insert into public.service_payments(kind,ref_id,player_id,op,amount,cancels,paid_on,method,note,request_id) select kind,ref_id,player_id,'refund',${amount},id,public.tbilisi_day((select public.club_tz()), now()),method,'Болезнь',gen_random_uuid() from public.service_payments where request_id='${id(5)}';`);
+  try {
+    psql(db, `insert into public.clubs(id,name) values ('${id(1)}','Synthetic refund');
+      insert into public.users(id,telegram_id,display_name,is_admin,club_id) values ('${id(2)}',4790002,'Synthetic refund admin',true,'${id(1)}');
+      insert into public.players(id,club_id,full_name,status) values ('${id(3)}','${id(1)}','Synthetic player','active');
+      insert into public.club_events(id,club_id,name,starts_on,base_price,status) values ('${id(4)}','${id(1)}','Synthetic trip',current_date,100,'active');
+      insert into public.club_event_participants(event_id,player_id) values ('${id(4)}','${id(3)}');`);
+    psql(db, `${as} select public.club_event_pay('${id(4)}','${id(3)}',100,'Перевод',null,'${id(5)}');`);
+    refund(db, 30, 6);
+    const f = freshDump('event-refund', db);
+    const r = restore(f, { KEEP_RESTORE_DB: '1' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const [copy] = ownLeftovers();
+    assert.ok(copy);
+    try {
+      assert.match(rows(copy), /refund\|-30\.00/);
+      assert.equal(rows(copy), rows(db));
+      assert.equal(counted(copy), '70.00');
+      assert.throws(() => raw(copy, -70.01), /refund exceeds remainder/, 'триггер восстановлен');
+      raw(copy, -70);
+      assert.throws(() => raw(copy, -0.01), /refund exceeds remainder/);
+      assert.equal(counted(copy), '0.00');
+      const pf = spawnSync('psql', [`${BASE}/${copy}`, '-X', '-Atq', '-f', path.join(ROOT, 'db/ops/preflight.sql')], { encoding: 'utf8' });
+      assert.match(pf.stdout, /^0479_club_event_refunds\|t\|APPLIED/m);
     } finally { psql('postgres', `drop database "${copy}"`); }
   } finally { psql('postgres', `drop database if exists "${db}"`); }
 });
@@ -776,4 +847,140 @@ test('0324: soft disabled archive retains immutable history but cannot resume ol
   assert.match(diaryState(DIARY),/^PRESENT\|/);
   assert.equal(psql(DIARY,"select count(*) from public.notifications where kind='camp_diary' and state='pending'"),'0');
   assert.equal(psql(DIARY,"select count(*) from diary.publications"),'2');
+});
+
+test('#716: копия с ролями Supabase и схемой cron от расширения проходит на сервере без них', { skip }, () => {
+  const db = `kickstart_it_supa_${rnd}`;
+  const roles = ['supabase_admin', 'supabase_auth_admin', 'supabase_storage_admin', 'dashboard_user'];
+  const mine = roles.filter(r => psql('postgres', `select count(*) from pg_roles where rolname='${r}'`) === '0');
+  // Роли общие на весь сервер: удаляются только те, которых до теста не было.
+  const dropMine = () => mine.forEach(r => psql('postgres', `drop role if exists ${r}`));
+  let live = false;
+  try {
+    mine.forEach(r => psql('postgres', `create role ${r} nologin`));
+    psql('postgres', `create database ${db} template ${SRC}`);
+    live = true;
+    // pg_cron на стенде нет. Схема cron, принадлежащая расширению, в дамп не входит, а права по умолчанию в ней входят: как в Supabase.
+    psql(db, `
+      create schema cron;
+      alter extension plpgsql add schema cron;
+      alter default privileges for role supabase_admin in schema cron grant all on tables to service_role;
+      alter default privileges for role supabase_auth_admin in schema auth grant all on tables to dashboard_user;
+      create table auth.witness_716(id int); insert into auth.witness_716 values (1),(2);
+      grant all on schema auth to supabase_auth_admin, dashboard_user;
+      grant select on auth.witness_716 to supabase_storage_admin;`);
+    const f = freshDump('supabase-roles', db);
+    psql('postgres', `drop database ${db}`);
+    live = false;
+    dropMine();
+    const r = restore(f, { KEEP_RESTORE_DB: '1' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /ПРОЙДЕНО/);
+    const [left] = ownLeftovers();
+    try { assert.equal(psql(left, 'select count(*) from auth.witness_716'), '2'); }
+    finally { psql('postgres', `drop database "${left}"`); }
+    assert.equal(psql('postgres', `select count(*) from pg_roles where rolname = any('{${roles}}') and rolcanlogin`), '0');
+  } finally {
+    if (live) psql('postgres', `drop database if exists ${db}`);
+    ownLeftovers().forEach(d => psql('postgres', `drop database "${d}"`));
+    dropMine();
+  }
+});
+
+test('#716: схема cron внутри архива восстанавливается без конфликта', { skip }, () => {
+  psql(SRC, 'create schema cron; create table cron.witness(id int)');
+  try {
+    const r = restore(freshDump('cron-inside'));
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+  } finally { psql(SRC, 'drop schema cron cascade'); }
+});
+
+test('#716: monthly пишет в свою папку, удаляет только свои комплекты старше 12 месяцев', { skip }, () => {
+  const dir = path.join(tmp, 'monthly');
+  const old = (sub, days) => {
+    fs.mkdirSync(path.join(dir, sub), { recursive: true });
+    for (const p of ['dump', 'manifest', 'waiver0351', 'ownergrants0240', 'private']) {
+      const f = path.join(dir, sub, `kickstart-old${days}.${p}.age`);
+      fs.writeFileSync(f, 'x');
+      const t = Date.now() / 1000 - days * 86400;
+      fs.utimesSync(f, t, t);
+    }
+  };
+  old('monthly', 400); old('monthly', 340); old('daily', 400); old('premigration', 400);
+  const r = dump(dir, { BACKUP_KIND: 'monthly' });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const files = listFiles(dir);
+  assert.equal(files.filter(f => f.startsWith('monthly') && f.includes('old400')).length, 0, files.join(','));
+  assert.equal(files.filter(f => f.startsWith('monthly') && f.includes('old340')).length, 5);
+  assert.equal(files.filter(f => f.startsWith('daily')).length, 5);
+  assert.equal(files.filter(f => f.startsWith('premigration')).length, 5);
+  assert.equal(files.filter(f => f.startsWith('weekly')).length, 0);
+  assert.equal(files.filter(f => /^monthly.kickstart-\d{4}-/.test(f)).length, canonical ? 5 : 4);
+});
+
+// ---- Условия 14–17: зарплаты, расходы и касса в копии на компьютере владельца ----
+test('условие 14–15, 17: закрытые таблицы восстанавливаются полностью, в прочие части не попадают', { skip }, () => {
+  psql(SRC, `create table owner_private.finance_probe(id int primary key, camp uuid references public.camps(id), v text);
+    insert into owner_private.finance_probe values (1, null, 'SECRET_SALARY'), (2, null, 'x')`);
+  try {
+    const f = freshDump('private-ok');
+    const main = clearCopy(f);
+    try {
+      const toc = spawnSync('pg_restore', ['-l', main], { encoding: 'utf8' }).stdout;
+      assert.doesNotMatch(toc, /finance_probe|salary_accruals|TABLE DATA owner_private/);
+    } finally { fs.rmSync(main); }
+    const m = clearCopy(part(f, 'manifest'));
+    const text = fs.readFileSync(m, 'utf8');
+    fs.rmSync(m);
+    assert.match(text, /^# private: present$/m);
+    assert.match(text, /^# private_row: owner_private\.finance_probe\|2\|[0-9a-f]{64}$/m);
+    assert.match(text, /^# private_row: owner_private\.salary_accruals\|/m);
+    assert.doesNotMatch(text, /SECRET_SALARY/);
+    const r = restore(f, { KEEP_RESTORE_DB: 'full' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /ok - закрытые таблицы \(зарплаты, расходы, касса\) совпадают: \d+/);
+    assert.doesNotMatch(r.stdout + r.stderr, /SECRET_SALARY/);
+    const left = ownLeftovers();
+    assert.equal(left.length, 1, left.join(','));
+    try {
+      assert.equal(psql(left[0], 'select v from owner_private.finance_probe where id=1'), 'SECRET_SALARY');
+      const n = "select count(*) from pg_class where relnamespace='owner_private'::regnamespace and relkind='r'";
+      assert.equal(psql(left[0], n), psql(SRC, n));
+      const fn = "select count(*)||'|'||md5(string_agg(proname||md5(prosrc)||coalesce(proacl::text,''),',' order by oid::regprocedure::text collate \"C\")) from pg_proc where pronamespace='owner_private'::regnamespace";
+      assert.equal(psql(left[0], fn), psql(SRC, fn));
+      const trg = "select count(*) from pg_trigger t join pg_class c on c.oid=t.tgrelid where not t.tgisinternal and c.relnamespace in ('public'::regnamespace,'owner_private'::regnamespace)";
+      assert.equal(psql(left[0], trg), psql(SRC, trg));
+      for (const role of ['anon', 'authenticated', 'service_role']) assert.equal(psql(left[0], `select has_schema_privilege('${role}','owner_private','usage')`), 'f');
+    } finally { psql('postgres', `drop database "${left[0]}"`); }
+    bystandersIntact();
+  } finally { psql(SRC, 'drop table owner_private.finance_probe'); }
+});
+
+test('условие 15: нет файла, повреждён, другая сумма, пропущенная таблица, стёртая запись: отказ', { skip }, () => {
+  const good = freshDump('private-bad');
+  const bad = { missing: /нет зашифрованных закрытых таблиц/, corrupt: /повреждён|не расшифровывается/, hash: /закрытые таблицы не совпали/, row: /закрытые таблицы не совпали/, undeclared: /в manifest нет записи/ };
+  for (const [kind, message] of Object.entries(bad)) {
+    const dir = path.join(tmp, `private-bad-${kind}`);
+    fs.cpSync(path.dirname(good), dir, { recursive: true });
+    const f = path.join(dir, path.basename(good));
+    if (kind === 'missing') fs.rmSync(part(f, 'private'));
+    if (kind === 'corrupt') fs.writeFileSync(part(f, 'private'), 'synthetic corrupt archive');
+    if (kind === 'hash') replaceManifest(f, t => t.replace(/^(# private_row: owner_private\.grants\|\d+\|)[0-9a-f]{64}$/m, `$1${'0'.repeat(64)}`));
+    if (kind === 'row') replaceManifest(f, t => t.replace(/^# private_row: owner_private\.expenses\|.*\n/m, ''));
+    if (kind === 'undeclared') replaceManifest(f, t => t.replace(/^# private.*\n/gm, ''));
+    const r = restore(f, { KEEP_RESTORE_DB: 'full' });
+    assert.equal(r.status, 1, kind + r.stdout + r.stderr);
+    assert.match(r.stderr, message, kind);
+    assert.doesNotMatch(r.stdout, /ПРОЙДЕНО/);
+    assert.deepEqual(ownLeftovers(), [], kind);
+  }
+});
+
+test('условие 16: копия без закрытых таблиц проверяется и прямо говорит, что финансов в ней нет', { skip }, () => {
+  const f = freshDump('private-legacy');
+  fs.rmSync(part(f, 'private'));
+  replaceManifest(f, t => t.replace(/^# private.*\n/gm, ''));
+  const r = restore(f);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /зарплат, расходов и кассы в этой копии нет/);
 });

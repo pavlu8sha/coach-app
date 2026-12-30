@@ -57,7 +57,7 @@ describe('личная тема в реальном интерфейсе при�
     setLangForTests('en');
     setup('coach');
     render(<App />);
-    const groupItem = await navButton(/^(Группа|Group)$/);
+    const groupItem = await navButton(/^(Еще|More)$/);
     expect(groupItem.closest('nav')?.querySelectorAll('button')).toHaveLength(5);
     fireEvent.click(groupItem);
     await openProfile();
@@ -71,7 +71,7 @@ describe('личная тема в реальном интерфейсе при�
   it('в режиме тренера и родителя виден один и тот же сохраненный выбор', async () => {
     setup('coach', true);
     render(<App />);
-    fireEvent.click(await navButton('Группа'));
+    fireEvent.click(await navButton('Еще'));
     await openProfile();
     fireEvent.click((await theme()).getByRole('radio', { name: 'Темная' }));
     fireEvent.click(screen.getByRole('button', { name: 'Кабинет родителя' }));
@@ -79,7 +79,7 @@ describe('личная тема в реальном интерфейсе при�
     expect((await theme()).getByRole('radio', { name: 'Темная' })).toBeChecked();
     fireEvent.click((await theme()).getByRole('radio', { name: 'Светлая' }));
     fireEvent.click(screen.getByRole('button', { name: 'Вернуться к тренеру' }));
-    fireEvent.click(await navButton('Группа')); // вкладка помнит открытый профиль
+    fireEvent.click(await navButton('Еще')); // вкладка помнит открытый профиль
     expect((await theme()).getByRole('radio', { name: 'Светлая' })).toBeChecked();
     expect(html).toHaveAttribute('data-theme', 'light');
   });
@@ -94,7 +94,7 @@ describe('личная тема в реальном интерфейсе при�
     };
     vi.stubGlobal('Telegram', { WebApp: app });
     render(<App />);
-    fireEvent.click(await navButton('Группа'));
+    fireEvent.click(await navButton('Еще'));
     await openProfile();
     const picker = await theme();
     expect(picker.getByRole('radio', { name: 'Авто' })).toBeChecked();

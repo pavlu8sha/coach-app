@@ -316,6 +316,7 @@
     "screens/bookingClash.ts"
   ],
   "screens/Leads.tsx": [
+    "screens/LeadHistory.tsx",
     "screens/Message.tsx",
     "screens/TrialJourney.tsx"
   ],
