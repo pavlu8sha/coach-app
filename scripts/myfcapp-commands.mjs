@@ -15,20 +15,34 @@ export async function syncCommands(call, apply = false) {
   const plans = [];
   // Snapshot all fallbacks before writing the language-neutral list.
   for (const language_code of ['', ...Object.keys(labels)]) {
-    const before = await read(privateScope, language_code);
-    const inherited = before.length ? before : plans[0]?.before.length ? plans[0].before
-      : await read('default', language_code);
-    const source = inherited.length || !language_code ? inherited : await read('default', '');
-    const commands = source.filter(c => c.command !== 'booking');
-    if (!commands.some(c => c.command === 'start')) {
-      commands.unshift({ command: 'start', description: labels[language_code || 'ru'] });
+    const sources = [];
+    for (const type of [privateScope, 'default']) {
+      for (const lang of new Set([language_code, ''])) {
+        const list = await read(type, lang);
+        sources.push({ type, lang, list });
+        if (list.length) break;
+      }
+      if (sources.at(-1).list.length) break;
     }
+    const before = sources[0].list;
+    const source = sources.at(-1);
+    const description = labels[language_code || 'ru'];
+    const commands = source.list.filter(c => c.command !== 'booking').map(c =>
+      c.command === 'start' && language_code !== source.lang ? { ...c, description } : c);
+    if (!commands.some(c => c.command === 'start')) commands.unshift({ command: 'start', description });
     if (commands.length > 100) throw Error('Too many commands');
-    plans.push({ language_code, before, commands });
+    plans.push({ language_code, before, commands, sources });
   }
-  for (const { language_code, before, commands } of plans.reverse()) {
+  async function verify({ sources }) {
+    for (const { type, lang, list } of sources) {
+      if (!isDeepStrictEqual(list, await read(type, lang))) throw Error('Commands changed');
+    }
+  }
+  if (apply) for (const plan of plans) await verify(plan);
+  for (const plan of plans.reverse()) {
+    const { language_code, before, commands } = plan;
     if (!apply || isDeepStrictEqual(before, commands)) continue;
-    if (!isDeepStrictEqual(before, await read(privateScope, language_code))) throw Error('Commands changed');
+    await verify(plan);
     await call('setMyCommands', { scope: { type: privateScope }, language_code, commands });
     if (!isDeepStrictEqual(commands, await read(privateScope, language_code))) throw Error('Verification failed');
   }
