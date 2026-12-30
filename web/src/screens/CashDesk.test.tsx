@@ -10,7 +10,7 @@ import { fake, supabase } from '../test/fakeSupabase';
 import { failNth } from '../test/failNth';
 import CashDesk, { PlayerDues } from './CashDesk';
 import LocationCash from './LocationCash';
-import { monthIso, nextMonth } from './MonthPayments';
+import { monthIso, nextMonth } from '../lib/monthFormat';
 
 const render = (ui: ReactNode) => rtlRender(ui, { wrapper: CashTestScope });
 

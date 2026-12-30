@@ -71,5 +71,7 @@ jobs:
         env:
           VITE_SUPABASE_URL: https://example.supabase.co
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_placeholder
+      - name: Проверка зависимостей экранов
+        run: node --test scripts/screen-imports.test.mjs && node scripts/screen-imports.mjs
       - name: Тесты экранов (Vitest, заглушка вместо Supabase)
         run: npm test

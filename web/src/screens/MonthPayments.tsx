@@ -1,3 +1,5 @@
+import type { MonthlyPlayer as Player, MonthlyPrice as Price, MonthlySubscription as Sub } from '../lib/monthlyFinance';
+export type { MonthlyPlayer as Player, MonthlySubscription as Sub } from '../lib/monthlyFinance';
 import { formatGroupedClubAmount as gel, maxAmount } from '../lib/currency';
 import { monthIso, monthName, nextMonth } from '../lib/monthFormat';
 // Compatibility for consumers whose independent branches still import through this screen.
@@ -17,17 +19,14 @@ import { supabase } from '../lib/supabase';
 import { usePaymentIntakeBranch } from '../ui/PaymentIntakeBranch';
 import { addPayment, paymentError, DUPLICATE_PAYMENT_NOTE } from '../lib/paymentAdd';
 import { EmptyState, Pill, SearchInput, SwitchRow } from '../ui/components';
-import { CLOSURE_LABELS, closureFlags, useClosure, type ClosureKind } from '../ui/ClosureSheet';
+import { CLOSURE_LABELS, closureFlags, useClosure } from '../ui/ClosureSheet';
 import { Failure, Loading } from './Message';
 import { useNavState } from '../nav';
 import { tr } from '../i18n';
 
 interface Group { id: string; name: string; has_subscription?: boolean | null }
-export interface Player { id: string; full_name: string }
-interface Price { group_id: string | null; amount: number; valid_from: string; valid_to: string | null }
 // Заглушка миграции 0100 для закрытий, сделанных до появления причины: настоящей причины нет, не показываем
 const LEGACY_REASON = tr('до 02.11.2026');
-export interface Sub { player_id: string; discount: boolean; written_off: boolean; closed_kind?: ClosureKind | null; closed_reason?: string | null }
 
 /** Цена абонемента на месяц: своя цена группы важнее общей, берется последняя из действующих (как tariff_for в базе). */
 export function tariffFor(prices: Price[], group: string, month: string): number | null {

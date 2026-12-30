@@ -6,7 +6,8 @@ import { supabase } from '../lib/supabase';
 import { EmptyState, Pill } from '../ui/components';
 import DebtNotices from './DebtNotices';
 import { Failure, Loading } from './Message';
-import { gel, monthName } from './MonthPayments';
+import { formatGroupedClubAmount as gel } from '../lib/currency';
+import { monthName } from '../lib/monthFormat';
 import { useNavState } from '../nav';
 import { tr, trn } from '../i18n';
 

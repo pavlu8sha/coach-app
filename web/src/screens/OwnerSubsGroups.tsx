@@ -3,7 +3,7 @@ import { errMsg, fmtDate } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { ListRow, Pill } from '../ui/components';
 import { Loading } from './Message';
-import { gel } from './MonthPayments';
+import { formatGroupedClubAmount as gel } from '../lib/currency';
 import { tr } from '../i18n';
 
 // Абонементы месяца по группам (#1356, 0444). Условия Г1-Г8: docs/acceptance/owner-subscription-groups-1356.md.

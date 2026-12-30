@@ -6,7 +6,8 @@ import { useNavState } from '../nav';
 import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
 import { Loading } from './Message';
 import OwnerSubsGroups from './OwnerSubsGroups';
-import { gel, monthIso, monthName } from './MonthPayments';
+import { formatGroupedClubAmount as gel } from '../lib/currency';
+import { monthIso, monthName } from '../lib/monthFormat';
 import { tr } from '../i18n';
 import { monthYearInText } from '../lib/monthYear';
 
