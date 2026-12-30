@@ -511,7 +511,7 @@ describe('первый вход: выбор роли и переход в гос
       fireEvent.click(retry);
       await waitFor(() => expect(fake.rpcCalls('club_setting_write')).toHaveLength(2));
       expect(fake.rpcCalls('club_setting_write')[1]).toMatchObject({ expected_club: 'new', setting_value: '#c8102e' });
-      expect(mock).toHaveBeenCalledTimes(2);
+      expect(mock.mock.calls.filter(([, init]) => String(init?.body).includes('"create_club"'))).toHaveLength(1);
     });
 
     it('К1, К2: форма, проверка полей, создание и вход', async () => {
