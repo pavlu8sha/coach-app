@@ -514,6 +514,21 @@ describe('первый вход: выбор роли и переход в гос
       expect(mock.mock.calls.filter(([, init]) => String(init?.body).includes('"create_club"'))).toHaveLength(1);
     });
 
+    it('потерянный ответ и обычный вход не меняют цвет клуба', async () => {
+      fake.user = null;
+      answers([403, { error: 'create_club' }], [500, {}], [200, { token_hash: 't' }]);
+      render(<App />);
+      await fill();
+      send();
+      await screen.findByRole('alert');
+      fake.user = { id: 'u' };
+      send();
+      expect(await screen.findByText(/Подтвердить цвет не удалось/)).toBeInTheDocument();
+      expect(screen.queryByText('Сохранить цвет еще раз')).toBeNull();
+      fireEvent.click(screen.getByText('Продолжить'));
+      expect(fake.rpcCalls('club_setting_write')).toHaveLength(0);
+    });
+
     it('К1, К2: форма, проверка полей, создание и вход', async () => {
       fake.user = null;
       const mock = answers([403, { error: 'create_club' }], [200, { token_hash: 't' }]);

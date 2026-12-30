@@ -2,8 +2,8 @@ import { clubTheme } from '../ui/clubTheme';
 import { themeScheme, useThemeVersion } from '../ui/telegram-theme';
 import { CLUB_COLORS, MYFCAPP_GREEN } from '../ui/clubPalette';
 import { writeSetting } from '../lib/settingWrite';
-import { BRAND_COLOR_KEY, clubColorSaved } from '../lib/clubColor';
-import { useState } from 'react';
+import { BRAND_COLOR_KEY, colorSession, clubColorSaved } from '../lib/clubColor';
+import { useEffect, useRef, useState } from 'react';
 import { tr } from '../i18n';
 import { AuthError, createClubWithTelegram } from '../lib/auth';
 import { CURRENCIES, type CurrencyCode } from '../lib/currency';
@@ -26,6 +26,12 @@ export default function CreateClub({ move = false, onDone, onRefused }: { /** Г
   const [color, setColor] = useState(MYFCAPP_GREEN);
   useThemeVersion();
   const preview = clubTheme(color, themeScheme());
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,13 +39,15 @@ export default function CreateClub({ move = false, onDone, onRefused }: { /** Г
 
   const saveColor = async (club: string) => {
     setBusy(true);
+    const current = colorSession();
     const result = await writeSetting(club, BRAND_COLOR_KEY, '', color);
+    if (!mounted.current) return;
     if (result.error) {
       setPending(club);
       setBusy(false);
       return;
     }
-    clubColorSaved(color);
+    if (current()) clubColorSaved(color);
     onDone();
   };
 
@@ -58,8 +66,9 @@ export default function CreateClub({ move = false, onDone, onRefused }: { /** Г
     try {
       const created = await createClubWithTelegram(initData() ?? '', { title: title.trim(), short_title: short.trim() || null, currency, time_zone: zone, ...(move ? { move: true as const } : {}) });
       // Повтор после потерянного ответа может оказаться обычным входом.
+      if (!mounted.current) return;
       if (created) return saveColor(created);
-      onDone();
+      setUnconfirmed(true);
     } catch (e) {
       setBusy(false);
       if (e instanceof AuthError && (e.code === 'club_link_inactive' || e.code === 'other_club')) return onRefused(e);
@@ -67,6 +76,13 @@ export default function CreateClub({ move = false, onDone, onRefused }: { /** Г
       setError(e instanceof AuthError ? e.text : userError(e, genericKnown));
     }
   };
+
+  if (unconfirmed) return (
+    <main className="page">
+      <p role="status">{tr('Вход выполнен. Подтвердить цвет не удалось. Проверьте его в разделе «Настройки клуба» → «Цвет клуба».')}</p>
+      <button className="ks-btn" onClick={onDone}>{tr('Продолжить')}</button>
+    </main>
+  );
 
   if (pending) return (
     <main className="page">

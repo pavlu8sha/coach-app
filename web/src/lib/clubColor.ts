@@ -96,6 +96,12 @@ export function clubColorAuthEvent(ev: string, session: { user?: { id?: string }
   if (id) clubColorUser(id);
 }
 
+// Отложенный ответ не должен менять тему другой сессии.
+export function colorSession() {
+  const start = generation;
+  return () => generation === start;
+}
+
 /** После сохранения в «Настройках клуба»: перекрасить сразу. */
 export function clubColorSaved(color: string | null): void {
   generation += 1;
