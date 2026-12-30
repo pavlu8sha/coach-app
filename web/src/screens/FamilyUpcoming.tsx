@@ -7,6 +7,7 @@ import { eventTitle } from '../lib/trainingTitle';
 import { tbilisiNow, trainingStarted } from '../lib/extraSessionPhase';
 import { locale, tr } from '../i18n';
 import { Loading } from './Message';
+import { FamilyCompetitionShortcut } from '../ui/FamilyCompetitionShortcut';
 import './FamilyUpcoming.css';
 
 interface Entry {
@@ -98,7 +99,7 @@ function Agenda({ player, today, child = false, onOpenDay }: { player: string; t
   </>;
 }
 
-export default function FamilyUpcoming({ kids }: { kids: { id: string; name: string; former?: boolean }[] }) {
+export default function FamilyUpcoming({ kids, competitionInvitesEnabled = false }: { kids: { id: string; name: string; former?: boolean }[]; competitionInvitesEnabled?: boolean }) {
   const store = useNavStore();
   const [choice, choose] = useNavState('home.upcoming', '', { entry: 0 });
   const selected = kids.find(k => k.id === choice) ?? kids[0];
@@ -132,6 +133,7 @@ export default function FamilyUpcoming({ kids }: { kids: { id: string; name: str
         {kids.map(k => <option key={k.id} value={k.id}>{k.name}</option>)}
       </select>
     </label>
+    {competitionInvitesEnabled&&<FamilyCompetitionShortcut key={player} player={player}/>}
     <Agenda key={player + today} player={player} today={today} />
     <div className="family-shortcuts" data-former={selected.former}>
       <button type="button" className="ks-btn secondary" onClick={() => open('calendar')}>{tr('Календарь')}</button>
