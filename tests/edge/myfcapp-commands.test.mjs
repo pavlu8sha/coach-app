@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { syncCommands } from '../../scripts/myfcapp-commands.mjs';
 
 test('private suggestions inherit existing commands, preserve descriptions and are idempotent', async () => {
-  const lists = { 'default:en': [{ command: 'help', description: 'Help' }],
+  const lists = { 'all_private_chats:ka': [{ command: 'booking', description: 'Old' }], 'default:en': [{ command: 'help', description: 'Help' }],
     'all_private_chats:ru': [{ command: 'start', description: 'Начать' }] };
   let writes = 0;
   const call = (method, { scope, language_code, commands }) => {
@@ -19,9 +19,12 @@ test('private suggestions inherit existing commands, preserve descriptions and a
   assert.equal(writes, 0);
   await syncCommands(call, true);
   await syncCommands(call, true);
-  assert.equal(writes, 4);
+  assert.equal(writes, 3); // Existing Russian start already matches.
   assert.equal(lists['all_private_chats:ru'][0].description, 'Начать');
-  assert.deepEqual(lists['all_private_chats:en'].map(c => c.command), ['help', 'start', 'booking']);
+  assert.deepEqual(lists['all_private_chats:en'].map(c => c.command), ['start', 'help']);
+  for (const [key, list] of Object.entries(lists)) {
+    if (key.startsWith('all_private_chats:')) assert.ok(!list.some(c => c.command === 'booking'));
+  }
   assert.match(lists['all_private_chats:ka'][0].description, /გახსნა/);
 });
 

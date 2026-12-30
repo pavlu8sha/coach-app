@@ -104,7 +104,7 @@ export function route(update, appUrl, club = null, opts = {}) {
     const message = update?.message;
     const callback = update?.callback_query;
     const chat = message?.chat ?? callback?.message?.chat;
-    const plainStart = /^\/start(?:@\w+)?\s*$/.test(message?.text ?? '');
+    const plainStart = /^\/(?:start|booking)(?:@\w+)?\s*$/i.test(message?.text ?? '');
     const payload = startPayload(update);
     if (opts.lookupFailed && chat?.type === 'private' && (plainStart || payload || callback?.data === 'next')) {
       return [

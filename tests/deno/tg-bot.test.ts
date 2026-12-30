@@ -303,6 +303,10 @@ Deno.test("tg-bot 1236 этап 2: общий бот — свой webhook, от�
       supa.reset(); telegram.reset();
       await start("/start@myfcapp_bot");
       assert.match(String(telegram.state.calls[0].body?.text), /демоверсию/);
+      telegram.reset();
+      await start("/booking");
+      assert.match(String(telegram.state.calls[0].body?.text), /демоверсию/);
+      assert.ok(supa.state.requests.every(q => !q.path.includes("booking")));
       for (const status of [200, 503]) {
         telegram.reset();
         supa.state.botClubStatus = status;

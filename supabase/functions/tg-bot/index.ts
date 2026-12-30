@@ -138,7 +138,7 @@ Deno.serve(async (req: Request) => {
         console.error('rsvp_answer_by_telegram', e instanceof Error ? e.message : String(e));
       }
       calls = rsvpCalls(update.callback_query, rsvp, result);
-    } else if (shortcut(update?.message) === 'booking' && SB_URL && SB_KEY) {
+    } else if (shortcut(update?.message) === 'booking' && (!isShared || club) && SB_URL && SB_KEY) {
       calls = await bookingCommand(update.message, bookingRpc);
     } else if (parseBookingData(update?.callback_query?.data) && SB_URL && SB_KEY) {
       // «Записаться на тренировку» (Issue #274, миграция 0158): списки и запись выполняет база тем же кодом, что и приложение

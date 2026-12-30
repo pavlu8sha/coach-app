@@ -2,9 +2,9 @@ import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 
 const labels = {
-  ru: ['Открыть MyFCApp', 'Индивидуальные и вратарские тренировки'],
-  en: ['Open MyFCApp', 'Individual and goalkeeper training'],
-  ka: ['MyFCApp-ის გახსნა', 'ინდივიდუალური და მეკარეთა ვარჯიშები'],
+  ru: 'Открыть MyFCApp',
+  en: 'Open MyFCApp',
+  ka: 'MyFCApp-ის გახსნა',
 };
 const privateScope = 'all_private_chats';
 
@@ -18,10 +18,10 @@ export async function syncCommands(call, apply = false) {
     const before = await read(privateScope, language_code);
     const inherited = before.length ? before : plans[0]?.before.length ? plans[0].before
       : await read('default', language_code);
-    const commands = [...(inherited.length || !language_code ? inherited : await read('default', ''))];
-    const [start, booking] = labels[language_code || 'ru'];
-    for (const [command, description] of Object.entries({ start, booking })) {
-      if (!commands.some(c => c.command === command)) commands.push({ command, description });
+    const source = inherited.length || !language_code ? inherited : await read('default', '');
+    const commands = source.filter(c => c.command !== 'booking');
+    if (!commands.some(c => c.command === 'start')) {
+      commands.unshift({ command: 'start', description: labels[language_code || 'ru'] });
     }
     if (commands.length > 100) throw Error('Too many commands');
     plans.push({ language_code, before, commands });
