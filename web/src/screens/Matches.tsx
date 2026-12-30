@@ -6,7 +6,7 @@ import { supabase } from '../lib/supabase';
 import { currentUserId } from '../lib/auth';
 import { MATCH_DURATION_KEY, matchDurationFor, type ScopedValues, type SettingValues } from '../lib/clubSettings';
 import { teamResults } from '../lib/teamResults';
-import { EmptyState, ListRow, Pill, Segmented, type Tone } from '../ui/components';
+import { EmptyState, ListRow, Pill, Segmented, SkeletonRows, type Tone } from '../ui/components';
 import { type MyRsvp } from '../lib/matchRsvp';
 import Message, { Failure, Loading } from './Message';
 import RsvpSection from './MatchRsvp';
@@ -41,7 +41,7 @@ const today = () => tbilisiNow().day;
 const isResult = (m: Match) => m.goals_for !== null && m.goals_against !== null;
 
 // Матчи групп, в которых играют дети текущего пользователя: ближайшие и сыгранные.
-export default function Matches() {
+export default function Matches({competitionEntry}: {competitionEntry?: import('react').ReactNode} = {}) {
   const [matches0, setMatches] = useState<Match[] | null>(null);
   const [multi, setMulti] = useState(false);
   const [noGroups, setNoGroups] = useState(false);
@@ -168,16 +168,16 @@ export default function Matches() {
     return () => { cancelled = true; };
   }, [reload]);
 
-  if (error) return <Failure title={tr('Не удалось загрузить матчи')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
-  if (!matches0) return <Loading title={tr('Матчи')} card rows={3} />;
+  if (error) { const retry=()=>{setError(null);setReload(n=>n+1);}; return competitionEntry?<main className="page"><h1>{tr('Матчи')}</h1>{competitionEntry}<EmptyState icon="alert" title={tr('Не удалось загрузить матчи')} text={error} action={{label:tr('Повторить'),run:retry}}/></main>:<Failure title={tr('Не удалось загрузить матчи')} text={error} onRetry={retry}/>; }
+  if (!matches0) return competitionEntry?<main className="page"><h1>{tr('Матчи')}</h1>{competitionEntry}<SkeletonRows count={3} card/></main>:<Loading title={tr('Матчи')} card rows={3}/>;
   let matches = matches0;
   const nameList = ungrouped.join(', ');
   if (noGroups && ungrouped.length && !rsvp.length && !rsvpFailed && !matches.length) {
     // ребенок привязан, но группу ему еще не назначили: это не «связь не подтверждена».
     // Если есть личное приглашение, его загрузка не удалась или есть матч с участием ребенка, показываем экран целиком (#1285, #1347)
-    return <main className="page"><h1>{tr('Матчи')}</h1><EmptyState icon="trophy" title={tr('Группа еще не назначена')} text={tr('Матчи появятся, когда администратор клуба назначит группу: {nameList}.', { nameList })} /></main>;
+    return <main className="page"><h1>{tr('Матчи')}</h1>{competitionEntry}<EmptyState icon="trophy" title={tr('Группа еще не назначена')} text={tr('Матчи появятся, когда администратор клуба назначит группу: {nameList}.', { nameList })} /></main>;
   }
-  if (noGroups && !ungrouped.length) return <main className="page"><h1>{tr('Матчи')}</h1><EmptyState icon="box" title={tr('Пока пусто')} text={tr('Матчи появятся, когда администратор подтвердит связь с ребенком.')} /></main>;
+  if (noGroups && !ungrouped.length) return <main className="page"><h1>{tr('Матчи')}</h1>{competitionEntry}<EmptyState icon="box" title={tr('Пока пусто')} text={tr('Матчи появятся, когда администратор подтвердит связь с ребенком.')} /></main>;
 
   const t = today();
   // матчи с подтверждением показываются карточками ниже и в общем списке не дублируются
@@ -216,7 +216,7 @@ export default function Matches() {
 
   return (
     <main className="page">
-      <h1>{tr('Матчи')}</h1>
+      <h1>{tr('Матчи')}</h1>{competitionEntry}
       {ungrouped.length > 0 && (
         <p className="ks-card note" role="status">
           {tr('Группа еще не назначена: {nameList}. Матчи команды появятся после назначения группы.', { nameList })}

@@ -40,7 +40,7 @@ export default function More({ groups, mine = [], bar, onMenuChanged, onGroupsCh
   if (sub) {
     return (
       <NavEntry index={nav.depth - 1}>
-        {nav.depth === 2 && (
+        {nav.depth === 2 && !(sub === 'cmatches' && store.getUi<boolean>(nav.root, 1, 'cm.competitionInvites')) && (
           <div style={{ maxWidth: 560, margin: '0 auto', padding: '8px 16px 0' }}>
             <button type="button" className="ks-back" onClick={() => dirtyGuard.leave(() => nav.back())}>
               <span className="ks-chev back" aria-hidden="true" />
