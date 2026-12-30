@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { backStack } from '../nav/backStack';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import ClubEntry, { invitation } from './ClubEntry';
 
@@ -87,4 +88,35 @@ it('explains an inactive link and offers a new request', () => {
   render(<ClubEntry inactive />);
   expect(screen.getByRole('alert')).toHaveTextContent('Ссылка больше не действует');
   expect(screen.getByLabelText('Название клуба')).toBeInTheDocument();
+});
+
+it('shares one Telegram callback across coach, demo, cleanup and re-entry', () => {
+  const handlers = new Set<() => void>();
+  const button = { show: vi.fn(), hide: vi.fn(), onClick: (h: () => void) => handlers.add(h) };
+  vi.stubGlobal('Telegram', { WebApp: { initData: 'test', BackButton: button } });
+  try {
+    const stack = backStack();
+    const remove = stack.register(vi.fn());
+    remove();
+    const back = () => act(() => handlers.forEach(handler => handler()));
+    for (let n = 0; n < 2; n++) {
+      const view = render(<ClubEntry />);
+      fireEvent.click(screen.getByText('Я тренер'));
+      fireEvent.click(screen.getByText('Попробовать отметки'));
+      expect(handlers.size).toBe(1);
+      expect(stack.size()).toBe(1);
+      expect(screen.queryByRole('button', { name: 'Назад' })).toBeNull();
+      back();
+      expect(screen.getByText('Попробовать отметки')).toBeInTheDocument();
+      back();
+      expect(screen.getByText(/Посмотреть демоверсию/)).toBeInTheDocument();
+      expect(stack.size()).toBe(0);
+      fireEvent.click(screen.getByText('Я тренер'));
+      view.unmount();
+      expect(stack.size()).toBe(0);
+      expect(button.hide).toHaveBeenCalled();
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

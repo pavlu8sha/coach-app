@@ -91,7 +91,7 @@ export function clubsAppUrl(appUrl) {
 /**
  * @param {object} update  update от Telegram  @param {string} appUrl  адрес Mini App (https)
  * @param {ReturnType<typeof clubFromRow>} [club]  паспорт клуба (null — нейтральные тексты)
- * @param {{shared?: boolean, invite?: {bot: string, code: string} | null}} [opts]  приглашение в общий бот: «Открыть приложение» ведёт
+ * @param {{shared?: boolean, lookupFailed?: boolean, invite?: {bot: string, code: string} | null}} [opts]  приглашение в общий бот: «Открыть приложение» ведёт
  *   по ссылке t.me/<бот>?startapp=club_<код> (подписанный параметр запуска — по нему вход выбирает клуб), «Далее» несёт код
  */
 export function route(update, appUrl, club = null, opts = {}) {
@@ -104,7 +104,17 @@ export function route(update, appUrl, club = null, opts = {}) {
     const message = update?.message;
     const callback = update?.callback_query;
     const chat = message?.chat ?? callback?.message?.chat;
-    if (chat?.type === 'private' && (message?.text?.trim() === '/start' || callback?.data === 'next')) {
+    const plainStart = /^\/start(?:@\w+)?\s*$/.test(message?.text ?? '');
+    const payload = startPayload(update);
+    if (opts.lookupFailed && chat?.type === 'private' && (plainStart || payload || callback?.data === 'next')) {
+      return [
+        ...(callback ? [{ method: 'answerCallbackQuery', body: { callback_query_id: callback.id } }] : []),
+        { method: 'sendMessage', body: { chat_id: chat.id,
+          text: 'Не удалось проверить клуб. Повторите вход через несколько секунд.',
+          reply_markup: { inline_keyboard: [[{ text: 'Повторить вход', callback_data: payload ? 'next:' + payload.slice('club_'.length) : 'next' }]] } } },
+      ];
+    }
+    if (chat?.type === 'private' && (plainStart || callback?.data === 'next')) {
       return [
         ...(callback ? [{ method: 'answerCallbackQuery', body: { callback_query_id: callback.id } }] : []),
         { method: 'sendMessage', body: { chat_id: chat.id,

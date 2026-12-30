@@ -1,7 +1,6 @@
 .fc-entry { max-width: 520px; margin: auto; display: grid; gap: 16px; overflow-wrap:anywhere }
 .fc-entry > * { min-width:0 }
 .fc-entry p { line-height:1.5; margin: 8px 0 14px }
-.fc-entry .link-btn { justify-self:start; min-height:44px }
 .fc-pitch { position:relative; isolation:isolate; overflow:hidden; padding:28px 20px; border-radius:24px; color:white; background:linear-gradient(125deg,#101e3b,#114b71) }
 .fc-pitch::before { content:''; position:absolute; z-index:-1; width:245px; height:245px; right:-115px; top:-45px; border:2px solid #ffffff2b; border-radius:50%; background:linear-gradient(70deg,transparent 49.5%,#ffffff2b 50%,transparent 50.5%) }
 .fc-pitch h1 { font-size:34px; letter-spacing:-1px; margin:0; color:white }

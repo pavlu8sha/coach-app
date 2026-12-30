@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { tr } from '../i18n';
 import { botLink, inviteLink, SHARED_BOT } from '../lib/clubProfile';
-import { tgApp } from '../lib/telegram';
+import { BackNav } from './nav';
 import './ClubEntry.css';
 
 type Page = 'home' | 'owner' | 'coach' | 'family' | 'demo';
@@ -82,21 +82,13 @@ export default function ClubEntry({ retry, inactive = false }: { retry?: () => v
   const [value, setValue] = useState('');
   const url = invitation(value);
   const home = page === 'home';
-  useEffect(() => {
-    if (home) return;
-    const button = tgApp()?.BackButton;
-    if (!button) return;
-    button.onClick(back);
-    button.show();
-    return () => { button.offClick(back); button.hide(); };
-  }, [back, home]);
   const choices = [
     ['owner', tr('Я владелец клуба'), tr('Заявка на подключение')],
     ['coach', tr('Я тренер'), tr('Тренировки и матчи')],
     ['family', tr('Я родитель или игрок'), tr('Вход по приглашению')],
   ] as const;
   return <main className="page fc-entry">
-    {!home && <button className="link-btn" onClick={back}>‹ {tr('Назад')}</button>}
+    {!home && <BackNav onBack={back} />}
     {home && <>
       <section className="fc-pitch">
         <h1>MyFCApp</h1><p>{tr('Ваш футбольный клуб в Telegram')}</p>

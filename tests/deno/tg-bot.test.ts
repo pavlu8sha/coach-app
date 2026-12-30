@@ -296,6 +296,35 @@ Deno.test("tg-bot 1236 этап 2: общий бот — свой webhook, от�
       assert.deepEqual(telegram.state.tokens, [TOKEN]);
       assert.equal(telegram.state.calls[0].body?.text, WELCOME);
     });
+    await t.step("Сбой поиска не открывает демо, повтор сохраняет приглашение", async () => {
+      const chat = { id: 5, type: "private" };
+      const from = { id: 5 };
+      const start = (text: string) => shared({ message: { chat, from, text } });
+      supa.reset(); telegram.reset();
+      await start("/start@myfcapp_bot");
+      assert.match(String(telegram.state.calls[0].body?.text), /демоверсию/);
+      for (const status of [200, 503]) {
+        telegram.reset();
+        supa.state.botClubStatus = status;
+        supa.state.botClub = [{}];
+        await start("/start");
+        const response = telegram.state.calls[0].body;
+        assert.match(String(response?.text), /Не удалось проверить клуб/);
+        assert.doesNotMatch(String(response?.text), /демо/);
+        assert.deepEqual(response?.reply_markup, { inline_keyboard: [[{ text: "Повторить вход", callback_data: "next" }]] });
+      }
+      telegram.reset();
+      await start("/start@myfcapp_bot club_club-b");
+      assert.deepEqual(telegram.state.calls[0].body?.reply_markup, { inline_keyboard: [[{ text: "Повторить вход", callback_data: "next:club-b" }]] });
+      supa.state.botClubStatus = 200;
+      supa.state.botClub = [B_ROW];
+      telegram.reset();
+      await shared({ callback_query: { id: "retry", data: "next:club-b", from, message: { chat } } });
+      assert.match(JSON.stringify(telegram.state.calls[1].body?.reply_markup), /startapp=club_club-b/);
+      telegram.reset();
+      await start("/start");
+      assert.match(String(telegram.state.calls[0].body?.text), /Академия Б/);
+    });
     await t.step("Н3: /start club_<код> — паспорт клуба по коду, «Далее» и «Открыть приложение» несут код", async () => {
       supa.reset(); telegram.reset();
       supa.state.botClub = [B_ROW];
