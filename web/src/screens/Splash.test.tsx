@@ -1,3 +1,4 @@
+import myfcappLogo from '../ui/myfcapp.svg';
 // Заставка загрузки: эмблема на белом фоне в темной теме (docs/SPLASH_DARK_LOGO_ACCEPTANCE.md).
 // @ts-expect-error в проекте нет типов node; vitest читает файл напрямую
 import { readFileSync } from 'node:fs';
@@ -42,7 +43,12 @@ describe('заставка в общем боте клубов', () => {
     const { container } = render(<Splash />);
     expect(screen.getByRole('status', { name: 'Загрузка' })).toBeInTheDocument();
     expect(screen.getByText('MyFCApp')).toBeInTheDocument();
-    expect(container.querySelector('img')).toBeNull();
+    const logos = container.querySelectorAll('img');
+    expect(logos).toHaveLength(1);
+    expect(logos[0]).toHaveAttribute('src', myfcappLogo);
+    expect(logos[0]).toHaveAttribute('alt', '');
+    expect(logos[0]).toHaveAttribute('width', '112');
+    expect(logos[0]).toHaveAttribute('height', '112');
     expect(container.querySelector('.ks-spinner')).not.toBeNull();
   });
 
