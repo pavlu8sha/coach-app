@@ -56,7 +56,7 @@ function ChildCard({ c, data, loading, onCard, onProfile, onQuarter }: { c: Chil
   );
 }
 
-export default function Home({ isAdmin = false, onKids, onGuest, onChangeRole }: { isAdmin?: boolean; onKids?: () => void; onGuest?: () => void; onChangeRole?: () => void }) {
+export default function Home({ isAdmin = false, competitionInvitesEnabled = false, onKids, onGuest, onChangeRole }: { isAdmin?: boolean; competitionInvitesEnabled?: boolean; onKids?: () => void; onGuest?: () => void; onChangeRole?: () => void }) {
   const [children, setChildren] = useState<Child[] | null>(null);
   const [reqs, setReqs] = useState<Req[]>([]);
   const [pendingConsents, setPendingConsents] = useState<PendingConsent[]>([]); // подтверждено, но не принято согласие (0217)
@@ -214,7 +214,7 @@ export default function Home({ isAdmin = false, onKids, onGuest, onChangeRole }:
         {children.map(c => (
           <ChildCard c={c} key={c.id} data={cards[c.id]} loading={isLoading(c.id)} onCard={() => nav.push(cards[c.id] ? 'hm.card' : 'hm.profile', { pid: c.id })} onProfile={() => nav.push('hm.profile', { pid: c.id })} onQuarter={() => nav.push('hm.quarter', { pid: c.id })} />
         ))}
-        {!isAdmin && !addMore && <FamilyUpcoming kids={children} />}
+        {!isAdmin && !addMore && <FamilyUpcoming kids={children} competitionInvitesEnabled={competitionInvitesEnabled} />}
       </HideWhen>
       {addMore ? (
         <>
