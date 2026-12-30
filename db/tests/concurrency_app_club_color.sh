@@ -54,7 +54,24 @@ conflict && [ "$(color)" = нет ] && ok "Д7: установка и сброс
 start '#7a1f2b'; r=$(rev)
 q -c "begin; $(as "$AD") $(own '#c8102e') reset role; update owner_private.grants set revoked_at = now(), revoked_by = 'test' where user_id = '$OWN2'; select pg_sleep(0.7); commit" >"$T/a" 2>&1 & held "wait_event = 'PgSleep'"
 q -c "$(as "$OWN2") $(set_ '#c8102e' "$r")" >"$T/b" 2>&1 & held "wait_event_type = 'Lock'"; wait
-grep -q '42501: forbidden' "$T/b" && ok "Д8: право отозвано во время ожидания, отказ" || bad "Д8: отзыв права"
+grep -q '42501: forbidden' "$T/b" && ok "Д8: право отозвано во время ожидания, строка цвета есть, отказ" || bad "Д8: отзыв права"
+# Отзыв необратим (реестр прав только дополняется), поэтому возврат права это новая запись
+give() { q -c "insert into owner_private.grants (user_id, role) values ('$OWN2', 'super_admin')"; }
+take() { q -c "update owner_private.grants set revoked_at = now(), revoked_by = 'test' where user_id = '$OWN2' and revoked_at is null"; }
+give
+# Строки цвета нет: запрос ждет не чтение, а вставку. Право отзывают отдельной транзакцией, потом чужая вставка срывается, и своя проходит
+start null; r=$(rev)
+q -c "begin; $(as "$AD") $(own '#c8102e') select pg_sleep(1); rollback" >"$T/a" 2>&1 & held "wait_event = 'PgSleep'"
+q -c "$(as "$OWN2") $(set_ '#00843d' "$r")" >"$T/b" 2>&1 & held "wait_event_type = 'Lock'"
+take; wait
+grep -q '42501: forbidden' "$T/b" && [ "$(color)" = нет ] && [ "$(events "$r")" = 0 ] && ok "Д8: право отозвано во время ожидания вставки, отказ без записи и без следа в журнале" || bad "Д8: отзыв права во время вставки"
+# То же, но запрос ждет строку клуба, на которую ссылается новая запись
+give; start null; r=$(rev)
+q -c "begin; select 1 from clubs where id = '$CL' for update; select pg_sleep(1); commit" >"$T/a" 2>&1 & held "wait_event = 'PgSleep'"
+q -c "$(as "$OWN2") $(set_ '#00843d' "$r")" >"$T/b" 2>&1 & held "wait_event_type = 'Lock'"
+take; wait
+grep -q '42501: forbidden' "$T/b" && [ "$(color)" = нет ] && [ "$(events "$r")" = 0 ] && ok "Д8: право отозвано во время ожидания строки клуба, отказ без записи" || bad "Д8: отзыв права, строка клуба"
+give
 
 # 20 кругов: два владельца приложения и администратор клуба меняют цвет одновременно с одной версии. Успешных записей платформы не больше одной, и только поверх известной версии.
 wrong=0

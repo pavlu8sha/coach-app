@@ -68,6 +68,8 @@ begin
     end if;
     exit;
   end loop;
+  -- Вставка тоже могла ждать чужую запись или строку клуба: право проверяется и после нее, отказ отменяет запись вместе с журналом
+  if owner_private.is_app_owner() is not true then raise exception 'forbidden' using errcode = '42501'; end if;
   -- Строки не было, и блокировать было нечего: цвет могли задать и сбросить между проверкой и вставкой
   if (select count(*) from public.audit_log a where a.entity = 'club_settings' and a.entity_id = p_club and a.id > p_revision
         and coalesce(a.after, a.before) ->> 'key' = 'brand.color') <> 1 then
