@@ -118,3 +118,34 @@ it('invitation UI uses the existing Matches title, inset row and standard form c
  expect(screen.getByText('Для публикации нужны дата, место и хотя бы один ребенок.')).toBeInTheDocument();
  expect(fake.rpcCalls('competition_save')).toHaveLength(0);
 });
+
+it('Home opens only selected authorized child invitations and native/browser Back restores Home without a write',async()=>{
+ fake.db.users=[{id:'u',is_admin:false,chosen_role:'parent',club_id:'c1'}];
+ fake.rpc.my_children=()=>[{player_id:'a',full_name:'Demo A',group_id:'g1',group_name:'U9'},{player_id:'b',full_name:'Demo B',group_id:'g1',group_name:'U9'}];
+ fake.rpc.parent_match_totals=()=>[];
+ fake.rpc.parent_calendar=()=>[];fake.rpc.parent_calendar_additions=()=>[];
+ const row=(p:string,n:string,state:string)=>({competition_id:n,player_id:p,player_name:p,name:n,state:'open',kind:'cup',starts_on:'2027-01-02',ends_on:null,starts_time:null,place:'Demo field',terms:null,fee:0,deadline:null,cancel_reason:null,terms_token:'demo-token',rev:1,answer_state:state,last_answer:null,answered_at:null,changed_fields:[],can_answer:true});
+ fake.rpc.my_competition_invitations=()=>[row('a','Only A','waiting'),row('b','Only B','reconfirm')];
+ render(<App/>);
+ const upcoming=await screen.findByRole('region',{name:'Ближайшие события'});
+ fireEvent.change(within(upcoming).getByLabelText('Ребенок'),{target:{value:'b'}});
+ const shortcut=await within(upcoming).findByRole('button',{name:/Приглашения на соревнования.*Ждем ответа: 1/});
+ fireEvent.click(shortcut);await screen.findByText('Only B');
+ expect(screen.queryByText('Only A')).toBeNull();expect(fake.rpcCalls('competition_answer')).toHaveLength(0);
+ fireEvent.click(screen.getByRole('button',{name:'Назад'}));const returned=await screen.findByRole('region',{name:'Ближайшие события'});
+ expect(within(returned).getByLabelText('Ребенок')).toHaveValue('b');
+});
+
+it('parent preview cannot request Home competition invitations even if an account has own linked children',async()=>{
+ fake.db.users=[{id:'u',is_admin:true,chosen_role:null,club_id:'c1'}];
+ fake.rpc.my_children=()=>[{player_id:'own',full_name:'Demo Child',group_id:'g1',group_name:'U9'}];
+ fake.rpc.parent_match_totals=()=>[];
+ fake.rpc.parent_calendar=()=>[];fake.rpc.parent_calendar_additions=()=>[];
+ fake.rpc.my_competition_invitations=()=>[];
+ render(<App/>);
+ fireEvent.click(within(await screen.findByRole('navigation',{name:'Разделы'})).getByRole('button',{name:'Еще'}));
+ fireEvent.click(await screen.findByRole('button',{name:/Родитель.*Экраны родителя без привязанных детей/}));
+ await screen.findByRole('navigation',{name:'Разделы'});
+ expect(fake.rpcCalls('my_competition_invitations')).toHaveLength(0);
+ expect(screen.queryByRole('button',{name:/Приглашения на соревнования/})).toBeNull();
+});
