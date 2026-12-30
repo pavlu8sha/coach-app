@@ -1,7 +1,8 @@
-import {render,screen,fireEvent,waitFor} from '@testing-library/react';
+import {act,render,screen,fireEvent,waitFor,within} from '@testing-library/react';
 import {it,vi,expect,afterEach} from 'vitest';
 import AdminCompetitionMatches from './AdminCompetitionMatches';
 import {resetDetachedNav} from '../nav';
+import {backStack} from '../nav/backStack';
 const {rpc}=vi.hoisted(()=>({rpc:vi.fn()}));
 vi.mock('../lib/supabase',()=>({supabase:{rpc}}));
 vi.mock('./CoachMatches',()=>({default:()=> <div>Existing matches</div>}));
@@ -71,4 +72,33 @@ it.each([['55000','reconfirm required',true],['55000','deadline passed',false],[
    expect(screen.getByLabelText('Место')).toHaveValue('Updated synthetic pitch');
    await click('Подтвердить');await waitFor(()=>expect(saves).toBe(2));
  }else{expect(screen.queryByRole('button',{name:'Подтвердить'})).toBeNull();expect(saves).toBe(1);}
+});
+
+it.each([0,1,2])('shows tournament choice only when eligible events exist (%s)', async count=>{
+ const eligible=Array.from({length:count},(_,i)=>({id:'t'+i,name:'Demo Tournament '+i,team:'U9',kind:'cup',status:'active'}));
+ rpc.mockImplementation(async(name:string)=>({data:name==='competition_list'?[]:name==='competition_candidates'?[]:name==='event_list'?[...eligible,{id:'finished',name:'Finished',team:'U9',kind:'cup',status:'finished'},{id:'cancelled',name:'Cancelled',team:'U9',kind:'cup',status:'cancelled'}]:null}));
+ render(<AdminCompetitionMatches admin><div>Existing matches</div></AdminCompetitionMatches>);await click('Приглашения на соревнования');await waitFor(()=>expect(screen.getByRole('button',{name:'Новое приглашение'})).not.toBeDisabled());await click('Новое приглашение');
+ if(count===0)expect(screen.queryByLabelText('Турнир')).toBeNull();
+ else{const select=screen.getByLabelText('Турнир');expect(within(select).getAllByRole('option')).toHaveLength(count+1);expect(select).toHaveValue('');fireEvent.change(select,{target:{value:'t0'}});expect(select).toHaveValue('t0');}
+ expect(rpc.mock.calls.filter(c=>c[0]==='competition_save')).toHaveLength(0);
+});
+it('tournament load failure is not an empty eligible list or permission to create',async()=>{
+ rpc.mockImplementation(async(name:string)=>name==='event_list'?{error:{message:'synthetic read problem'}}:{data:[]});
+ render(<AdminCompetitionMatches admin><div>Existing matches</div></AdminCompetitionMatches>);await click('Приглашения на соревнования');await screen.findByRole('alert');expect(screen.getByRole('button',{name:'Новое приглашение'})).toBeDisabled();expect(screen.queryByText('Пока нет приглашений')).toBeNull();
+});
+
+it('shared Back handler does not discard busy or uncertain save; recovery then permits one step',async()=>{
+ let finish:(r:unknown)=>void=()=>{},writes=0;
+ rpc.mockImplementation(async(name:string)=>{
+   if(name==='competition_save'){writes++;return new Promise(resolve=>{finish=resolve;});}
+   if(name==='competition_get')return {error:{code:'P0002',message:'competition not found'}};
+   return {data:[]};
+ });
+ render(<AdminCompetitionMatches admin><div>Existing matches</div></AdminCompetitionMatches>);
+ await click('Приглашения на соревнования');await waitFor(()=>expect(screen.getByRole('button',{name:'Новое приглашение'})).not.toBeDisabled());await click('Новое приглашение');await click('Сохранить черновик');
+ act(()=>{backStack().invoke();});expect(screen.getByRole('heading',{name:'Новое приглашение'})).toBeInTheDocument();
+ await act(async()=>finish({error:{message:'network uncertain'}}));await screen.findByRole('alert');
+ act(()=>{backStack().invoke();});expect(screen.getByRole('heading',{name:'Новое приглашение'})).toBeInTheDocument();
+ await click('Повторить');await waitFor(()=>expect(screen.getByRole('button',{name:'Сохранить черновик'})).not.toBeDisabled());
+ act(()=>{backStack().invoke();});await screen.findByRole('button',{name:'Новое приглашение'});expect(writes).toBe(1);
 });
