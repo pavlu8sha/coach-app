@@ -122,11 +122,13 @@ Deno.test("tg-auth 1236 этап 2: клуб при входе через два
       const r = await send({ ...(await payload({ start_param: START }, SHARED)), create_club: { ...CLUB, bot: "kicksapp" }, p_telegram_id: 7 });
       assert.equal(r.res.status, 200);
       assert.ok((r.data as { token_hash: string }).token_hash);
+      assert.equal((r.data as { created_club_id: string }).created_club_id, "club-new");
       assert.deepEqual(rpcBody("club_self_create"), { p_bot: "shared_bot", p_start: START, p_user: AUTH_ID, p_telegram_id: 42, p_name: "Ivan Petrov", p: CLUB });
       // К6: повтор после потерянного ответа — обычный вход, второй клуб не создается
       supa.state.loginClub = { club: "club-new" };
       const again = await send({ ...(await payload({ start_param: START }, SHARED)), create_club: CLUB });
       assert.equal(again.res.status, 200);
+      assert.equal(Object.hasOwn(again.data as object, "created_club_id"), false);
       assert.equal(supa.state.requests.filter((q) => q.path === "/rest/v1/rpc/club_self_create").length, 1);
     });
     await t.step("Л4: создание клуба считается отдельно от новых людей", async () => {

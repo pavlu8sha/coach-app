@@ -1,3 +1,5 @@
+import { CLUB_COLORS } from '../ui/clubPalette';
+export { CLUB_COLORS };
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useDirtyGuard } from '../nav';
 import { BRAND_COLOR_KEY, cleanColor, clubColorSaved } from '../lib/clubColor';
@@ -9,19 +11,6 @@ import { Pill } from '../ui/components';
 import { tr } from '../i18n';
 
 // «Цвет клуба» в «Настройках клуба» (docs/CLUB_THEME_ACCEPTANCE.md, Ц9–Ц12): один цвет, остальные оттенки считает ui/clubTheme.ts.
-export const CLUB_COLORS: { name: string; color: string | null }[] = [
-  { name: tr('Стандартный'), color: null },
-  { name: tr('Красный'), color: '#c8102e' },
-  { name: tr('Бордовый'), color: '#7a1f2b' },
-  { name: tr('Оранжевый'), color: '#f36c21' },
-  { name: tr('Желтый'), color: '#ffd100' },
-  { name: tr('Зеленый'), color: '#00843d' },
-  { name: tr('Бирюзовый'), color: '#00857c' },
-  { name: tr('Голубой'), color: '#6cace4' },
-  { name: tr('Синий'), color: '#0a4fd0' },
-  { name: tr('Фиолетовый'), color: '#6f2c91' },
-  { name: tr('Черный'), color: '#1a1a1a' },
-];
 /** Стандартный цвет, введенный кодом, — это стандартная тема, а не похожая на нее. */
 const normalize = (v: string): string | null => (v.toLowerCase() === STANDARD_COLOR ? null : v.toLowerCase());
 

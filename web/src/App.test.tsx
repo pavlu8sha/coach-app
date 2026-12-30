@@ -496,6 +496,39 @@ describe('первый вход: выбор роли и переход в гос
     };
     const send = () => fireEvent.click(screen.getByRole('button', { name: 'Создать клуб' }));
 
+    it('повтор сохранения цвета не создает клуб заново', async () => {
+      fake.user = null;
+      const mock = answers([403, { error: 'create_club' }], [200, { token_hash: 't', created_club_id: 'new' }]);
+      fake.rpc.club_setting_write = () => ({ error: { message: 'offline' } });
+      render(<App />);
+      await fill();
+      expect(screen.getByRole('radio', { name: /MyFCApp/ })).toBeChecked();
+      fireEvent.click(screen.getByRole('radio', { name: 'Красный' }));
+      fake.user = { id: 'u' };
+      send();
+      const retry = await screen.findByText('Сохранить цвет еще раз');
+      fake.rpc.club_setting_write = () => null;
+      fireEvent.click(retry);
+      await waitFor(() => expect(fake.rpcCalls('club_setting_write')).toHaveLength(2));
+      expect(fake.rpcCalls('club_setting_write')[1]).toMatchObject({ expected_club: 'new', setting_value: '#c8102e' });
+      expect(mock.mock.calls.filter(([, init]) => String(init?.body).includes('"create_club"'))).toHaveLength(1);
+    });
+
+    it('потерянный ответ и обычный вход не меняют цвет клуба', async () => {
+      fake.user = null;
+      answers([403, { error: 'create_club' }], [500, {}], [200, { token_hash: 't' }]);
+      render(<App />);
+      await fill();
+      send();
+      await screen.findByRole('alert');
+      fake.user = { id: 'u' };
+      send();
+      expect(await screen.findByText(/Подтвердить цвет не удалось/)).toBeInTheDocument();
+      expect(screen.queryByText('Сохранить цвет еще раз')).toBeNull();
+      fireEvent.click(screen.getByText('Продолжить'));
+      expect(fake.rpcCalls('club_setting_write')).toHaveLength(0);
+    });
+
     it('К1, К2: форма, проверка полей, создание и вход', async () => {
       fake.user = null;
       const mock = answers([403, { error: 'create_club' }], [200, { token_hash: 't' }]);
