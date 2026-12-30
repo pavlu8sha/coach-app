@@ -17,3 +17,4 @@
 .fc-entry [aria-disabled=true] { opacity:.55 }
 .fc-entry .field { margin-bottom:12px; display:grid; gap:6px }
 .fc-entry .field input { min-width:0; width:100%; box-sizing:border-box; padding:12px; border:1px solid var(--ks-border-strong); border-radius:12px; background:var(--ks-surface); color:inherit; font-size:16px }
+.fc-tabs button { min-width:0; overflow-wrap:anywhere; padding-inline:8px }

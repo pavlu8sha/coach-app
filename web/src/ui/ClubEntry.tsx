@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { tr } from '../i18n';
-import { inviteLink, SHARED_BOT } from '../lib/clubProfile';
+import { botLink, inviteLink, SHARED_BOT } from '../lib/clubProfile';
 import { tgApp } from '../lib/telegram';
 import './ClubEntry.css';
 
@@ -32,28 +32,50 @@ function Demo() {
   </>;
 }
 
-function Request() {
+export function ownerInvitation(input: string) {
+  const match = /^https:\/\/t\.me\/myfcapp_bot\?startapp=(new_[0-9a-f]{32})$/.exec(input.trim());
+  return match ? botLink(SHARED_BOT, match[1]) : null;
+}
+
+function Request({ inactive }: { inactive: boolean }) {
+  const [hasLink, chooseLink] = useState(false);
+  const [link, setLink] = useState('');
+  const url = ownerInvitation(link);
   const [club, setClub] = useState('');
   const [city, setCity] = useState('');
   const recipient = (import.meta.env.VITE_MYFCAPP_CONTACT as string | undefined)?.trim().replace(/^@/, '');
-  const direct = recipient && /^[a-zA-Z][a-zA-Z0-9_]{4,31}$/.test(recipient);
+  const direct = recipient && /^[a-zA-Z][a-zA-Z0-9_]{4,31}$/.test(recipient) && !/bot$/i.test(recipient);
   const message = [tr('Хочу подключить клуб к MyFCApp'), club.trim(), city.trim()].join('\n');
-  const target = direct ? 'https://t.me/' + recipient + '?text=' : 'https://t.me/share/url?url=https%3A%2F%2Ft.me%2Fmyfcapp_bot&text=';
+  const target = direct && club.trim() && city.trim() ? 'https://t.me/' + recipient + '?text=' + encodeURIComponent(message) : undefined;
   return <>
-    <h2>{tr('Заявка на подключение')}</h2>
+    <h2>{tr('Я владелец клуба')}</h2>
+    {inactive && <p role="alert">{tr('Ссылка больше не действует')}. {tr('Клуб по этой ссылке уже создан, либо ее срок вышел. Попросите новую ссылку у того, кто ее прислал.')}</p>}
     <p>{tr('Настройте группы, цены и расписание. Для создания клуба нужно одноразовое приглашение MyFCApp.')}</p>
-    <section className="ks-card">
+    <div className="fc-tabs">
+      <button aria-pressed={!hasLink} onClick={() => chooseLink(false)}>{tr('Запросить приглашение')}</button>
+      <button aria-pressed={hasLink} onClick={() => chooseLink(true)}>{tr('У меня есть ссылка')}</button>
+    </div>
+    {hasLink ? <section className="ks-card">
+      <p>{tr('Откройте личную ссылку в Telegram или вставьте ее сюда. Не пересылайте ее другим людям.')}</p>
+      <label className="field">{tr('Ссылка для создания клуба')}
+        <input value={link} type="url" maxLength={150} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={e => setLink(e.target.value)} />
+      </label>
+      {link.trim() && !url && <p role="alert">{tr('Нужна одноразовая ссылка от владельца MyFCApp.')}</p>}
+      {url && <a className="ks-btn" href={url}>{tr('Открыть приглашение')}</a>}
+    </section> : <section className="ks-card">
       <label className="field">{tr('Название клуба')}<input maxLength={80} value={club} onChange={e => setClub(e.target.value)} /></label>
       <label className="field">{tr('Город')}<input maxLength={60} value={city} onChange={e => setCity(e.target.value)} /></label>
       {club.trim() && city.trim() && <p className="fc-preview">{message}</p>}
-      <p>{direct ? tr('Проверьте текст и отправьте его в Telegram.') : tr('Выберите представителя MyFCApp в Telegram и отправьте ему заявку вручную.')}</p>
-      <a className="ks-btn" aria-disabled={!club.trim() || !city.trim()} href={club.trim() && city.trim() ? target + encodeURIComponent(message) : undefined}>{tr('Продолжить в Telegram')}</a>
-    </section>
+      {direct ? <>
+        <p>{tr('Проверьте текст и отправьте его в Telegram.')} <strong>@{recipient}</strong></p>
+        <a className="ks-btn" aria-disabled={!target} href={target}>{tr('Продолжить в Telegram')}</a>
+      </> : <p role="status">{tr('Прием заявок временно недоступен. Если у вас есть приглашение, откройте его в Telegram.')}</p>}
+    </section>}
   </>;
 }
 
-export default function ClubEntry({ retry }: { retry?: () => void }) {
-  const [path, setPath] = useState<Page[]>(['home']);
+export default function ClubEntry({ retry, inactive = false }: { retry?: () => void; inactive?: boolean }) {
+  const [path, setPath] = useState<Page[]>(inactive ? ['home', 'owner'] : ['home']);
   const page = path[path.length - 1];
   const go = (next: Page) => setPath(prev => [...prev, next]);
   const back = useCallback(() => setPath(prev => prev.length > 1 ? prev.slice(0, -1) : prev), []);
@@ -87,7 +109,7 @@ export default function ClubEntry({ retry }: { retry?: () => void }) {
       {retry ? <button className="ks-btn secondary" onClick={retry}>{tr('Повторить вход')}</button>
         : <a className="ks-btn secondary" href={'https://t.me/' + SHARED_BOT}>{tr('Подключиться к школе')}</a>}
     </>}
-    {page === 'owner' && <Request />}
+    {page === 'owner' && <Request inactive={inactive} />}
     {page === 'demo' && <Demo />}
     {page === 'coach' && <>
       <h2>{tr('Я тренер')}</h2>

@@ -715,6 +715,7 @@ export default function App() {
     case 'create-club':
       return <CreateClub move={state.move} onDone={() => setState({ kind: 'ready' })} onRefused={e => setState(loginError(e))} />;
     case 'error':
+      if (state.code === 'club_link_inactive' && sharedBotAddress()) return <ClubEntry inactive retry={() => void start()} />;
       if (state.code === 'no_club_invite' && sharedBotAddress()) return <ClubEntry retry={() => void start()} />;
       return <Message title={state.title ?? tr('Не получилось войти')} text={state.text} action={{ label: tr('Повторить'), run: () => void start() }} />;
     case 'ready':

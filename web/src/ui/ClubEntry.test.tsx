@@ -48,5 +48,31 @@ it('does not invent a recipient when a contact is missing', () => {
   render(<ClubEntry />);
   fireEvent.click(screen.getByText('Я владелец клуба'));
   for (const input of screen.getAllByRole('textbox')) fireEvent.change(input, { target: { value: 'Nova' } });
-  expect(screen.getByRole('link').getAttribute('href')).toMatch(/^https:\/\/t\.me\/share\/url\?/);
+  expect(screen.queryByRole('link')).toBeNull();
+  expect(screen.getByRole('status')).toHaveTextContent('временно недоступен');
+});
+
+it('only accepts the one-time MyFCApp owner link and keeps the draft separate', () => {
+  render(<ClubEntry />);
+  fireEvent.click(screen.getByText('Я владелец клуба'));
+  fireEvent.change(screen.getByLabelText('Название клуба'), { target: { value: 'Nova' } });
+  fireEvent.click(screen.getByText('У меня есть ссылка'));
+  const url = 'https://t.me/myfcapp_bot?startapp=new_' + 'a'.repeat(32);
+  const input = screen.getByLabelText('Ссылка для создания клуба');
+  for (const value of [url + '&other=1', url.replace('myfcapp_bot', 'other_bot'), url.replace('new_', 'club_'), url.slice(1)]) {
+    fireEvent.change(input, { target: { value } });
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).toBeNull();
+  }
+  fireEvent.change(input, { target: { value: url } });
+  expect(screen.getByRole('link')).toHaveAttribute('href', url);
+  fireEvent.click(screen.getByText('Запросить приглашение'));
+  expect(screen.getByLabelText('Название клуба')).toHaveValue('Nova');
+  expect(document.body.textContent).not.toContain(url);
+});
+
+it('explains an inactive link and offers a new request', () => {
+  render(<ClubEntry inactive />);
+  expect(screen.getByRole('alert')).toHaveTextContent('Ссылка больше не действует');
+  expect(screen.getByLabelText('Название клуба')).toBeInTheDocument();
 });

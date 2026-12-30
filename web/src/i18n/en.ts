@@ -3,10 +3,15 @@
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
  */
 export const EN: Record<string, string> = {
+  "Запросить приглашение": "Request an invitation",
+  "У меня есть ссылка": "I have a link",
+  "Откройте личную ссылку в Telegram или вставьте ее сюда. Не пересылайте ее другим людям.": "Open your personal link in Telegram or paste it here. Do not share it with others.",
+  "Ссылка для создания клуба": "Club creation link",
+  "Нужна одноразовая ссылка от владельца MyFCApp.": "Use a single-use link from the MyFCApp owner.",
   "Ваш футбольный клуб в Telegram": "Your football club in Telegram",
   "Вход по приглашению": "Join by invitation",
   "Выберите группу и отметьте игроков. Это пример, данные не сохраняются.": "Choose a group and mark attendance. This demo does not save data.",
-  "Выберите представителя MyFCApp в Telegram и отправьте ему заявку вручную.": "Select your MyFCApp representative in Telegram and send the request manually.",
+  "Прием заявок временно недоступен. Если у вас есть приглашение, откройте его в Telegram.": "Requests are temporarily unavailable. If you already have an invitation, open it in Telegram.",
   "Город": "City",
   "Демо": "Demo",
   "Заявка на подключение": "Club registration request",
