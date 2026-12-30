@@ -1,32 +1,22 @@
 {
   "contracts": {
-    "public.club_event_refund_finalize(uuid,uuid,uuid)": {
+    "public.club_color_revision(uuid)": {
+      "roles": [],
+      "test": "rls_app_club_color_test.sql"
+    },
+    "public.app_club_colors(uuid)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_club_event_refund_key_test.sql",
-      "concurrency": "concurrency_club_event_refund_key.sh",
+      "test": "rls_app_club_color_test.sql"
+    },
+    "public.app_club_color_set(uuid,text,bigint)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_app_club_color_test.sql",
+      "concurrency": "concurrency_app_club_color.sh",
       "idempotent": true
-    },
-    "public.club_event_refund_key(uuid,uuid)": {
-      "roles": [],
-      "test": "rls_club_event_refund_key_test.sql"
-    },
-    "public.club_event_record_refund(uuid,uuid,uuid,numeric,text,date,text,uuid,boolean)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_club_event_refund_key_test.sql",
-      "concurrency": "concurrency_club_event_refund_key.sh",
-      "idempotent": true,
-      "legacy": true
-    },
-    "public.service_payments_event_refund_guard()": {
-      "roles": [],
-      "test": "rls_club_event_refund_key_test.sql"
-    },
-    "public.club_event_refund_cancellations": {
-      "test": "rls_club_event_refund_key_test.sql"
     }
   },
   "exceptions": []

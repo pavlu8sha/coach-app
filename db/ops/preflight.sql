@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0484 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0485 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1927,6 +1927,16 @@ with m(migration, applied) as (values
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
   )),
+  -- 0485: цвет выбранного клуба из кабинета владельца приложения (#1643). Без 0450 право было бы у владельца Kickstart
+  ('0485_app_club_color', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.app_club_colors(uuid)'), to_regprocedure('public.app_club_color_set(uuid,text,bigint)'))
+        and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%owner_private.is_app_owner()%' and has_function_privilege('authenticated', p.oid, 'execute')
+        and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute')) = 2
+    and (select p.prosecdef and p.proconfig = array['search_path=""']
+        and not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r where has_function_privilege(r, p.oid, 'execute'))
+        from pg_proc p where p.oid = to_regprocedure('public.club_color_revision(uuid)'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('owner_private.is_app_owner()') and position('super_admin' in p.prosrc) > 0)
+  ), false)),
   -- 0484: закрытие ключа возврата за мероприятие (#1228)
   ('0484_club_event_refund_key', coalesce((
     (select p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute')
@@ -2365,6 +2375,11 @@ overrides(migration, status) as (
   union all select '0365_guardian_coverage', case
     when coalesce((select applied from m where migration = '0365_guardian_coverage'), false) then 'APPLIED'
     when exists (select from pg_catalog.pg_proc where pronamespace = 'public'::pg_catalog.regnamespace and proname = 'guardian_coverage') then 'UNKNOWN'
+    else 'NOT_APPLIED' end
+  union all select '0485_app_club_color', case
+    when coalesce((select applied from m where migration = '0485_app_club_color'), false) then 'APPLIED'
+    when to_regprocedure('public.app_club_colors(uuid)') is not null or to_regprocedure('public.app_club_color_set(uuid,text,bigint)') is not null
+      or to_regprocedure('public.club_color_revision(uuid)') is not null then 'UNKNOWN'
     else 'NOT_APPLIED' end
   union all select '0484_club_event_refund_key', case
     when coalesce((select applied from m where migration = '0484_club_event_refund_key'), false) then 'APPLIED'
