@@ -166,3 +166,19 @@ it('#698: при ошибке более ранней страницы стар�
   expect(reopened.getByRole('combobox', { name: 'Категория' })).toHaveValue('subscription');
   expect(await reopened.findByText(/В загруженной части нет платежей/)).toBeVisible();
 });
+
+it('отрицательная строка мероприятия видна один раз как возврат, исходный платёж остаётся оплатой', async () => {
+  configureKids();
+  fake.rpc.parent_payment_history = () => ({ snapshot: 'test', changed: false, rows: [
+    { kind: 'event', purpose: 'Тест', paid_on: '2026-12-03', amount: -10, method: 'Перевод' },
+    { kind: 'event', purpose: 'Тест', paid_on: '2026-12-02', amount: 40, method: 'Перевод' },
+  ] });
+  render(<Payments />);
+  const history = await openHistory();
+  const select = await history.findByRole('combobox', { name: 'Категория' });
+  await history.findByRole('option', { name: 'Мероприятия' });
+  fireEvent.change(select, { target: { value: 'event' } });
+  expect(await history.findByText('Мероприятие · Возврат · Тест')).toBeVisible();
+  expect(history.getByText('Мероприятие · Тест')).toBeVisible();
+  expect(history.getAllByRole('listitem')).toHaveLength(2);
+});

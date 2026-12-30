@@ -1731,6 +1731,14 @@ describe('«Прием оплат»: мероприятия и автор опл
     expect(screen.getByText(/к оплате: 1 075 ₾/)).toBeInTheDocument(); // 1 035 + 40
   });
 
+  it('0479: частичный возврат уменьшает засчитанную сумму только для нужного мероприятия', async () => {
+    seedEvents();
+    fake.db.service_payments.push({player_id:'p1',kind:'event',op:'refund',ref_id:'ev1',amount:-5});
+    await openPlayer();
+    expect(await screen.findByRole('heading',{name:'Мероприятия'})).toBeVisible();
+    expect(within(card('Новогодний турнир')).getByText(/Внесено 15 ₾ из 60 ₾/)).toBeVisible();
+    expect(screen.getByText(/к оплате: 1 080 ₾/)).toBeVisible();
+  });
   it('П2: платеж идет в club_event_pay с датой, способом и ключом', async () => {
     seedEvents();
     fake.rpc.club_event_pay = () => ({ applied: true, payment_id: 'sp1', price: 60, counted: 60, debt: 0, overpay: 0 });
