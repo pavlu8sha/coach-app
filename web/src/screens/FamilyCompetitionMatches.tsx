@@ -1,0 +1,49 @@
+import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import './CompetitionInvitations.css';
+import { useNavState } from '../nav';
+import { tr } from '../i18n';
+import { supabase } from '../lib/supabase';
+import { clubLocal } from '../lib/clubTime';
+import { currencySign } from '../lib/currency';
+import { loadFamilyInvites, submitFamilyAnswer, type FamilyCompetition } from '../lib/familyCompetition0478';
+
+const rpc = (name: string, args?: Record<string,unknown>) => supabase.rpc(name,args);
+const changedLabels:Record<string,string>={starts_on:'Дата',ends_on:'Дата окончания',starts_time:'Время',place:'Место',fee:'Стоимость',terms:'Условия участия'};
+const key = (r: FamilyCompetition) => r.competition_id + ':' + r.player_id;
+
+export default function FamilyCompetitionMatches({children}:{children:ReactNode}) {
+  const [open,setOpen]=useNavState('pm.competitionInvites',false);
+  return open ? <FamilyCompetitionFeed back={()=>setOpen(false)}/> : <>
+    <button type="button" className="ks-btn secondary" onClick={()=>setOpen(true)}>{tr('Приглашения на соревнования')}</button>{children}
+  </>;
+}
+
+export function FamilyCompetitionFeed({back}:{back:()=>void}) {
+  const [rows,setRows]=useState<FamilyCompetition[]|null>(null),[failed,fail]=useState(false);
+  const [choice,choose]=useState<{row:FamilyCompetition;answer:'yes'|'no'}|null>(null);
+  const [busy,setBusy]=useState(false),lock=useRef(false),seq=useRef(0);
+  async function load() {
+    const id=++seq.current;
+    setRows(null);choose(null);fail(false);
+    try { const data=await loadFamilyInvites(rpc);if(id===seq.current)setRows(data); }
+    catch {if(id===seq.current)fail(true);}
+  }
+  useEffect(()=>{void load();return()=>{seq.current++;};},[]);
+  async function save(){
+    if(lock.current||!choice)return;
+    lock.current=true;setBusy(true);const id=seq.current;
+    try{const updated=await submitFamilyAnswer(rpc,choice.row,choice.answer);
+      if(id===seq.current){choose(null);setRows(updated);}}
+    catch{if(id===seq.current){choose(null);setRows(null);fail(true);}}
+    finally{lock.current=false;if(id===seq.current)setBusy(false);}
+  }
+  return <main className="page ci-page"><button className="ks-btn secondary" onClick={back}>{tr('Назад')}</button><h1>{tr('Приглашения на соревнования')}</h1>
+    {failed?<div role="alert">{tr('Не удалось загрузить данные')} <button className="ks-btn secondary" onClick={()=>void load()}>{tr('Повторить')}</button></div>:rows===null?<p>{tr('Загрузка…')}</p>:rows.length===0?<p>{tr('Пока нет приглашений')}</p>:rows.map(r=><section className="ks-card ci-form" key={key(r)}><h2>{r.name}</h2><b>{r.player_name}</b>
+    <p>{r.starts_on}{r.ends_on&&r.ends_on!==r.starts_on?' – '+r.ends_on:''} {r.starts_time?.slice(0,5)} · {r.place}</p><p>{r.terms}</p>
+    <p>{tr('Стоимость')}: {r.fee===null?tr('Уточняется'):r.fee===0?tr('Бесплатно'):r.fee+' '+currencySign()}</p>
+    {r.deadline&&<p>{tr('Срок ответа')}: {clubLocal(new Date(r.deadline)).slice(0,16).replace('T',' ')}</p>}
+    <p>{r.state==='cancelled'?tr('Соревнование отменено'):r.state==='finished'?tr('Соревнование завершено'):r.answer_state==='reconfirm'?tr('Пожалуйста, подтвердите участие заново.'):r.answer_state==='yes'?tr('Участвуем'):r.answer_state==='no'?tr('Не участвуем'):tr('Ждем ответа')}</p>
+    {r.answer_state==='reconfirm'&&<div className="ci-alert">{r.changed_fields.length?<p>{tr('Изменились условия участия')}: {r.changed_fields.map(k=>changedLabels[k]?tr(changedLabels[k]):null).filter(Boolean).join(', ')}</p>:<p>{tr('Условия изменились и вернулись к прежним. Подтвердите участие заново.')}</p>}</div>}{r.last_answer&&r.answered_at&&<p>{tr('Ответ получен')}: {r.last_answer==='yes'?tr('Участвуем'):tr('Не участвуем')} · {clubLocal(new Date(r.answered_at)).slice(0,16).replace('T',' ')}</p>}{r.state==='open'&&!r.can_answer&&<p>{tr('Срок ответа истек')}</p>}{r.cancel_reason&&<p>{r.cancel_reason}</p>}{r.can_answer&&(choice?.row===r?<><p>{tr('Подтвердите ответ')}: {choice.answer==='yes'?tr('Участвуем'):tr('Не участвуем')}</p><button className="ks-btn secondary" disabled={busy} onClick={()=>void save()}>{tr('Сохранить ответ')}</button><button className="ks-btn secondary" disabled={busy} onClick={()=>choose(null)}>{tr('Отмена')}</button></>:<>
+    <button className="ks-btn secondary" disabled={busy||r.answer_state==='yes'} onClick={()=>choose({row:r,answer:'yes'})}>{tr('Участвуем')}</button><button className="ks-btn secondary" disabled={busy||r.answer_state==='no'} onClick={()=>choose({row:r,answer:'no'})}>{tr('Не участвуем')}</button></>)}</section>)}</main>;
+}
