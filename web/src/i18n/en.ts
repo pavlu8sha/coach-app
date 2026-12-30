@@ -20,6 +20,7 @@ export const EN: Record<string, string> = {
   "Не выбрано": "Not selected",
   "Укажите место": "Enter a venue",
   "Введите название": "Enter a name",
+  "Недоступно": "Unavailable",
   // #987 competition invitations (local UI contract).
   "Версия {x}": "Version {x}",
   "Все приглашенные": "All invited players",

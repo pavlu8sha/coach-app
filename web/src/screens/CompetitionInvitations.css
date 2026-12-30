@@ -60,3 +60,5 @@
   .ci-production .ci-field-pair .ci-field { grid-template-rows: minmax(32px,auto) 46px; align-content: end; }
 }
 .ci-production .ci-form .ks-input::placeholder, .ci-production .ci-textarea textarea::placeholder { color: var(--ks-text-muted); opacity: 1; }
+
+.ci-production .ci-back-wrap:empty { display: none; }
