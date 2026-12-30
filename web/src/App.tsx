@@ -587,7 +587,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
     : coach && tab === 'attendance' ? <Stats own />
     : coach && tab === 'more' ? <CoachMore key={uid} />
     : tab === 'schedule' ? (admin || coach || !hasKids ? <Schedule all={admin} results={!guestOnly} linkCta={!admin && !coach && !locAdmin && !hasKids} /> : <ParentSchedule />)
-    : !admin && !coach && tab === 'matches' ? (!preview && (asParent || role === 'parent') ? <FamilyCompetitionMatches><Matches /></FamilyCompetitionMatches> : <Matches />)
+    : !admin && !coach && tab === 'matches' ? (!preview && (asParent || role === 'parent') ? <FamilyCompetitionMatches>{entry=><Matches competitionEntry={entry}/>}</FamilyCompetitionMatches> : <Matches />)
     : !admin && !coach && tab === 'profile' ? <Profile />
     : !admin && !coach && tab === 'payments' ? <Payments />
     : <Home isAdmin={admin} onKids={onKids} onGuest={admin || coach || preview ? undefined : becomeGuest} onChangeRole={admin || coach || locAdmin || hasKids || preview ? undefined : () => setChangingRole(true)} />;
