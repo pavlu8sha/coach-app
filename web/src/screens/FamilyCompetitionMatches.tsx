@@ -6,16 +6,17 @@ import { tr } from '../i18n';
 import { supabase } from '../lib/supabase';
 import { clubLocal } from '../lib/clubTime';
 import { currencySign } from '../lib/currency';
+import { BackButton, EmptyState, ListRow, SkeletonRows } from '../ui/components';
 import { loadFamilyInvites, submitFamilyAnswer, type FamilyCompetition } from '../lib/familyCompetition0478';
 
 const rpc = (name: string, args?: Record<string,unknown>) => supabase.rpc(name,args);
 const changedLabels:Record<string,string>={starts_on:'Дата',ends_on:'Дата окончания',starts_time:'Время',place:'Место',fee:'Стоимость',terms:'Условия участия'};
 const key = (r: FamilyCompetition) => r.competition_id + ':' + r.player_id;
 
-export default function FamilyCompetitionMatches({children}:{children:ReactNode}) {
+export default function FamilyCompetitionMatches({children}:{children:ReactNode|((entry:ReactNode)=>ReactNode)}) {
   const [open,setOpen]=useNavState('pm.competitionInvites',false);
   return open ? <FamilyCompetitionFeed back={()=>setOpen(false)}/> : <>
-    <button type="button" className="ks-btn secondary" onClick={()=>setOpen(true)}>{tr('Приглашения на соревнования')}</button>{children}
+    {typeof children==='function'?children(<div className="ci-entry"><ListRow icon="trophy" title={tr('Приглашения на соревнования')} onClick={()=>setOpen(true)}/></div>):<><ListRow icon="trophy" title={tr('Приглашения на соревнования')} onClick={()=>setOpen(true)}/>{children}</>}
   </>;
 }
 
@@ -38,8 +39,8 @@ export function FamilyCompetitionFeed({back}:{back:()=>void}) {
     catch{if(id===seq.current){choose(null);setRows(null);fail(true);}}
     finally{lock.current=false;if(id===seq.current)setBusy(false);}
   }
-  return <main className="page ci-page"><button className="ks-btn secondary" onClick={back}>{tr('Назад')}</button><h1>{tr('Приглашения на соревнования')}</h1>
-    {failed?<div role="alert">{tr('Не удалось загрузить данные')} <button className="ks-btn secondary" onClick={()=>void load()}>{tr('Повторить')}</button></div>:rows===null?<p>{tr('Загрузка…')}</p>:rows.length===0?<p>{tr('Пока нет приглашений')}</p>:rows.map(r=><section className="ks-card ci-form" key={key(r)}><h2>{r.name}</h2><b>{r.player_name}</b>
+  return <main className="page ci-page ci-production"><BackButton onClick={back}/><h1>{tr('Приглашения на соревнования')}</h1>
+    {failed?<div role="alert">{tr('Не удалось загрузить данные')} <button className="ks-btn secondary" onClick={()=>void load()}>{tr('Повторить')}</button></div>:rows===null?<SkeletonRows count={3}/>:rows.length===0?<EmptyState icon="trophy" title={tr('Пока нет приглашений')} text={tr('Здесь появятся приглашения от вашего клуба.')}/>:rows.map(r=><section className="ks-card ci-form" key={key(r)}><h2>{r.name}</h2><b>{r.player_name}</b>
     <p>{r.starts_on}{r.ends_on&&r.ends_on!==r.starts_on?' – '+r.ends_on:''} {r.starts_time?.slice(0,5)} · {r.place}</p><p>{r.terms}</p>
     <p>{tr('Стоимость')}: {r.fee===null?tr('Уточняется'):r.fee===0?tr('Бесплатно'):r.fee+' '+currencySign()}</p>
     {r.deadline&&<p>{tr('Срок ответа')}: {clubLocal(new Date(r.deadline)).slice(0,16).replace('T',' ')}</p>}

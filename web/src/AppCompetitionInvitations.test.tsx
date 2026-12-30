@@ -93,3 +93,28 @@ describe('administrator nested match forms never expose organizer entry',()=>{
     expect(fake.rpcCalls('competition_list')).toHaveLength(0);
   });
 });
+it('invitation UI uses the existing Matches title, inset row and standard form controls',async()=>{
+ fake.db.users=[{id:'u',is_admin:true,chosen_role:null,club_id:'c1'}];
+ fake.rpc.event_list=()=>[];fake.rpc.competition_list=()=>[];fake.rpc.competition_candidates=()=>[];
+ render(<App/>);await matches();
+ const launch=await screen.findByRole('button',{name:entry});
+ const title=launch.closest('main.page')?.querySelector('h1');
+ expect(title).toHaveTextContent('Матчи');
+ expect(title!.compareDocumentPosition(launch)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+ expect(launch.closest('.ci-entry')).not.toHaveClass('ks-card');
+ expect(launch).toHaveClass('ks-row');
+ fireEvent.click(launch);await screen.findByText('Пока нет приглашений');
+ expect(screen.getByRole('button',{name:'Назад'})).toHaveClass('ks-back');
+ fireEvent.click(screen.getByRole('button',{name:'Новое приглашение'}));
+ expect(await screen.findByRole('heading',{name:'Новое приглашение'})).toBeInTheDocument();
+ expect(screen.getByLabelText('Название')).toHaveClass('ks-input');
+ expect(screen.getByLabelText('Тип')).toHaveClass('ks-select');
+ expect(screen.getByLabelText('Дата',{exact:true})).toHaveClass('ks-input');
+ const terms=screen.getByLabelText('Условия участия');
+ expect(terms.closest('.ks-expandable')).toBeInTheDocument();
+ expect(terms).toHaveAttribute('rows','3');
+ fireEvent.change(terms,{target:{value:'Условия тестового соревнования'}});
+ expect(terms).toHaveValue('Условия тестового соревнования');
+ expect(screen.getByText('Для публикации нужны дата, место и хотя бы один ребенок.')).toBeInTheDocument();
+ expect(fake.rpcCalls('competition_save')).toHaveLength(0);
+});

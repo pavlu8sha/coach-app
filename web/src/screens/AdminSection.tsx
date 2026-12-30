@@ -54,7 +54,7 @@ export default function AdminSection({ id, groups, mine, onMenuChanged, onGroups
     case 'players': return <VerifiedPlayers />;
     case 'journal': return <NotificationJournal />;
     case 'money': return <Money />;
-    case 'cmatches': return <AdminCompetitionMatches admin atBase={matchesBase}><CoachMatches groups={groups} mine={mine} admin /></AdminCompetitionMatches>;
+    case 'cmatches': return <AdminCompetitionMatches admin atBase={matchesBase}>{entry=><CoachMatches groups={groups} mine={mine} admin competitionEntry={entry}/>}</AdminCompetitionMatches>;
     case 'clubevents': return <ClubEvents actor={clubEventActor} />;
     case 'requests': return <Admin canOpenGuardianCoverage={canOpenGuardianCoverage} />;
     case 'ind': return <Individual previewClubId={previewClubId} />;

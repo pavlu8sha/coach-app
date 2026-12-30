@@ -13,6 +13,13 @@ export const EN: Record<string, string> = {
   "Приглашено": "Invited",
   "Создано": "Created",
   "Предыдущий ответ": "Previous response",
+  "Для публикации нужны дата, место и хотя бы один ребенок.": "A date, venue and at least one child are required before publishing.",
+  "Здесь появятся приглашения от вашего клуба.": "Invitations from your club will appear here.",
+  "Создайте приглашение, чтобы собрать ответы семей.": "Create an invitation to collect family responses.",
+  "Необязательно": "Optional",
+  "Не выбрано": "Not selected",
+  "Укажите место": "Enter a venue",
+  "Введите название": "Enter a name",
   // #987 competition invitations (local UI contract).
   "Версия {x}": "Version {x}",
   "Все приглашенные": "All invited players",
