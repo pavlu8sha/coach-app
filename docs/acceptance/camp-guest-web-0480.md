@@ -103,12 +103,15 @@
 Функции только для `service_role`, вызывает Edge Function `tg-bot`: `camp_guest_open_by_telegram`, `camp_guest_confirm_by_telegram`,
 `camp_guest_discard_by_telegram`. Ссылка `start=cg_<код>`, кнопки `cg:y:<код>` и `cg:n:<код>`.
 
-## Текст согласия версии `camp-guest-1` (предложение, утверждает Павел)
+## Текст согласия версии `camp-guest-1`
 
-RU: «Я родитель или законный представитель ребенка и согласен на обработку указанных данных клубом для рассмотрения заявки на сбор
-и связи со мной. Неподтвержденная заявка удаляется».
-EN: "I am the child's parent or legal guardian and I agree that the club processes these details to review the camp application and
-contact me. An unconfirmed application is deleted."
+RU и EN утверждены Павлом 27.12.2026. KA проверил носитель языка, подтверждено Павлом 30.12.2026. Любая правка текста требует новой версии согласия.
+
+RU: Я родитель или законный представитель ребенка и даю согласие на обработку указанных данных клубом для рассмотрения заявки на сбор и связи со мной. Неподтвержденная заявка удаляется.
+
+EN: I am the child's parent or legal guardian and I agree that the club processes these details to review the camp application and contact me. An unconfirmed application is deleted.
+
+KA: მე ვარ ბავშვის მშობელი ან კანონიერი წარმომადგენელი და ვაძლევ კლუბს თანხმობას მითითებული მონაცემების დამუშავებაზე ბანაკზე განაცხადის განსახილველად და ჩემთან დასაკავშირებლად. დაუდასტურებელი განაცხადი წაიშლება.
 
 Другой смысл текста требует новой версии: миграция меняет `camp_guest_consent_version()`.
 
