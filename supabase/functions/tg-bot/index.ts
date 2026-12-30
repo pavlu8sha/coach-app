@@ -33,16 +33,19 @@ const loadClub = () => (SB_URL && SB_KEY && BOT_NAME ? clubCache.get() : Promise
 // ответы уходят от него же. Секреты: TELEGRAM_SHARED_WEBHOOK_SECRET, TELEGRAM_SHARED_BOT_TOKEN, TELEGRAM_SHARED_BOT_USERNAME
 // (только все три вместе). Паспорт для текстов — клуб человека или клуб из приглашения (shared_bot_club_profile, 0387).
 const SHARED_NAME = (Deno.env.get('TELEGRAM_SHARED_BOT_USERNAME') ?? '').trim().replace(/^@/, '');
+// Только пустой массив подтверждает отсутствие клуба. undefined означает сбой проверки.
 const sharedClub = async (tg: number | undefined, start: string | null) => {
-  if (!SB_URL || !SB_KEY || !SHARED_NAME) return null;
+  if (!SB_URL || !SB_KEY || !SHARED_NAME || !tg) return undefined;
   try {
-    const r = await sb('rpc/shared_bot_club_profile', { method: 'POST', body: JSON.stringify({ p_bot: SHARED_NAME, p_tg: tg ?? null, p_start: start }), signal: AbortSignal.timeout(2000) });
-    if (!r.ok) { console.error('shared_bot_club_profile', r.status, (await r.text()).slice(0, 200)); return null; }
+    const r = await sb('rpc/shared_bot_club_profile', { method: 'POST', body: JSON.stringify({ p_bot: SHARED_NAME, p_tg: tg, p_start: start }), signal: AbortSignal.timeout(2000) });
+    if (!r.ok) { console.error('shared_bot_club_profile', r.status); return undefined; }
     const rows = await r.json();
-    return Array.isArray(rows) ? clubFromRow(rows[0] ?? null) : null;
-  } catch (e) {
-    console.error('shared_bot_club_profile', e instanceof Error ? e.message : String(e));
-    return null;
+    if (!Array.isArray(rows) || rows.length > 1) return undefined;
+    if (!rows.length) return null;
+    return rows[0]?.club_id ? clubFromRow(rows[0]) ?? undefined : undefined;
+  } catch {
+    console.error('shared_bot_club_profile failed');
+    return undefined;
   }
 };
 
@@ -102,7 +105,7 @@ Deno.serve(async (req: Request) => {
     const club = isShared ? await sharedClub(typeof from === 'number' ? from : undefined, start) : await loadClub();
     // приглашение работает, только если по нему нашёлся клуб (код этого бота)
     const invite = isShared && club && start ? { bot: SHARED_NAME, code: start.slice('club_'.length) } : null;
-    let calls = route(update, isShared ? clubsAppUrl(APP_URL) : APP_URL, club, { invite });
+    let calls = route(update, isShared ? clubsAppUrl(APP_URL) : APP_URL, club ?? null, { invite, shared: isShared, lookupFailed: isShared && club === undefined });
     // Нажатие «Будет» / «Не будет» в уведомлении о матче: ответ записывает база (rsvp_answer_by_telegram), включено при ключе службы
     const rsvp = parseRsvp(update?.callback_query?.data);
     const rsvpFrom = update?.callback_query?.from?.id;

@@ -167,3 +167,12 @@ test('Н3: без приглашения кнопки прежние (Kickstart 
   assert.deepEqual(calls[1].body.reply_markup.inline_keyboard[1][0].web_app, { url: APP });
   assert.deepEqual(route({ message: { chat: priv, text: '/start' } }, APP, KS)[0].body.reply_markup.inline_keyboard, [[{ text: 'Далее ➡️', callback_data: 'next' }]]);
 });
+
+test('Shared bot visitors can open the demo directly without choosing a role', () => {
+  const visitor = { message: { chat: priv, text: '/start' } };
+  const url = APP + '?app=clubs';
+  const [call] = route(visitor, url, null, { shared: true });
+  assert.match(call.body.text, /демоверсию/);
+  assert.equal(call.body.reply_markup.inline_keyboard[0][0].web_app.url, url);
+  assert.equal(route(visitor, APP)[0].body.reply_markup.inline_keyboard[0][0].callback_data, 'next');
+});

@@ -450,6 +450,22 @@ describe('первый вход: выбор роли и переход в гос
     expect(fullLogins()).toHaveLength(1);
   });
 
+  it('MyFCApp: без приглашения доступна демонстрация, повтор показывает реальную ошибку', async () => {
+    fake.user = null;
+    window.history.replaceState(null, '', '/?app=clubs');
+    try {
+      vi.stubGlobal('Telegram', { WebApp: { initData: 'signed-init-data', initDataUnsafe: {}, ready: () => undefined, expand: () => undefined, themeParams: {} } });
+      const answer = (error: string) => new Response(JSON.stringify({ error }), { status: 403 });
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(answer('no_club_invite')).mockResolvedValueOnce(answer('other_club')));
+      render(<App />);
+      expect(await screen.findByText(/Посмотреть демоверсию/)).toBeInTheDocument();
+      fireEvent.click(screen.getByText('Повторить вход'));
+      expect(await screen.findByText('Аккаунт уже в другом клубе')).toBeInTheDocument();
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
   it.each([
     ['no_club_invite', 'Откройте приглашение клуба'],
     ['other_club', 'Аккаунт уже в другом клубе'],

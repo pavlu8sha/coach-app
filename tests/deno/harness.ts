@@ -78,6 +78,7 @@ export interface SupabaseState {
   notifyBotsError: string | null;
   // tg-bot, общий бот: паспорт для текстов (rpc/shared_bot_club_profile, 0362)
   botClub: Json[];
+  botClubStatus: number;
 }
 
 function freshState(): SupabaseState {
@@ -140,6 +141,7 @@ function freshState(): SupabaseState {
     notifyBots: null,
     notifyBotsError: null,
     botClub: [],
+    botClubStatus: 200,
   };
 }
 
@@ -305,7 +307,7 @@ export function createSupabaseFake() {
     }
 
     if (url.pathname === "/rest/v1/rpc/shared_bot_club_profile") {
-      return json(state.botClub);
+      return json(state.botClub, state.botClubStatus);
     }
 
     if (url.pathname === "/rest/v1/rpc/notify_bots") {
