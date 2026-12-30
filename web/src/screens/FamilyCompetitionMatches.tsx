@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import './CompetitionInvitations.css';
-import { useNavState } from '../nav';
+import { useNavState, useNavStore } from '../nav';
 import { tr } from '../i18n';
 import { supabase } from '../lib/supabase';
 import { clubLocal } from '../lib/clubTime';
@@ -16,20 +16,25 @@ const key = (r: FamilyCompetition) => r.competition_id + ':' + r.player_id;
 
 export default function FamilyCompetitionMatches({children}:{children:ReactNode|((entry:ReactNode)=>ReactNode)}) {
   const [open,setOpen]=useNavState('pm.competitionInvites',false);
-  const entry=open?null:<div className="ci-entry"><ListRow icon="trophy" title={tr('Приглашения на соревнования')} onClick={()=>setOpen(true)}/></div>;
+  const [player,setPlayer]=useNavState('pm.competitionPlayer','');
+  const [fromHome,setFromHome]=useNavState('pm.competitionFromHome',false);
+  const store=useNavStore();
+  const enter=()=>{setPlayer('');setFromHome(false);setOpen(true);};
+  const leave=()=>{setOpen(false);setPlayer('');setFromHome(false);if(fromHome)store.selectRoot('home');};
+  const entry=open?null:<div className="ci-entry"><ListRow icon="trophy" title={tr('Приглашения на соревнования')} onClick={enter}/></div>;
   return <>{typeof children!=='function'&&entry}<div hidden={open} style={{display:open?'none':'contents'}}>{typeof children==='function'?children(entry):children}</div>
-    {open&&<FamilyCompetitionFeed back={()=>setOpen(false)}/>}
+    {open&&<FamilyCompetitionFeed key={player} player={player||undefined} back={leave}/>}
   </>;
 }
 
-export function FamilyCompetitionFeed({back}:{back:()=>void}) {
+export function FamilyCompetitionFeed({back,player}:{back:()=>void;player?:string}) {
   const [rows,setRows]=useState<FamilyCompetition[]|null>(null),[failed,fail]=useState(false);
   const [choice,choose]=useState<{row:FamilyCompetition;answer:'yes'|'no'}|null>(null);
   const [busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false),lock=useRef(false),seq=useRef(0);
   async function load() {
     const id=++seq.current;
     setRows(null);choose(null);fail(false);
-    try { const data=await loadFamilyInvites(rpc);if(id===seq.current){setRows(data);setUncertain(false);} }
+    try { const data=await loadFamilyInvites(rpc);if(id===seq.current){setRows(player?data.filter(r=>r.player_id===player):data);setUncertain(false);} }
     catch {if(id===seq.current)fail(true);}
   }
   useEffect(()=>{void load();return()=>{seq.current++;};},[]);
@@ -37,7 +42,7 @@ export function FamilyCompetitionFeed({back}:{back:()=>void}) {
     if(lock.current||!choice)return;
     lock.current=true;setBusy(true);const id=seq.current;
     try{const updated=await submitFamilyAnswer(rpc,choice.row,choice.answer);
-      if(id===seq.current){choose(null);setRows(updated);}}
+      if(id===seq.current){choose(null);setRows(player?updated.filter(r=>r.player_id===player):updated);}}
     catch{if(id===seq.current){choose(null);setRows(null);fail(true);setUncertain(true);}}
     finally{lock.current=false;if(id===seq.current)setBusy(false);}
   }
