@@ -55,3 +55,20 @@ it('unknown save which actually succeeded recovers existing row without replayin
  });
  render(<AdminCompetitionMatches admin><div>Existing matches</div></AdminCompetitionMatches>);await click('Приглашения на соревнования');await waitFor(()=>expect(screen.getByRole('button',{name:'Новое приглашение'})).not.toBeDisabled());await click('Новое приглашение');await click('Сохранить черновик');await screen.findByRole('alert');await click('Повторить');await screen.findByRole('heading',{name:'Demo Cup'});expect(writes).toBe(1);
 });
+
+it.each([['55000','reconfirm required',true],['55000','deadline passed',false],['22023','reconfirm required',false]])('only exact 0478 reconfirm error authorizes a second save: %s %s',async(code,message,reconfirm)=>{
+ const card={...c,state:'open'};
+ let saves=0;
+ rpc.mockImplementation(async(name:string,args:any)=>{
+   if(name==='competition_save'){saves++;if(saves===1){expect(args.p_confirm).toBe(false);return {error:{code,message}};}expect(args.p_confirm).toBe(true);return {data:{revision:2}};}
+   return {data:name==='competition_list'?[card]:name==='competition_candidates'?[child]:name==='event_list'?[]:name==='competition_get'?card:null};
+ });
+ render(<AdminCompetitionMatches admin><div>Existing matches</div></AdminCompetitionMatches>);
+ await click('Приглашения на соревнования');fireEvent.click(await screen.findByRole('button',{name:/Demo Cup/}));await click('Изменить условия');
+ fireEvent.change(screen.getByLabelText('Место'),{target:{value:'Updated synthetic pitch'}});await click('Сохранить изменения');
+ await screen.findByRole('alert');expect(saves).toBe(1);
+ if(reconfirm){
+   expect(screen.getByLabelText('Место')).toHaveValue('Updated synthetic pitch');
+   await click('Подтвердить');await waitFor(()=>expect(saves).toBe(2));
+ }else{expect(screen.queryByRole('button',{name:'Подтвердить'})).toBeNull();expect(saves).toBe(1);}
+});

@@ -6,6 +6,7 @@ import {clubLocal} from '../lib/clubTime';
 import { useNavState } from '../nav';
 import { supabase } from '../lib/supabase';
 import { tr } from '../i18n';
+import { competitionSaveErrorKind } from '../lib/userError';
 import { currencySign } from '../lib/currency';
 import '../screens/CompetitionInvitations.css';
 type Details={tournament_id:string|null;kind:string|null;name:string|null;starts_on:string|null;ends_on:string|null;starts_time:string|null;place:string|null;terms:string|null;fee:number|null;answer_until:string|null};
@@ -50,9 +51,9 @@ export function AdminCompetitionFeed({back}:{back:()=>void}){
    // Only an explicit validation failure from the write itself proves no save occurred.
    try{await call('competition_save',{p_id:id,p_revision:card?.revision??null,p_details:form,p_confirm:confirm});}
    catch(e){
-     const err=e as {code?:string;message?:string};
-     if(err.message==='reconfirm required'){setReconfirm(true);return;}
-     if(err.code==='22023'){setValidation(true);setReconfirm(false);return;}
+     const kind=competitionSaveErrorKind(e);
+     if(kind==='reconfirm'){setReconfirm(true);return;}
+     if(kind==='validation'){setValidation(true);setReconfirm(false);return;}
      throw e;
    }
    await read(id);await list();

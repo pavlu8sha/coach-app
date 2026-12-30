@@ -199,3 +199,17 @@ it('mock reply failure keeps chosen confirmation retryable and then shows succes
   expect(await screen.findByRole('status')).toHaveTextContent('Ответ сохранен');
   expect(spy).toHaveBeenCalledTimes(2);
 });
+
+it('expanded participation terms preserve typed value and accessible label when collapsed',async()=>{
+ render(<OrganizerCompetitionInvitations adapter={createCompetitionInvitationMock({empty:true})}/>);
+ await click('Новое приглашение');
+ const label='Условия участия';
+ const textarea=screen.getByRole('textbox',{name:label});
+ fireEvent.change(textarea,{target:{value:'One line\nSecond line'}});
+ await click('Развернуть на весь экран');
+ expect(screen.getByRole('dialog',{name:label})).toBeVisible();
+ expect(screen.getByRole('textbox',{name:label})).toHaveValue('One line\nSecond line');
+ fireEvent.change(screen.getByRole('textbox',{name:label}),{target:{value:'Updated multiline\nSynthetic'}});
+ await click('Свернуть');
+ expect(screen.getByRole('textbox',{name:label})).toHaveValue('Updated multiline\nSynthetic');
+});

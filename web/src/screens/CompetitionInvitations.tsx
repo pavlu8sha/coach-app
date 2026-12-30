@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { locale, tr } from '../i18n';
+import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { Pill, SkeletonRows } from '../ui/components';
 import './CompetitionInvitations.css';
 
@@ -98,7 +99,7 @@ function DraftForm({ draft, setDraft, children, tournaments, busy, preview }: {
       <div className="ci-two"><label>{tr('Дата начала')}<input className="ks-input" type="date" value={terms.startOn} onChange={e=>update({startOn:e.target.value,endOn:!terms.endOn||terms.endOn<e.target.value?e.target.value:terms.endOn})} required /></label>
       <label>{tr('Дата окончания')}<input className="ks-input" type="date" min={terms.startOn||undefined} value={terms.endOn} onChange={e=>update({endOn:e.target.value})} required /></label></div>
       <label>{tr('Место')}<input className="ks-input" value={terms.place} onChange={e=>update({place:e.target.value})} required /></label>
-      <label>{tr('Условия участия')}<textarea className="ks-input" rows={3} value={terms.description} onChange={e=>update({description:e.target.value})} required /></label>
+      <ExpandableTextarea label={tr('Условия участия')} rows={3} value={terms.description} onChange={description=>update({description})}/>
       <label>{tr('Стоимость')}<div className="ci-cost"><input aria-label={tr('Стоимость')} className="ks-input" inputMode="decimal" value={terms.amount} onChange={e=>update({amount:e.target.value})} placeholder={tr('Уточняется')} /><span>{terms.currency}</span></div></label>
       <label>{tr('Срок ответа')}<input className="ks-input" type="datetime-local" value={terms.deadline} onChange={e=>update({deadline:e.target.value})}/><small>{tr('Если срок не задан, ответ принимается до начала соревнования.')}</small></label>
     </section>
