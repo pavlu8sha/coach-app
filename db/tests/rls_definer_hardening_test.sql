@@ -247,6 +247,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'eq_product_list', 'eq_product_photos_get', 'eq_product_photo_set', 'eq_product_photo_remove',
         -- 0479 (#1228): возврат за мероприятие; только администратор клуба мероприятия (club_event_assert_admin внутри), наличные только у того, за кем числятся
         'club_event_refund_sources', 'club_event_record_refund',
+        -- 0484 (#1228): закрытие ключа возврата; только администратор клуба мероприятия
+        'club_event_refund_finalize',
         -- 0481 (#793): история заявки; только администратор клуба заявки (проверка внутри), только чтение
         'trial_history',
         -- 0240 (#269 PR-A): «я владелец?» для будущего финансового кабинета; отдаёт только собственные клубы вошедшего, пользователя и клуб указать нельзя
@@ -354,7 +356,7 @@ select is(
         -- 0347 (#1234): долг мероприятия без отмененных записей
         'club_event_get', 'club_event_participants_list', 'club_event_pay', 'service_payments_event_guard',
         -- 0479 (#1228): возврат за мероприятие
-        'club_event_refund_sources', 'club_event_record_refund', 'club_event_refund_state', 'service_payments_event_refund_guard', 'club_event_participant_set_price',
+        'club_event_refund_sources', 'club_event_record_refund', 'club_event_refund_state', 'service_payments_event_refund_guard', 'club_event_refund_finalize', 'club_event_refund_key', 'club_event_participant_set_price',
         -- 0482 (#951): проверки доступа и публичная карточка
         'camp_assert_admin', 'camp_documents_can_read', 'camp_is_confirmed', 'camp_participant_mine', 'club_event_assert_admin', 'consent_current_version', 'consent_new_model_for', 'eq_assert_admin', 'event_assert_admin', 'event_assert_staff', 'has_consent', 'ind_assert_admin', 'match_assert_fees', 'parent_access_ok', 'parental_consent_link_check', 'pcl_parent_ok', 'player_team_of', 'public_player_card', 'rsvp_assert_staff', 'sdc_check_access', 'tl_assert_admin',
         -- 0483 (#951): внутренние функции на языке SQL; eq_bundle_run сюда не входит: ее вариант с шестью аргументами еще не переведен
@@ -377,12 +379,12 @@ select is(
         -- 0347 (#1234): долг мероприятия без отмененных записей
         'club_event_get', 'club_event_participants_list', 'club_event_pay', 'service_payments_event_guard',
         -- 0479 (#1228): возврат за мероприятие
-        'club_event_refund_sources', 'club_event_record_refund', 'club_event_refund_state', 'service_payments_event_refund_guard', 'club_event_participant_set_price',
+        'club_event_refund_sources', 'club_event_record_refund', 'club_event_refund_state', 'service_payments_event_refund_guard', 'club_event_refund_finalize', 'club_event_refund_key', 'club_event_participant_set_price',
         -- 0482 (#951): проверки доступа и публичная карточка
         'camp_assert_admin', 'camp_documents_can_read', 'camp_is_confirmed', 'camp_participant_mine', 'club_event_assert_admin', 'consent_current_version', 'consent_new_model_for', 'eq_assert_admin', 'event_assert_admin', 'event_assert_staff', 'has_consent', 'ind_assert_admin', 'match_assert_fees', 'parent_access_ok', 'parental_consent_link_check', 'pcl_parent_ok', 'player_team_of', 'public_player_card', 'rsvp_assert_staff', 'sdc_check_access', 'tl_assert_admin',
         -- 0483 (#951): внутренние функции на языке SQL; eq_bundle_run сюда не входит: ее вариант с шестью аргументами еще не переведен
         'booking_notify_enabled', 'booking_tg_kind', 'camp_broadcast_participant_ids', 'camp_broadcast_player_ids', 'camp_broadcast_targets', 'camp_broadcast_unreachable', 'camp_broadcast_unreachable_participants', 'camp_document_is_current', 'camp_notify_enabled', 'camp_tariff_reprice_counts', 'champ_guest_eligible', 'champ_guest_scope', 'club_event_isolation_ok', 'club_event_log_add', 'club_event_snapshot', 'debt_reminder_plan', 'eq_bundle_setting', 'eq_number_taken', 'eq_price', 'event_fee_recalc', 'event_player_covered', 'extra_eligible', 'extra_log', 'extra_recipients', 'extra_session_cap', 'first_wave_has_booking', 'ind_price', 'match_fee_recalc', 'mp_paid', 'notify_direction_enabled', 'notify_pref_default', 'player_added_day', 'player_added_month', 'player_paused_month', 'points_group_at', 'points_rules_for', 'rsvp_fee_allowed', 'rsvp_log', 'rule_for', 'sdc_notify_enabled', 'sdc_recipients', 'service_payment_original', 'tariff_for', 'tp_paid')),
-  205, 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272, 0275, 0277, 0284, 0287, 0289, 0312, 0323, 0325, 0326, 0334, 0336) на месте');
+  207, 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272, 0275, 0277, 0284, 0287, 0289, 0312, 0323, 0325, 0326, 0334, 0336) на месте');
 
 -- Синтетическая функция не читает данные и исчезает при откате теста.
 create function public.service_waive_state(text) returns jsonb

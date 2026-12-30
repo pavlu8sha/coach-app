@@ -21,6 +21,9 @@ state() { q -c "select md5(string_agg(x, '|' order by x)) from (
   union all select pg_get_indexdef(indexrelid) from pg_index where indrelid = 'public.service_payments'::regclass
   union all select pg_get_triggerdef(oid) || tgenabled::text from pg_trigger where tgrelid = 'public.service_payments'::regclass and not tgisinternal) s"; }
 rows() { q -c "select md5(coalesce(string_agg(to_jsonb(t)::text, '|' order by t.id), '')) from service_payments t"; }
+# 0484 дополняет функции 0479 и снимается первой: иначе откат 0479 отказывает.
+if q -f $RB; then bad "откат 0479 прошел поверх 0484"; else grep -q "roll back 0484 first" "$T/err" && ok "поверх 0484 откат 0479 отказывает" || bad "откат поверх 0484: другая причина"; fi
+q -f db/ops/rollback-0484-club-event-refund-key.sql
 [ "$(st $M)" = APPLIED ] && ok "0479 на полной базе APPLIED" || bad "0479 на полной базе: $(st $M)"
 full=$(state); data=$(rows)
 q -f $MIG && [ "$(state)" = "$full" ] && ok "повторное применение ничего не меняет" || bad "повторное применение"

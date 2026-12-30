@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0483 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0484 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1927,6 +1927,20 @@ with m(migration, applied) as (values
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
   )),
+  -- 0484: закрытие ключа возврата за мероприятие (#1228)
+  ('0484_club_event_refund_key', coalesce((
+    (select p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute')
+        and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute')
+        from pg_proc p where p.oid = to_regprocedure('public.club_event_refund_finalize(uuid,uuid,uuid)'))
+    and (select p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%pg_advisory_xact_lock%'
+        and not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r where has_function_privilege(r, p.oid, 'execute'))
+        from pg_proc p where p.oid = to_regprocedure('public.club_event_refund_key(uuid,uuid)'))
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.club_event_record_refund(uuid,uuid,uuid,numeric,text,date,text,uuid,boolean)'), to_regprocedure('public.service_payments_event_refund_guard()'))
+        and p.prosrc like '%perform public.club_event_refund_key(c, %') = 2
+    and (select c.relrowsecurity and not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r where has_table_privilege(r, c.oid, 'select,insert,update,delete,truncate'))
+        and exists (select 1 from pg_constraint k where k.conrelid = c.oid and k.contype = 'p' and pg_get_constraintdef(k.oid) = 'PRIMARY KEY (club_id, request_id)')
+        from pg_class c where c.oid = to_regclass('public.club_event_refund_cancellations'))
+  ), false)),
   -- 0479: возврат за мероприятие (#1228)
   ('0479_club_event_refunds', coalesce((
     (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.club_event_refund_sources(uuid,uuid)'), to_regprocedure('public.club_event_record_refund(uuid,uuid,uuid,numeric,text,date,text,uuid,boolean)'))
@@ -2351,6 +2365,11 @@ overrides(migration, status) as (
   union all select '0365_guardian_coverage', case
     when coalesce((select applied from m where migration = '0365_guardian_coverage'), false) then 'APPLIED'
     when exists (select from pg_catalog.pg_proc where pronamespace = 'public'::pg_catalog.regnamespace and proname = 'guardian_coverage') then 'UNKNOWN'
+    else 'NOT_APPLIED' end
+  union all select '0484_club_event_refund_key', case
+    when coalesce((select applied from m where migration = '0484_club_event_refund_key'), false) then 'APPLIED'
+    when to_regprocedure('public.club_event_refund_finalize(uuid,uuid,uuid)') is not null or to_regprocedure('public.club_event_refund_key(uuid,uuid)') is not null
+      or to_regclass('public.club_event_refund_cancellations') is not null then 'UNKNOWN'
     else 'NOT_APPLIED' end
   union all select '0479_club_event_refunds', case
     when coalesce((select applied from m where migration = '0479_club_event_refunds'), false) then 'APPLIED'
