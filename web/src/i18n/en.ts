@@ -5222,6 +5222,8 @@ export const EN: Record<string, string> = {
   'без абонемента': 'no subscription',
   'игроков: {n}': 'players: {n}',
   'После сохранения отчеты и касса филиала считают эту группу по новой площадке.': 'After saving, reports and the branch cash desk count this group under the new venue.',
+  'Цвет не сохранился. Его можно изменить в настройках клуба.': 'Color could not be saved. You can change it in club settings.',
+  'Сохранить цвет еще раз': 'Retry saving color',
   'Создайте свой клуб': 'Create your club',
   'Вы перейдете из Kickstart в свой клуб?': 'Move from Kickstart to your own club?',
   'Один аккаунт Telegram работает только в одном клубе. Войти в Kickstart с этого аккаунта больше не получится.': 'One Telegram account works in one club only. You will no longer be able to sign in to Kickstart with this account.',
