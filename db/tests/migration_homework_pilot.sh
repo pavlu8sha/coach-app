@@ -5,7 +5,7 @@ DB="${DB_NAME:-kickstart_test}"; PSQL="${PSQL:-psql}"; T="${DB}_hwpilot"; fail=0
 q() { $PSQL -q -At -v ON_ERROR_STOP=1 -d "$T" "$@"; }
 f() { q -f "$1" >/dev/null 2>&1; }
 st() { q -f db/ops/preflight.sql | awk -F'|' -v n="$1" '$1 == n {print $3}'; }
-bodies() { q -c "select md5(string_agg(pg_get_functiondef(p.oid), '' order by p.oid::regprocedure::text)) from pg_proc p where p.proname like 'homework\_%' and p.proname not in ('homework_set_groups', 'homework_on_for', 'homework_pilot_groups')"; }
+bodies() { q -c "select md5(string_agg(pg_get_functiondef(p.oid), '' order by p.oid::regprocedure::text)) from pg_proc p where p.proname like 'homework\_%' and p.proname not in ('homework_show', 'homework_audience', 'homework_on_for', 'homework_pilot_groups')"; }
 check() { if [ "$1" = 0 ]; then echo "ok - 0413: $2"; else echo "not ok - 0413: $2"; fail=1; fi; }
 $PSQL -q -d postgres -c "drop database if exists $T" -c "create database $T template $DB"
 # 0430 стоит на 0413: её откат идёт первым, иначе откат 0413 отказывает

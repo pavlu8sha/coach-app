@@ -1546,8 +1546,8 @@ with m(migration, applied) as (values
     (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.homework_player(uuid)'), to_regprocedure('public.homework_submit_begin(uuid,uuid,bigint,text)'),
         to_regprocedure('public.homework_submit_finish(uuid,boolean,bigint)'), to_regprocedure('public.homework_review(uuid,boolean,integer,text)'),
         to_regprocedure('public.homework_assign(uuid,uuid[],uuid,date)'), to_regprocedure('public.homework_state()')) and position('homework_on_for' in p.prosrc) > 0) = 6
-    and has_function_privilege('authenticated', to_regprocedure('public.homework_set_groups(uuid[])'), 'execute')
-    and not has_function_privilege('anon', to_regprocedure('public.homework_set_groups(uuid[])'), 'execute')
+    and has_function_privilege('authenticated', to_regprocedure('public.homework_show(uuid[],text)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.homework_show(uuid[],text)'), 'execute')
     and not has_function_privilege('authenticated', to_regprocedure('public.homework_on_for(uuid)'), 'execute')
   ), false)),
   ('0398_homework', coalesce((

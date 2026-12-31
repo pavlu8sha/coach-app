@@ -27,7 +27,7 @@ export const REMOTE_CONSENT_VERSION = 'remote-v1';
 
 export interface HomeworkState { enabled: boolean; keep?: boolean; staff: boolean; admin: boolean; pending: number | null;
   /** 0413: группы пробного запуска для сотрудников (null: весь клуб); дети этой семьи, у которых есть вход. До миграции полей нет. */
-  groups?: string[] | null; players?: string[] }
+  groups?: string[] | null; players?: string[]; audience?: string | null }
 export interface FamilyTask {
   id: string; skill: string; level: number; title: string; difficulty: number; points: number; assigned: boolean; due_on: string | null;
   open: boolean; archived: boolean; description?: string | null; criteria?: string | null; video_url?: string | null;
@@ -87,6 +87,7 @@ const known = (m: string): string | null => {
     ['task not published', tr('Сначала опубликуйте задание.')],
     ['due in the past', tr('Срок уже прошел. Выберите другую дату.')],
     ['choose groups', tr('Выберите хотя бы одну группу.')],
+    ['audience changed', tr('Другой администратор только что изменил показ раздела. Ничего не сохранено: проверьте выбор и подтвердите еще раз.')],
     ['nobody to assign', tr('Выберите группу или игрока.')],
     ['forbidden', tr('Нет доступа.')],
     ['unauthorized', tr('Вход устарел. Закройте приложение и откройте его снова.')],
@@ -95,6 +96,12 @@ const known = (m: string): string | null => {
   return map.find(([k]) => m.includes(k))?.[1] ?? genericKnown(m);
 };
 export const homeworkError = (e: unknown): string => userError(e, known);
+
+/** Показ раздела изменил другой администратор: нужно новое подтверждение. */
+export const audienceChanged = (e: unknown): boolean => {
+  const err = e as { message: string };
+  return /audience changed/.test(err.message);
+};
 
 /** Видео уже проверено, отозвано или доступ снят: экран проверки устарел. */
 export const reviewIsStale = (e: unknown): boolean => {

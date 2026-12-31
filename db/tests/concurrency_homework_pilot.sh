@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 0413: два администратора одновременно выбирают группы: остаётся одна строка с целым списком одного из них; повтор ничего не меняет.
+# 0413: два администратора одновременно включают раздел для разных семей или выключают его: показ всегда совпадает с одним подтверждением.
 set -uo pipefail
 DB="${DB_NAME:-kickstart_test}"; PSQL="${PSQL:-psql}"; fail=0
 q() { $PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" "$@"; }
@@ -18,13 +18,17 @@ q -c "insert into clubs (id, name) values ('${P}c1', 'Клуб')" -c "insert int
 out=$(mktemp -d)
 both() { local n=0 g; for g in "$1" "$2"; do n=$((n+1))
   (echo "begin; select set_config('role','authenticated',true), set_config('request.jwt.claims','{\"sub\":\"${P}a1\",\"role\":\"authenticated\"}',true);
-         select homework_set_groups($g); select pg_sleep(0.4); commit;") | $PSQL -At -v ON_ERROR_STOP=1 -d "$DB" >"$out/$n" 2>&1 & done; wait; }
-state() { q -c "select count(*) || ' ' || coalesce(string_agg(value, ';'), '') from club_settings where club_id='${P}c1' and key='homework.groups'"; }
-ok() { if [ "$1" = 1 ] && ! grep -q ERROR "$out"/*; then echo "ok - homework pilot: $2"; else echo "not ok - homework pilot: $2 ($(state))"; cat "$out"/*; fail=1; fi; }
-both "array['${P}91']::uuid[]" "array['${P}92']::uuid[]"
-s=$(state); [ "$s" = "1 ${P}91" ] || [ "$s" = "1 ${P}92" ]; ok $((1-$?)) "два выбора одновременно оставляют одну строку"
-both "array['${P}91']::uuid[]" "array['${P}91']::uuid[]"
-[ "$(state)" = "1 ${P}91" ]; ok $((1-$?)) "двойной выбор одной группы"
-both null null
-[ "$(state)" = "0 " ]; ok $((1-$?)) "двойное снятие списка"
+         select $g; select pg_sleep(0.6); commit;") | $PSQL -At -d "$DB" >"$out/$n" 2>&1 & sleep 0.2; done; wait; }
+state() { q -c "select homework_audience('${P}c1') || ' ' || (select count(*) from club_settings where club_id='${P}c1')"; }
+# check <описание> <ожидаемое состояние и число строк> <сколько отказов>
+check() { local e; e=$(cat "$out"/1 "$out"/2 | grep -c 'ERROR.*audience changed'); if [ "$(state)" = "$2" ] && [ "$e" = "$3" ] && [ "$(cat "$out"/1 "$out"/2 | grep 'ERROR:' | grep -vc 'transaction is aborted')" = "$3" ]; then echo "ok - homework pilot: $1"
+  else echo "not ok - homework pilot: $1 ($(state), отказов $e)"; cat "$out"/*; fail=1; fi; }
+U9="array['${P}91']::uuid[]"; U11="array['${P}92']::uuid[]"
+both "homework_show($U9, 'off|all')" "homework_show(null, 'off|all')"; check "два администратора включают разное: действует первый, второй получает отказ" "on|${P}91 2" 1
+both "homework_show(null, 'on|${P}91')" "homework_show($U11, 'on|${P}91')"; check "раздел открыли всему клубу, выбор группы со старого экрана отклонён" "on|all 1" 1
+q -c "update club_settings set value = 'off' where club_id = '${P}c1' and key = 'homework.enabled'" >/dev/null
+both "homework_show($U9, 'off|all')" "homework_show($U9, 'off|all')"; check "двойное нажатие: одна запись, повтор отклонён" "on|${P}91 2" 1
+both "homework_set_enabled(false)" "homework_show($U11, 'on|${P}91')"; check "выключение первым: старое подтверждение раздел не включает" "off|${P}91 2" 1
+q -c "update club_settings set value = 'on' where club_id = '${P}c1' and key = 'homework.enabled'" >/dev/null
+both "homework_show($U11, 'on|${P}91')" "homework_set_enabled(false)"; check "выключение вторым: раздел выключен" "off|${P}92 2" 0
 rm -rf "$out"; clean; exit $fail

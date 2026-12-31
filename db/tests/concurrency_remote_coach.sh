@@ -79,6 +79,14 @@ PAY=$(q -c "select payment_id from remote_periods where id = '$R'")
 check "исправление способа во время отмены: отклонено, способ у оплаты и сторно один" 1 "2 1" "select count(*) || ' ' || count(distinct method) from service_payments where player_id = '$PL'"
 twice a1 "remote_void_payment('$R', 'Ошибка')"
 check "двойная отмена оплаты: одно сторно" 0 "1 0.00" "select count(*) filter (where op = 'reversal') || ' ' || sum(amount) from service_payments where player_id = '$PL'"
+# Разрешение на видео ждёт ухода из подписки и не записывается: доступ проверяется ещё раз под блокировкой (0398)
+(ids d1; echo "select remote_apply('${P}22', 'Ученик Второй', extract(year from now())::int - 9, '', 'rc-conc'); commit;") | $PSQL -At -d "$DB" >"$out/t2" 2>&1
+M2=$(q -c "select id from remote_members where club_id = '${P}c1' and id <> '$M'"); PL2=$(q -c "select player_id from remote_members where id = '$M2'")
+(ids a1; echo "select remote_confirm_payment('$M2', 95, null, 'Перевод', tbilisi_day(now()), '${P}39'); commit;") | $PSQL -At -d "$DB" >"$out/t2" 2>&1
+q -c "update remote_periods set starts_at = now() - interval '40 days', ends_at = now() - interval '10 days' where member_id = '$M2'"
+(ids d1; echo "select remote_leave('$M2'); select pg_sleep(0.8); commit;") | $PSQL -At -d "$DB" >"$out/t1" 2>&1 & sleep 0.3
+(ids d1; echo "select homework_consent_set('$PL2', true, 'remote-v1'); commit;") | $PSQL -At -d "$DB" >"$out/t2" 2>&1 & wait
+check "разрешение на видео во время ухода из подписки: отклонено и не записано" 1 "t 0" "select (select (closed_at is not null)::text::char from remote_members where id = '$M2') || ' ' || (select count(*) from homework_video_consents where player_id = '$PL2' and granted)"
 twice d1 "remote_leave('$M')"
 check "двойной уход: ученик закрыт, платежи на месте" 0 "t 2" "select (select (closed_at is not null)::text::char from remote_members where id = '$M') || ' ' || (select count(*) from service_payments where player_id = '$PL')"
 q -c "insert into data_requests (id, user_id, kind, status) values ('${P}51', '${P}d1', 'delete', 'open')"

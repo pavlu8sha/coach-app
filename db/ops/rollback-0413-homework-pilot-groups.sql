@@ -19,8 +19,8 @@ begin
   ) v(sig, a, b) loop
     execute replace(pg_get_functiondef(to_regprocedure(r.sig)), r.a, r.b);
   end loop;
-  -- из homework_state убираются два добавленных поля
+  -- из homework_state убираются три добавленных поля
   execute regexp_replace(pg_get_functiondef('public.homework_state()'::regprocedure), '''groups'', case when staff.*?''staff'', staff,', '''staff'', staff,');
 end $$;
-drop function public.homework_set_groups(uuid[]), public.homework_on_for(uuid), public.homework_pilot_groups(uuid);
+drop function public.homework_show(uuid[], text), public.homework_audience(uuid), public.homework_on_for(uuid), public.homework_pilot_groups(uuid);
 commit;

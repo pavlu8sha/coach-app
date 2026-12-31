@@ -122,7 +122,7 @@ select is(pg_temp.snap(2), (select h from before2), '[public.homework_submit_fin
 
 -- ===== 0413: приложение прежней версии. Списка групп нет: ответы и записи такие же, как до пробного запуска =====
 select pg_temp.act('d1');
-select is((select array_agg(k order by k) from jsonb_object_keys(homework_state() - 'groups' - 'players') k), array['admin', 'enabled', 'keep', 'pending', 'staff'],
+select is((select array_agg(k order by k) from jsonb_object_keys(homework_state() - 'groups' - 'players' - 'audience') k), array['admin', 'enabled', 'keep', 'pending', 'staff'],
   '[public.homework_state()] legacy');
 select ok((homework_player(pg_temp.id('f1')) ->> 'enabled')::boolean and jsonb_array_length(homework_player(pg_temp.id('f1')) -> 'tasks') = 4, '[public.homework_player(uuid)] legacy');
 select is(homework_submit_begin(pg_temp.id('f1'), pg_temp.id('114'), 100, 'video/mp4') ->> 'id', pg_temp.sub(1, 4)::text, '[public.homework_submit_begin(uuid,uuid,bigint,text)] legacy');
