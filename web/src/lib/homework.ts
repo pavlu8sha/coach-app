@@ -91,7 +91,10 @@ const known = (m: string): string | null => {
 export const homeworkError = (e: unknown): string => userError(e, known);
 
 /** Показ раздела изменил другой администратор: нужно новое подтверждение. */
-export const audienceChanged = (e: unknown): boolean => /audience changed/.test((e as { message: string }).message);
+export const audienceChanged = (e: unknown): boolean => {
+  const err = e as { message: string };
+  return /audience changed/.test(err.message);
+};
 
 /** Видео уже проверено, отозвано или доступ снят: экран проверки устарел. */
 export const reviewIsStale = (e: unknown): boolean => {
