@@ -64,6 +64,9 @@ const MESSAGES: [string, string][] = [
   ['tariff not found', tr('Тариф недоступен.')],
   ['bad comment', tr('Комментарий до 500 знаков.')],
   ['camp not found', tr('Сбор не найден.')],
+  // гостевая веб-заявка (0480)
+  ['booking closed', tr('Срок брони прошел. Продлите срок в настройках сбора или отклоните заявку.')],
+  ['intake blocked', tr('Прием пока нельзя открыть: проверьте, что мешает.')],
 ];
 export const campErr = (m: string): string => MESSAGES.find(([k]) => m.includes(k))?.[1] ?? coachError(m);
 
@@ -143,7 +146,7 @@ export function CampApplications({ camp }: { camp: CampLite }) {
 interface Period { from: string; to: string; text: string }
 
 // Публичная ссылка: текст можно выделить, кнопка копирует; без доступа к буферу ссылка выделяется для ручного копирования (условие 99)
-function CopyLink({ url }: { url: string }) {
+function CopyLink({ url, label = tr('Публичная ссылка:'), copyLabel = tr('Скопировать ссылку') }: { url: string; label?: string; copyLabel?: string }) {
   const [state, setState] = useState<'idle' | 'done' | 'error'>('idle');
   const ref = useRef<HTMLSpanElement>(null);
   const copy = async () => {
@@ -160,13 +163,99 @@ function CopyLink({ url }: { url: string }) {
   };
   return (
     <div style={{ margin: '4px 0 8px' }}>
-      <p className="muted" style={{ margin: '0 0 6px' }}>{tr('Публичная ссылка:')}</p>
+      <p className="muted" style={{ margin: '0 0 6px' }}>{label}</p>
       <span ref={ref} style={{ display: 'block', overflowWrap: 'anywhere', userSelect: 'text', WebkitUserSelect: 'text' }}>{url}</span>
-      <button type="button" className="ks-btn secondary sm" style={{ width: 'auto', marginTop: 8 }} aria-label={state === 'done' ? undefined : tr('Скопировать ссылку')} onClick={() => void copy()}>
+      <button type="button" className="ks-btn secondary sm" style={{ width: 'auto', marginTop: 8 }} aria-label={state === 'done' ? undefined : copyLabel} onClick={() => void copy()}>
         {state === 'done' ? tr('Скопировано') : tr('Скопировать')}
       </button>
       {state === 'error' && <p role="alert" className="muted" style={{ margin: '6px 0 0' }}>{tr('Не удалось скопировать, ссылка выделена')}</p>}
     </div>
+  );
+}
+
+// Прием гостевых заявок со страницы сбора (#1223, 0480; docs/acceptance/camp-guest-web-ui.md, Э8–Э9). Включает владелец клуба сбора, право проверяет база.
+interface Intake { open: boolean; can_change: boolean; blockers: string[]; accepting: boolean; waiting: number }
+const BLOCKERS: Record<string, string> = {
+  not_active: tr('сбор выключен'),
+  no_link: tr('не указан адрес публичной ссылки'),
+  started: tr('сбор уже начался'),
+  deadline_passed: tr('прошел срок брони'),
+  no_tariff: tr('нет действующего тарифа'),
+  no_bot: tr('в паспорте клуба не указан бот Telegram'),
+};
+const isIntake = (v: unknown): v is Intake => {
+  const s = v as Intake | null;
+  return Boolean(s && typeof s === 'object' && typeof s.open === 'boolean' && typeof s.can_change === 'boolean' && Array.isArray(s.blockers));
+};
+
+export function CampGuestIntake({ camp }: { camp: CampLite }) {
+  const [state, setState] = useState<Intake | 'loading' | 'hidden' | 'error'>('loading');
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const live = useRef(true);
+  const { ask, dialog } = useConfirm();
+
+  const load = useCallback(async () => {
+    let next: Intake | 'hidden' | 'error' = 'error';
+    try {
+      const r = await supabase.rpc('camp_guest_intake_get', { p_camp: camp.id });
+      if (r.error) next = r.error.code === '42501' || r.error.code === 'PGRST202' ? 'hidden' : 'error';
+      else if (isIntake(r.data)) next = r.data;
+    } catch { /* сбой сети: 'error' */ }
+    if (live.current) setState(next);
+  }, [camp.id]);
+  useEffect(() => {
+    live.current = true;
+    void load();
+    return () => { live.current = false; };
+  }, [load]);
+
+  if (state === 'hidden') return null;
+  const s = typeof state === 'string' ? null : state;
+
+  const change = async () => {
+    if (!s || busy) return;
+    const ok = await ask(s.open
+      ? { title: tr('Закрыть прием гостевых заявок?'), lines: [[tr('Сбор'), camp.name], [tr('Ждут подтверждения в боте'), String(s.waiting)]], note: tr('Форма пропадет со страницы сбора, неподтвержденные заявки удалятся. Уже отправленные останутся в «Заявках».'), confirmLabel: tr('Закрыть прием'), danger: true }
+      : { title: tr('Открыть прием гостевых заявок?'), lines: [[tr('Сбор'), camp.name]], note: tr('На странице сбора появится форма для детей, которые не занимаются в клубе. Место появляется только после вашего одобрения.'), confirmLabel: tr('Открыть прием') });
+    if (!ok) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await supabase.rpc('camp_guest_intake_set', { p_camp: camp.id, p_open: !s.open });
+      if (!r.error && isIntake(r.data)) { if (live.current) setState(r.data); }
+      else {
+        if (live.current) setMsg(r.error ? campErr(r.error.message) : campErr('network'));
+        await load(); // показываем то, что на самом деле в базе
+      }
+    } catch {
+      if (live.current) setMsg(campErr('network')); // ответ потерян: прием мог и переключиться
+      await load();
+    } finally {
+      if (live.current) setBusy(false);
+    }
+  };
+
+  return (
+    <section aria-label={tr('Гостевые заявки')} data-testid="guest-intake">
+      {dialog}
+      <h3>{tr('Гостевые заявки')}</h3>
+      {state === 'loading' ? <Loading card rows={1} /> : !s ? (
+        <p role="alert" className="error">{tr('Не удалось загрузить состояние приема.')} <button type="button" className="link-btn" onClick={() => { setState('loading'); void load(); }}>{tr('Повторить')}</button></p>
+      ) : (
+        <>
+          <div className="ks-line"><span>{tr('Прием со страницы сбора')}</span><Pill tone={s.accepting ? 'success' : s.open ? 'warning' : 'neutral'}>{s.accepting ? tr('Открыт') : s.open ? tr('Приостановлен') : tr('Закрыт')}</Pill></div>
+          <p className="muted" style={{ margin: '4px 0' }}>{tr('Форма для детей, которые не занимаются в клубе. Семья подтверждает заявку в боте, решение принимаете вы в «Заявках».')}</p>
+          {s.blockers.length > 0 && <p className="muted" style={{ margin: '4px 0' }}>{tr('Мешает приему: {list}.', { list: s.blockers.map(b => BLOCKERS[b] ?? tr('настройки сбора')).join(', ') })}</p>}
+          {s.open && !s.accepting && s.blockers.length === 0 && <p className="muted" style={{ margin: '4px 0' }}>{tr('Мест нет, форма скрыта. Она вернется, когда место освободится.')}</p>}
+          {s.open && <p className="muted" style={{ margin: '4px 0' }}>{tr('Ждут подтверждения в боте: {n}', { n: s.waiting })}</p>}
+          {s.open && camp.slug && <CopyLink url={`${window.location.origin}/camp/${camp.slug}`} label={tr('Страница с формой:')} copyLabel={tr('Скопировать адрес страницы с формой')} />}
+          {msg && <p role="alert" className="error">{msg}</p>}
+          <button type="button" className="ks-btn secondary" disabled={busy || !s.can_change || (!s.open && s.blockers.length > 0)} onClick={() => void change()}>{s.open ? tr('Закрыть прием') : tr('Открыть прием')}</button>
+          {!s.can_change && <p className="muted" style={{ margin: '4px 0' }}>{tr('Включает владелец')}</p>}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -249,6 +338,8 @@ export function CampSettings({ camp, onPatched }: { camp: CampLite; onPatched: (
         : <p className="muted" style={{ margin: '4px 0' }}>{tr('Ссылка появится, когда в «Настройки клуба» → «Паспорт клуба» указан бот Telegram.')}</p>)}
       {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
       <button type="button" className="ks-btn" disabled={busy || !capOk} onClick={() => void save()}>{tr('Сохранить настройки')}</button>
+
+      <CampGuestIntake key={`${camp.id}:${camp.slug ?? ''}:${camp.capacity ?? ''}`} camp={camp} />
 
       <CampChatSettings key={camp.id} campId={camp.id} />
 
