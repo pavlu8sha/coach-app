@@ -1,7 +1,7 @@
 import { clubCity } from '../lib/clubTime';
 import { useEffect, useRef, useState } from 'react';
 import { useGroupOrder } from '../lib/groupOrder';
-import { matchTeam, playsMatches, type CoachGroup, errMsg } from '../lib/coach';
+import { groupPlaysMatches, matchTeam, rosterGroups, type CoachGroup, errMsg } from '../lib/coach';
 import { FILTER_LABEL, LIFECYCLE_LABEL, activityLine, feeAllowed, feeText, fmtWhen, parseFee, matchesFilter, fromTbilisiLocal, responseText, rsvpError, toTbilisiLocal, type Lifecycle, type RsvpResponse, type SummaryFilter } from '../lib/matchRsvp';
 import { supabase } from '../lib/supabase';
 import { useServerTimeReached } from '../lib/serverClock';
@@ -73,7 +73,7 @@ function BlockError({ title, text, onRetry, label = tr('Повторить') }: 
 export function RsvpCreate({ groups, all, preset, onBack, onCreated }: { groups: CoachGroup[]; all: boolean; preset?: string; onBack: () => void; onCreated: (id: string, note: Note) => void }) {
   const { compareGroups } = useGroupOrder();
   // команда матча: «U13» (все группы возраста) или группа «U13-A», «U13-B» (как в «Добавить матч», миграция 0193)
-  const names = groups.map(g => g.name).filter(playsMatches);
+  const names = groups.filter(groupPlaysMatches).map(g => g.name);
   const teams = [...new Set([...names.map(matchTeam), ...names.filter(n => /-[A-Z]$/.test(n))])].sort(compareGroups);
   const [team, setTeam] = useState(teams[0] ?? '');
   const [kind, setKind] = useState<'friendly' | 'game'>(preset ? 'game' : 'friendly'); // из карточки события сразу «матч чемпионата» этого события
@@ -102,7 +102,7 @@ export function RsvpCreate({ groups, all, preset, onBack, onCreated }: { groups:
   const guestFeeShown = tourEvent?.kind === 'championship' || tourEvent?.kind === 'festival';
   const matchTeamName = tourEvent ? tourEvent.team : team; // игра события получает команду события, как в event_add_game
   // у команды с буквой («U13-B») состав только ее группы, у команды без буквы («U13») все группы возраста
-  const teamGroups = groups.filter(g => playsMatches(g.name) && (g.name === team || matchTeam(g.name) === team));
+  const teamGroups = rosterGroups(team, groups);
   const save = async () => {
     if (!team || !when) return setError(tr('Выберите команду и укажите дату и время.'));
     const f = feeShown ? parseFee(fee) : { value: null };
@@ -359,8 +359,12 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
     setMsg(null);
     let added = 0;
     let err: string | null = null;
-    const targets = m.tournament_id ? [null] : groups.filter(g => g.name === m.team || matchTeam(g.name) === m.team).map(g => g.id);
-    if (!targets.length) { setBusy(false); return setMsg({ ok: false, text: tr('Группы этой команды не найдены. Добавьте игроков поиском ниже.') }); }
+    const targets = m.tournament_id ? [null] : rosterGroups(m.team, groups).map(g => g.id);
+    if (!targets.length) {
+      setBusy(false);
+      const known = groups.some(g => g.name === m.team || matchTeam(g.name) === m.team);
+      return setMsg({ ok: false, text: known ? tr('У команды нет групп, которые играют матчи. Добавьте игроков поиском ниже.') : tr('Группы этой команды не найдены. Добавьте игроков поиском ниже.') });
+    }
     for (const g of targets) {
       const r = await mutate('match_rsvp_seed', g ? { m: id, p_group: g } : { m: id });
       if (!isCurrent()) return;

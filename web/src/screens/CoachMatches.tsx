@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGroupOrder } from '../lib/groupOrder';
-import { coachError, fmtDate, matchTeam, playsMatches, today, type CoachGroup, errMsg } from '../lib/coach';
+import { coachError, fmtDate, groupPlaysMatches, matchTeam, teamPlaysMatches, today, type CoachGroup, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { useTodayMutations } from '../lib/todayMutationScope';
 import { authorizeToday, clubChanged, loadToday, todayRequest, verifyTodayClub, type TodayMatch, type TodayReadScope } from '../lib/coachToday';
@@ -255,7 +255,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false, 
   const nav = useNav();
   const [team, setTeam] = useNavState('cm.team', '', { entry: 0 });
   const [view, setView] = useNavState<'mine' | 'club'>('cm.view', admin ? 'club' : 'mine', { entry: 0, persist: { kind: 'enum', values: ['mine', 'club'] } });
-  const mineTeams = showAll ? [...new Set(mine.filter(g => playsMatches(g.name)).flatMap(g => [g.name, matchTeam(g.name)]))].sort() : [];
+  const mineTeams = showAll ? [...new Set(mine.filter(groupPlaysMatches).flatMap(g => [g.name, matchTeam(g.name)]))].sort() : [];
   const viewTeams = mineTeams.length > 0 && view === 'mine' ? mineTeams : null; // null: раздел не сужает список
   const selectedTeam = showAll && (!viewTeams || viewTeams.includes(team)) ? team : '';
   const scope = JSON.stringify([accessScope, selectedTeam, viewTeams]);
@@ -418,7 +418,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false, 
       if (list.some(e => e.id === id)) nav.push('event', { id });
       else setReload(n => n + 1);
     };
-    const allTeams2 = [...new Set([...groups.map(g => g.name), ...(matches ?? []).map(m => m.team), ...events.map(e => e.team)].filter(playsMatches).map(matchTeam))].sort(compareGroups);
+    const allTeams2 = [...new Set([...groups.map(g => g.name), ...(matches ?? []).map(m => m.team), ...events.map(e => e.team)].filter(t => teamPlaysMatches(t, groups)).map(matchTeam))].sort(compareGroups);
     return <EventForm teams={allTeams2} events={events} admin={admin} onBack={back} onCreated={id => void openCreated(id)} />;
   }
   const formMatch = screen === 'form' && listScope === scope ? (matches ?? []).find(m => m.id === topId) ?? (directMatch?.scope === scope && directMatch.match.id === topId ? directMatch.match : null) : null;
@@ -469,7 +469,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false, 
   // события, в которые можно добавить игру: только идущие, свои команды тренера (администратор и тренеры со всеми командами — все)
   const champEvents = events.filter(e => !isClosed(e) && (showAll || groups.some(g => g.name === e.team || matchTeam(g.name) === e.team)));
   // команды для «Добавить матч»: свои группы тренера; у администратора и тренера со всеми командами — все команды клуба
-  const addTeams = [...new Set((showAll ? [...groups.map(g => g.name), ...teams, ...events.map(e => e.team)] : groups.map(g => g.name)).filter(playsMatches).map(matchTeam))].sort(compareGroups);
+  const addTeams = [...new Set((showAll ? [...groups.map(g => g.name), ...teams, ...events.map(e => e.team)] : groups.map(g => g.name)).filter(t => teamPlaysMatches(t, groups)).map(matchTeam))].sort(compareGroups);
   const clubDay = toTbilisiLocal(new Date().toISOString()).slice(0, 10);
   const renderMatch = (m: Match, standalone: boolean, upcomingDay?: string, when?: string) => {
     const ungrouped = standalone ? tours.get(m.id) : undefined;
@@ -621,8 +621,8 @@ const matchPoints = (rating: number | null, best: boolean) => (rating === null ?
 function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack, onSaved, embedded = false, active = true, onDirty, blocked }: { groups: CoachGroup[]; match: Match | null; admin: boolean; feeMode: boolean; rosterOf: string | null; presetTeam?: string; onBack: () => void; onSaved?: () => void; embedded?: boolean; active?: boolean; onDirty?: (dirty: boolean) => void; blocked?: string | null }) {
   const { isCurrent, mutate } = useTodayMutations();
   const { ask, dialog: confirmDialog } = useConfirm();
-  const matchGroups = groups.filter(g => playsMatches(g.name));
-  const matched = match ? (groups.find(g => g.name === match.team) ?? groups.find(g => matchTeam(g.name) === match.team))?.id : undefined;
+  const matchGroups = groups.filter(groupPlaysMatches);
+  const matched = match ? (groups.find(g => g.name === match.team) ?? matchGroups.find(g => matchTeam(g.name) === match.team) ?? groups.find(g => matchTeam(g.name) === match.team))?.id : undefined;
   // у тренера матч всегда своей группы; у администратора название команды может не совпасть ни с одной группой — тогда группа не нужна
   // новый матч: группа команды, выбранной раньше (presetTeam), иначе первая группа
   const presetGid = presetTeam ? matchGroups.find(g => matchTeam(g.name) === presetTeam)?.id : undefined;
@@ -696,9 +696,9 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
         const sel = groups.find(g => g.id === gid)?.name;
         let ids = [gid];
         if (sel && !groupOnly) {
-          const gr = await supabase.from('groups').select('id, name');
+          const gr = await supabase.from('groups').select('id, name, plays_matches');
           if (!isCurrent()) return;
-          if (!gr.error) ids = [...new Set([gid, ...((gr.data ?? []) as CoachGroup[]).filter(g => playsMatches(g.name) && matchTeam(g.name) === matchTeam(sel)).map(g => g.id)])];
+          if (!gr.error) ids = [...new Set([gid, ...((gr.data ?? []) as CoachGroup[]).filter(g => groupPlaysMatches(g) && matchTeam(g.name) === matchTeam(sel)).map(g => g.id)])];
         }
         const p = await supabase.from('players').select('id, full_name').in('group_id', ids).eq('status', 'active').order('full_name');
         if (!isCurrent()) return;

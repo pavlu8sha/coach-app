@@ -2,7 +2,7 @@ import { fallbackError, genericKnown, userError } from './userError';
 import { tr, trn } from '../i18n';
 
 // Общее для экранов тренера и администратора.
-export interface CoachGroup { id: string; name: string }
+export interface CoachGroup { id: string; name: string; plays_matches?: boolean | null }
 
 /** Команда матча: название группы без суффикса -A/-B/-C (U10-A → U10). */
 export const matchTeam = (groupName: string) => groupName.replace(/-[A-Z]$/, '');
@@ -20,6 +20,20 @@ export const playerTeam = (groupName: string | null | undefined): string | null 
 };
 /** Группы, которые не играют матчи: индивидуальные, вратарские, выходного дня, Isani. */
 export const playsMatches = (groupName: string) => !/индивидуальн|вратарск|weekends|isani/i.test(groupName);
+
+type MatchGroup = Pick<CoachGroup, 'name' | 'plays_matches'>;
+/** Играет ли группа матчи по признаку groups.plays_matches (#1008, 0477). Признак сильнее названия в обе стороны; пока он не задан, действует правило по названию. */
+export const groupPlaysMatches = (g: MatchGroup) => (typeof g.plays_matches === 'boolean' ? g.plays_matches : playsMatches(g.name));
+/** То же для команды матча или события: «U10-B» решает сама группа, «U10» играет, если играет хоть одна ее группа; команда без группы — по названию. */
+export const teamPlaysMatches = (team: string, groups: readonly MatchGroup[]) => {
+  const exact = groups.filter(g => g.name === team);
+  const own = exact.length ? exact : groups.filter(g => matchTeam(g.name) === team);
+  return own.length ? own.some(groupPlaysMatches) : playsMatches(team);
+};
+
+/** Группы команды матча, чьих детей берем в состав: «U10-B» — сама группа, «U10» — все ее группы, которые играют матчи. Один отбор для первого и повторного заполнения. */
+export const rosterGroups = <G extends MatchGroup>(team: string, groups: readonly G[]) =>
+  groups.filter(g => groupPlaysMatches(g) && (g.name === team || matchTeam(g.name) === team));
 
 /** Есть ли у группы абонемент. У «Индивидуальные / Вратарские» его нет: платят за занятия. Регистр, пробелы и опечатка во второй половине названия не важны. */
 export const hasSubscription = (groupName: string | null | undefined) => !/^индивидуальн/i.test((groupName ?? '').trim());
