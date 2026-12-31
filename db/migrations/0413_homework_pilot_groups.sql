@@ -23,23 +23,34 @@ language sql stable security definer set search_path = '' as $$
                     where pl.id = p), false)
 $$;
 
--- Кому показывать раздел: список групп своего клуба или null (весь клуб). Включает раздел отдельная функция homework_set_enabled.
-create or replace function public.homework_set_groups(p_groups uuid[]) returns void
+-- Что сейчас сохранено: «on» или «off» и «all» или список групп. Экран показывает это администратору и возвращает при включении.
+create or replace function public.homework_audience(c uuid) returns text
+language sql stable security definer set search_path = '' as $$
+  select case when public.homework_enabled(c) then 'on' else 'off' end || '|' || coalesce(array_to_string(public.homework_pilot_groups(c), ','), 'all')
+$$;
+
+-- Включить раздел ровно для подтверждённых семей: список групп своего клуба или null (весь клуб). Выключатель и список меняются вместе.
+-- p_seen: состояние, которое видел администратор. Другой администратор успел его изменить: отказ, ничего не записано.
+-- Выключает раздел homework_set_enabled(false); обе функции ждут друг друга на одной блокировке.
+create or replace function public.homework_show(p_groups uuid[], p_seen text) returns void
 language plpgsql security definer set search_path = '' as $$
 declare c uuid := public.homework_staff_club(); v text;
 begin
   if not public.is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
-  if p_groups is null then
-    delete from public.club_settings where club_id = c and key = 'homework.groups' and scope = '';
-    return;
-  end if;
   if cardinality(p_groups) = 0 then raise exception 'choose groups' using errcode = '22023'; end if;
   if exists (select 1 from unnest(p_groups) g where not exists (select 1 from public.groups gr where gr.id = g and gr.club_id = c)) then
     raise exception 'forbidden' using errcode = '42501';
   end if;
-  select string_agg(g::text, ',' order by g) into v from (select distinct g from unnest(p_groups) g) x;
-  insert into public.club_settings as s (club_id, key, scope, value, updated_at) values (c, 'homework.groups', '', v, public.tbilisi_day(now()))
-  on conflict (club_id, key, scope) do update set value = excluded.value, updated_at = excluded.updated_at where s.value is distinct from excluded.value;
+  perform pg_advisory_xact_lock(hashtext('homework_audience:' || c::text));
+  if p_seen is distinct from public.homework_audience(c) then raise exception 'audience changed' using errcode = '22023'; end if;
+  if p_groups is null then
+    delete from public.club_settings where club_id = c and key = 'homework.groups' and scope = '';
+  else
+    select string_agg(g::text, ',' order by g) into v from (select distinct g from unnest(p_groups) g) x;
+    insert into public.club_settings as s (club_id, key, scope, value, updated_at) values (c, 'homework.groups', '', v, public.tbilisi_day(now()))
+    on conflict (club_id, key, scope) do update set value = excluded.value, updated_at = excluded.updated_at where s.value is distinct from excluded.value;
+  end if;
+  perform public.homework_set_enabled(true);
 end $$;
 
 -- В функциях 0398 вместо «раздел включён в клубе» проверяется «показан семье этого игрока».
@@ -55,6 +66,7 @@ begin
     ('public.homework_assign(uuid,uuid[],uuid,date)', 'where pl.club_id = c and pl.status = ''active'' and (', 'where pl.club_id = c and public.homework_on_for(pl.id) and pl.status = ''active'' and (', 1),
     ('public.homework_state()', '''enabled'', public.homework_enabled(c), ''staff'', staff,',
       '''enabled'', public.homework_enabled(c), ''groups'', case when staff then public.homework_pilot_groups(c) end,
+    ''audience'', case when c is not null and public.is_admin() then public.homework_audience(c) end,
     -- дети, у которых есть вход: раздел показан или есть что отозвать (Д6)
     ''players'', (select coalesce(jsonb_agg(k.player_id order by k.player_id), ''[]''::jsonb)
                     from (select g.player_id from public.player_guardians g where g.user_id = u union select l.player_id from public.child_links l where l.user_id = u) k
@@ -73,7 +85,7 @@ begin
   end loop;
 end $$;
 
-revoke all on function public.homework_pilot_groups(uuid), public.homework_on_for(uuid), public.homework_set_groups(uuid[]) from public, anon, authenticated, service_role;
-grant execute on function public.homework_set_groups(uuid[]) to authenticated;
+revoke all on function public.homework_pilot_groups(uuid), public.homework_on_for(uuid), public.homework_audience(uuid), public.homework_show(uuid[], text) from public, anon, authenticated, service_role;
+grant execute on function public.homework_show(uuid[], text) to authenticated;
 
 commit;

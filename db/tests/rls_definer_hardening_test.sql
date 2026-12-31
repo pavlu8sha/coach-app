@@ -332,7 +332,7 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'club_export_begin', 'club_export_section',
         -- 0398 (#265): домашние видеозадания. Библиотека, назначение и проверка: администратор или тренер (homework_staff_club, homework_can_review внутри), включение раздела: только is_admin()
         -- 0413: группы пробного запуска выбирает администратор своего клуба (is_admin() и homework_staff_club внутри)
-        'homework_set_groups',
+        'homework_show',
         'homework_set_enabled', 'homework_library', 'homework_task_save', 'homework_task_status', 'homework_assign', 'homework_unassign', 'homework_queue', 'homework_review', 'homework_review_cancel',
         -- 0398: семья видит и отправляет только за своего игрока (homework_is_family), согласие дает только родитель (is_guardian_of), путь к видео после homework_can_review или homework_is_family; чужим и без пользователя отказ 42501
         'homework_state', 'homework_player', 'homework_consent_set', 'homework_submit_begin', 'homework_upload_path', 'homework_withdraw', 'homework_video_path');

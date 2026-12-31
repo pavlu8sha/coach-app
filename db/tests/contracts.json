@@ -1,6 +1,6 @@
 {
   "contracts": {
-    "public.homework_set_groups(uuid[])": {
+    "public.homework_show(uuid[],text)": {
       "roles": [
         "authenticated"
       ],
