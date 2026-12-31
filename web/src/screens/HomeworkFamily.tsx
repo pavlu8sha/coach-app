@@ -22,7 +22,6 @@ const STATUS: Record<SubmissionStatus, { label: string; tone: Tone }> = {
   retry: { label: tr('Повторить'), tone: 'danger' },
 };
 const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
-/** День по часам клуба из времени сервера. */
 
 /** Показывать ли семье вход: раздел включен клубом (Э1) или выключен, но есть что отозвать (Д6). */
 export function useHomeworkForFamily(): boolean {

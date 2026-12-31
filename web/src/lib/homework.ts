@@ -8,6 +8,7 @@ import { tr } from '../i18n';
 // Права, уровни, лимиты и баллы решает база; файл идет напрямую в закрытое хранилище по ссылке от функции homework-video.
 export const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 
+/** День по часам клуба из времени сервера. */
 export const dayOf = (ts: string) => fmtDate(clubDay(ts));
 
 export const SKILLS = ['dribbling', 'first_touch', 'passing', 'shooting', 'juggling', 'fitness', 'goalkeeper'] as const;
