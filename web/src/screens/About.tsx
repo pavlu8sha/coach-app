@@ -2,6 +2,8 @@ import { TrialInbox } from './TrialJourney';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNav, useNavState, useSubEntry } from '../nav';
 import ParentCamps from './ParentCamps';
+import CampApplicationsMine from './CampApplicationsMine';
+import { useCampApplications } from '../lib/campApplications';
 import { CAMP, CHAMPIONSHIPS, GOALKEEPERS, INDIVIDUAL, PRODUCTS, SUIT_SIZES, type Product } from '../lib/clubInfo';
 import { useClub, useClubContent } from '../lib/clubProfile';
 import { currency } from '../lib/currency';
@@ -359,7 +361,10 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
   const [trialCheck, setTrialCheck] = useState(0);
   const checkTrials = role !== 'child' && role !== null;
   const remoteOpen = Boolean(useSubEntry('ab.remote')) && role !== 'child'; // подписка «Тренер онлайн» (#265)
-  const onMain = !open && !inbox && !campsOpen && !materials && !remoteOpen;
+  const campAppsOpen = Boolean(useSubEntry('ab.campapps')) && role !== 'child'; // статус гостевых заявок на сборы (#1223)
+  const onMain = !open && !inbox && !campsOpen && !campAppsOpen && !materials && !remoteOpen;
+  const { apps: campApps, reload: recheckCampApps } = useCampApplications(checkTrials && onMain);
+  const campAppsEntry = !checkTrials || campApps === 'loading' ? 'none' : campApps === 'error' ? 'error' : campApps.length ? 'some' : 'none';
   const remote = useRemoteEntry(onMain && (role === 'guest' || role === 'parent'));
   useEffect(() => {
     if (!checkTrials || !onMain) return;
@@ -373,6 +378,7 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
   if (inbox && role !== 'child') return <TrialInbox allowNewTrial={!cabinet} />;
   if (remoteOpen) return <RemoteCoach onBack={() => nav.back()} />;
   if (campsOpen) return <ParentCamps onBack={() => nav.back()} />;
+  if (campAppsOpen) return <CampApplicationsMine onBack={() => nav.back()} onCamp={() => nav.push('ab.camps')} />;
   if (materials) return <ClubArticles role={role === 'parent' ? 'parent' : 'guest'} section={materials} onBack={() => nav.back()} />;
 
   // «Экипировка» не для гостя (#234): плитки нет, а прямое открытие раздела закрыто. Родителю раздел остается.
@@ -404,6 +410,9 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
           onChangeRole={!onBack && !cabinet ? onChangeRole : undefined}
           onInbox={() => nav.push('trial.inbox')}
           onRetry={() => setTrialCheck(n => n + 1)}
+          campApps={campAppsEntry}
+          onCampApps={() => nav.push('ab.campapps')}
+          onCampAppsRetry={recheckCampApps}
           onOpen={setOpen}
           onRemote={remote ? () => nav.push('ab.remote') : undefined}
           onMaterials={setMaterials}
@@ -421,6 +430,8 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
         {showTrial && <button type="button" className="ks-btn" onClick={() => setOpen('trial')}>{tr('Записаться на пробную')}</button>}
         <ClubLink kind="adminChat" className="ks-btn secondary">{tr('Написать администратору')}</ClubLink>
         {checkTrials && trials === 'some' && <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.inbox')}>{tr('Мои заявки')}</button>}
+        {campAppsEntry === 'some' && <button type="button" className="ks-btn secondary" onClick={() => nav.push('ab.campapps')}>{tr('Заявки на сборы')}</button>}
+        {campAppsEntry === 'error' && <p className="muted">{tr('Не удалось проверить заявки на сборы')} <button type="button" className="link-btn" onClick={recheckCampApps}>{tr('Повторить')}</button></p>}
         {checkTrials && trials === 'error' && <p className="muted">{tr('Не удалось проверить ваши заявки')} <button type="button" className="link-btn" onClick={() => setTrialCheck(n => n + 1)}>{tr('Повторить')}</button></p>}
       </div>
       {!cabinet && (

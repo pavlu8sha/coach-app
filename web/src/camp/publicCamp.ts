@@ -1,9 +1,10 @@
 // Публичная страница сбора /camp/<имя> (Issue #470, docs/CAMP_SELF_SIGNUP_ACCEPTANCE.md, условия 57-61, 63).
-// Без входа и без Telegram: один анонимный вызов camp_public обычным fetch (без клиента Supabase, без сессии и без хранения данных). Весь текст из базы выводится через textContent, разметка не создается.
+// Без входа и без Telegram: анонимные вызовы camp_public и camp_guest_form (#1223) обычным fetch (без клиента Supabase, без сессии и без хранения данных). Весь текст из базы выводится через textContent, разметка не создается.
 
 import { CAMP } from '../lib/clubInfo';
 import { tr } from '../i18n';
 import { botLink, isOwnContentBot } from '../lib/clubProfile';
+import { CONSENT_VERSION, guestForm, isGuestForm, type GuestFormData, type RpcReply } from './guestForm';
 
 interface Tariff { name: string; price: number }
 interface Period { from: string | null; to: string | null; text: string }
@@ -77,7 +78,30 @@ function about(): HTMLElement[] {
   ];
 }
 
-function renderCamp(root: HTMLElement, slug: string, d: PublicCamp) {
+/** Форма гостевой заявки: null, если сервер ее не дает; outdated, если текст согласия на странице уже не тот. */
+type Guest = GuestFormData | null | 'error' | 'outdated';
+
+function guestBlock(slug: string, guest: Exclude<Guest, null>): HTMLElement {
+  if (guest !== 'error' && guest !== 'outdated') return guestForm(slug, guest, money, callRpc);
+  const box = el('section', undefined, 'card guest');
+  box.append(el('h2', tr('Заявка для гостей')));
+  const text = el('p', guest === 'error' ? tr('Не удалось загрузить форму заявки.') : tr('Форма обновилась. Обновите страницу, чтобы отправить заявку.'));
+  text.setAttribute('role', 'alert');
+  const b = el('button', guest === 'error' ? tr('Повторить') : tr('Обновить страницу'), 'btn');
+  b.type = 'button';
+  b.addEventListener('click', () => {
+    if (guest === 'outdated') return window.location.reload();
+    b.disabled = true;
+    void fetchGuest(slug).then(next => {
+      if (next === null) box.replaceChildren(el('h2', tr('Заявка для гостей')), el('p', tr('Прием заявок на этот сбор закрыт.')));
+      else box.replaceWith(guestBlock(slug, next));
+    });
+  });
+  box.append(text, b);
+  return box;
+}
+
+function renderCamp(root: HTMLElement, slug: string, d: PublicCamp, guest: Guest) {
   sign = d.camp.currency || '₾';
   const c = d.camp;
   if (!isOwnContentBot(c.bot)) document.title = c.name;
@@ -85,6 +109,14 @@ function renderCamp(root: HTMLElement, slug: string, d: PublicCamp) {
   main.append(el('h1', c.name));
   main.append(el('p', `${fmtDate(c.starts_on)} — ${fmtDate(c.ends_on)}${c.location ? ` · ${c.location}` : ''}`, 'muted'));
   main.append(el('p', d.seats_available ? tr('Есть места') : tr('Мест нет'), d.seats_available ? 'pill ok' : 'pill no'));
+  const form = guest === null ? null : guestBlock(slug, guest);
+  if (form && guest !== 'error' && guest !== 'outdated') {
+    // Форма внизу, после описания и условий: кнопка сверху ведет к ней, адрес страницы не меняется
+    const go = el('button', tr('Оставить заявку'), 'btn');
+    go.type = 'button';
+    go.addEventListener('click', () => { form.scrollIntoView?.({ block: 'start', behavior: 'smooth' }); form.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true }); });
+    main.append(go);
+  }
   if (isOwnContentBot(c.bot)) main.append(...about()); // описание Winter Camp только у сборов Kickstart (#1236 Т6)
   if (d.tariffs.length) main.append(card(tr('Тарифы'), d.tariffs.map(t => `${t.name}: ${money(t.price)}`)));
   const dates: string[] = [];
@@ -92,13 +124,14 @@ function renderCamp(root: HTMLElement, slug: string, d: PublicCamp) {
   if (c.full_payment_deadline) dates.push(tr('Полная оплата до {x}', { x: fmtDate(c.full_payment_deadline) }));
   if (dates.length) main.append(card(tr('Сроки'), dates));
   if (d.terms.length) main.append(card(tr('Условия отмены'), d.terms.map(periodText)));
+  if (form) main.append(form);
   const link = telegramLink(slug, c.bot);
   if (link) {
     const a = el('a', tr('Открыть в Telegram'), 'btn');
     a.href = link;
     main.append(a);
   }
-  main.append(el('p', tr('Запись на сбор оформляется в приложении клуба.'), 'muted'));
+  main.append(el('p', form ? tr('Запись игроков клуба на сбор оформляется в приложении клуба.') : tr('Запись на сбор оформляется в приложении клуба.'), 'muted'));
   root.replaceChildren(main);
 }
 
@@ -116,23 +149,43 @@ function renderMessage(root: HTMLElement, title: string, text?: string, retry?: 
 }
 
 // Публичный ключ (publishable) и адрес базы подставляются при сборке; токен пользователя и cookie не отправляются
-async function fetchCamp(slug: string): Promise<{ data: unknown } | 'config' | 'error'> {
+async function callRpc(name: string, args: Record<string, unknown>, wait = 20_000): Promise<RpcReply> {
   const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
   const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
-  if (!url || !key) return 'config';
+  if (!url || !key) return { ok: false, code: 'config' };
+  // Без ограничения кнопка «Отправляем…» могла бы висеть, пока браузер ждет потерянную связь
+  const abort = new AbortController();
+  const timer = window.setTimeout(() => abort.abort(), wait);
   try {
-    const res = await fetch(`${url}/rest/v1/rpc/camp_public`, {
+    const res = await fetch(`${url}/rest/v1/rpc/${name}`, {
       method: 'POST',
       headers: { apikey: key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sl: slug }),
+      body: JSON.stringify(args),
       credentials: 'omit',
       cache: 'no-store',
+      signal: abort.signal,
     });
-    if (!res.ok) return 'error';
-    return { data: await res.json() };
+    if (res.ok) return { ok: true, data: await res.json() };
+    const { code, message: reason } = ((await res.json().catch(() => null)) ?? {}) as { code?: string; message?: string };
+    return { ok: false, code, reason };
   } catch {
-    return 'error';
+    return { ok: false };
+  } finally {
+    window.clearTimeout(timer);
   }
+}
+
+async function fetchCamp(slug: string): Promise<{ data: unknown } | 'config' | 'error'> {
+  const r = await callRpc('camp_public', { sl: slug });
+  return r.ok ? { data: r.data } : r.code === 'config' ? 'config' : 'error';
+}
+
+async function fetchGuest(slug: string): Promise<Guest> {
+  const r = await callRpc('camp_guest_form', { p_slug: slug }, 8_000); // страница ждет обе части, чтобы форма не сдвигала текст
+  if (!r.ok) return r.code === 'PGRST202' ? null : 'error'; // функции еще нет: страница как раньше
+  if (r.data === null) return null;
+  if (!isGuestForm(r.data)) return 'error';
+  return r.data.consent_version === CONSENT_VERSION ? r.data : 'outdated';
 }
 
 /** Показывает страницу сбора для пути вида /camp/<имя> в элементе root. */
@@ -145,12 +198,12 @@ export function mountPublicCamp(root: HTMLElement, pathname: string): void {
     busy = true;
     root.replaceChildren(el('p', tr('Загрузка…'), 'muted'));
     try {
-      const r = await fetchCamp(slug);
+      const [r, guest] = await Promise.all([fetchCamp(slug), fetchGuest(slug)]);
       if (r === 'config') return renderMessage(root, tr('Не удалось загрузить сбор'), tr('Страница временно недоступна. Попробуйте позже.'), load);
       if (r === 'error') return renderMessage(root, tr('Не удалось загрузить сбор'), tr('Нет связи с сервером. Попробуйте еще раз.'), load);
       if (r.data === null || r.data === undefined) return renderMessage(root, tr('Сбор не найден или запись закрыта'), tr('Проверьте ссылку или спросите у тренера.'));
       if (!isCamp(r.data)) return renderMessage(root, tr('Не удалось загрузить сбор'), tr('Ответ сервера не распознан. Попробуйте позже.'), load);
-      renderCamp(root, slug, r.data);
+      renderCamp(root, slug, r.data, guest);
     } catch {
       renderMessage(root, tr('Не удалось загрузить сбор'), tr('Нет связи с сервером. Попробуйте еще раз.'), load);
     } finally {

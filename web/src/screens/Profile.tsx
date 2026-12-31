@@ -13,6 +13,8 @@ import { SECTION_HINT } from '../lib/articles';
 import MyData from './MyData';
 import MyKids from './MyKids';
 import ParentCamps from './ParentCamps';
+import CampApplicationsMine from './CampApplicationsMine';
+import { useCampApplications } from '../lib/campApplications';
 import ParentEquipment from './ParentEquipment';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { tr } from '../i18n';
@@ -20,7 +22,7 @@ import { tr } from '../i18n';
 // Профиль родителя. Имя берется из Telegram и видно только владельцу. Уведомления в Telegram — миграция 0026, docs/NOTIFICATIONS.md.
 export default function Profile() {
   const { ask, dialog: confirmDialog } = useConfirm();
-  type View = 'main' | 'kids' | 'equipment' | 'camps' | 'data' | 'articles' | 'news' | 'tournaments' | 'about';
+  type View = 'main' | 'kids' | 'equipment' | 'camps' | 'campapps' | 'data' | 'articles' | 'news' | 'tournaments' | 'about';
   const nav = useNav();
   // подэкран профиля — запись стека: «Назад» и системная кнопка возвращают в профиль на прежнее место
   // последняя запись стека: из раздела «О клубе» можно перейти к заказу экипировки (следом идет вторая запись p.view), «Назад» возвращает в раздел
@@ -28,9 +30,11 @@ export default function Profile() {
   const setView = (v: View) => (v === 'main' ? nav.back() : nav.push('p.view', { v }));
   const [busy, setBusy] = useState(false);
   const name = telegramName();
+  const { apps: campApps, reload: recheckCampApps } = useCampApplications(view === 'main');
   if (view === 'kids') return <MyKids onBack={() => setView('main')} />;
   if (view === 'equipment') return <ParentEquipment onBack={() => setView('main')} linkCta />;
   if (view === 'camps') return <ParentCamps onBack={() => setView('main')} linkCta />;
+  if (view === 'campapps') return <CampApplicationsMine onBack={() => setView('main')} onCamp={() => setView('camps')} />;
   if (view === 'data') return <MyData onBack={() => setView('main')} />;
   if (view === 'about') return <About role="parent" cabinet onOrder={() => nav.push('p.view', { v: 'equipment' })} onChangeRole={() => undefined} onBack={() => setView('main')} />;
   if (view === 'news' || view === 'tournaments') return <ClubArticles role="parent" section={view} onBack={() => setView('main')} />;
@@ -63,6 +67,8 @@ export default function Profile() {
       <p className="ks-label">{tr('Заказы и записи')}</p>
       <ListRow title={tr('Экипировка')} sub={[tr('Заказы и их история')]} onClick={() => setView('equipment')} />
       <ListRow title={tr('Сборы')} sub={[tr('Записи и платежи по сборам')]} onClick={() => setView('camps')} />
+      {campApps === 'error' && <p className="muted">{tr('Не удалось проверить заявки на сборы')} <button type="button" className="link-btn" onClick={recheckCampApps}>{tr('Повторить')}</button></p>}
+      {Array.isArray(campApps) && campApps.length > 0 && <ListRow title={tr('Заявки на сборы')} sub={[tr('Ответ клуба на заявку со страницы сбора')]} onClick={() => setView('campapps')} />}
 
       <p className="ks-label">{tr('О клубе')}</p>
       <ListRow title={tr('О клубе')} sub={[tr('Филиалы, чемпионаты, экипировка, сборы')]} onClick={() => setView('about')} />
