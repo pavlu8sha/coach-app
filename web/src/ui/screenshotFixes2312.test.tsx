@@ -53,13 +53,13 @@ describe('Б3, Б4: форма тренировки в расписании', ()
 describe('Б5: «Дети без привязки»', () => {
   it('проверка прав и загрузка данных выглядят одинаково, второй экран без анимации входа', async () => {
     let release!: (v: unknown) => void;
-    fake.rpc.guardian_coverage = () => new Promise(r => { release = r; });
+    fake.rpc.player_access_coverage = () => new Promise(r => { release = r; });
     fake.db.users = [{ id: 'u', is_admin: true, chosen_role: null, club_id: 'club-a' }];
     render(<NavProvider initial="more"><NavRoot root="more"><VerifiedPlayers coverageBack={() => {}} /></NavRoot></NavProvider>);
     const look = () => screen.getByRole('main').innerHTML;
     const first = look();
     expect(screen.getByRole('status', { name: 'Загрузка' })).toBeVisible();
-    await waitFor(() => expect(fake.rpcCalls('guardian_coverage')).toHaveLength(1));
+    await waitFor(() => expect(fake.rpcCalls('player_access_coverage')).toHaveLength(1));
     expect(look()).toBe(first);
     expect(screen.getByRole('main')).toHaveClass('ks-calm');
     release({ groups: [], players: [] });

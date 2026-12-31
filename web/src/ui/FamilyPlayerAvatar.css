@@ -1,0 +1,4 @@
+/* Keep the existing 40/72px avatar box during reads, decode and errors. */
+.ks-family-avatar { position: relative; display: block; flex: none; }
+.ks-family-avatar-image { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+.ks-family-avatar-image[data-ready='true'] { opacity: 1; }

@@ -12,7 +12,7 @@ import { useConfirm } from '../../ui/ConfirmSheet';
 import { useClosure } from '../../ui/ClosureSheet';
 import { campPaymentError } from '../../lib/campPay';
 import { r2, type Due } from '../../lib/cashDues';
-import { gel } from '../MonthPayments';
+import { formatGroupedClubAmount as gel } from '../../lib/currency';
 import { tr } from '../../i18n';
 import { errText } from './cashError';
 

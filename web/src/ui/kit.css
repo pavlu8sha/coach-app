@@ -43,8 +43,13 @@ button.ks-row.selected { border-color: var(--ks-primary); box-shadow: 0 0 0 1px 
 .ks-input { width: 100%; min-width: 0; min-height: 46px; padding: 10px 12px; font: 16px var(--ks-font); color: var(--ks-text); background: var(--ks-surface); border: 1px solid var(--ks-border-strong); border-radius: var(--ks-radius); box-sizing: border-box; }
 .ks-input:focus { outline: 3px solid var(--ks-primary); outline-offset: 1px; }
 .ks-search { position: relative; margin-bottom: 12px; }
-.ks-search svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--ks-text-muted); pointer-events: none; }
-.ks-search .ks-input { padding-left: 40px; }
+.ks-search > svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--ks-text-muted); pointer-events: none; }
+.ks-search .ks-input { padding-left: 40px; padding-right: 46px; }
+.ks-search-clear { position: absolute; right: 0; top: 0; bottom: 0; width: 44px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--ks-surface); cursor: pointer; }
+.ks-search-clear > span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--ks-text-muted); }
+.ks-search-clear:focus-visible { outline: 3px solid var(--ks-primary); outline-offset: -3px; border-radius: var(--ks-radius); }
+/* стрелка списка подсказок браузера стояла бы под крестиком */
+.ks-search input::-webkit-calendar-picker-indicator { display: none !important; }
 .ks-input { margin-bottom: 12px; }
 .ks-search .ks-input, .ks-pair > .ks-input { margin-bottom: 0; }
 
@@ -167,6 +172,7 @@ button.ks-row.selected { border-color: var(--ks-primary); box-shadow: 0 0 0 1px 
 
 /* Экран первой загрузки */
 .ks-splash { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: var(--ks-bg); color: var(--ks-text); font-family: var(--ks-font); }
+.ks-splash-name { font-size: 28px; line-height: 1.2; }
 .ks-splash img { width: 112px; height: 112px; border-radius: 25px; box-shadow: var(--ks-shadow); }
 /* Темная тема: эмблема на белом фоне (kickstart-kicksapp-dark), название есть на самой эмблеме; светлая тема: синяя плитка того же размера, без дублирующей подписи. Условия те же, что у токенов в tokens.css */
 .ks-splash .ks-logo-dark { display: none; }
@@ -202,6 +208,12 @@ h2.ks-sub, h2.ks-list-head { font-size: 0.8rem; letter-spacing: 0.06em; text-tra
 .ks-slot:first-of-type { border-top: 0; }
 .ks-slot-main { min-width: 0; line-height: 1.35; }
 .ks-slot-main .ks-muted { display: block; font-size: 13px; }
+/* Строка обзора профиля, которая открывает раздел (#1533). Разделитель задан явно: кнопки и div чередуются, :first-of-type их путает. */
+.ks-slot-open { appearance: none; width: 100%; min-height: var(--ks-tap); padding-left: 0; padding-right: 0; border: 0; border-radius: 0; background: transparent; font: inherit; color: inherit; text-align: start; cursor: pointer; }
+.ks-slot-open:focus-visible { outline: 3px solid var(--ks-primary); outline-offset: 1px; }
+.ks-slot-open > .ks-slot-open-end { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; text-align: right; }
+.ks-slot-open-end > b { white-space: normal; }
+.ks-prof-overview > .ks-slot:not(:first-child) { border-top: 1px solid var(--ks-border); }
 .ks-slot-end { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--ks-text-muted); }
 .ks-slot > span:last-child:not(:only-child) { white-space: nowrap; font-variant-numeric: tabular-nums; }
 

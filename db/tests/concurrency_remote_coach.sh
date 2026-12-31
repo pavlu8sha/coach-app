@@ -72,6 +72,11 @@ q -c "update remote_periods set ends_at = now() + interval '1 day' where member_
 twice srv "remote_remind_ending()"
 check "двойное напоминание: одно сообщение" 0 1 "select count(*) from notifications where user_id = '${P}d1' and kind = 'remote_ending'"
 R=$(q -c "select id from remote_periods where member_id = '$M'")
+# 0442: способ оплаты исправляют, пока записывается отмена. Кто бы ни успел первым, способ у оплаты и сторно один
+PAY=$(q -c "select payment_id from remote_periods where id = '$R'")
+(ids a1; echo "select remote_void_payment('$R', 'Ошибка'); select pg_sleep(0.8); commit;") | $PSQL -At -d "$DB" >"$out/t1" 2>&1 & sleep 0.3
+(ids a2; echo "select payment_method_change('service_payments', '$PAY', 'Наличные', 'Перевод'); commit;") | $PSQL -At -d "$DB" >"$out/t2" 2>&1 & wait
+check "исправление способа во время отмены: отклонено, способ у оплаты и сторно один" 1 "2 1" "select count(*) || ' ' || count(distinct method) from service_payments where player_id = '$PL'"
 twice a1 "remote_void_payment('$R', 'Ошибка')"
 check "двойная отмена оплаты: одно сторно" 0 "1 0.00" "select count(*) filter (where op = 'reversal') || ' ' || sum(amount) from service_payments where player_id = '$PL'"
 twice d1 "remote_leave('$M')"

@@ -217,7 +217,7 @@ language plpgsql security definer set search_path = '' as $$
 begin
   perform pg_advisory_xact_lock(hashtext('homework_player:' || p::text));
   update public.homework_submissions
-     set purge_after = case when status in ('uploading', 'failed') then greatest(now(), created_at + interval '3 hours') else now() end,
+     set purge_after = least(purge_after, now()),
          status = case when status in ('uploading', 'pending') then 'withdrawn' else status end
    where player_id = p and file_deleted_at is null;
   update public.homework_video_consents set granted = false, changed_at = now() where player_id = p and granted;
@@ -407,6 +407,8 @@ begin
   if exists (select 1 from public.remote_periods n where n.member_id = m.id and n.voided_at is null and n.starts_at > r.starts_at) then
     raise exception 'void later period first' using errcode = '22023';
   end if;
+  -- тот же ключ, что в payment_method_change (0442): способ оплаты не исправят, пока записывается отмена, и наоборот
+  perform pg_advisory_xact_lock(hashtextextended('service_payments:' || r.payment_id::text, 719));
   select * into strict sp from public.service_payments where id = r.payment_id;
   insert into public.service_payments (kind, ref_id, player_id, amount, paid_on, method, op, cancels, note)
   values ('remote', r.id, sp.player_id, -sp.amount, public.tbilisi_day((select public.club_tz()), now()), sp.method, 'reversal', sp.id, why);

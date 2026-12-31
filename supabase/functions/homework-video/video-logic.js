@@ -2,6 +2,7 @@
 export const BUCKET = 'homework';
 export const MAX_BYTES = 50 * 1024 * 1024;
 export const LINK_SECONDS = 600;
+export const EXT_MIME = { mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', '3gp': 'video/3gpp' };
 export const HEAD_BYTES = 64;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

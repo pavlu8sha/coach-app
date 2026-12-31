@@ -1,0 +1,635 @@
+{
+  "screens/About.tsx": [
+    "screens/ClubArticles.tsx",
+    "screens/GuestHome.tsx",
+    "screens/ParentCamps.tsx",
+    "screens/ParentEquipmentCatalog.tsx",
+    "screens/ParentOrderForm.tsx",
+    "screens/RemoteCoach.tsx",
+    "screens/RoleSelect.tsx",
+    "screens/TrialForm.tsx",
+    "screens/TrialJourney.tsx",
+    "screens/useOrderCatalog.ts"
+  ],
+  "screens/Admin.tsx": [
+    "screens/Message.tsx",
+    "screens/ParentsRoster.tsx",
+    "screens/Players.tsx"
+  ],
+  "screens/AdminArticles.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/AdminPayments.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/AdminPrices.tsx": [
+    "screens/Message.tsx",
+    "screens/PricePeriod.tsx"
+  ],
+  "screens/AdminSection.tsx": [
+    "screens/Admin.tsx",
+    "screens/AdminArticles.tsx",
+    "screens/AdminPhotos.tsx",
+    "screens/AdminPrices.tsx",
+    "screens/Camps.tsx",
+    "screens/CashHandover.tsx",
+    "screens/ClubEvents.tsx",
+    "screens/ClubExport.tsx",
+    "screens/ClubGroups.tsx",
+    "screens/ClubSettings.tsx",
+    "screens/CoachMatches.tsx",
+    "screens/Coaches.tsx",
+    "screens/Equipment.tsx",
+    "screens/Extra.tsx",
+    "screens/FirstSteps.tsx",
+    "screens/Group.tsx",
+    "screens/HomeworkStaff.tsx",
+    "screens/Individual.tsx",
+    "screens/Leads.tsx",
+    "screens/MenuSettings.tsx",
+    "screens/MissedTrainings.tsx",
+    "screens/Money.tsx",
+    "screens/NotificationJournal.tsx",
+    "screens/OwnerAccess.tsx",
+    "screens/OwnerDirections.tsx",
+    "screens/OwnerExpenses.tsx",
+    "screens/OwnerIncome.tsx",
+    "screens/OwnerOtherIncome.tsx",
+    "screens/OwnerPayRates.tsx",
+    "screens/OwnerReport.tsx",
+    "screens/OwnerSalaries.tsx",
+    "screens/PaymentInfoEditor.tsx",
+    "screens/Players.tsx",
+    "screens/PointsCheck.tsx",
+    "screens/PointsStart.tsx",
+    "screens/Schedule.tsx",
+    "screens/Sessions.tsx",
+    "screens/Stats.tsx",
+    "screens/TrainerLog.tsx"
+  ],
+  "screens/AllDebts.tsx": [
+    "screens/DebtNotices.tsx",
+    "screens/Message.tsx"
+  ],
+  "screens/AppOwner.tsx": [
+    "screens/Message.tsx",
+    "screens/NewClubs.tsx"
+  ],
+  "screens/Attention.tsx": [
+    "screens/MissedTrainings.tsx"
+  ],
+  "screens/Booking.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/BookingCancellations.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/CampDiary.tsx": [
+    "screens/DiaryFamily.tsx"
+  ],
+  "screens/CampSelfSignup.tsx": [
+    "screens/CampChat.tsx",
+    "screens/Message.tsx"
+  ],
+  "screens/Camps.tsx": [
+    "screens/CampDiary.tsx",
+    "screens/CampSelfSignup.tsx",
+    "screens/Message.tsx",
+    "screens/OwnerBudget.tsx"
+  ],
+  "screens/CashDesk.tsx": [
+    "screens/cash/CashDayList.tsx",
+    "screens/cash/PlayerDues.tsx",
+    "screens/cash/useCashDayReport.ts"
+  ],
+  "screens/CashHandover.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/CashReport.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/ChildHome.tsx": [
+    "screens/AttendanceSeriesCard.tsx",
+    "screens/FamilyUpcoming.tsx",
+    "screens/HomePlayerHero.tsx",
+    "screens/HomeworkFamily.tsx",
+    "screens/Message.tsx",
+    "screens/PlayerCardImage.tsx",
+    "screens/PlayerProfile.tsx"
+  ],
+  "screens/ChildMatches.tsx": [
+    "screens/ChildHome.tsx",
+    "screens/Message.tsx"
+  ],
+  "screens/ChildProfile.tsx": [
+    "screens/ChildHome.tsx",
+    "screens/PlayerProfile.tsx"
+  ],
+  "screens/ChildSchedule.tsx": [
+    "screens/Message.tsx",
+    "screens/Schedule.tsx"
+  ],
+  "screens/ClubArticles.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/ClubEvents.tsx": [
+    "screens/EventParentSignup.tsx",
+    "screens/Message.tsx",
+    "screens/OwnerBudget.tsx"
+  ],
+  "screens/ClubGroups.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/ClubSettings.tsx": [
+    "screens/ClubColor.tsx",
+    "screens/ClubCurrency.tsx",
+    "screens/ClubPassportEditor.tsx",
+    "screens/ClubTimeZone.tsx",
+    "screens/Message.tsx",
+    "screens/SettingHistory.tsx"
+  ],
+  "screens/CoachCardLink.tsx": [
+    "screens/TrainerRegistry.tsx"
+  ],
+  "screens/CoachEarnings.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/CoachHistory.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/CoachMarks.tsx": [
+    "screens/CoachToday.tsx",
+    "screens/CoachWeek.tsx",
+    "screens/Sessions.tsx"
+  ],
+  "screens/CoachMatches.tsx": [
+    "screens/CoachRsvp.tsx",
+    "screens/EventFees.tsx",
+    "screens/Events.tsx",
+    "screens/Message.tsx"
+  ],
+  "screens/CoachMore.tsx": [
+    "screens/CampDiary.tsx",
+    "screens/CoachEarnings.tsx",
+    "screens/CoachProfile.tsx",
+    "screens/CoachWorkspace.tsx",
+    "screens/TrainerLog.tsx"
+  ],
+  "screens/CoachProfile.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/CoachRsvp.tsx": [
+    "screens/Events.tsx",
+    "screens/Message.tsx"
+  ],
+  "screens/CoachSquadRead.tsx": [
+    "screens/Message.tsx",
+    "screens/ParentContacts.tsx",
+    "screens/PlayerNotes.tsx"
+  ],
+  "screens/CoachToday.tsx": [
+    "screens/CoachMatches.tsx",
+    "screens/HomeworkStaff.tsx",
+    "screens/Sessions.tsx"
+  ],
+  "screens/CoachWorkspace.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/Coaches.tsx": [
+    "screens/CoachCardLink.tsx",
+    "screens/CoachWorkspace.tsx",
+    "screens/Message.tsx",
+    "screens/TrainerRegistry.tsx"
+  ],
+  "screens/ConsentAccept.tsx": [
+    "screens/Privacy.tsx"
+  ],
+  "screens/DayChange.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/DebtNotices.tsx": [
+    "screens/DebtReminders.tsx"
+  ],
+  "screens/Debtors.tsx": [
+    "screens/AllDebts.tsx",
+    "screens/DebtReminders.tsx",
+    "screens/Message.tsx"
+  ],
+  "screens/Equipment.tsx": [
+    "screens/EquipmentCatalog.tsx",
+    "screens/EquipmentNewOrder.tsx",
+    "screens/EquipmentOrderView.tsx",
+    "screens/EquipmentSewing.tsx",
+    "screens/Message.tsx",
+    "screens/equipmentOrder.ts",
+    "screens/useEquipmentExport.ts"
+  ],
+  "screens/EquipmentCatalog.tsx": [
+    "screens/EquipmentProductPhotoEditor.tsx",
+    "screens/Message.tsx",
+    "screens/ParentEquipmentCatalog.tsx",
+    "screens/ParentOrderForm.tsx",
+    "screens/equipmentOrder.ts",
+    "screens/useEquipmentProductPhotos.ts"
+  ],
+  "screens/EquipmentNewOrder.tsx": [
+    "screens/EquipmentSizeSuggestions.tsx",
+    "screens/Message.tsx",
+    "screens/ParentEquipmentCatalog.tsx",
+    "screens/ParentOrderForm.tsx",
+    "screens/equipmentOrder.ts",
+    "screens/useOrderCatalog.ts"
+  ],
+  "screens/EquipmentOrderView.tsx": [
+    "screens/EquipmentSizeSuggestions.tsx",
+    "screens/ParentEquipmentCatalog.tsx",
+    "screens/equipmentOrder.ts",
+    "screens/useEquipmentPayments.tsx",
+    "screens/useOrderCatalog.ts"
+  ],
+  "screens/EquipmentProductPhotoEditor.tsx": [
+    "screens/ParentEquipmentCatalog.tsx",
+    "screens/useEquipmentProductPhotos.ts"
+  ],
+  "screens/EquipmentSewing.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/Events.tsx": [
+    "screens/EventFees.tsx",
+    "screens/Message.tsx"
+  ],
+  "screens/Extra.tsx": [
+    "screens/ExtraTargets.tsx",
+    "screens/Message.tsx",
+    "screens/WaitlistList.tsx",
+    "screens/bookingClash.ts"
+  ],
+  "screens/FamilyUpcoming.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/FirstWave.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/Group.tsx": [
+    "screens/CoachSquadRead.tsx",
+    "screens/Message.tsx",
+    "screens/ParentContacts.tsx",
+    "screens/PlayerProgress.tsx",
+    "screens/PointsLedger.tsx",
+    "screens/QuarterNotes.tsx"
+  ],
+  "screens/Home.tsx": [
+    "screens/AttendanceSeriesCard.tsx",
+    "screens/ChildQuarter.tsx",
+    "screens/ConsentAccept.tsx",
+    "screens/FamilyUpcoming.tsx",
+    "screens/HomePlayerHero.tsx",
+    "screens/HomeworkFamily.tsx",
+    "screens/Link.tsx",
+    "screens/LinkOnboarding.tsx",
+    "screens/LinkStatus.tsx",
+    "screens/Message.tsx",
+    "screens/ParentCamps.tsx",
+    "screens/ParentEvents.tsx",
+    "screens/PlayerCardImage.tsx",
+    "screens/PlayerProfile.tsx"
+  ],
+  "screens/HomePlayerHero.tsx": [
+    "screens/AttendanceSeriesCard.tsx"
+  ],
+  "screens/HomeworkFamily.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/HomeworkStaff.tsx": [
+    "screens/Message.tsx",
+    "screens/RemoteAdmin.tsx"
+  ],
+  "screens/IndRegulars.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/IndSignupList.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/IndTemplates.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/Individual.tsx": [
+    "screens/BookingCancellations.tsx",
+    "screens/FirstWave.tsx",
+    "screens/IndRegulars.tsx",
+    "screens/IndSignupList.tsx",
+    "screens/IndTemplates.tsx",
+    "screens/Message.tsx",
+    "screens/WaitlistList.tsx",
+    "screens/WeekendPlacesPreview.tsx",
+    "screens/bookingClash.ts"
+  ],
+  "screens/Leads.tsx": [
+    "screens/LeadHistory.tsx",
+    "screens/Message.tsx",
+    "screens/TrialJourney.tsx"
+  ],
+  "screens/Link.tsx": [
+    "screens/LinkStatus.tsx",
+    "screens/Privacy.tsx"
+  ],
+  "screens/LinkOnboarding.tsx": [
+    "screens/Link.tsx",
+    "screens/LinkStatus.tsx",
+    "screens/TrialJourney.tsx"
+  ],
+  "screens/LinkStatus.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/LocationCash.tsx": [
+    "screens/CashDesk.tsx",
+    "screens/CashReport.tsx",
+    "screens/LocationEquipment.tsx"
+  ],
+  "screens/LocationEquipment.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/Matches.tsx": [
+    "screens/MatchRsvp.tsx",
+    "screens/Message.tsx"
+  ],
+  "screens/MenuSettings.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/MissedTrainings.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/Money.tsx": [
+    "screens/CashDesk.tsx",
+    "screens/CashReport.tsx",
+    "screens/Debtors.tsx",
+    "screens/MonthPayments.tsx"
+  ],
+  "screens/MonthPayments.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/More.tsx": [
+    "screens/AdminSection.tsx",
+    "screens/Attention.tsx"
+  ],
+  "screens/MyData.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/MyKids.tsx": [
+    "screens/Link.tsx",
+    "screens/LinkStatus.tsx",
+    "screens/Message.tsx",
+    "screens/PlayerProfile.tsx"
+  ],
+  "screens/NewClubs.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/OwnerAccess.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/OwnerBudget.tsx": [
+    "screens/Message.tsx",
+    "screens/OwnerExpenses.tsx"
+  ],
+  "screens/OwnerDirections.tsx": [
+    "screens/Message.tsx",
+    "screens/OwnerExpenses.tsx",
+    "screens/OwnerIncome.tsx"
+  ],
+  "screens/OwnerEventRates.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/OwnerExpenses.tsx": [
+    "screens/Message.tsx",
+    "screens/OwnerIncome.tsx"
+  ],
+  "screens/OwnerIncome.tsx": [
+    "screens/Message.tsx",
+    "screens/OwnerSubsGroups.tsx"
+  ],
+  "screens/OwnerOtherIncome.tsx": [
+    "screens/Message.tsx",
+    "screens/OwnerExpenses.tsx",
+    "screens/OwnerIncome.tsx"
+  ],
+  "screens/OwnerPayRates.tsx": [
+    "screens/Message.tsx",
+    "screens/OwnerExpenses.tsx"
+  ],
+  "screens/OwnerReport.tsx": [
+    "screens/Message.tsx",
+    "screens/OwnerExpenses.tsx",
+    "screens/OwnerIncome.tsx"
+  ],
+  "screens/OwnerSalaries.tsx": [
+    "screens/Message.tsx",
+    "screens/OwnerCoachEarnings.tsx",
+    "screens/OwnerEventRates.tsx",
+    "screens/OwnerExpenses.tsx"
+  ],
+  "screens/OwnerSubsGroups.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/ParentCalendar.tsx": [
+    "screens/Message.tsx",
+    "screens/NoChildEmpty.tsx",
+    "screens/TrainingAbsence.tsx"
+  ],
+  "screens/ParentCamps.tsx": [
+    "screens/CampChat.tsx",
+    "screens/CampDiary.tsx",
+    "screens/CampSelfSignup.tsx",
+    "screens/Message.tsx",
+    "screens/NoChildEmpty.tsx"
+  ],
+  "screens/ParentEquipment.tsx": [
+    "screens/Message.tsx",
+    "screens/NoChildEmpty.tsx",
+    "screens/OrderLinePhoto.tsx",
+    "screens/ParentEquipmentCatalog.tsx",
+    "screens/ParentOrderForm.tsx"
+  ],
+  "screens/ParentEquipmentCatalog.tsx": [
+    "screens/useEquipmentProductPhotos.ts"
+  ],
+  "screens/ParentEvents.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/ParentOrderForm.tsx": [
+    "screens/ParentEquipmentCatalog.tsx",
+    "screens/ParentOrderReview.tsx",
+    "screens/useOrderCatalog.ts"
+  ],
+  "screens/ParentOrderReview.tsx": [
+    "screens/OrderLinePhoto.tsx",
+    "screens/ParentEquipmentCatalog.tsx",
+    "screens/ParentOrderForm.tsx",
+    "screens/useEquipmentProductPhotos.ts"
+  ],
+  "screens/ParentSchedule.tsx": [
+    "screens/Booking.tsx",
+    "screens/ParentCalendar.tsx",
+    "screens/ParentCamps.tsx",
+    "screens/Schedule.tsx"
+  ],
+  "screens/ParentsRoster.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/PaymentInfo.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/PaymentInfoEditor.tsx": [
+    "screens/PaymentInfo.tsx"
+  ],
+  "screens/Payments.tsx": [
+    "screens/ParentPaymentHistory.tsx",
+    "screens/PaymentInfo.tsx"
+  ],
+  "screens/PlayerAttendanceTab.tsx": [
+    "screens/Message.tsx",
+    "screens/PlayerProfile.tsx"
+  ],
+  "screens/PlayerCard.tsx": [
+    "screens/CashDesk.tsx",
+    "screens/Message.tsx",
+    "screens/MonthPayments.tsx",
+    "screens/PlayerAttendanceTab.tsx",
+    "screens/PlayerCardTabs.tsx",
+    "screens/PlayerEdit.tsx",
+    "screens/PlayerParentTelegram.tsx",
+    "screens/PlayerPayMode.tsx",
+    "screens/PlayerProgress.tsx",
+    "screens/PlayerStatusPanel.tsx",
+    "screens/PointsLedger.tsx"
+  ],
+  "screens/PlayerCardImage.tsx": [
+    "screens/CardBackView.tsx",
+    "screens/PhotoFrame.tsx",
+    "screens/PlayerCardLink.tsx"
+  ],
+  "screens/PlayerCardTabs.tsx": [
+    "screens/Message.tsx",
+    "screens/PointsLedger.tsx"
+  ],
+  "screens/PlayerEdit.tsx": [
+    "screens/PlayerGroupSince.tsx",
+    "screens/PlayerTransferGroup.tsx"
+  ],
+  "screens/PlayerProfile.tsx": [
+    "screens/Matches.tsx",
+    "screens/Message.tsx",
+    "screens/PlayerCardImage.tsx",
+    "screens/PlayerProgress.tsx",
+    "screens/PointsLedger.tsx"
+  ],
+  "screens/PlayerProgress.tsx": [
+    "screens/TestHistory.tsx"
+  ],
+  "screens/Players.tsx": [
+    "screens/GuardianCoverage.tsx",
+    "screens/Message.tsx",
+    "screens/PlayerCard.tsx",
+    "screens/PlayerEdit.tsx",
+    "screens/PlayersImport.tsx"
+  ],
+  "screens/PointsLedger.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/PricePeriod.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/Profile.tsx": [
+    "screens/About.tsx",
+    "screens/ClubArticles.tsx",
+    "screens/MyData.tsx",
+    "screens/MyKids.tsx",
+    "screens/ParentCamps.tsx",
+    "screens/ParentEquipment.tsx"
+  ],
+  "screens/QuarterNotes.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/RemoteCoach.tsx": [
+    "screens/HomeworkFamily.tsx",
+    "screens/Message.tsx",
+    "screens/PaymentInfo.tsx",
+    "screens/Privacy.tsx"
+  ],
+  "screens/Schedule.tsx": [
+    "screens/DayChange.tsx",
+    "screens/Message.tsx",
+    "screens/NoChildEmpty.tsx",
+    "screens/ScheduleHoliday.tsx",
+    "screens/SlotEdit.tsx"
+  ],
+  "screens/ScheduleHoliday.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/SessionPick.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/Sessions.tsx": [
+    "screens/DayChange.tsx",
+    "screens/GuestVisits.tsx",
+    "screens/IndMarks.tsx",
+    "screens/Message.tsx",
+    "screens/OwnVisits.tsx",
+    "screens/SessionPick.tsx",
+    "screens/Testing.tsx",
+    "screens/TrainingAbsence.tsx"
+  ],
+  "screens/Stats.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/Testing.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/TrainerLog.tsx": [
+    "screens/CoachHistory.tsx",
+    "screens/Message.tsx",
+    "screens/TrainerStaff.tsx"
+  ],
+  "screens/TrainerRegistry.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/TrainerStaff.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/TrialForm.tsx": [
+    "screens/Privacy.tsx"
+  ],
+  "screens/TrialJourney.tsx": [
+    "screens/Privacy.tsx",
+    "screens/TrialForm.tsx"
+  ],
+  "screens/cash/CashDayList.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/cash/CashPaymentForm.tsx": [
+    "screens/cash/paymentFields.tsx",
+    "screens/cash/useCashPayment.ts"
+  ],
+  "screens/cash/DueCard.tsx": [
+    "screens/cash/CashPaymentForm.tsx",
+    "screens/cash/useCashPayment.ts"
+  ],
+  "screens/cash/PlayerDues.tsx": [
+    "screens/Message.tsx",
+    "screens/cash/DueCard.tsx"
+  ],
+  "screens/cash/useCashDayReport.ts": [
+    "screens/cash/cashError.ts"
+  ],
+  "screens/cash/useCashPayment.ts": [
+    "screens/cash/cashError.ts"
+  ],
+  "screens/useEquipmentExport.ts": [
+    "screens/equipmentOrder.ts"
+  ],
+  "screens/useEquipmentPayments.tsx": [
+    "screens/equipmentOrder.ts"
+  ],
+  "screens/useOrderCatalog.ts": [
+    "screens/useEquipmentProductPhotos.ts"
+  ]
+}

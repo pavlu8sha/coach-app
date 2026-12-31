@@ -49,7 +49,7 @@ const run = (initData, admin, extra = {}) => handleUsernameOnly({ initData, botT
 test('верная подпись: сохраняется ник именно Telegram ID из подписанного initData, чужая строка не тронута', async () => {
   const rows = users();
   const r = await run(await signed({ id: 42, first_name: 'Ivan', username: '@Mama_One' }), fakeAdmin(rows));
-  assert.deepEqual(r, { status: 200, body: { ok: true } });
+  assert.deepEqual(r, { status: 200, body: { ok: true, shared: false } });
   assert.equal(rows[0].telegram_username, 'Mama_One');
   assert.equal(rows[1].telegram_username, 'Other_Nick');
 });
@@ -91,5 +91,5 @@ test('у аккаунта нет ника в Telegram: прежний ник о�
   assert.equal((await run(await signed({ id: 42, first_name: 'Ivan' }), fakeAdmin(rows))).status, 200);
   assert.equal(rows[0].telegram_username, null);
   const broken = { from: () => ({ update: () => ({ eq: () => ({ select: async () => { throw new Error('db down'); } }) }) }) };
-  assert.deepEqual(await run(await signed({ id: 42, username: 'Mama_One' }), broken), { status: 200, body: { ok: false } });
+  assert.deepEqual(await run(await signed({ id: 42, username: 'Mama_One' }), broken), { status: 200, body: { ok: false, shared: false } });
 });

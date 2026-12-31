@@ -13,16 +13,17 @@ MP4.set([0, 0, 0, 24, ...new TextEncoder().encode("ftypisom")]);
 MP4.set([0, 0, 3, 208, ...new TextEncoder().encode("moov")], 24);
 MP4.set([0, 0, 3, 232, ...new TextEncoder().encode("mdat")], 1000);
 
-type Seen = { call: string; auth: string; body: unknown };
+type Seen = { call: string; auth: string; body: unknown; upsert?: string | null };
 Deno.test("homework-video: загрузка, проверка, просмотр и удаление", async (t) => {
   const rpc: Record<string, { data?: unknown; error?: { code: string; message: string } }> = {};
-  const st = { file: MP4 as Uint8Array | null, removeStatus: 200, onSign: null as null | (() => void) };
+  const st = { file: MP4 as Uint8Array | null, removeStatus: 200, putStatus: 200, onSign: null as null | (() => void) };
   let seen = [] as Seen[];
   const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
   const fake = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
     const path = new URL(req.url).pathname;
-    const text = await req.text();
-    seen.push({ call: `${req.method} ${path}`, auth: req.headers.get("authorization") ?? "", body: text ? JSON.parse(text) : null });
+    const raw = new Uint8Array(await req.arrayBuffer());
+    const isJson = (req.headers.get("content-type") ?? "").includes("json");
+    seen.push({ call: `${req.method} ${path}`, auth: req.headers.get("authorization") ?? "", body: !raw.length ? null : isJson ? JSON.parse(new TextDecoder().decode(raw)) : raw.length, upsert: req.headers.get("x-upsert") });
     if (path.startsWith("/rest/v1/rpc/")) {
       const r = rpc[path.split("/").pop()!];
       return !r ? json({ code: "XX000", message: "unexpected" }, 500) : r.error ? json(r.error, 400) : json(r.data ?? null);
@@ -38,6 +39,7 @@ Deno.test("homework-video: загрузка, проверка, просмотр 
       const part = st.file!.slice(Number(a), Number(b) + 1);
       return new Response(part, { status: 206, headers: { "Content-Range": `bytes ${a}-${Number(a) + part.length - 1}/${st.file!.length}` } });
     }
+    if (req.method === "POST" && path === `${s}homework/${PATH}`) return st.putStatus === 200 ? json({ Key: PATH, Id: ID }) : json({ message: "down" }, st.putStatus);
     if (req.method === "DELETE" && path === `${s}homework`) return st.removeStatus === 200 ? json([]) : json({ message: "down" }, st.removeStatus);
     return json({ message: "unexpected" }, 404);
   });
@@ -71,6 +73,7 @@ Deno.test("homework-video: загрузка, проверка, просмотр 
       assert.equal(r.headers.get("cache-control"), "no-store");
       assert.equal(seen[0].auth, USER);
       assert.equal(seen[1].auth, SERVICE);
+      assert.notEqual(seen[1].upsert, "true"); // ссылка не дает перезаписать файл или заглушку
       rpc.homework_submit_begin = { error: { code: "22023", message: "consent required" } };
       const no = await call(begin);
       assert.deepEqual([no.status, no.data, calls().length], [400, { error: "consent required" }, 1]);
@@ -161,6 +164,15 @@ Deno.test("homework-video: загрузка, проверка, просмотр 
       const r = await call({ action: "purge" }, { "x-notify-secret": "purge-secret" });
       assert.deepEqual([r.status, r.data], [200, { deleted: 1 }]);
       assert.deepEqual(seen[1].body, { prefixes: [PATH] });
+      assert.ok(!calls().some((c) => c.startsWith("POST /storage/")), "ссылка истекла: заглушка не нужна");
+      // ссылка на загрузку еще действует: файл удален, на его месте 1 байт, и только потом отметка в базе
+      rpc.homework_purge_list = { data: [{ id: ID, path: PATH, link_open: true }] };
+      assert.deepEqual((await call({ action: "purge" }, { "x-notify-secret": "purge-secret" })).data, { deleted: 1 });
+      assert.deepEqual(calls().slice(1), ["DELETE /storage/v1/object/homework", `POST /storage/v1/object/homework/${PATH}`, "POST /rest/v1/rpc/homework_purge_done"]);
+      assert.deepEqual([seen[2].body, seen[2].upsert, seen[2].auth], [1, "true", SERVICE]);
+      // заглушка не записалась: файл все равно удален и отмечен, место под ссылку держит база
+      st.putStatus = 500;
+      assert.deepEqual((await call({ action: "purge" }, { "x-notify-secret": "purge-secret" })).data, { deleted: 1 });
       st.removeStatus = 500;
       assert.equal((await call({ action: "purge" }, { "x-notify-secret": "purge-secret" })).status, 502);
       assert.ok(!calls().some((c) => c.endsWith("homework_purge_done")));

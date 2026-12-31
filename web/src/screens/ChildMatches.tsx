@@ -3,7 +3,7 @@ import { useNavState } from '../nav';
 import { supabase } from '../lib/supabase';
 import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
 import MatchResultRow from '../ui/MatchResultRow';
-import { firstRecordDate, participation, type Part } from '../lib/parentMatches';
+import { participation, type Part } from '../lib/parentMatches';
 import { Failure, Loading } from './Message';
 import type { ChildPlayer } from './ChildHome';
 import { errMsg } from '../lib/coach';
@@ -52,8 +52,7 @@ export default function ChildMatches({ player }: { player: ChildPlayer }) {
   if (!matches) return <Loading />;
 
   const past = matches.filter(m => m.goals_for !== null && m.goals_against !== null);
-  const firstOn = firstRecordDate(matches.filter(m => parts.has(m.id)).map(m => m.played_on));
-  const mine = (m: Match) => { const r = parts.get(m.id); return [{ status: participation(r, m.played_on, firstOn), goals: r?.goals, best: r?.best, rating: r?.rating, sex }]; };
+  const mine = (m: Match) => { const r = parts.get(m.id); return [{ status: participation(r), goals: r?.goals, best: r?.best, rating: r?.rating, sex }]; };
   return (
     <main className="page">
       <h1>{tr('Матчи')}</h1>

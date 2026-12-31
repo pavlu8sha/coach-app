@@ -31,10 +31,10 @@ export function Avatar({ name, large = false }: { name: string; large?: boolean 
 }
 
 /** Строка списка: аватар, заголовок, подписи, статус справа, стрелка. С onClick — кнопка. */
-export function ListRow(props: { title: string; sub?: ReactNode[]; avatar?: string; end?: ReactNode; onClick?: () => void; selected?: boolean; endInline?: boolean; icon?: NavIcon }) {
+export function ListRow(props: { title: string; sub?: ReactNode[]; avatar?: string; avatarContent?: ReactNode; end?: ReactNode; onClick?: () => void; selected?: boolean; endInline?: boolean; icon?: NavIcon }) {
   const inner = (
     <>
-      {props.avatar !== undefined && <Avatar name={props.avatar} />}
+      {props.avatarContent ?? (props.avatar !== undefined && <Avatar name={props.avatar} />)}
       {props.icon && (
         <span className="ks-row-ico" aria-hidden="true">
           <NavSvg icon={props.icon} size={22} />
@@ -112,6 +112,24 @@ const SEARCH_ICON = (
   </svg>
 );
 
+// Запас убирается после нажатия: на mousedown поле теряет фокус, и если страница станет короче раньше click,
+// список уедет из-под пальца и первое нажатие пропадет.
+let kbdTimer = 0;
+let pressed = false;
+const onPress = () => { pressed = true; };
+const onRelease = () => { pressed = false; };
+const watchPress = (on: boolean) => {
+  const act = on ? 'addEventListener' : 'removeEventListener';
+  window[act]('pointerdown', onPress, true);
+  window[act]('pointerup', onRelease, true);
+  window[act]('pointercancel', onRelease, true);
+  if (!on) pressed = false;
+};
+const dropKbdSpace = () => {
+  if (pressed) { kbdTimer = window.setTimeout(dropKbdSpace, 100); return; }
+  document.documentElement.classList.remove('ks-kbd');
+  watchPress(false);
+};
 /**
  * Поле поиска у верхнего края экрана, пока открыта клавиатура: результаты
  * (они ниже поля) остаются видимы над клавиатурой, без прокрутки вручную.
@@ -120,12 +138,17 @@ const SEARCH_ICON = (
 export const searchFocusProps = {
   onFocus(e: FocusEvent<HTMLInputElement>) {
     const el = e.currentTarget;
+    window.clearTimeout(kbdTimer);
+    watchPress(true);
     document.documentElement.classList.add('ks-kbd');
     const scroll = () => { if (document.activeElement === el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
     window.setTimeout(scroll, 50);
     window.setTimeout(scroll, 350); // клавиатура уже открылась и размер экрана изменился
   },
-  onBlur() { document.documentElement.classList.remove('ks-kbd'); },
+  onBlur() {
+    window.clearTimeout(kbdTimer);
+    kbdTimer = window.setTimeout(dropKbdSpace, 350);
+  },
 };
 
 /** Подсказки имен: на iPhone показываются в полосе над клавиатурой, как в старом приложении. */
@@ -133,13 +156,22 @@ export function NameDatalist({ id, names }: { id: string; names: string[] }) {
   return <datalist id={id}>{[...new Set(names)].map(n => <option key={n} value={n} />)}</datalist>;
 }
 
-/** Поле поиска со значком. */
-export function SearchInput(props: { value: string; onChange: (v: string) => void; placeholder: string; label: string; suggestions?: string[] }) {
+/** Поле поиска со значком и крестиком: крестик стирает текст, курсор остается в поле. id нужен, когда подпись над полем задана через label htmlFor. */
+export function SearchInput(props: { value: string; onChange: (v: string) => void; placeholder: string; label?: string; id?: string; suggestions?: string[] }) {
   const listId = useId();
+  const input = useRef<HTMLInputElement>(null);
   return (
     <div className="ks-search">
       {SEARCH_ICON}
-      <input className="ks-input" value={props.value} placeholder={props.placeholder} aria-label={props.label} onChange={e => props.onChange(e.target.value)} list={props.suggestions ? listId : undefined} autoComplete="off" {...searchFocusProps} />
+      <input ref={input} id={props.id} className="ks-input" value={props.value} placeholder={props.placeholder} aria-label={props.label} onChange={e => props.onChange(e.target.value)} list={props.suggestions ? listId : undefined} autoComplete="off" {...searchFocusProps} />
+      {props.value !== '' && (
+        // preventDefault на mousedown: поле не теряет фокус, клавиатура на телефоне не закрывается
+        <button type="button" className="ks-search-clear" aria-label={tr('Очистить поиск')} onMouseDown={e => e.preventDefault()} onClick={() => { props.onChange(''); input.current?.focus(); }}>
+          <span aria-hidden="true">
+            <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M2 2l8 8M10 2l-8 8" /></svg>
+          </span>
+        </button>
+      )}
       {props.suggestions && <NameDatalist id={listId} names={props.suggestions} />}
     </div>
   );
@@ -300,6 +332,7 @@ const NAV_ICONS = {
       <path d="M14 8v1.5M14 11.25v1.5M14 14.5V16" />
     </>
   ),
+  bell: <path d="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20a2.5 2.5 0 0 0 4 0" />,
   dumbbell: <path d="M6 8v8M3.5 10v4M18 8v8M20.5 10v4M6 12h12" />,
   package: ICONS.box,
   tent: <path d="M3 20h18M12 5L4.5 20M12 5l7.5 15M10 20l2-5 2 5" />,

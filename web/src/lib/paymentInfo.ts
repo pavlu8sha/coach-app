@@ -2,6 +2,7 @@ import { intlZone } from './clubTime';
 import { useEffect, useState } from 'react';
 import { PAYMENT_DETAILS, PAYMENT_INFO_UPDATED, PAYMENT_RULES } from './clubInfo';
 import { supabase } from './supabase';
+import { locale } from '../i18n';
 
 // Реквизиты и правила оплаты (#239, миграция 0099): значения хранятся в таблице payment_info, правит администратор.
 // Начальные значения доступны администратору при отсутствии записи или явном сбросе.
@@ -46,7 +47,7 @@ export function parsePaymentInfo(row: { details?: unknown; rules?: unknown; upda
 /** Дата обновления для подписи: «2 ноября 2026» (время Тбилиси). */
 export const updatedLabel = (stamp: string) => {
   const d = stamp.length > 10 ? new Date(stamp) : new Date(`${stamp}T12:00:00`);
-  return d.toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric', timeZone: intlZone() });
+  return d.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric', timeZone: intlZone() });
 };
 
 type PaymentState =

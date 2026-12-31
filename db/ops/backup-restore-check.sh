@@ -10,6 +10,7 @@
 #                    Адреса Supabase отвергаются.
 #   AGE_IDENTITY     файл с приватным ключом age. Хранить вне репозитория.
 #   KEEP_RESTORE_DB=1  не удалять восстановленную базу после проверки (имя печатается).
+#   KEEP_RESTORE_DB=full  оставить полную базу, вместе с зарплатами, расходами и кассой.
 #
 # База для проверки всегда новая: kickstart_restore_check_<время>_<случайное>. Существующие базы скрипт
 # не удаляет и не перезаписывает: удаляется только база, созданная этим запуском и помеченная его меткой.
@@ -55,11 +56,13 @@ chmod 700 "$work"
 run_id="$(date +%Y%m%d_%H%M%S)_$(od -An -N3 -tx1 /dev/urandom | tr -d ' \n')"
 DB="kickstart_restore_check_$run_id"
 MARK="kickstart restore check $run_id"
+FULLDB="${DB}_full"
 created=0
+full_created=0
 passed=0
 drop_own_db() {
   # Удаляем только свою базу: созданную этим запуском и с нашей меткой в комментарии.
-  [ "$created" = 1 ] || return 0
+  local DB="$1"
   local c
   c="$("$PSQL" "$TEST_PG_URL/postgres" -X -Atq -c "select shobj_description(oid, 'pg_database') from pg_database where datname = '$DB'" 2>/dev/null || true)"
   if [ "$c" = "$MARK" ]; then
@@ -70,10 +73,13 @@ drop_own_db() {
 }
 cleanup() {
   rm -rf -- "$work"
-  if [ "$passed" = 1 ] && [ "${KEEP_RESTORE_DB:-0}" = 1 ]; then
-    [ "$created" = 1 ] && echo "база оставлена: $DB (KEEP_RESTORE_DB=1)" >&2
-  else
-    drop_own_db
+  if [ "$created" = 1 ]; then
+    if [ "$passed" = 1 ] && [ "${KEEP_RESTORE_DB:-0}" = 1 ]; then echo "база оставлена: $DB (KEEP_RESTORE_DB=1)" >&2
+    else drop_own_db "$DB"; fi
+  fi
+  if [ "$full_created" = 1 ]; then
+    if [ "$passed" = 1 ] && [ "${KEEP_RESTORE_DB:-0}" = full ]; then echo "полная база оставлена: $FULLDB (KEEP_RESTORE_DB=full)" >&2
+    else drop_own_db "$FULLDB"; fi
   fi
 }
 trap cleanup EXIT
@@ -179,10 +185,32 @@ else
   [ "$owner_status" = present ] || fail "дневник 0324 требует полного реестра прав 0240"
 fi
 
+# Закрытые схемы целиком (зарплаты, расходы, касса).
+private_status="$(manifest_field private "$mf")" || fail "повтор поля private в manifest"
+private_sidecar="$dir/$stem.private.age"
+private_dump="$work/$stem.private"
+grep '^# private_row: ' "$mf" | sed 's/^# private_row: //' >"$work/private.expected" || true
+case "$private_status" in
+  present)
+    private_sha="$(manifest_field private_sha256 "$mf")" || fail "повтор sha256 закрытых таблиц в manifest"
+    [ -f "$private_sidecar" ] && [ ! -L "$private_sidecar" ] || fail "нет зашифрованных закрытых таблиц (.private.age) рядом с дампом"
+    age -d -i "$AGE_IDENTITY" -o "$private_dump" "$private_sidecar" 2>/dev/null \
+      || fail "файл закрытых таблиц повреждён или не расшифровывается"
+    [ "$(hash_file "$private_dump" | awk '{print $1}')" = "$private_sha" ] \
+      || fail "контрольная сумма закрытых таблиц не совпадает с manifest"
+    ;;
+  ""|absent)
+    [ ! -e "$private_sidecar" ] && [ ! -L "$private_sidecar" ] && [ ! -s "$work/private.expected" ] \
+      || fail "файл закрытых таблиц есть, но в manifest нет записи о нём"
+    ;;
+  *) fail "неизвестный формат записи о закрытых таблицах" ;;
+esac
+
 # ---- 3. Восстановление в локальную базу ----
+new_check_db() {
 "$PSQL" "$TEST_PG_URL/postgres" -X -q -v ON_ERROR_STOP=1 \
   -c "create database \"$DB\"" || die "не удалось создать новую базу $DB (существующие базы не трогаются)"
-created=1
+if [ "$DB" = "$FULLDB" ]; then full_created=1; else created=1; fi
 "$PSQL" "$TEST_PG_URL/postgres" -X -q -v ON_ERROR_STOP=1 -c "comment on database \"$DB\" is '$MARK'"
 # Роли, которые Supabase создаёт сама. Без них GRANT из дампа падает.
 "$PSQL" "$TEST_PG_URL/$DB" -X -q -v ON_ERROR_STOP=1 <<'SQL'
@@ -190,10 +218,21 @@ do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
   if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
   if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin bypassrls; end if;
+  -- Служебные роли: на них ссылаются права схем auth и storage в копии с настоящего Supabase.
+  if not exists (select 1 from pg_roles where rolname = 'supabase_admin') then create role supabase_admin nologin; end if;
+  if not exists (select 1 from pg_roles where rolname = 'supabase_auth_admin') then create role supabase_auth_admin nologin; end if;
+  if not exists (select 1 from pg_roles where rolname = 'supabase_storage_admin') then create role supabase_storage_admin nologin; end if;
+  if not exists (select 1 from pg_roles where rolname = 'dashboard_user') then create role dashboard_user nologin; end if;
 end $$;
 -- Схема public, которую создаёт сама база, мешает CREATE SCHEMA из дампа. База проверочная: убираем, дамп создаст свою.
 drop schema public cascade;
 SQL
+# Схему cron в Supabase создаёт расширение pg_cron: самой схемы в дампе нет, а права по умолчанию для неё есть.
+if ! grep -qE ' SCHEMA - cron ' "$work/main.toc"; then
+  "$PSQL" "$TEST_PG_URL/$DB" -X -q -v ON_ERROR_STOP=1 -c 'create schema cron' || fail "не удалось создать пустую схему cron"
+fi
+}
+new_check_db
 
 localdb="$TEST_PG_URL/$DB"
 if [ "$waiver_status" = present ] || [ "$owner_status" = present ]; then
@@ -291,6 +330,28 @@ pf="$("$PSQL" "$TEST_PG_URL/$DB" -X -Atq -v ON_ERROR_STOP=1 -f "$REPO_ROOT/db/op
 not_applied="$(echo "$pf" | grep '|f$' | grep -vE '^(0047_ind_no_autobook|0052_ind_change_type)\|f$' || true)"
 echo "ok - preflight.sql выполняется; миграций со статусом «не применена» в дампе: $(echo -n "$not_applied" | grep -c '' || true)"
 if [ -n "$not_applied" ]; then echo "$not_applied" | sed 's/^/   не применено: /'; fi
+
+# ---- 6. Полный комплект во второй базе: основной архив вместе с закрытыми схемами ----
+if [ "$private_status" = present ]; then
+  main_db="$DB"; DB="$FULLDB"; new_check_db; DB="$main_db"
+  for section in pre-data data post-data; do
+    for archive in "$dump" "$private_dump"; do
+      "$PG_RESTORE" --no-owner --single-transaction --exit-on-error --section="$section" \
+        --dbname="$TEST_PG_URL/$FULLDB" "$archive" >"$work/restore-full.log" 2>&1 \
+        || fail "восстановление полного комплекта с закрытыми таблицами остановлено на стадии $section"
+    done
+  done
+  "$PSQL" "$TEST_PG_URL/$FULLDB" -X -Atq -v ON_ERROR_STOP=1 -f "$SCRIPT_DIR/backup-private-state.sql" \
+    >"$work/private.restored" 2>"$work/private-state.log" || fail "не удалось сверить закрытые таблицы"
+  # В вывод идут только имена таблиц.
+  if ! diff "$work/private.expected" "$work/private.restored" >"$work/private.diff"; then
+    sed -n 's/^[<>] \([^|]*\)|.*/   \1/p' "$work/private.diff" | sort -u >&2
+    fail "закрытые таблицы не совпали с manifest"
+  fi
+  echo "ok - закрытые таблицы (зарплаты, расходы, касса) совпадают: $(wc -l <"$work/private.expected" | tr -d ' ')"
+else
+  echo "внимание: зарплат, расходов и кассы в этой копии нет (снята старым скриптом)"
+fi
 
 elapsed=$(( $(date +%s) - started ))
 echo "время проверки: ${elapsed} с (для RTO: восстановление на боевом объёме займёт больше, см. db/ops/BACKUP.md)"

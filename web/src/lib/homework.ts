@@ -1,3 +1,5 @@
+import { clubDay } from './clubTime';
+import { fmtDate } from './coach';
 import { SUPABASE_URL, supabase } from './supabase';
 import { genericKnown, userError } from './userError';
 import { tr } from '../i18n';
@@ -6,6 +8,9 @@ import type { RemoteView } from './remoteCoach';
 // Домашние видеозадания (Issue #265, миграция 0398; условия: docs/HOMEWORK_ACCEPTANCE.md).
 // Права, уровни, лимиты и баллы решает база; файл идет напрямую в закрытое хранилище по ссылке от функции homework-video.
 export const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+
+/** День по часам клуба из времени сервера. */
+export const dayOf = (ts: string) => fmtDate(clubDay(ts));
 
 export const SKILLS = ['dribbling', 'first_touch', 'passing', 'shooting', 'juggling', 'fitness', 'goalkeeper'] as const;
 export type Skill = (typeof SKILLS)[number];
@@ -73,6 +78,7 @@ const known = (m: string): string | null => {
     ['not pending', tr('Видео больше не ждет проверки.')],
     ['not reviewed', tr('Решение уже отменено.')],
     ['cannot cancel review', tr('Отменить решение уже нельзя: есть новая отправка, видео удалено или прошло 60 дней с отправки.')],
+    ['three videos already', tr('Отменить решение нельзя: у ребенка уже 3 видео на проверке или в загрузке. Сначала проверьте одно из них.')],
     ['stars required', tr('Поставьте оценку от 1 до 3 звезд.')],
     ['comment required', tr('Напишите, что исправить.')],
     ['comment too long', tr('Комментарий длиннее 500 символов.')],

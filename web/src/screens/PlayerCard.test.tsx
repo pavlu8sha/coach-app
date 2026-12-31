@@ -5,9 +5,12 @@ import { fake } from '../test/fakeSupabase';
 import { CashTestScope } from '../test/cashScope';
 import { createPlayerCardMemoScope } from '../lib/playerCardMemo';
 import PlayerCard from './PlayerCard';
+import {setLangForTests,tr} from '../i18n';
+import type {ManualContactView} from './PlayerParentTelegram';
 
 const player = { id: 'p1', full_name: 'Иванов Петр', first_name: null, last_name: null, primary_position: null, jersey_number: null, jersey_team: null, jersey_season_start: null, birth_date: '2017-03-10', group_id: 'g1', status: 'active' as const, external_id: 'KS-001', group_name: 'U9-A' };
 function seed() {
+  fake.rpc.player_manual_telegram_contact = () => ({ state: 'missing', canRevoke: false, source_version: 'a'.repeat(64) });
   fake.db.players = [{ id: 'p1', created_at: '2026-09-01T00:00:00Z', ends_on: null, external_id: 'KS-0001' }]; // строка игрока обязательна: без нее карточка показывает ошибку (0248)
   fake.db.prices = [{ group_id: null, kind: 'subscription', amount: 165, valid_from: '2026-09-01', valid_to: null }];
   fake.db.payments = [];
@@ -62,6 +65,7 @@ describe('карточка игрока: вкладки', () => {
     open('Занятия');
     expect(await screen.findByText(/10.10.2026 · Вратари/)).toBeInTheDocument();
     expect(screen.getByText(/15.10.2026 · Дополнительная тренировка/)).toBeInTheDocument();
+    expect(screen.getByText('Оплачено').closest('.ks-player-payment')).toHaveTextContent('Дополнительная тренировка');
     expect(screen.queryByText(/11.10.2026/)).not.toBeInTheDocument();
     expect(screen.getByText('Всего: 2 · не оплачено: 1')).toBeInTheDocument();
   });
@@ -71,7 +75,7 @@ describe('карточка игрока: вкладки', () => {
     render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
     open('Экипировка');
     expect(await screen.findByText('Форма + Куртка')).toBeInTheDocument();
-    expect(screen.getByText('100 ₾ из 160 ₾')).toBeInTheDocument();
+    expect(screen.getByText('100 ₾ из 160 ₾').closest('.ks-player-payment')).toHaveTextContent('Форма + Куртка');
     expect(screen.getByText('Выдано: 1 из 2')).toBeInTheDocument();
   });
 
@@ -438,4 +442,164 @@ it('не публикует карточку, если отложенная за
   first.unmount();
   await act(async () => { held.release(); });
   expect(write).not.toHaveBeenCalled();
+});
+
+
+// Ordinary synthetic RPC fixtures exercise the actual admin PlayerCard route.
+// The injected launcher never opens Telegram or any URL.
+describe('Контакт родителя #699 WEB', () => {
+  const version = 'a'.repeat(64), version2 = 'b'.repeat(64);
+  const contactName = 'synthetic_only_000';
+  const btn = (r: ReturnType<typeof within>, label: string) => r.getByRole('button', { name: tr(label) });
+  const rpc = 'player_manual_telegram_contact';
+  type Options = { lang?: 'ru'|'en'|'ka'; failFirst?: boolean; lostConfirm?: boolean; stale?: boolean; failRefresh?: boolean; inactive?: boolean };
+  function mount(initial: ManualContactView['state'] = 'missing', opts: Options = {}) {
+    setLangForTests(opts.lang ?? 'ru');
+    seed();
+    fake.rpc.player_photo_get = () => ({photo:null});
+    vi.spyOn(window,'scrollTo').mockImplementation(()=>{});
+    const open = vi.fn();
+    let state = initial, revision = version, reads = 0;
+    const handler = vi.fn(async (args: {p_player: string; p_action: string; p_username?: string}) => {
+      if (args.p_action === 'status') {
+        reads++;
+        if ((opts.failFirst && reads === 1) || (opts.failRefresh && reads === 3)) return {error:{message:'fixture offline'}};
+        if (opts.inactive && state === 'revoked') return {error:{message:'fixture no remaining contact',code:'42501'}};
+        return state === 'withdraw_only' || state === 'blocked' ? {state,canRevoke:state === 'withdraw_only'}
+          : {state,canRevoke:state === 'ready' || state === 'expired',source_version:revision};
+      }
+      if (args.p_action === 'confirm') {
+        if (opts.stale) {revision=version2; return {state:'stale',canRevoke:false};}
+        state='ready';revision=version2;
+        return opts.lostConfirm ? {error:{message:'fixture lost response'}} : {state:'ready',canRevoke:true};
+      }
+      if (args.p_action === 'open') return {state,canRevoke:true,username:contactName};
+      if (args.p_action === 'revoke') {state='revoked';return {state:'revoked'};}
+      throw Error('Unexpected synthetic action');
+    });
+    fake.rpc[rpc] = handler;
+    render(<PlayerCard player={{...player,full_name:'Synthetic Player',...(opts.inactive ? {group_id:null} : {})}} onBack={()=>{}} onEdit={()=>{}} manualContactOpen={open}/>);
+    return {open,handler,region:()=>within(screen.getByRole('region',{name:tr('Telegram родителя')})),calls:()=>fake.rpcCalls(rpc)};
+  }
+  async function edit(r: () => ReturnType<typeof within>) {
+    fireEvent.click(btn(r(),'Указать контакт'));
+    const input=await r().findByRole('textbox');
+    fireEvent.change(input,{target:{value:contactName}});
+    fireEvent.click(r().getByRole('checkbox'));
+  }
+  afterEach(()=>{setLangForTests(null);vi.restoreAllMocks();});
+  it('normal card loads status and retains Progress',async()=>{
+    const {calls}=mount();
+    await screen.findByText(tr('Подтвержденного контакта нет.'));
+    expect(calls()).toEqual([{p_player:'p1',p_action:'status'}]);
+    expect(screen.getByRole('tab',{name:tr('Прогресс')})).toBeInTheDocument();
+  });
+  it('cancel, then explicit confirmation with fresh version and read-back',async()=>{
+    const {calls,region}=mount();
+    await screen.findByText(tr('Подтвержденного контакта нет.'));
+    fireEvent.click(btn(region(),'Указать контакт'));
+    const input=await region().findByRole('textbox');
+    fireEvent.change(input,{target:{value:contactName}});
+    expect(btn(region(),'Сохранить контакт')).toBeDisabled();
+    fireEvent.click(btn(region(),'Отмена'));
+    expect(calls().map(a=>a.p_action)).toEqual(['status','status']);
+    await edit(region);
+    fireEvent.click(btn(region(),'Сохранить контакт'));
+    await screen.findByText(tr('Контакт сохранен.'));
+    expect(calls()).toEqual([
+      {p_player:'p1',p_action:'status'}, {p_player:'p1',p_action:'status'}, {p_player:'p1',p_action:'status'},
+      {p_player:'p1',p_action:'confirm',p_username:contactName,p_confirmed:true,p_source_version:version},
+      {p_player:'p1',p_action:'status'}
+    ]);
+    expect(region().queryByText(contactName)).toBeNull();
+    expect(region().queryByRole('textbox')).toBeNull();
+  });
+  it('write invokes only synthetic launcher and reloads; revoke cancel and confirm',async()=>{
+    const {calls,region,open}=mount('ready');
+    await screen.findByText(tr('Личное подтверждение действует 90 дней.'));
+    fireEvent.click(btn(region(),'Написать в Telegram'));
+    await waitFor(()=>expect(calls().map(a=>a.p_action)).toEqual(['status','open','status']));
+    expect(open).toHaveBeenCalledExactlyOnceWith(contactName);
+    expect(region().queryByRole('link')).toBeNull();
+    await waitFor(()=>expect(btn(region(),'Отозвать контакт')).toBeEnabled());
+    fireEvent.click(btn(region(),'Отозвать контакт'));
+    fireEvent.click(btn(within(screen.getByRole('dialog')),'Отмена'));
+    expect(calls().map(a=>a.p_action)).not.toContain('revoke');
+    fireEvent.click(btn(region(),'Отозвать контакт'));
+    fireEvent.click(btn(within(screen.getByRole('dialog')),'Отозвать контакт'));
+    await screen.findByText(tr('Контакт отозван.'));
+    expect(calls().map(a=>a.p_action)).toEqual(['status','open','status','revoke','status']);
+  });
+  it('expired contact requires new explicit confirmation',async()=>{
+    const {region,calls}=mount('expired');
+    await screen.findByText(tr('Подтвердите актуальность контакта у родителя заново.'));
+    await edit(region);
+    fireEvent.click(btn(region(),'Сохранить контакт'));
+    await screen.findByText(tr('Контакт сохранен.'));
+    expect(calls().map(a=>a.p_action)).toEqual(['status','status','confirm','status']);
+  });
+  it('lost confirmation response refreshes state, no duplicate save or claim',async()=>{
+    const {region,calls}=mount('missing',{lostConfirm:true});
+    await screen.findByText(tr('Подтвержденного контакта нет.'));
+    await edit(region);
+    fireEvent.click(btn(region(),'Сохранить контакт'));
+    await screen.findByText(tr('Результат сохранения не подтвержден. Проверьте состояние контакта перед повторным подтверждением.'));
+    expect(screen.getByText(tr('Личное подтверждение действует 90 дней.'))).toBeInTheDocument();
+    expect(screen.queryByText(tr('Контакт сохранен.'))).toBeNull();
+    expect(calls().map(a=>a.p_action)).toEqual(['status','status','confirm','status']);
+    expect(region().queryByRole('textbox')).toBeNull();
+  });
+  it('ordinary read failure retries without mutation',async()=>{
+    const {region,calls}=mount('missing',{failFirst:true});
+    await screen.findByText(tr('Не удалось проверить контакт родителя.'));
+    fireEvent.click(btn(region(),'Повторить проверку контакта'));
+    await screen.findByText(tr('Подтвержденного контакта нет.'));
+    expect(calls().map(a=>a.p_action)).toEqual(['status','status']);
+  });
+  it('successful confirmation followed by read error retries only status',async()=>{
+    const {region,calls}=mount('missing',{failRefresh:true});
+    await screen.findByText(tr('Подтвержденного контакта нет.'));
+    await edit(region);
+    fireEvent.click(btn(region(),'Сохранить контакт'));
+    await screen.findByText(tr('Не удалось проверить контакт родителя.'));
+    fireEvent.click(btn(region(),'Повторить проверку контакта'));
+    await screen.findByText(tr('Личное подтверждение действует 90 дней.'));
+    expect(calls().map(a=>a.p_action)).toEqual(['status','status','confirm','status','status']);
+  });
+  it('changed ordinary contact asks for fresh confirmation',async()=>{
+    const {region,calls}=mount('missing',{stale:true});
+    await screen.findByText(tr('Подтвержденного контакта нет.'));
+    await edit(region);
+    fireEvent.click(btn(region(),'Сохранить контакт'));
+    await screen.findByText(tr('Контакт или согласие изменились. Проверьте адрес у родителя и подтвердите заново.'));
+    expect(region().queryByRole('textbox')).toBeNull();
+    await edit(region);
+    fireEvent.click(btn(region(),'Сохранить контакт'));
+    await screen.findByText(tr('Контакт или согласие изменились. Проверьте адрес у родителя и подтвердите заново.'));
+    expect(calls().filter(a=>a.p_action==='confirm').map(a=>a.p_source_version)).toEqual([version,version2]);
+  });
+  it('blocked status is rendered as a clear ordinary UI state',async()=>{
+    const {region}=mount('blocked');
+    await screen.findByText(tr('Контакт недоступен: проверьте согласие и данные о родителях.'));
+    expect(region().queryByRole('textbox')).toBeNull();
+    expect(region().queryByRole('button',{name:tr('Указать контакт')})).toBeNull();
+  });
+  it('withdraw-only state allows the ordinary explicit revoke action',async()=>{
+    const {region,calls}=mount('withdraw_only',{inactive:true});
+    await screen.findByText(tr('Доступен только отзыв контакта.'));
+    expect(region().queryByRole('button',{name:tr('Указать контакт')})).toBeNull();
+    fireEvent.click(btn(region(),'Отозвать контакт'));
+    fireEvent.click(btn(within(screen.getByRole('dialog')),'Отозвать контакт'));
+    await screen.findByText(tr('Контакт отозван.'));
+    expect(region().queryByText(tr('Не удалось проверить контакт родителя.'))).toBeNull();
+    expect(region().queryByRole('button',{name:tr('Отозвать контакт')})).toBeNull();
+    expect(calls().map(a=>a.p_action)).toEqual(['status','revoke','status']);
+  });
+  it.each(['ru','en','ka'] as const)('normal localized state %s',async(lang)=>{
+    const {region}=mount('ready',{lang});
+    await screen.findByText(tr('Личное подтверждение действует 90 дней.'));
+    expect(btn(region(),'Написать в Telegram')).toBeEnabled();
+    expect(btn(region(),'Указать контакт')).toBeEnabled();
+    expect(btn(region(),'Отозвать контакт')).toBeEnabled();
+  });
 });

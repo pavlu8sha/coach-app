@@ -1,4 +1,12 @@
-import { currencySign, maxAmount } from '../lib/currency';
+import { paidInFull, tariffFor } from '../lib/monthlyFinance';
+export { paidInFull, tariffFor } from '../lib/monthlyFinance';
+import type { MonthlyPlayer as Player, MonthlyPrice as Price, MonthlySubscription as Sub } from '../lib/monthlyFinance';
+export type { MonthlyPlayer as Player, MonthlySubscription as Sub } from '../lib/monthlyFinance';
+import { formatGroupedClubAmount as gel, maxAmount } from '../lib/currency';
+import { monthIso, monthName, nextMonth } from '../lib/monthFormat';
+// Compatibility for consumers whose independent branches still import through this screen.
+export { formatGroupedClubAmount as gel } from '../lib/currency';
+export { monthIso, monthName, nextMonth } from '../lib/monthFormat';
 import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { monthPaymentPages } from '../lib/monthPaymentPages';
 import { tbilisiToday } from '../lib/campAttention';
@@ -13,42 +21,14 @@ import { supabase } from '../lib/supabase';
 import { usePaymentIntakeBranch } from '../ui/PaymentIntakeBranch';
 import { addPayment, paymentError, DUPLICATE_PAYMENT_NOTE } from '../lib/paymentAdd';
 import { EmptyState, Pill, SearchInput, SwitchRow } from '../ui/components';
-import { CLOSURE_LABELS, closureFlags, useClosure, type ClosureKind } from '../ui/ClosureSheet';
+import { CLOSURE_LABELS, closureFlags, useClosure } from '../ui/ClosureSheet';
 import { Failure, Loading } from './Message';
 import { useNavState } from '../nav';
 import { tr } from '../i18n';
 
 interface Group { id: string; name: string; has_subscription?: boolean | null }
-export interface Player { id: string; full_name: string }
-interface Price { group_id: string | null; amount: number; valid_from: string; valid_to: string | null }
 // Заглушка миграции 0100 для закрытий, сделанных до появления причины: настоящей причины нет, не показываем
 const LEGACY_REASON = tr('до 02.11.2026');
-export interface Sub { player_id: string; discount: boolean; written_off: boolean; closed_kind?: ClosureKind | null; closed_reason?: string | null }
-
-// Сумма с пробелом между тысячами: «23 038 ₾».
-export const gel = (n: number) => {
-  const [whole, frac] = (Number.isInteger(n) ? String(n) : n.toFixed(2)).split('.');
-  return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0')}${frac ? `.${frac}` : ''} ${currencySign()}`;
-};
-export const monthIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
-export const monthName = (iso: string) => {
-  const [y, m] = iso.split('-').map(Number);
-  const s = new Date(y, m - 1, 1).toLocaleDateString('ru', { month: 'long', year: 'numeric' });
-  return s.charAt(0).toUpperCase() + s.slice(1);
-};
-export const nextMonth = (iso: string) => {
-  const [y, m] = iso.split('-').map(Number);
-  return monthIso(new Date(y, m, 1));
-};
-/** Цена абонемента на месяц: своя цена группы важнее общей, берется последняя из действующих (как tariff_for в базе). */
-export function tariffFor(prices: Price[], group: string, month: string): number | null {
-  const ok = prices.filter(p => p.valid_from <= month && (!p.valid_to || p.valid_to >= month) && (p.group_id === group || p.group_id === null));
-  ok.sort((a, b) => Number(b.group_id !== null) - Number(a.group_id !== null) || b.valid_from.localeCompare(a.valid_from));
-  return ok[0] ? Number(ok[0].amount) : null;
-}
-
-/** За месяц внесена вся цена: отметка «Скидка» тогда не нужна. */
-export const paidInFull = (got: number, tariff: number | null) => tariff !== null && tariff > 0 && got >= tariff;
 
 interface Pl extends Player { group_id: string }
 

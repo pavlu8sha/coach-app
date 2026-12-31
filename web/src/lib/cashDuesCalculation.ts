@@ -4,7 +4,8 @@ import { fmtDate } from './coach';
 import { afterLeftMonthTest, pausedMonthTest, type StatusLogPoint } from './playerStatus';
 import { DEBT_START } from './debtSeason';
 import { perVisitMonth, type PayMode } from './payMode';
-import { monthIso, monthName, nextMonth, tariffFor } from '../screens/MonthPayments';
+import { monthIso, monthName, nextMonth } from './monthFormat';
+import { tariffFor, type MonthlyPrice } from './monthlyFinance';
 import { tr } from '../i18n';
 
 export interface Pl { id: string; full_name: string; group_id: string | null; groups: { name: string; has_subscription?: boolean | null } | null; external_id?: string | null; birth_date?: string | null; status?: string }
@@ -15,7 +16,7 @@ export const SECTIONS = ['Абонемент', 'Экипировка', 'Инди
 export const EVENT_KIND: Record<string, string> = { championship: tr('Чемпионат'), festival: tr('Фестиваль'), cup: tr('Кубок') };
 export const dayOf = (iso: string) => clubDay(iso); // YYYY-MM-DD по часам клуба
 
-export type PriceRow = { group_id: string | null; amount: number; valid_from: string; valid_to: string | null };
+export type PriceRow = MonthlyPrice;
 export type PayRow = { amount: number; paid_on: string; pay_month?: string | null };
 export type SubRow = { month: string; group_id: string | null; discount: boolean; written_off: boolean };
 export interface SubMonthInput {

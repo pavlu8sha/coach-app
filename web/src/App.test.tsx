@@ -136,12 +136,12 @@ describe('тренер: переходы из «Сегодня» в журнал
 });
 
 describe('нижняя панель по ролям', () => {
-  it('тренер видит «Посещаемость» и «Учет», активный пункт подсвечен', async () => {
+  it('тренер видит «Посещаемость» и «Еще», активный пункт подсвечен', async () => {
     fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'coach' }];
     fake.db.coach_groups = CG;
     fake.db.groups = GROUPS;
     render(<App />);
-    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Учет', 'Группа']);
+    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Группа', 'Еще']);
     expect(await current()).toEqual(['Отметки']);
     fireEvent.click((await bar()).getByRole('button', { name: 'Посещаемость' }));
     expect(await current()).toEqual(['Посещаемость']);
@@ -154,11 +154,12 @@ describe('нижняя панель по ролям', () => {
     render(<App />);
     fireEvent.click((await bar()).getByRole('button', { name: 'Посещаемость' }));
     expect(await screen.findByRole('tab', { name: 'Матчи' })).toBeInTheDocument();
-    fireEvent.click((await bar()).getByRole('button', { name: 'Учет' }));
+    fireEvent.click((await bar()).getByRole('button', { name: 'Еще' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Учет/ }));
     expect(await screen.findByRole('heading', { name: 'Учет' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Месяц' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Проведена|Изменить/ })).not.toBeInTheDocument();
-    expect(await current()).toEqual(['Учет']);
+    expect(await current()).toEqual(['Еще']);
   });
 
   it('тренер-родитель: панель тренера прежняя, «Посещаемость» на месте, есть переключатель', async () => {
@@ -168,7 +169,7 @@ describe('нижняя панель по ролям', () => {
     fake.db.groups = GROUPS;
     fake.db.player_guardians = [{ user_id: 'u', player_id: 'p1', consent_revoked_at: null, players: { id: 'p1', full_name: 'Аня' } }];
     render(<App />);
-    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Учет', 'Группа']);
+    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Группа', 'Еще']);
     expect(screen.getByText('Режим: тренер')).toBeInTheDocument();
   });
 
@@ -186,7 +187,7 @@ describe('нижняя панель по ролям', () => {
     render(<App />);
     expect(await labels()).toEqual(['Ребенок', 'Расписание', 'Матчи', 'Оплата', 'Профиль']);
     fireEvent.click(await screen.findByRole('button', { name: 'Вернуться к тренеру' }));
-    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Учет', 'Группа']);
+    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Группа', 'Еще']);
     expect(await current()).toEqual(['Отметки']);
     try { localStorage.removeItem('ks.parentMode'); } catch { /* нет хранилища */ }
   });
@@ -197,7 +198,7 @@ describe('нижняя панель по ролям', () => {
     fake.db.coach_groups = CG;
     fake.db.groups = GROUPS;
     const a = render(<App />);
-    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Учет', 'Группа']);
+    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Группа', 'Еще']);
     expect(screen.queryByText(/Режим:/)).not.toBeInTheDocument();
     a.unmount();
     fake.db.coach_groups = [];
@@ -220,7 +221,7 @@ describe('нижняя панель по ролям', () => {
     fake.db.groups = GROUPS;
     fake.rpc.my_locations = () => ['Исани', 'Отрачала'];
     render(<App />);
-    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Учет', 'Группа', 'Касса']);
+    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Группа', 'Еще', 'Касса']);
     fireEvent.click((await bar()).getByRole('button', { name: 'Касса' }));
     expect(await screen.findByText('Касса: Исани, Отрачала')).toBeInTheDocument();
   });
@@ -449,6 +450,22 @@ describe('первый вход: выбор роли и переход в гос
     expect(fullLogins()).toHaveLength(1);
   });
 
+  it('MyFCApp: без приглашения доступна демонстрация, повтор показывает реальную ошибку', async () => {
+    fake.user = null;
+    window.history.replaceState(null, '', '/?app=clubs');
+    try {
+      vi.stubGlobal('Telegram', { WebApp: { initData: 'signed-init-data', initDataUnsafe: {}, ready: () => undefined, expand: () => undefined, themeParams: {} } });
+      const answer = (error: string) => new Response(JSON.stringify({ error }), { status: 403 });
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(answer('no_club_invite')).mockResolvedValueOnce(answer('other_club')));
+      render(<App />);
+      expect(await screen.findByText(/Посмотреть демоверсию/)).toBeInTheDocument();
+      fireEvent.click(screen.getByText('Повторить вход'));
+      expect(await screen.findByText('Аккаунт уже в другом клубе')).toBeInTheDocument();
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
   it.each([
     ['no_club_invite', 'Откройте приглашение клуба'],
     ['other_club', 'Аккаунт уже в другом клубе'],
@@ -479,6 +496,39 @@ describe('первый вход: выбор роли и переход в гос
     };
     const send = () => fireEvent.click(screen.getByRole('button', { name: 'Создать клуб' }));
 
+    it('повтор сохранения цвета не создает клуб заново', async () => {
+      fake.user = null;
+      const mock = answers([403, { error: 'create_club' }], [200, { token_hash: 't', created_club_id: 'new' }]);
+      fake.rpc.club_setting_write = () => ({ error: { message: 'offline' } });
+      render(<App />);
+      await fill();
+      expect(screen.getByRole('radio', { name: /MyFCApp/ })).toBeChecked();
+      fireEvent.click(screen.getByRole('radio', { name: 'Красный' }));
+      fake.user = { id: 'u' };
+      send();
+      const retry = await screen.findByText('Сохранить цвет еще раз');
+      fake.rpc.club_setting_write = () => null;
+      fireEvent.click(retry);
+      await waitFor(() => expect(fake.rpcCalls('club_setting_write')).toHaveLength(2));
+      expect(fake.rpcCalls('club_setting_write')[1]).toMatchObject({ expected_club: 'new', setting_value: '#c8102e' });
+      expect(mock.mock.calls.filter(([, init]) => String(init?.body).includes('"create_club"'))).toHaveLength(1);
+    });
+
+    it('потерянный ответ и обычный вход не меняют цвет клуба', async () => {
+      fake.user = null;
+      answers([403, { error: 'create_club' }], [500, {}], [200, { token_hash: 't' }]);
+      render(<App />);
+      await fill();
+      send();
+      await screen.findByRole('alert');
+      fake.user = { id: 'u' };
+      send();
+      expect(await screen.findByText(/Подтвердить цвет не удалось/)).toBeInTheDocument();
+      expect(screen.queryByText('Сохранить цвет еще раз')).toBeNull();
+      fireEvent.click(screen.getByText('Продолжить'));
+      expect(fake.rpcCalls('club_setting_write')).toHaveLength(0);
+    });
+
     it('К1, К2: форма, проверка полей, создание и вход', async () => {
       fake.user = null;
       const mock = answers([403, { error: 'create_club' }], [200, { token_hash: 't' }]);
@@ -508,6 +558,50 @@ describe('первый вход: выбор роли и переход в гос
       expect(screen.getByLabelText('Название клуба')).toHaveValue(' Клуб Мечта ');
       send();
       expect(await screen.findByRole('heading', { name: 'Ссылка больше не действует' })).toBeInTheDocument();
+    });
+
+    // 0457, раздел Г: гость Kickstart с сохраненной сессией
+    const byLink = () => vi.stubGlobal('Telegram', { WebApp: { initData: 'signed', initDataUnsafe: { start_param: `new_${'a'.repeat(32)}` }, ready: () => undefined, expand: () => undefined, themeParams: {} } });
+
+    it('Г1, Г7: гость Kickstart с живой сессией видит форму, подтверждает переход и только потом создает клуб', async () => {
+      const mock = answers([403, { error: 'create_club', move: true }], [200, { token_hash: 't' }]);
+      byLink();
+      render(<App />);
+      expect(await screen.findByText('Сейчас вы гость Kickstart. После создания клуба вы перейдете в него.')).toBeInTheDocument();
+      await fill();
+      send();
+      fireEvent.click(within(await screen.findByRole('dialog', { name: 'Вы перейдете из Kickstart в свой клуб?' })).getByRole('button', { name: 'Отмена' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(mock).toHaveBeenCalledTimes(1);
+      expect(screen.getByLabelText('Название клуба')).toHaveValue(' Клуб Мечта ');
+      send();
+      fireEvent.click(await screen.findByRole('button', { name: 'Перейти и создать клуб' }));
+      await waitFor(() => expect(screen.queryByRole('heading', { name: 'Создайте свой клуб' })).toBeNull());
+      expect(JSON.parse(String(mock.mock.calls[1][1]?.body))).toEqual({ initData: 'signed', create_club: { title: 'Клуб Мечта', short_title: null, currency: 'RUB', time_zone: 'Europe/Moscow', move: true } });
+    });
+
+    it('Г3: тренер Kickstart с живой сессией по ссылке видит отказ', async () => {
+      answers([403, { error: 'other_club' }]);
+      byLink();
+      render(<App />);
+      expect(await screen.findByRole('heading', { name: 'Аккаунт уже в другом клубе' })).toBeInTheDocument();
+    });
+
+    it('Г7: сервер недоступен — открывается прежняя сессия', async () => {
+      const mock = answers([500, { error: 'internal' }]);
+      byLink();
+      fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'parent' }];
+      render(<App />);
+      expect(await screen.findByRole('heading', { name: 'Подключите профиль ребенка' })).toBeInTheDocument();
+      expect(JSON.parse(String(mock.mock.calls[0][1]?.body))).toEqual({ initData: 'signed' });
+    });
+
+    it('Г7: без ссылки new_ живая сессия открывается без нового входа', async () => {
+      const mock = answers([403, { error: 'create_club', move: true }]);
+      fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'parent' }];
+      render(<App />);
+      expect(await screen.findByRole('heading', { name: 'Подключите профиль ребенка' })).toBeInTheDocument();
+      expect(mock.mock.calls.map(c => JSON.parse(String(c[1]?.body)))).not.toContainEqual({ initData: 'signed' });
     });
   });
 

@@ -11,19 +11,23 @@ const day = '2026-03-04';
 const report = (items: unknown[], club = 'club-a') => ({ club_id: club, time_zone: 'Asia/Tbilisi', week_start: '2026-03-02', week_end: '2026-03-08', day, assigned: true, items });
 const renderScoped = (props: React.ComponentProps<typeof CoachToday>) => render(<CoachToday {...props} actorId={fake.user?.id} actorSignal={new AbortController().signal} />);
 const first = { id: 'm1', team: 'U10', opponent: 'Первый', day, time: '18:00', venue: null };
-const second = { id: 'm2', team: 'U10', opponent: 'Второй', day: '2026-03-08', time: '11:00', venue: 'Парк' };
+const second = { id: 'm2', team: 'U10', opponent: 'Второй', day, time: '19:00', venue: 'Парк' };
 const foreign = { team: 'U12', opponent: 'Чужая группа', day, time: '18:00', venue: null };
 const changed = { error: { code: 'KS432', message: 'club changed' } };
 
-it('К10–К12: показывает все матчи недели; у чужой группы нет перехода', async () => {
-  fake.rpc.coach_today_club = ({ p_block }) => report(p_block === 'matches' ? [first, second] : p_block === 'club-matches' ? [first, foreign, second] : []);
+it('К23, К12: только матчи сегодняшнего дня, время в заголовке; у чужой группы нет перехода', async () => {
+  const later = { id: 'm3', team: 'U10', opponent: 'Воскресный', day: '2026-03-08', time: '11:00', venue: null };
+  fake.rpc.coach_today_club = ({ p_block }) => report(p_block === 'matches' ? [first, second, later] : p_block === 'club-matches' ? [first, foreign, second, later] : []);
   renderScoped({ groups, clubId: 'club-a' });
   await screen.findByRole('button', { name: /Первый/ });
   expect(screen.getByRole('button', { name: /Второй/ })).toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: 'Ближайшие матчи недели' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Матчи сегодня' })).toBeInTheDocument();
+  expect(screen.getByText('18:00 · U10 — Первый')).toBeInTheDocument();
+  expect(screen.queryByText(/Воскресный/)).toBeNull();
   expect(screen.queryByText(/Чужая группа/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Весь клуб' }));
   expect((await screen.findByText(/Чужая группа/)).closest('button')).toBeNull();
+  expect(screen.queryByText(/Воскресный/)).toBeNull();
   const text = document.body.textContent!;
   expect(text.indexOf('Первый')).toBeLessThan(text.indexOf('Чужая группа'));
   expect(text.indexOf('Чужая группа')).toBeLessThan(text.indexOf('Второй'));
@@ -46,15 +50,15 @@ it('К13: второй матч открывается, «Назад» возв�
   expect(screen.getByRole('button', { name: 'Весь клуб' })).toHaveAttribute('aria-pressed', 'true');
 });
 
-it('К14: пустая неделя и ошибка выглядят по-разному', async () => {
+it('К24: день без матчей и ошибка выглядят по-разному', async () => {
   let fail = true;
   fake.rpc.coach_today_club = ({ p_block }) => p_block === 'matches' && fail ? { error: { message: 'offline' } } : report([]);
   renderScoped({ groups, clubId: 'club-a' });
   await screen.findByRole('alert');
-  expect(screen.queryByText('До конца недели матчей нет')).toBeNull();
+  expect(screen.queryByText('Предстоящих матчей сегодня нет')).toBeNull();
   fail = false;
   fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
-  await screen.findByText('До конца недели матчей нет');
+  await screen.findByText('Предстоящих матчей сегодня нет');
 });
 
 it('К9: actual scoped screen requires 0432 and never falls back to an unattested legacy report', async () => {
@@ -72,7 +76,7 @@ it('К7: открытый журнал сверяет клуб при откры
   let moved = false;
   fake.rpc.coach_today_club = () => moved ? changed : report([]);
   renderScoped({ groups, clubId: 'club-a', onClubChanged });
-  await screen.findByText('До конца недели матчей нет');
+  await screen.findByText('Предстоящих матчей сегодня нет');
   fireEvent.click(screen.getByRole('button', { name: 'Все отметки' }));
   await waitFor(() => expect(fake.rpcCalls('coach_today_club')).toContainEqual({ p_club: 'club-a', p_block: 'context' }));
   expect(onClubChanged).not.toHaveBeenCalled();
@@ -85,7 +89,7 @@ it('К7: сбой сети при сверке не считается смен�
   const onClubChanged = vi.fn();
   fake.rpc.coach_today_club = ({ p_block }) => p_block === 'context' ? { error: { message: 'offline' } } : report([]);
   renderScoped({ groups, clubId: 'club-a', onClubChanged });
-  await screen.findByText('До конца недели матчей нет');
+  await screen.findByText('Предстоящих матчей сегодня нет');
   fireEvent.click(screen.getByRole('button', { name: 'Все отметки' }));
   await waitFor(() => expect(fake.rpcCalls('coach_today_club')).toContainEqual({ p_club: 'club-a', p_block: 'context' }));
   await act(async () => {});
@@ -139,7 +143,7 @@ it('does not mount journal controls while the current club confirmation is pendi
   let release!: (v: unknown) => void;
   fake.rpc.coach_today_club = ({ p_block }) => p_block === 'context' ? new Promise(r => { release = r; }) : report([]);
   renderScoped({ groups, clubId: 'club-a' });
-  await screen.findByText('До конца недели матчей нет');
+  await screen.findByText('Предстоящих матчей сегодня нет');
   fireEvent.click(screen.getByRole('button', { name: 'Все отметки' }));
   await waitFor(() => expect(release).toBeDefined());
   expect(screen.queryByLabelText('Дата')).toBeNull();
@@ -173,7 +177,7 @@ it('К7: повторная сверка идет тихо: открытый ж�
   let answer: () => unknown = () => report([]);
   fake.rpc.coach_today_club = () => answer();
   renderScoped({ groups, clubId: 'club-a' });
-  await screen.findByText('До конца недели матчей нет');
+  await screen.findByText('Предстоящих матчей сегодня нет');
   fireEvent.click(screen.getByRole('button', { name: 'Все отметки' }));
   expect(await screen.findByLabelText('Дата')).toBeVisible();
   let release!: (v: unknown) => void;

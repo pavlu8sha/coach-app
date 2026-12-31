@@ -11,9 +11,10 @@ import { createPlayerCardMemoScope, usePlayerMemoViewActive, type PlayerCardMemo
 import { useNav, useNavState } from '../nav';
 import { EmptyState, ListRow, Pill, SearchInput, type Tone } from '../ui/components';
 import { FilterSheet } from '../ui/FilterSheet';
+import StaffPlayerAvatar, { createStaffPhotoQueue } from '../ui/StaffPlayerAvatar';
 import { BackNav } from '../ui/nav';
 import { Failure, Loading } from './Message';
-import { paidInFull, tariffFor } from './MonthPayments';
+import { paidInFull, tariffFor, type MonthlyPrice as Price } from '../lib/monthlyFinance';
 import PlayerCard, { type CardPlayer } from './PlayerCard';
 import PlayerEdit, { type PlayerForm } from './PlayerEdit';
 import GuardianCoverage, { CoverageLoading } from './GuardianCoverage';
@@ -23,7 +24,6 @@ import { tr } from '../i18n';
 interface ProfileRow { first_name: string | null; last_name: string | null; primary_position: string | null; jersey_number: number | null; jersey_team: string | null; jersey_season_start: string | null }
 interface Row extends Partial<PayMode> { id: string; club_id?: string | null; full_name: string; group_id: string | null; birth_date: string | null; status: PlayerStatus; external_id: string | null; joined_on?: string | null; player_profiles: ProfileRow | ProfileRow[] | null }
 interface GroupRow { id: string; name: string; club_id: string; has_subscription?: boolean | null }
-interface Price { group_id: string | null; amount: number; valid_from: string; valid_to: string | null }
 interface Sub { player_id: string; discount: boolean; written_off: boolean }
 type StatusFilter = 'active' | 'paused' | 'inactive' | 'trial' | 'all';
 // «Пробный» (#707, решение Павла 17.12.2026): открытая заявка на пробную (trials), как «В работе» в «Заявках»; это не статус игрока.
@@ -110,6 +110,7 @@ export function VerifiedPlayers({ coverageBack }: { coverageBack?: () => void } 
 
 export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope } = {}) {
   const scopeActive = usePlayerMemoViewActive(memoScope);
+  const [photoQueue] = useState(createStaffPhotoQueue);
   const [players, setPlayers] = useState<Row[] | null>(null);
   const [hasJoinedColumn, setHasJoinedColumn] = useState(false); // 0251 применена: колонка players.joined_on читается
   const { sortGroups, groupByGroupName } = useGroupOrder();
@@ -335,6 +336,7 @@ export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope
                 <ListRow
                   key={p.id}
                   avatar={p.full_name}
+                  avatarContent={memoScope ? <StaffPlayerAvatar key={p.id} playerId={p.id} name={p.full_name} queue={photoQueue} isActive={scopeActive} /> : undefined}
                   title={p.full_name}
                   sub={[[p.external_id, p.birth_date ? tr('р. {x}', { x: fmtDate(p.birth_date) }) : null].filter(Boolean).join(' · ')].filter(Boolean)}
                   end={p.status !== 'active' ? <Pill tone={statusTone(p.status)}>{statusLabel(p.status)}</Pill> : <Pill tone={s.tone} dot>{s.label}</Pill>}

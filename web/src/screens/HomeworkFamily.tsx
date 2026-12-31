@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { clubDay } from '../lib/clubTime';
 import { fmtDate, groupInOrder, plural } from '../lib/coach';
 import {
-  CONSENT_VERSION, REMOTE_CONSENT_VERSION, SKILLS, checkVideoFile, cleanupVideos, homeworkError, hwRpc, loadHomeworkState, sendVideo, skillLabel,
+  CONSENT_VERSION, REMOTE_CONSENT_VERSION, SKILLS, checkVideoFile, cleanupVideos, dayOf, homeworkError, hwRpc, loadHomeworkState, sendVideo, skillLabel,
   type FamilyTask, type FamilyView, type HomeworkState, type Submission, type SubmissionStatus, type UploadProgress,
 } from '../lib/homework';
 import { remoteCanSend, videosLeft, type RemoteView } from '../lib/remoteCoach';
@@ -24,8 +23,6 @@ const STATUS: Record<SubmissionStatus, { label: string; tone: Tone }> = {
   retry: { label: tr('Повторить'), tone: 'danger' },
 };
 const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
-/** День по часам клуба из времени сервера. */
-export const dayOf = (ts: string) => fmtDate(clubDay(ts));
 
 /** Показывать ли семье вход: раздел включен клубом (Э1) или выключен, но есть что отозвать (Д6). С 0413 вход свой у каждого ребенка (П6). */
 export function useHomeworkForFamily(): (playerId: string) => boolean {

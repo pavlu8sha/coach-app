@@ -121,6 +121,63 @@ it('explicit re-entry in Telegram uses the existing close-for-fresh-opening acti
   expect(fake.rpcCalls('auth.verifyOtp')).toHaveLength(0);
 });
 
+// #1286, решение Павла 18.12.2026: в открытом приложении скрытого входа нет, при новом открытии из Telegram вход автоматический
+const telegram = () => {
+  const close = vi.fn();
+  vi.stubGlobal('Telegram', { WebApp: { initData: 'synthetic-launch', initDataUnsafe: {}, ready: () => undefined, expand: () => undefined, themeParams: {}, close } });
+  const f = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({ token_hash: 'th' }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+  vi.stubGlobal('fetch', f);
+  const logins = () => f.mock.calls.filter(([url, init]) => String(url).includes('tg-auth') && !String(init?.body).includes('username_only')).length;
+  return { close, logins };
+};
+// как настоящий клиент: локальный выход рассылает SIGNED_OUT
+const localSignOut = () => vi.spyOn(supabase.auth, 'signOut').mockImplementation(async () => { await auth.change('SIGNED_OUT', null); return { error: null } as never; });
+
+it('сессия пропала в открытом приложении: первый же экран показывает «Войти снова», скрытого входа нет', async () => {
+  fake.user = { id: b };
+  const { close, logins } = telegram();
+  localSignOut();
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  render(<App />);
+  await expectParent();
+  fake.user = null; // хранилище WebView потеряло сессию, события не было
+  fireEvent.click(within(nav()).getByRole('button', { name: 'Оплата' }));
+  expect(await screen.findByRole('button', { name: 'Войти снова' })).toBeInTheDocument();
+  expect(screen.queryByRole('navigation', { name: 'Разделы' })).toBeNull();
+  expect(close).not.toHaveBeenCalled();
+  expect(logins()).toBe(0);
+});
+
+it('открытие из Telegram с отозванной на сервере сессией: один автоматический вход, а не «Войти снова»', async () => {
+  fake.user = { id: b };
+  const { logins } = telegram();
+  const getUser = vi.spyOn(supabase.auth, 'getUser');
+  getUser.mockImplementationOnce(async () => { // как auth-js: 403 session_not_found удаляет сессию и рассылает SIGNED_OUT
+    await auth.change('SIGNED_OUT', null);
+    return { data: { user: null }, error: { name: 'AuthSessionMissingError', message: 'Auth session missing!' } } as never;
+  });
+  vi.spyOn(supabase.auth, 'verifyOtp').mockImplementation(async () => { await auth.change('SIGNED_IN', b); return { data: {}, error: null } as never; });
+  render(<App />);
+  await expectParent();
+  expect(logins()).toBe(1);
+  await auth.change('SIGNED_OUT', null); // дальше приложение уже открыто: только явный вход
+  expect(await screen.findByRole('button', { name: 'Войти снова' })).toBeInTheDocument();
+  expect(logins()).toBe(1);
+});
+
+it('автоматический вход при открытии не зацикливается: второй отзыв подряд показывает «Войти снова»', async () => {
+  fake.user = { id: b };
+  const { logins } = telegram();
+  vi.spyOn(supabase.auth, 'getUser').mockImplementation(async () => {
+    await auth.change('SIGNED_OUT', null);
+    return { data: { user: null }, error: { name: 'AuthSessionMissingError', message: 'Auth session missing!' } } as never;
+  });
+  vi.spyOn(supabase.auth, 'verifyOtp').mockImplementation(async () => { await auth.change('SIGNED_IN', b); return { data: {}, error: null } as never; });
+  render(<App />);
+  expect(await screen.findByRole('button', { name: 'Войти снова' })).toBeInTheDocument();
+  expect(logins()).toBe(1);
+});
+
 it('discards a pending monthly payment report when the admin changes account', async () => {
   fake.db.users[0].is_admin = true;
   fake.db.players = [{ id: 'old-player', full_name: 'Synthetic old payer', group_id: 'a-group', status: 'active' }];
