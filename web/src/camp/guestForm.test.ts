@@ -255,6 +255,9 @@ describe('отправка и подтверждение (Э4–Э6)', () => {
   it('сверка ссылки: регистр имени бота не важен, остальное точно', () => {
     expect(confirmLink(`https://t.me/Club_B_bot?start=cg_${T1}`, 'club_b_bot', T1)).toBe(`https://t.me/Club_B_bot?start=cg_${T1}`);
     for (const x of ['javascript:alert(1)', `http://t.me/club_b_bot?start=cg_${T1}`, `https://t.me/club_b_bot?start=cg_${T2}`, `https://t.me/club_b_bot2?start=cg_${T1}`, 'https://t.me/club_b_bot?start=cg_', null]) expect(confirmLink(x, 'club_b_bot', T1)).toBeNull();
+    const code = 'abcdef11-1111-4111-8111-111111111111';
+    expect(confirmLink(`https://t.me/CLUB_B_BOT?start=cg_${code}`, 'club_b_bot', code)).toBe(`https://t.me/CLUB_B_BOT?start=cg_${code}`);
+    for (const x of [`https://t.me/club_b_bot?start=CG_${code}`, `https://t.me/club_b_bot?START=cg_${code}`, `https://t.me/club_b_bot?start=cg_${code.toUpperCase()}`, `HTTPS://T.ME/club_b_bot?start=cg_${code}`]) expect(confirmLink(x, 'club_b_bot', code)).toBeNull();
     expect(confirmLink('https://t.me/club_b_bot?start=cg_', 'club_b_bot', '')).toBeNull();
   });
   it('срок вышел: ссылка пропадает, форма возвращается с данными и новым кодом', async () => {

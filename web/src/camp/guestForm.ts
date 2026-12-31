@@ -17,10 +17,10 @@ export function isGuestForm(v: unknown): v is GuestFormData {
     && f.tariffs.every(t => t && typeof t.id === 'string' && typeof t.name === 'string'));
 }
 
-/** Ссылка подтверждения только в официальный бот этого сбора и только с кодом этой заявки (#1654). Регистр в имени бота Telegram не различает. */
+/** Ссылка подтверждения только в официальный бот этого сбора и только с кодом этой заявки (#1654). Регистр Telegram не различает только в имени бота. */
 export function confirmLink(v: unknown, bot: string, code: string): string | null {
-  if (typeof v !== 'string' || !bot || !code) return null;
-  return v.toLowerCase() === `https://t.me/${bot}?start=cg_${code}`.toLowerCase() ? v : null;
+  const m = typeof v === 'string' ? /^https:\/\/t\.me\/([A-Za-z0-9_]{3,64})\?start=cg_([0-9a-f-]{36})$/.exec(v) : null;
+  return m && m[1].toLowerCase() === bot.toLowerCase() && m[2] === code ? m[0] : null;
 }
 
 // Проверки те же, что на сервере (camp_guest_name_ok и camp_guest_submit): сервер решает, экран подсказывает
