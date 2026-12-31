@@ -5192,7 +5192,7 @@ export const EN: Record<string, string> = {
   'Пробный запуск. Ваши группы раздел пока не видят.': 'Trial run. Your groups cannot see the section yet.',
   'Раздел увидят только группы: {names}.': 'Only these groups will see the section: {names}.',
   'Раздел увидит весь клуб.': 'The whole club will see the section.',
-  'Другой администратор только что изменил показ раздела. Ничего не сохранено: проверьте выбор и подтвердите еще раз.': 'Another administrator has just changed who sees the section. Nothing was saved: check the selection and confirm again.',
+  'Настройки клуба только что изменились. Ничего не сохранено: проверьте выбор и подтвердите еще раз.': 'The club settings have just changed. Nothing was saved: check the selection and confirm again.',
   'Кому показывать': 'Who can see it',
   'Изменить, кому показан раздел?': 'Change who can see the section?',
   'Сохранить выбор': 'Save selection',

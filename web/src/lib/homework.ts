@@ -87,7 +87,7 @@ const known = (m: string): string | null => {
     ['task not published', tr('Сначала опубликуйте задание.')],
     ['due in the past', tr('Срок уже прошел. Выберите другую дату.')],
     ['choose groups', tr('Выберите хотя бы одну группу.')],
-    ['audience changed', tr('Другой администратор только что изменил показ раздела. Ничего не сохранено: проверьте выбор и подтвердите еще раз.')],
+    ['audience changed', tr('Настройки клуба только что изменились. Ничего не сохранено: проверьте выбор и подтвердите еще раз.')],
     ['nobody to assign', tr('Выберите группу или игрока.')],
     ['forbidden', tr('Нет доступа.')],
     ['unauthorized', tr('Вход устарел. Закройте приложение и откройте его снова.')],
@@ -97,7 +97,7 @@ const known = (m: string): string | null => {
 };
 export const homeworkError = (e: unknown): string => userError(e, known);
 
-/** Показ раздела изменил другой администратор: нужно новое подтверждение. */
+/** Настройки изменились после открытия экрана: нужно новое подтверждение. */
 export const audienceChanged = (e: unknown): boolean => {
   const err = e as { message: string };
   return /audience changed/.test(err.message);

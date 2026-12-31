@@ -52,7 +52,7 @@ select throws_ok($$select homework_show(array[pg_temp.id('91')], null)$$, '22023
 select throws_ok($$select homework_show(array[pg_temp.id('91')], 'on|all|0')$$, '22023', 'audience changed', 'П3: устаревшее состояние: отказ');
 select is(homework_state() ->> 'audience', 'off|all|0', 'П3: отказ ничего не записал');
 select lives_ok($$select homework_show(array[pg_temp.id('91'), pg_temp.id('91')], 'off|all|0')$$, '[public.homework_show(uuid[],text)] direct');
-select matches(homework_state() ->> 'audience', '^on\|' || pg_temp.id('91') || '\|\d{20}$', 'П3: включён и показан одной группе, группа записана один раз');
+select matches(homework_state() ->> 'audience', '^on\|' || pg_temp.id('91') || '\|\d+$', 'П3: включён и показан одной группе, группа записана один раз');
 -- второй администратор со старым экраном «выключено, весь клуб»
 select throws_ok($$select homework_show(null, 'off|all|0')$$, '22023', 'audience changed', 'П3: старый экран не открывает раздел всему клубу');
 select homework_set_enabled(false);
@@ -64,6 +64,15 @@ select pg_temp.show(null); insert into seen select 'all', homework_state() ->> '
 select pg_temp.show(array[pg_temp.id('91')]); select pg_temp.show(null);
 select throws_ok($$select homework_show(array[pg_temp.id('92')], (select v from seen where k = 'all'))$$, '22023', 'audience changed', 'П3: группу выбрали и вернули весь клуб: старое подтверждение отклонено');
 select pg_temp.show(array[pg_temp.id('91')]); select homework_set_enabled(false);
+-- часы сервера перевели назад: время прежней записи осталось самым поздним, но старое подтверждение всё равно отклонено
+reset role;
+set local session_replication_role = replica;
+update club_settings set changed_at = now() + interval '1 day' where club_id = pg_temp.id('c1') and key = 'homework.groups';
+set local session_replication_role = origin;
+select pg_temp.act('a1'); insert into seen select 'clock', homework_state() ->> 'audience';
+select pg_temp.show(array[pg_temp.id('91')]); select homework_set_enabled(false);
+select throws_ok($$select homework_show(array[pg_temp.id('91')], (select v from seen where k = 'clock'))$$, '22023', 'audience changed', 'П3: перевод часов не оживляет старое подтверждение');
+select is(homework_state() ->> 'enabled', 'false', 'П3: раздел остался выключен');
 select pg_temp.act('b1');
 select is(homework_state() ->> 'audience', null, 'П3: тренеру состояние для включения не отдаётся');
 select pg_temp.act('d1');
