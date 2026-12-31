@@ -5,6 +5,7 @@
     "screens/ParentCamps.tsx",
     "screens/ParentEquipmentCatalog.tsx",
     "screens/ParentOrderForm.tsx",
+    "screens/RemoteCoach.tsx",
     "screens/RoleSelect.tsx",
     "screens/TrialForm.tsx",
     "screens/TrialJourney.tsx",
@@ -300,7 +301,8 @@
     "screens/Message.tsx"
   ],
   "screens/HomeworkStaff.tsx": [
-    "screens/Message.tsx"
+    "screens/Message.tsx",
+    "screens/RemoteAdmin.tsx"
   ],
   "screens/IndRegulars.tsx": [
     "screens/Message.tsx"
@@ -547,6 +549,12 @@
   "screens/QuarterNotes.tsx": [
     "screens/Message.tsx"
   ],
+  "screens/RemoteCoach.tsx": [
+    "screens/HomeworkFamily.tsx",
+    "screens/Message.tsx",
+    "screens/PaymentInfo.tsx",
+    "screens/Privacy.tsx"
+  ],
   "screens/Schedule.tsx": [
     "screens/DayChange.tsx",
     "screens/Message.tsx",
@@ -594,15 +602,6 @@
     "screens/Privacy.tsx",
     "screens/TrialForm.tsx"
   ],
-  "screens/useEquipmentExport.ts": [
-    "screens/equipmentOrder.ts"
-  ],
-  "screens/useEquipmentPayments.tsx": [
-    "screens/equipmentOrder.ts"
-  ],
-  "screens/useOrderCatalog.ts": [
-    "screens/useEquipmentProductPhotos.ts"
-  ],
   "screens/cash/CashDayList.tsx": [
     "screens/Message.tsx"
   ],
@@ -623,5 +622,14 @@
   ],
   "screens/cash/useCashPayment.ts": [
     "screens/cash/cashError.ts"
+  ],
+  "screens/useEquipmentExport.ts": [
+    "screens/equipmentOrder.ts"
+  ],
+  "screens/useEquipmentPayments.tsx": [
+    "screens/equipmentOrder.ts"
+  ],
+  "screens/useOrderCatalog.ts": [
+    "screens/useEquipmentProductPhotos.ts"
   ]
 }

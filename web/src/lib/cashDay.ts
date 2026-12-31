@@ -63,7 +63,7 @@ export type PaymentSource = 'payments' | 'camp_payments' | 'match_payments' | 't
 const SOURCE: Record<string, PaymentSource> = {
   'Абонемент': 'payments', 'Сбор': 'camp_payments', 'Взнос матча': 'match_payments', 'Взнос события': 'tournament_payments',
   'Экипировка': 'service_payments', 'Индивидуальное': 'service_payments', 'Доп. посещение': 'service_payments',
-  'Оплата за визит': 'service_payments', 'Мероприятие': 'service_payments', 'Доп. занятие': 'service_payments',
+  'Оплата за визит': 'service_payments', 'Мероприятие': 'service_payments', 'Доп. занятие': 'service_payments', 'Дистанционный тренер': 'service_payments',
 };
 
 type Totals = { total: number; cash: number; transfer: number };

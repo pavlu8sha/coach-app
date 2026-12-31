@@ -62,3 +62,12 @@ test('путь файла и ответы на отказ базы', () => {
   assert.equal(failure({ code: 'PGRST202', message: 'Could not find the function' }).error, 'not_installed');
   assert.deepEqual(failure({ code: 'XX000', message: 'секрет базы' }), { status: 500, error: 'internal' });
 });
+
+test('0430: дистанционный ученик и его оплата подписаны на обоих языках', () => {
+  const data = { ...empty(), players: [['Внешний', 'Ваня', null, null, null, null, null, null, 'remote', null]], payments: [['2026-12-24', '2026-12-01', 'Внешний Ваня', 'remote', null, 90, null, null]] };
+  for (const [lang, status, pay] of [['ru', 'Дистанционный ученик', 'Дистанционный тренер'], ['en', 'Online student', 'Online coach']]) {
+    const p = workbookParts(data, { lang });
+    assert.ok(rowsOf(sheet(p, 'players'))[1].includes(`>${status}<`));
+    assert.ok(rowsOf(sheet(p, 'payments'))[1].includes(`>${pay}<`));
+  }
+});
