@@ -346,6 +346,18 @@ describe('входы в раздел', () => {
     expect(fake.rpcCalls('homework_player').every(a => a.p === 'p1')).toBe(true);
     expect(fake.rpcCalls('homework_consent_set')).toEqual([]);
   });
+  it('пробный запуск: кнопка только у ребенка из выбранной группы (П6)', async () => {
+    fake.db.player_guardians = [{ user_id: 'u', players: { id: 'p1', full_name: 'Иван', groups: { name: 'U9' } } }, { user_id: 'u', players: { id: 'p2', full_name: 'Олег', groups: { name: 'U11' } } }];
+    fake.rpc.homework_state = () => ({ enabled: true, keep: true, players: ['p1'], staff: false, admin: false, pending: null });
+    const a = render(<Home />);
+    expect(await screen.findByLabelText('Домашние задания: Иван')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Профиль игрока: Олег')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Домашние задания: Олег')).toBeNull();
+    a.unmount();
+    render(<ChildHome player={{ ...kid, id: 'p2' }} />);
+    await waitFor(() => expect(fake.rpcCalls('homework_state')).toHaveLength(2));
+    expect(screen.queryByText('Домашние задания')).toBeNull();
+  });
   it('включен: родитель открывает задания именно этого ребенка', async () => {
     fake.rpc.homework_state = () => ({ enabled: true, staff: false, admin: false, pending: null });
     fake.rpc.homework_player = () => family();
@@ -359,9 +371,9 @@ describe('входы в раздел', () => {
 describe('тренер и администратор', () => {
   const item = (o: Partial<QueueItem> = {}): QueueItem => ({ id: 's1', player_id: 'p1', full_name: 'Иванов Иван', group_name: 'U9', title: 'Восьмерка', skill: 'dribbling', level: 1, criteria: 'Обе ноги', points: 2, submitted_at: '2026-12-20T10:00:00Z', attempt: 2, ...o });
   const lt = (o: Partial<LibraryTask> = {}): LibraryTask => ({ id: 't1', skill: 'dribbling', level: 1, title: 'Восьмерка', description: null, criteria: null, video_url: null, difficulty: 1, points: 2, status: 'published', can_edit: true, accepted: 0, assignments: [], ...o });
-  const setup = (o: { admin?: boolean; enabled?: boolean; items?: QueueItem[]; library?: LibraryTask[] } = {}) => {
-    const s = { admin: false, enabled: true, items: [item()], library: [lt()], ...o };
-    fake.rpc.homework_state = () => ({ enabled: s.enabled, staff: true, admin: s.admin, pending: s.items.length });
+  const setup = (o: { admin?: boolean; enabled?: boolean; items?: QueueItem[]; library?: LibraryTask[]; chosen?: string[] | null } = {}) => {
+    const s = { admin: false, enabled: true, items: [item()], library: [lt()], chosen: undefined as string[] | null | undefined, ...o };
+    fake.rpc.homework_state = () => ({ enabled: s.enabled, staff: true, admin: s.admin, pending: s.items.length, ...(s.chosen === undefined ? {} : { groups: s.chosen, audience: `${s.enabled ? 'on' : 'off'}|${s.chosen?.join() ?? 'all'}` }) });
     fake.rpc.homework_queue = () => ({ total: s.items.length, items: s.items });
     fake.rpc.homework_library = () => s.library;
     open(nav => <HomeworkStaff groups={[{ id: 'g2', name: 'U10' }, { id: 'g1', name: 'U9' }]} onBack={() => nav.back()} />);
@@ -446,6 +458,73 @@ describe('тренер и администратор', () => {
     fireEvent.click(await screen.findByRole('switch', { name: 'Показывать семьям' }));
     fireEvent.click(await screen.findByText('Показать'));
     await waitFor(() => expect(fake.rpcCalls('homework_set_enabled')).toEqual([{ p_on: true }]));
+  });
+  const chip = (name: string) => screen.findByRole('button', { name });
+  it('пробная группа: выбор и включение одним запросом с увиденным состоянием (П3)', async () => {
+    const s = setup({ admin: true, enabled: false, chosen: null });
+    fake.rpc.homework_show = (a: { p_groups: string[] }) => { s.chosen = a.p_groups; s.enabled = true; return null; };
+    expect(await chip('Весь клуб')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(await chip('U9'));
+    expect(await chip('Весь клуб')).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(screen.getByRole('switch', { name: 'Показывать семьям' }));
+    expect(await screen.findByText(/Раздел увидят только группы: U9\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Показать'));
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Показывать семьям' })).toBeChecked());
+    expect(fake.rpcCalls('homework_show')).toEqual([{ p_groups: ['g1'], p_seen: 'off|all' }]);
+    expect(fake.rpcCalls('homework_set_enabled')).toEqual([]);
+    expect(await chip('U9')).toHaveAttribute('aria-pressed', 'true');
+  });
+  it('сохраненный выбор без правок тоже уходит вместе с включением (П3)', async () => {
+    const s = setup({ admin: true, enabled: false, chosen: ['g1'] });
+    fake.rpc.homework_show = () => { s.enabled = true; return null; };
+    fireEvent.click(await screen.findByRole('switch', { name: 'Показывать семьям' }));
+    fireEvent.click(await screen.findByText('Показать'));
+    await waitFor(() => expect(fake.rpcCalls('homework_show')).toEqual([{ p_groups: ['g1'], p_seen: 'off|g1' }]));
+  });
+  it('другой администратор успел изменить показ: отказ, новое состояние и новое подтверждение (П3)', async () => {
+    const s = setup({ admin: true, enabled: false, chosen: ['g1'] });
+    fake.rpc.homework_show = () => { s.chosen = null; return { error: { message: 'audience changed' } }; };
+    fireEvent.click(await screen.findByRole('switch', { name: 'Показывать семьям' }));
+    fireEvent.click(await screen.findByText('Показать'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Настройки клуба только что изменились');
+    await waitFor(async () => expect(await chip('Весь клуб')).toHaveAttribute('aria-pressed', 'true'));
+    expect(screen.getByRole('switch', { name: 'Показывать семьям' })).not.toBeChecked();
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(fake.rpcCalls('homework_show')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('switch', { name: 'Показывать семьям' }));
+    expect(await screen.findByText(/Раздел увидит весь клуб\./)).toBeInTheDocument(); // подтверждение называет новую аудиторию
+  });
+  it('выключение не зависит от выбора групп (П3)', async () => {
+    const s = setup({ admin: true, chosen: ['g1'] });
+    fake.rpc.homework_set_enabled = () => { s.enabled = false; return null; };
+    fireEvent.click(await screen.findByRole('switch', { name: 'Показывать семьям' }));
+    fireEvent.click(await screen.findByText('Скрыть'));
+    await waitFor(() => expect(fake.rpcCalls('homework_set_enabled')).toEqual([{ p_on: false }]));
+    expect(fake.rpcCalls('homework_show')).toEqual([]);
+  });
+  it('пустой выбор не сохраняется; расширение до всего клуба спрашивает подтверждение (П1)', async () => {
+    setup({ admin: true, chosen: ['g1'] });
+    fake.rpc.homework_show = () => null;
+    fireEvent.click(await chip('U9'));
+    fireEvent.click(await chip('Сохранить выбор'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Выберите хотя бы одну группу');
+    fireEvent.click(await chip('Весь клуб'));
+    fireEvent.click(await chip('Сохранить выбор'));
+    expect(await screen.findByText('Раздел увидит весь клуб.')).toBeInTheDocument();
+    expect(fake.rpcCalls('homework_show')).toEqual([]);
+    fireEvent.click(await chip('Сохранить'));
+    await waitFor(() => expect(fake.rpcCalls('homework_show')).toEqual([{ p_groups: null, p_seen: 'on|g1' }]));
+    expect(fake.rpcCalls('homework_set_enabled')).toEqual([]);
+  });
+  it('до миграции 0413 выбора групп нет', async () => {
+    setup({ admin: true });
+    await screen.findByRole('switch', { name: 'Показывать семьям' });
+    expect(screen.queryByText('Кому показывать')).toBeNull();
+  });
+  it('тренер видит, каким его группам показан раздел', async () => {
+    setup({ chosen: ['g1', 'чужая'] });
+    expect(await screen.findByText('Пробный запуск. Из ваших групп раздел видят: U9.')).toBeInTheDocument();
+    expect(screen.queryByText('Кому показывать')).toBeNull();
   });
   it('тренеру выключателя нет', async () => {
     setup();

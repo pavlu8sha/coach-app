@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fmtDate, groupInOrder, plural, type CoachGroup } from '../lib/coach';
 import { useGroupOrder } from '../lib/groupOrder';
-import { SKILLS, dayOf, homeworkError, hwRpc, reviewIsStale, skillLabel, youtubeId, type HomeworkState, type LibraryTask, type QueueItem } from '../lib/homework';
+import { SKILLS, audienceChanged, dayOf, homeworkError, hwRpc, reviewIsStale, skillLabel, youtubeId, type HomeworkState, type LibraryTask, type QueueItem } from '../lib/homework';
 import { useDirtyGuard, useNav, useNavState, useSubEntry } from '../nav';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
@@ -56,7 +56,7 @@ export default function HomeworkStaff({ groups, onBack }: { groups: CoachGroup[]
   }
   if (taskId) {
     const task = data.library.find(t => t.id === taskId);
-    return <main className="page hw-page">{back}{task ? <Item key={task.id} task={task} groups={groups} reload={load} /> : <EmptyState icon="alert" title={tr('Задание не найдено')} />}</main>;
+    return <main className="page hw-page">{back}{task ? <Item key={task.id} task={task} groups={groups} everyone={data.state.enabled && !data.state.groups} reload={load} /> : <EmptyState icon="alert" title={tr('Задание не найдено')} />}</main>;
   }
   if (reviewId) {
     const item = data.queue.items.find(q => q.id === reviewId);
@@ -73,8 +73,9 @@ export default function HomeworkStaff({ groups, onBack }: { groups: CoachGroup[]
       {back}
       <h1>{tr('Домашние задания')}</h1>
       {error && <p className="error" role="alert">{error}</p>}
-      {data.state.admin && <Enable on={data.state.enabled} reload={load} />}
+      {data.state.admin && <Enable on={data.state.enabled} chosen={data.state.groups} audience={data.state.audience} groups={groups} reload={load} />}
       {!data.state.enabled && <p className="muted">{tr('Семьи раздел пока не видят. Задания можно готовить заранее.')}</p>}
+      {!data.state.admin && data.state.enabled && data.state.groups && <p className="muted">{pilotNote(groups, data.state.groups)}</p>}
       <SectionTabs label={tr('Домашние задания')} value={tab} onChange={setTab}
         items={[{ value: 'queue', label: data.queue.total ? tr('Проверка ({n})', { n: data.queue.total }) : tr('Проверка') }, { value: 'tasks', label: tr('Задания') }]}>
       {tab === 'queue' ? (
@@ -111,25 +112,66 @@ export default function HomeworkStaff({ groups, onBack }: { groups: CoachGroup[]
   );
 }
 
-function Enable({ on, reload }: { on: boolean; reload: () => Promise<void> }) {
+/** Тренеру: какие из его групп видят раздел во время пробного запуска (0413). */
+function pilotNote(mine: CoachGroup[], chosen: string[]): string {
+  const names = mine.filter(g => chosen.includes(g.id)).map(g => g.name);
+  return names.length ? tr('Пробный запуск. Из ваших групп раздел видят: {names}.', { names: names.join(', ') }) : tr('Пробный запуск. Ваши группы раздел пока не видят.');
+}
+
+/** Выключатель раздела и выбор групп (П1–П3). chosen: undefined до миграции 0413 (выбора нет), null: весь клуб.
+ *  audience: сохраненное состояние, которое видит администратор; сервер включает раздел, только если оно не изменилось. */
+function Enable({ on, chosen, audience, groups, reload }: { on: boolean; chosen: string[] | null | undefined; audience: string | null | undefined; groups: CoachGroup[]; reload: () => Promise<void> }) {
+  const { sortGroups } = useGroupOrder(); // порядок из настроек клуба
   const { ask, dialog } = useConfirm();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const set = async (v: boolean) => {
-    if (busy || !(await ask(v
-      ? { title: tr('Показать раздел семьям?'), note: tr('Родители и дети увидят опубликованные задания и смогут отправлять видео.'), confirmLabel: tr('Показать') }
-      : { title: tr('Скрыть раздел от семей?'), note: tr('Семьи перестанут видеть задания. Видео и оценки сохранятся.'), confirmLabel: tr('Скрыть') }))) return;
+  const [picked, setPicked] = useState<string[] | null>(chosen ?? null);
+  // состояние на сервере изменилось: показываем его, а не прежний выбор (до отрисовки, без эффекта)
+  const [seen, setSeen] = useState(audience);
+  if (seen !== audience) { setSeen(audience); setPicked(chosen ?? null); }
+  const names = sortGroups(groups).filter(g => picked?.includes(g.id)).map(g => g.name).join(', ');
+  const dirty = chosen !== undefined && [...(picked ?? ['all'])].sort().join() !== [...(chosen ?? ['all'])].sort().join();
+  const save = async (title: string, note: string, confirmLabel: string, v: boolean) => {
+    if (busy) return;
+    if (v && picked && !names) { setError(tr('Выберите хотя бы одну группу.')); return; }
+    if (!(await ask({ title, note, confirmLabel }))) return;
     setBusy(true);
     setError(null);
     try {
-      await hwRpc('homework_set_enabled', { p_on: v });
+      // включение и список групп одним запросом: показ всегда совпадает с тем, что подтвердил администратор (П3)
+      if (v && chosen !== undefined) await hwRpc('homework_show', { p_groups: picked && groups.filter(g => picked.includes(g.id)).map(g => g.id), p_seen: audience ?? null });
+      else await hwRpc('homework_set_enabled', { p_on: v });
       await reload();
     } catch (e) {
       setError(homeworkError(e));
+      if (audienceChanged(e)) await reload(); // показать новое состояние, подтвердить заново
     }
     setBusy(false);
   };
-  return <><SwitchRow id="hw-enabled" label={tr('Показывать семьям')} checked={on} disabled={busy} onChange={v => void set(v)} />{error && <p className="error" role="alert">{error}</p>}{dialog}</>;
+  const who = picked ? tr('Раздел увидят только группы: {names}.', { names }) : tr('Раздел увидит весь клуб.');
+  const set = (v: boolean) => (v
+    ? save(tr('Показать раздел семьям?'), `${tr('Родители и дети увидят опубликованные задания и смогут отправлять видео.')}${chosen === undefined ? '' : ` ${who}`}`, tr('Показать'), true)
+    : save(tr('Скрыть раздел от семей?'), tr('Семьи перестанут видеть задания. Видео и оценки сохранятся.'), tr('Скрыть'), false));
+  return (
+    <>
+      <SwitchRow id="hw-enabled" label={tr('Показывать семьям')} checked={on} disabled={busy} onChange={v => void set(v)} />
+      {chosen !== undefined && (
+        <>
+          <span className="ks-field-label" id="hw-who-l">{tr('Кому показывать')}</span>
+          <div className="ks-chips" role="group" aria-labelledby="hw-who-l">
+            <button type="button" className="ks-chip" aria-pressed={!picked} disabled={busy} onClick={() => { setError(null); setPicked(null); }}>{tr('Весь клуб')}</button>
+            {sortGroups(groups).map(g => (
+              <button key={g.id} type="button" className="ks-chip" aria-pressed={picked?.includes(g.id) ?? false} disabled={busy}
+                onClick={() => { setError(null); setPicked(p => (p?.includes(g.id) ? p.filter(x => x !== g.id) : [...(p ?? []), g.id])); }}>{g.name}</button>
+            ))}
+          </div>
+          {on && dirty && <button type="button" className="ks-btn" disabled={busy} onClick={() => void save(tr('Изменить, кому показан раздел?'), who, tr('Сохранить'), true)}>{tr('Сохранить выбор')}</button>}
+        </>
+      )}
+      {error && <p className="error" role="alert">{error}</p>}
+      {dialog}
+    </>
+  );
 }
 
 function Undo({ id, text, onUndone }: { id: string; text: string; onUndone: () => Promise<void> }) {
@@ -255,7 +297,7 @@ function Editor({ task, onSaved }: { task?: LibraryTask; onSaved: () => Promise<
   );
 }
 
-function Item({ task, groups, reload }: { task: LibraryTask; groups: CoachGroup[]; reload: () => Promise<void> }) {
+function Item({ task, groups, everyone, reload }: { task: LibraryTask; groups: CoachGroup[]; everyone: boolean; reload: () => Promise<void> }) {
   const nav = useNav();
   const { sortGroups } = useGroupOrder(); // порядок из настроек клуба
   const { ask, dialog } = useConfirm();
@@ -284,7 +326,7 @@ function Item({ task, groups, reload }: { task: LibraryTask; groups: CoachGroup[
   const assign = (g: string[], player: string | null) => act(async () => {
     await hwRpc('homework_assign', { p_task: task.id, p_groups: g, p_player: player, p_due: due || null });
     setPicked([]);
-    return tr('Задание назначено, семьи получат сообщение.');
+    return everyone ? tr('Задание назначено, семьи получат сообщение.') : tr('Задание назначено. Сообщение придет семьям, которым показан раздел.');
   });
   return (
     <>
