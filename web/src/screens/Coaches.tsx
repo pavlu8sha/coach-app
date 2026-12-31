@@ -3,6 +3,7 @@ import CoachWorkspace from './CoachWorkspace';
 import { useGroupOrder } from '../lib/groupOrder';
 import { useEffect, useMemo, useState } from 'react';
 import { errMsg } from '../lib/coach';
+import CoachCardLink from './CoachCardLink';
 import TrainerRegistry from './TrainerRegistry';
 import { dirtyGuard, useNav, useNavState } from '../nav';
 import { supabase } from '../lib/supabase';
@@ -91,6 +92,7 @@ function CoachAccess() {
         <BackNav onBack={() => nav.back()} managed />
         <h1 style={{ overflowWrap: 'anywhere' }}>{label(open)}</h1>
         <p className="muted" style={{ marginBottom: 12 }}>{tr('Здесь меняются права аккаунта. Доступ к отметкам может распространяться на весь клуб. Группы в реестре назначаются отдельно.')}</p>
+        <CoachCardLink key={open.id} userId={open.id} name={open.display_name ?? ''} groups={groups.filter(g => links.has(`${open.id}|${g.id}`)).map(g => g.id)} />
         {groups.map(g => {
           const key = `${open.id}|${g.id}`;
           return (

@@ -28,7 +28,7 @@ insert into rules (id, club_id, code, points, explanation, active_from) values (
 
 insert into coach_groups (user_id, group_id) values ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000e1');
 select is((select text from notifications where user_id = '00000000-0000-0000-0000-0000000000c1' and kind = 'coach_assigned'),
-  E'Вам назначена группа U9.\nОткройте приложение: вкладки «Занятия», «Матчи» и «Группа».', 'тренеру пришло уведомление о назначении группы');
+  E'Вам назначена группа U9.\nОткройте приложение: вкладки «Отметки», «Матчи» и «Группа».', 'тренеру пришло уведомление о назначении группы');
 
 insert into payments (player_id, amount, paid_on) values ('00000000-0000-0000-0000-00000000d001', 120.50, '2026-10-01');
 select is((select count(*)::int from payments where player_id = '00000000-0000-0000-0000-00000000d001'

@@ -3,9 +3,11 @@ import { useEffect, useState } from 'react';
 import { dirtyGuard, useNavState, useNavStore } from '../nav';
 import { supabase } from '../lib/supabase';
 import { canonicalLocation } from '../lib/branches';
-import { tbilisiNow } from '../lib/extraSessionPhase';
+import { eventTitle } from '../lib/trainingTitle';
+import { tbilisiNow, trainingStarted } from '../lib/extraSessionPhase';
 import { locale, tr } from '../i18n';
 import { Loading } from './Message';
+import { FamilyCompetitionShortcut } from '../ui/FamilyCompetitionShortcut';
 import './FamilyUpcoming.css';
 
 interface Entry {
@@ -33,7 +35,7 @@ async function upcoming(player: string, today: string, child = false) {
   const events = sources.flatMap(result => {
     if (result.error || !Array.isArray(result.data)) throw new Error('calendar unavailable');
     return result.data as Entry[];
-  }).filter(e => (e.event_status === 'upcoming' || (child && ['invited', 'confirmed'].includes(e.event_status))) && e.event_date >= today && e.event_date <= end);
+  }).filter(e => (e.event_status === 'upcoming' || (child && ['invited', 'confirmed'].includes(e.event_status))) && e.event_date >= today && e.event_date <= end && !trainingStarted(e));
   // В календаре время матча приходит отдельно в starts_at.
   const ids = [...new Set(events.filter(e => e.event_type === 'match' && !e.event_time && e.event_id.startsWith('match:')).map(e => e.event_id.slice(6)))];
   const times = new Map<string, string>();
@@ -86,10 +88,10 @@ function Agenda({ player, today, child = false, onOpenDay }: { player: string; t
             e.location && canonicalLocation(e.location),
           ].filter(Boolean).join(' · ');
           return onOpenDay ? <button key={e.event_date + e.event_id} type="button" className="family-event-link" onClick={() => onOpenDay(e.event_date)}>
-            <span><strong>{e.title}</strong><span className="family-event-detail">{detail}</span></span>
+            <span><strong>{eventTitle(e)}</strong><span className="family-event-detail">{detail}</span></span>
             <span aria-hidden="true" className="family-event-chevron">›</span>
           </button> : <div key={e.event_date + e.event_id}>
-            <strong>{e.title}</strong><p>{detail}</p>
+            <strong>{eventTitle(e)}</strong><p>{detail}</p>
           </div>;
         })}
       </div>;
@@ -97,7 +99,7 @@ function Agenda({ player, today, child = false, onOpenDay }: { player: string; t
   </>;
 }
 
-export default function FamilyUpcoming({ kids }: { kids: { id: string; name: string; former?: boolean }[] }) {
+export default function FamilyUpcoming({ kids, competitionInvitesEnabled = false }: { kids: { id: string; name: string; former?: boolean }[]; competitionInvitesEnabled?: boolean }) {
   const store = useNavStore();
   const [choice, choose] = useNavState('home.upcoming', '', { entry: 0 });
   const selected = kids.find(k => k.id === choice) ?? kids[0];
@@ -131,6 +133,7 @@ export default function FamilyUpcoming({ kids }: { kids: { id: string; name: str
         {kids.map(k => <option key={k.id} value={k.id}>{k.name}</option>)}
       </select>
     </label>
+    {competitionInvitesEnabled&&<FamilyCompetitionShortcut key={player} player={player}/>}
     <Agenda key={player + today} player={player} today={today} />
     <div className="family-shortcuts" data-former={selected.former}>
       <button type="button" className="ks-btn secondary" onClick={() => open('calendar')}>{tr('Календарь')}</button>

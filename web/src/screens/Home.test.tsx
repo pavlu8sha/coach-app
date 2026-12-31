@@ -37,18 +37,18 @@ describe('главная родителя', () => {
     render(<Home />);
     const alex = await screen.findByRole('region', { name: 'Алексей Петров' });
     const maria = screen.getByRole('region', { name: 'Мария Петрова' });
-    const a = within(alex).getByRole('region', { name: 'Серия посещений' });
-    const b = within(maria).getByRole('region', { name: 'Серия посещений' });
-    expect(await within(a).findByText('осталось 2')).toBeInTheDocument();
+    const a = within(alex).getByRole('region', { name: 'Серия тренировок' });
+    const b = within(maria).getByRole('region', { name: 'Серия тренировок' });
+    expect(await within(a).findByText('Еще 2 до бонуса')).toBeInTheDocument();
     expect(await within(b).findByText('Не удалось загрузить серию посещений.')).toBeInTheDocument();
-    expect(within(b).queryByText('Посещено подряд')).toBeNull();
+    expect(within(b).queryByText(/^\d+$/, { selector: '.ks-series-count' })).toBeNull();
     expect(metric(maria, 'Голы')).toHaveTextContent(/^0$/);
     fake.rpc.points_series_info = ({ p }: { p: string }) => p === 'p1'
       ? { current: 4, record: 8, next_threshold: '6', next_bonus: '1', remaining: 2 }
       : { current: 11, record: 12, next_threshold: '12', next_bonus: '2', remaining: 1 };
     fireEvent.click(within(b).getByRole('button', { name: 'Повторить загрузку серии' }));
-    expect(await within(b).findByText('осталось 1')).toBeInTheDocument();
-    expect(within(a).getByText('осталось 2')).toBeInTheDocument();
+    expect(await within(b).findByText('Еще 1 до бонуса')).toBeInTheDocument();
+    expect(within(a).getByText('Еще 2 до бонуса')).toBeInTheDocument();
     const calls = fake.rpcCalls('points_series_info');
     expect(calls).toHaveLength(3);
     expect(calls.filter(a => a.p === 'p1')).toHaveLength(1);
@@ -64,7 +64,7 @@ describe('главная родителя', () => {
     const maria = screen.getByRole('region', { name: 'Мария Петрова' });
     expect(await within(alex).findByText('Поздравляем! Бонус +1')).toBeInTheDocument();
     expect(within(maria).queryByText(/Поздравляем!/)).toBeNull();
-    expect(within(maria).getByText('Посещено подряд')).toBeInTheDocument();
+    expect(within(maria).getByText('тренировок подряд')).toBeInTheDocument();
   });
 
   it('статистика из серверного агрегата: >1000 строк не обрезаются, match_players на клиенте не читается', async () => {
@@ -332,43 +332,25 @@ describe('главная родителя: синхронизация привя
   });
 });
 
-// docs/SESSION_RELOGIN_ACCEPTANCE.md, условия 6 и 7
-describe('главная родителя: сессия пропала', () => {
-  const tg = () => { (window as unknown as { Telegram?: unknown }).Telegram = { WebApp: { initData: 'q=1&hash=x' } }; };
-  afterEach(() => { delete (window as unknown as { Telegram?: unknown }).Telegram; });
-  const tgAuth = (status: number) => vi.fn(async () => ({ ok: status < 300, status, json: async () => (status < 300 ? { token_hash: 'th' } : { error: 'unauthorized' }) }) as Response);
-
-  it('условие 7: сессии нет, initData есть — тихий вход, ребенок виден, «Нет сессии» не показывается', async () => {
-    fake.db.player_guardians = [kid('p1', 'Алексей Петров', 'U10-A')];
-    fake.user = null;
-    vi.stubGlobal('fetch', tgAuth(200));
-    vi.spyOn(supabase.auth, 'verifyOtp').mockImplementation(async () => { fake.user = { id: 'u' }; return { data: {}, error: null } as never; });
-    tg();
-    render(<Home />);
-    expect(await screen.findByText('Алексей Петров', { selector: '.ks-kid *' })).toBeInTheDocument();
-    expect(screen.queryByText('Нет сессии')).toBeNull();
-  });
-
-  it('условие 7: вход не удался — понятный текст; «Повторить» входит еще раз и загружает экран', async () => {
-    fake.db.player_guardians = [kid('p1', 'Алексей Петров', 'U10-A')];
-    fake.user = null;
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    const f = tgAuth(401);
-    vi.stubGlobal('fetch', f);
-    tg();
-    render(<Home />);
-    expect(await screen.findByText('Сессия закончилась. Закройте приложение и откройте снова.')).toBeInTheDocument();
-    vi.stubGlobal('fetch', tgAuth(200));
-    vi.spyOn(supabase.auth, 'verifyOtp').mockImplementation(async () => { fake.user = { id: 'u' }; return { data: {}, error: null } as never; });
-    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
-    expect(await screen.findByText('Алексей Петров', { selector: '.ks-kid *' })).toBeInTheDocument();
-  });
+// docs/SESSION_RELOGIN_ACCEPTANCE.md, условие 7
+it('главная родителя: сессия пропала — понятный текст, «Повторить» только читает, входа нет', async () => {
+  fake.db.player_guardians = [kid('p1', 'Алексей Петров', 'U10-A')];
+  fake.user = null;
+  const f = vi.fn();
+  vi.stubGlobal('fetch', f);
+  vi.stubGlobal('Telegram', { WebApp: { initData: 'q=1&hash=x' } });
+  render(<Home />);
+  expect(await screen.findByText('Сессия закончилась. Закройте приложение и откройте снова.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+  expect(await screen.findByText('Сессия закончилась. Закройте приложение и откройте снова.')).toBeInTheDocument();
+  expect(fake.rpcCalls('auth.verifyOtp')).toHaveLength(0);
+  expect(f.mock.calls.filter(c => String(c[0]).includes('tg-auth'))).toHaveLength(0);
 });
 
 it('события загружаются только для детей из my_children, не из чужих строк связей (#1262)', async () => {
   fake.db.player_guardians = [kid('foreign', 'Другой ребенок', 'U11')];
   fake.rpc.my_children = () => [{ player_id: 'p1', full_name: 'Мой ребенок', group_id: 'g1', group_name: 'U10-A' }];
-  fake.rpc.parent_calendar = ({ p_player, p_from }) => [{ event_id: 'schedule:' + p_player, event_type: 'training', event_date: p_from, event_time: '15:00', event_status: 'upcoming', title: 'Личное событие', location: null }];
+  fake.rpc.parent_calendar = ({ p_player, p_from }) => [{ event_id: 'schedule:' + p_player, event_type: 'training', event_date: p_from, event_time: '23:59:59', event_status: 'upcoming', title: 'Личное событие', location: null }];
   render(<Home />);
   expect(await screen.findByText('Личное событие')).toBeVisible();
   expect(screen.queryByText('Другой ребенок')).toBeNull();

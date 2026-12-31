@@ -29,6 +29,8 @@ export interface SupabaseState {
   rsvpError: string | null;
   bookingResults: Record<string, Json>;
   bookingError: string | null;
+  // tg-bot, гостевая заявка на сбор (camp_guest_*_by_telegram, 0480): ответы по порядку вызовов; нет ответа — ошибка базы
+  campGuest: unknown[];
   finish: Array<
     { id: string; ok: boolean; err: string | null; give_up: boolean; token: string | null }
   >;
@@ -66,12 +68,17 @@ export interface SupabaseState {
   exportFile: Uint8Array | null;
   // tg-auth, ссылка new_<код> (rpc/club_invite_ok и rpc/club_self_create, 0446); inviteOk null — миграции нет
   inviteOk: boolean | null;
+  // tg-auth, владелец приложения в общем боте (rpc/app_owner_ok, 0450); null — миграции нет
+  appOwnerOk: boolean | null;
   selfCreateError: { code: string; message: string } | null;
+  // tg-auth, гость Kickstart может перейти в свой клуб (rpc/club_guest_can_move, 0457); null — миграции нет
+  guestCanMove: boolean | null;
   // tg-notify: бот клуба получателя (rpc/notify_bots, 0362); null — всем «kicksapp»
   notifyBots: Record<string, string | null> | null;
   notifyBotsError: string | null;
   // tg-bot, общий бот: паспорт для текстов (rpc/shared_bot_club_profile, 0362)
   botClub: Json[];
+  botClubStatus: number;
 }
 
 function freshState(): SupabaseState {
@@ -93,6 +100,7 @@ function freshState(): SupabaseState {
     rsvpError: null,
     bookingResults: {},
     bookingError: null,
+    campGuest: [],
     finish: [],
     renewed: [],
     renewChats: [],
@@ -127,10 +135,13 @@ function freshState(): SupabaseState {
     exportUploadStatus: 200,
     exportFile: null,
     inviteOk: true,
+    appOwnerOk: false,
     selfCreateError: null,
+    guestCanMove: false,
     notifyBots: null,
     notifyBotsError: null,
     botClub: [],
+    botClubStatus: 200,
   };
 }
 
@@ -252,6 +263,10 @@ export function createSupabaseFake() {
       return json(state.bookingResults[url.pathname.split("/").pop()!] ?? { ok: false, code: "error" });
     }
 
+    if (/^\/rest\/v1\/rpc\/camp_guest_(open|confirm|discard)_by_telegram$/.test(url.pathname)) {
+      return state.campGuest.length ? json(state.campGuest.shift()) : postgrestError("camp guest failed");
+    }
+
     if (url.pathname === "/rest/v1/rpc/renew_notifications_v2") {
       if (state.renewError) return postgrestError(state.renewError);
       if (state.renewDelayMs > 0) {
@@ -292,7 +307,7 @@ export function createSupabaseFake() {
     }
 
     if (url.pathname === "/rest/v1/rpc/shared_bot_club_profile") {
-      return json(state.botClub);
+      return json(state.botClub, state.botClubStatus);
     }
 
     if (url.pathname === "/rest/v1/rpc/notify_bots") {
@@ -311,6 +326,12 @@ export function createSupabaseFake() {
 
     if (url.pathname === "/rest/v1/rpc/club_invite_ok") {
       return state.inviteOk === null ? json({ code: "PGRST202", message: "no function" }, 404) : json(state.inviteOk);
+    }
+    if (url.pathname === "/rest/v1/rpc/app_owner_ok") {
+      return state.appOwnerOk === null ? json({ code: "PGRST202", message: "no function" }, 404) : json(state.appOwnerOk);
+    }
+    if (url.pathname === "/rest/v1/rpc/club_guest_can_move") {
+      return state.guestCanMove === null ? json({ code: "PGRST202", message: "no function" }, 404) : json(state.guestCanMove);
     }
     if (url.pathname === "/rest/v1/rpc/club_self_create") {
       if (state.selfCreateError) return json(state.selfCreateError, 400);

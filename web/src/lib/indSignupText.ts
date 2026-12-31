@@ -49,7 +49,7 @@ function sessionBlock(s: SignupSession, caps: SignupCaps): string {
   lines.push(...numbered(names));
   const cap = s.capacity ?? (s.goalkeepers ? caps.goalkeepers : caps.individual);
   const free = Number.isFinite(cap) ? Math.floor(cap) - names.length : 0;
-  if (free > 0) lines.push(tr('Есть {n} {word}!', { n: free, word: trn(free, ['свободное место', 'свободных места', 'свободных мест'], ['free spot', 'free spots']) }));
+  if (free > 0) lines.push(tr('Есть {n} {word}!', { n: free, word: trn(free, ['свободное место', 'свободных места', 'свободных мест'], ['free spot', 'free spots'], 'თავისუფალი ადგილი') }));
   if (s.queue.length > 0) lines.push(tr('В очереди, если освободятся места:'), ...numbered(s.queue));
   return lines.join('\n');
 }

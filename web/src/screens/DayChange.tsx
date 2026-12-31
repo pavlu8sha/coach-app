@@ -16,9 +16,9 @@ interface Preview { families: number; children: number; notify_enabled: boolean;
 interface Saved { queued: number; notify_enabled: boolean; changed: boolean }
 
 const DAYS = ['', tr('пн'), tr('вт'), tr('ср'), tr('чт'), tr('пт'), tr('сб'), tr('вс')];
-const fam = (n: number) => trn(n, ['семья', 'семьи', 'семей'], ['family', 'families']);
+const fam = (n: number) => trn(n, ['семья', 'семьи', 'семей'], ['family', 'families'], 'ოჯახი');
 // «оповестить 101 семью»: винительный падеж для кнопки
-const famAcc = (n: number) => trn(n, ['семью', 'семьи', 'семей'], ['family', 'families']);
+const famAcc = (n: number) => trn(n, ['семью', 'семьи', 'семей'], ['family', 'families'], 'ოჯახი');
 const rpcError = (e: { message: string }) => coachError(e.message);
 
 export default function DayChange({ groupId, groupName, date: initialDate, slots, onBack, onSaved }: {

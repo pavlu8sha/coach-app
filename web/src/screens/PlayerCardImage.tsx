@@ -11,7 +11,7 @@ import { useClubColor } from '../ui/telegram-theme';
 import { PhotoError, encodePhoto, openPhoto, photoFailText, type PhotoCrop } from '../lib/photoPrepare';
 import { cutPhoto } from '../lib/photoCut';
 import { readPhotoMask } from '../lib/photoMask';
-import { CutError, buildMask, cutFailText } from '../lib/cutoutMask';
+import { CutCancelled, CutError, buildMask, cutFailText } from '../lib/cutoutMask';
 import PhotoFrame from './PhotoFrame';
 import { CARD_THEMES, cardAlt, cardFileName, cardModel, loadCardOpts, renderCardPng, saveCardOpts, type CardInput, type CardOpts, type CardTheme } from '../lib/playerCard';
 import { tr } from '../i18n';
@@ -32,7 +32,9 @@ type PhotoState = { status: 'loading' } | { status: 'error' } | { status: 'ready
 
 /** Фото вместе с контуром. Сбой чтения контура — тоже ошибка: иначе карточка молча сохранилась бы со старым фоном. */
 async function readPhoto(playerId: string): Promise<PhotoState> {
-  const [r, m] = await Promise.all([supabase.rpc('player_photo_get', { p: playerId }), readPhotoMask(playerId)]);
+  const got = await Promise.all([supabase.rpc('player_photo_get', { p: playerId }), readPhotoMask(playerId)]).catch(() => null);
+  if (!got) return { status: 'error' };
+  const [r, m] = got;
   if (r.error || !m) return { status: 'error' };
   const d = (r.data ?? {}) as { photo?: string | null; can_edit?: boolean };
   const photo = d.photo ?? null;
@@ -50,7 +52,8 @@ export default function PlayerCardImage({ playerId, input, onBack, managedBack =
   const [ph, setPh] = useState<PhotoState>({ status: 'loading' });
   const [phBusy, setPhBusy] = useState(false);
   const [phError, setPhError] = useState<string | null>(null);
-  const [cutting, setCutting] = useState(false); // идет вырезание фона: переключатель уже показан включенным
+  const [cutting, setCutting] = useState<false | 'work' | 'save'>(false); // идет вырезание фона (переключатель уже показан включенным): 'work' можно отменить, 'save' уже сохраняется
+  const cutStop = useRef<AbortController | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [framing, setFraming] = useState<HTMLCanvasElement | null>(null); // выбранный файл, пока родитель ставит кадр (Ф2.11)
   const [loadedFor, setLoadedFor] = useState(playerId);
@@ -72,6 +75,8 @@ export default function PlayerCardImage({ playerId, input, onBack, managedBack =
   const closeSaved = () => setSavedUrl(null);
 
   useEffect(() => () => { if (urlRef.current) URL.revokeObjectURL(urlRef.current); if (savedRef.current) URL.revokeObjectURL(savedRef.current); }, []);
+  // Ушли с экрана или открыли другого игрока: обработка прекращается, контур не сохраняется (#1509).
+  useEffect(() => () => cutStop.current?.abort(), [playerId]);
   const loadPhoto = useCallback(async () => {
     setPh({ status: 'loading' });
     const next = await readPhoto(playerId);
@@ -148,30 +153,45 @@ export default function PlayerCardImage({ playerId, input, onBack, managedBack =
       if (!stale()) setPhBusy(false);
     }
   };
-  /** Строит контур и сохраняет его. Ошибка показывается, фото остается со своим фоном. */
+  /** Ответа нет или он с ошибкой: изменение могло и примениться. Перечитываем фото; сообщение нужно, только если нужного вида нет (#1509). */
+  const settle = async (e: unknown, done: (s: { photo: string | null; cut: string | null }) => boolean) => {
+    const forId = playerId;
+    const next = await readPhoto(forId);
+    if (curPlayer.current !== forId) return;
+    if (next.status === 'ready') {
+      setPh(next);
+      if (done(next)) return;
+    }
+    setPhError(errMsg(e));
+  };
+  /** Строит контур и сохраняет его. Ошибка показывается, фото остается со своим фоном. До сохранения можно отменить. */
   const cutOut = async (photo: string, rev: string) => {
     const forId = playerId;
-    const stale = () => curPlayer.current !== forId;
-    setCutting(true);
+    const stop = new AbortController();
+    cutStop.current = stop;
+    const stale = () => curPlayer.current !== forId || stop.signal.aborted;
+    setCutting('work');
     try {
-      const mask = await buildMask(photo);
+      const mask = await buildMask(photo, stop.signal);
       if (stale()) return;
       const cut = await cutPhoto(photo, mask);
       if (stale()) return;
       if (!cut) throw new CutError('run');
-      const r = await supabase.rpc('player_photo_mask_set', { p: forId, mask, rev });
+      setCutting('save');
+      const r = await Promise.resolve(supabase.rpc('player_photo_mask_set', { p: forId, mask, rev })).catch((error: unknown) => ({ error: error as { code?: string; message: string } }));
       if (stale()) return;
       if (r.error?.code === '55000') {
         await loadPhoto(); // фото заменили на другом устройстве: показываем действующее
         if (!stale()) setPhError(tr('Фото уже заменили. Проверьте его и включите «Убрать фон» еще раз.'));
         return;
       }
-      if (r.error) return setPhError(errMsg(r.error));
+      if (r.error) return await settle(r.error, s => s.photo === photo && s.cut !== null);
       setPh(prev => (prev.status === 'ready' && prev.photo === photo ? { ...prev, cut } : prev));
     } catch (e) {
-      if (!stale()) setPhError(photoFail(e));
+      if (!stale() && !(e instanceof CutCancelled)) setPhError(photoFail(e));
     } finally {
-      if (!stale()) setCutting(false);
+      if (cutStop.current === stop) cutStop.current = null;
+      if (curPlayer.current === forId) setCutting(false);
     }
   };
   const toggleCut = async (on: boolean) => {
@@ -181,9 +201,9 @@ export default function PlayerCardImage({ playerId, input, onBack, managedBack =
     setPhError(null);
     if (on) await cutOut(ph.photo, ph.rev);
     else {
-      const r = await supabase.rpc('player_photo_mask_set', { p: forId, mask: null, rev: null });
+      const r = await Promise.resolve(supabase.rpc('player_photo_mask_set', { p: forId, mask: null, rev: null })).catch((error: unknown) => ({ error }));
       if (curPlayer.current !== forId) return;
-      if (r.error) setPhError(errMsg(r.error));
+      if (r.error) await settle(r.error, s => s.cut === null);
       else setPh(prev => (prev.status === 'ready' ? { ...prev, cut: null } : prev));
     }
     if (curPlayer.current === forId) setPhBusy(false);
@@ -192,10 +212,12 @@ export default function PlayerCardImage({ playerId, input, onBack, managedBack =
     const forId = playerId;
     setPhBusy(true);
     setPhError(null);
-    const r = await supabase.rpc('player_photo_remove', { p: forId });
+    const r = await Promise.resolve(supabase.rpc('player_photo_remove', { p: forId })).catch((error: unknown) => ({ error }));
+    if (curPlayer.current !== forId) return;
+    if (r.error) await settle(r.error, s => s.photo === null);
     if (curPlayer.current !== forId) return;
     setPhBusy(false);
-    if (r.error) return setPhError(errMsg(r.error));
+    if (r.error) return;
     setPh(prev => ({ status: 'ready', photo: null, canEdit: prev.status === 'ready' ? prev.canEdit : true, cut: null, rev: null }));
   };
   const set = (patch: Partial<CardOpts>) => {
@@ -325,10 +347,11 @@ export default function PlayerCardImage({ playerId, input, onBack, managedBack =
             {ph.photo && ph.rev && (
               <>
                 <label className="ks-pcard-opt">
-                  <input type="checkbox" checked={cutting || ph.cut !== null} disabled={phBusy} aria-describedby="ks-pcard-cut-hint" onChange={e => void toggleCut(e.target.checked)} />
+                  <input type="checkbox" checked={cutting !== false || ph.cut !== null} disabled={phBusy} aria-describedby="ks-pcard-cut-hint" onChange={e => void toggleCut(e.target.checked)} />
                   <span>{tr('Убрать фон')}</span>
                 </label>
-                <p className="muted" id="ks-pcard-cut-hint" role="status">{cutting ? tr('Убираю фон… Не закрывайте экран, в первый раз это может занять до минуты.') : tr('Игрок останется на фоне клуба. Все считается на вашем устройстве, в первый раз загрузится около 8 МБ.')}</p>
+                <p className="muted" id="ks-pcard-cut-hint" role="status">{cutting === 'work' ? tr('Убираю фон… Не закрывайте экран. В первый раз это может занять до двух минут.') : cutting === 'save' ? tr('Сохраняю фото…') : tr('Игрок останется на фоне клуба. Все считается на вашем устройстве, в первый раз загрузится около 8 МБ.')}</p>
+                {cutting === 'work' && <button type="button" className="ks-btn secondary sm" style={{ width: 'auto' }} onClick={() => cutStop.current?.abort()}>{tr('Не убирать фон')}</button>}
               </>
             )}
           </>

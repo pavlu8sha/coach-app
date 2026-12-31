@@ -60,7 +60,7 @@ select is((select count(*)::int from pg_proc where pronamespace = 'public'::regn
 select is((select string_agg(proname, ',' order by proname) from pg_proc where pronamespace = 'public'::regnamespace and proname like 'homework\_%' and has_function_privilege('service_role', oid, 'execute')),
   'homework_purge_done,homework_purge_list,homework_submit_finish', 'Д1: серверу доступны только три функции');
 select is((select string_agg(proname, ',' order by proname) from pg_proc where pronamespace = 'public'::regnamespace and proname like 'homework\_%' and not has_function_privilege('authenticated', oid, 'execute')),
-  'homework_access_changed,homework_access_withdrawn,homework_assignment_due,homework_assignment_guard,homework_can_review,homework_consent_ok,homework_drop_lost_consents,homework_enabled,homework_file_due,homework_is_family,homework_is_open,homework_on_for,homework_pilot_groups,homework_purge_done,homework_purge_list,homework_staff_club,homework_storage_free,homework_submit_finish', 'Д1: внутренние и серверные функции приложению закрыты');
+  'homework_access_changed,homework_access_withdrawn,homework_assignment_due,homework_assignment_guard,homework_can_review,homework_consent_ok,homework_drop_lost_consents,homework_enabled,homework_file_due,homework_is_family,homework_is_open,homework_on_for,homework_open_links,homework_pilot_groups,homework_purge_done,homework_purge_list,homework_staff_club,homework_storage_free,homework_submit_finish', 'Д1: внутренние и серверные функции приложению закрыты');
 select is((select count(*)::int from pg_proc where pronamespace = 'public'::regnamespace and proname like 'homework\_%' and not (prosecdef and proconfig = array['search_path=""'])), 0, 'Д1: безопасный search_path у всех');
 
 -- Д2: библиотека
@@ -234,10 +234,10 @@ select is(jsonb_array_length(jsonb_path_query_array(homework_player(pg_temp.id('
 set local role service_role;
 create temp table pl as select * from homework_purge_list(100);
 reset role;
-select is((select count(*)::int from pl), 5, 'все завершённые файлы на удаление; недозагруженный ждёт срока ссылки');
-select ok(not exists (select 1 from pl where id = pg_temp.v('up1')) , 'недозагруженный файл удалится после 3 часов');
+select is((select count(*)::int from pl), 6, 'на удаление все завершённые файлы и оборванная загрузка');
+select ok((select link_open from pl where id = pg_temp.v('up1')), 'В9: ссылка оборванной загрузки ещё действует: сервер закроет её заглушкой');
 set local role service_role;
-select is(homework_purge_done(array(select id from pl)), 5, 'удаление записано');
+select is(homework_purge_done(array(select id from pl)), 6, 'удаление записано');
 select is(homework_purge_done(array(select id from pl)), 0, 'повтор ничего не меняет');
 select is((select count(*)::int from homework_purge_list(100)), 0, 'список пуст');
 
@@ -292,8 +292,8 @@ select is((select string_agg(distinct text_version, ',') from homework_video_con
 -- Повторная уборка: файл, удалённый раньше срока ссылки на загрузку, удаляется ещё раз
 set local role service_role; select homework_purge_done(array(select id from homework_purge_list(100))); reset role;
 select is((select count(*)::int from homework_purge_list(100)), 0, 'после уборки список пуст');
-update homework_submissions set created_at = created_at - interval '4 hours', file_deleted_at = file_deleted_at - interval '3 hours' where id = pg_temp.v('off');
-select is((select array_agg(id) from homework_purge_list(100)), array[pg_temp.v('off')], 'файл по старой ссылке удаляется второй раз');
+update homework_submissions set link_at = link_at - interval '4 hours', file_deleted_at = file_deleted_at - interval '3 hours' where id = pg_temp.v('off');
+select is((select array_agg(id || ' ' || link_open) from homework_purge_list(100)), array[pg_temp.v('off') || ' false'], 'В9: когда ссылка истекла, удаляется и заглушка');
 select is(homework_purge_done(array[pg_temp.v('off')]), 1, 'вторая уборка записана');
 select is((select count(*)::int from homework_purge_list(100)), 0, 'третьей не будет');
 
@@ -372,7 +372,7 @@ insert into player_guardians (player_id, user_id, consent_version, consent_given
 delete from homework_submissions where player_id = pg_temp.id('f1') and status in ('withdrawn', 'expired', 'failed');
 delete from homework_video_consents where player_id = pg_temp.id('f1');
 -- суточный предел здесь не проверяется: прежние попытки считаем вчерашними
-create function pg_temp.yesterday() returns void language sql security definer as $$ update public.homework_submissions set created_at = created_at - interval '2 days' where player_id = pg_temp.id('f1') and status in ('withdrawn', 'failed') $$;
+create function pg_temp.yesterday() returns void language sql security definer as $$ update public.homework_submissions set created_at = created_at - interval '2 days', link_at = link_at - interval '2 days' where player_id = pg_temp.id('f1') and status in ('withdrawn', 'failed') $$;
 create function pg_temp.start(who text, name text) returns void language plpgsql as $$
 begin
   perform pg_temp.yesterday();
@@ -468,33 +468,74 @@ grant execute on function pg_temp.begin_as(text, bigint) to authenticated;
 select is(homework_storage_free(), 700000000::bigint, 'В12: пустое хранилище: свободно ровно 700 000 000 байт');
 create schema if not exists storage;
 create table if not exists storage.objects (bucket_id text, name text, metadata jsonb);
+create function pg_temp.obj(k0 text, bytes bigint) returns void language sql security definer as $$
+  delete from storage.objects where name = (select storage_path from public.homework_submissions where id = (select v from t where k = k0));
+  insert into storage.objects select 'homework', storage_path, jsonb_build_object('size', bytes) from public.homework_submissions where id = (select v from t where k = k0) $$;
+create function pg_temp.fill(bucket text, bytes bigint) returns void language sql security definer as $$
+  delete from storage.objects where name = 'fill'; insert into storage.objects values (bucket, 'fill', jsonb_build_object('size', bytes)) $$;
+create function pg_temp.free() returns bigint language sql security definer as $$ select public.homework_storage_free() $$;
+grant execute on all functions in schema pg_temp to authenticated, service_role;
 select pg_temp.act('d3');
 select throws_ok($$select pg_temp.begin_as('81', 52428801)$$, '22023', 'video too large', 'В1: 50 МБ и один байт не принимаются');
-insert into t values ('lim1', pg_temp.begin_as('81', 52428800));
-select lives_ok($$select pg_temp.begin_as('82', 1000)$$, 'вторая загрузка');
-select lives_ok($$select pg_temp.begin_as('83', 1000)$$, 'третья загрузка');
+insert into t values ('lim1', pg_temp.begin_as('81', 1000));
+select is(pg_temp.free(), 700000000 - 52428800::bigint, 'В12: под ссылку занято 50 МБ, сколько бы семья ни заявила');
+insert into t values ('lim2', pg_temp.begin_as('82', 52428800)), ('lim3', pg_temp.begin_as('83', 1000));
 select throws_ok($$select pg_temp.begin_as('84', 1000)$$, '22023', 'too many videos', 'В13: незавершённые загрузки занимают место в пределе трёх видео');
+select is(pg_temp.free(), 700000000 - 3 * 52428800::bigint, 'В12: место под начатые загрузки занято сразу');
+select pg_temp.obj('lim1', 52428800);
+select is(pg_temp.free(), 700000000 - 3 * 52428800::bigint, 'В12: дошедший файл не считается дважды');
+select pg_temp.obj('lim1', 1000);
+select is(pg_temp.free(), 700000000 - 2 * 52428800 - 1000::bigint, 'В12: у дошедшего файла считается настоящий размер');
 reset role;
-select is(homework_storage_free(), 700000000 - 52428800 - 2000::bigint, 'В12: место под начатые загрузки занято сразу');
-insert into storage.objects select 'homework', storage_path, '{"size": 52428800}' from homework_submissions where id = pg_temp.v('lim1');
-select is(homework_storage_free(), 700000000 - 52428800 - 2000::bigint, 'В12: дошедший файл не считается дважды');
-update storage.objects set metadata = '{"size": 60000000}';
-select is(homework_storage_free(), 700000000 - 60000000 - 2000::bigint, 'В12: считается настоящий размер файла, а не заявленный');
-insert into storage.objects values ('photos', 'a', '{"size": 100000000}'), ('photos', 'b', null);
-select is(homework_storage_free(), 700000000 - 60000000 - 2000::bigint, 'В12: другие файлы клуба видео не мешают, пока общий предел далеко');
-update storage.objects set metadata = '{"size": 900000000}' where name = 'a';
-select is(homework_storage_free(), 1000000000 - 960000000 - 2000::bigint, 'В12: место остальных данных важнее: вместе не больше 1 ГБ');
-update homework_submissions set created_at = now() - interval '4 hours', purge_after = now() - interval '1 hour' where player_id = pg_temp.id('f3') and id <> pg_temp.v('lim1');
-select is(homework_storage_free(), 40000000::bigint, 'В12: брошенная загрузка через 3 часа место не держит');
+update storage.objects set metadata = null;
+select is(pg_temp.free(), 700000000 - 3 * 52428800::bigint, 'В12: размер ещё не записан: считается наибольший');
+select pg_temp.obj('lim1', 1000);
+-- отзыв ссылку не отменяет
 select pg_temp.act('d3');
-select throws_ok($$select pg_temp.begin_as('84', 40000001)$$, '22023', 'storage full', 'В12: не хватает одного байта: отправка приостановлена');
+select homework_withdraw(pg_temp.v('lim2'));
+select is(pg_temp.free(), 700000000 - 2 * 52428800 - 1000::bigint, 'В12: отправку отозвали, но ссылка действует: место держится');
+select throws_ok($$select pg_temp.begin_as('84', 1000)$$, '22023', 'too many videos', 'В13: снять отправку и сразу занять новое место нельзя');
+select pg_temp.obj('lim2', 52428800);
+select is(pg_temp.free(), 700000000 - 2 * 52428800 - 1000::bigint, 'В12: поздний файл по отозванной ссылке укладывается в занятое место');
+reset role; delete from storage.objects where metadata ->> 'size' = '52428800';
+select is(pg_temp.free(), 700000000 - 2 * 52428800 - 1000::bigint, 'В12: файл удалён, а ссылка жива: место снова держится');
+select pg_temp.obj('lim2', 1);
+select is(pg_temp.free(), 700000000 - 52428800 - 1001::bigint, 'В9: заглушка закрывает ссылку и освобождает место');
+select pg_temp.act('d3');
+select lives_ok($$insert into t values ('lim4', pg_temp.begin_as('84', 40000000))$$, 'В13: после уборки можно отправить другое видео');
+reset role;
+-- обе границы, до байта: проверяем, начав последнюю возможную загрузку
+delete from homework_submissions where id = pg_temp.v('lim4');
+delete from t where k = 'lim4';
+update homework_submissions set link_at = now() - interval '3 hours', purge_after = now() - interval '1 minute' where id = pg_temp.v('lim3');
+delete from storage.objects;
+select pg_temp.obj('lim1', 1000), pg_temp.obj('lim2', 1);
+select is(pg_temp.free(), 700000000 - 1001::bigint, 'В12: брошенная загрузка через 3 часа место не держит');
+select pg_temp.fill('homework', 700000000 - 1001 - 52428799);
+select pg_temp.act('d3');
+select throws_ok($$select pg_temp.begin_as('84', 1)$$, '22023', 'storage full', 'В12: 700 МБ: не хватает одного байта до полного видео');
+select pg_temp.fill('photos', 1000000000 - 1001 - 52428799);
+select throws_ok($$select pg_temp.begin_as('84', 1)$$, '22023', 'storage full', 'В12: 1 ГБ на все файлы: не хватает одного байта');
 reset role;
 select is((select count(*)::int from homework_submissions where player_id = pg_temp.id('f3')), 3, 'В12: отказ не оставляет строки');
-select is((select count(*)::int from storage.objects where bucket_id = 'homework'), 1, 'В12: и не удаляет чужие видео раньше срока');
+select pg_temp.fill('photos', 100000000);
+select is(pg_temp.free(), 700000000 - 1001::bigint, 'В12: другие файлы клуба видео не мешают, пока общий предел далеко');
+select pg_temp.fill('photos', 1000000000 - 1001 - 52428800);
 select pg_temp.act('d3');
-select lives_ok($$insert into t values ('lim4', pg_temp.begin_as('84', 40000000))$$, 'В12: ровно в остаток видео проходит; брошенные загрузки в пределе трёх не мешают');
+select lives_ok($$insert into t values ('all', pg_temp.begin_as('84', 1))$$, 'В12: 1 ГБ: ровно в остаток проходит');
 reset role;
-select is((select homework_submit_finish(id, true, size_bytes) from homework_submissions where player_id = pg_temp.id('f3') and task_id = pg_temp.id('82')), 'failed', 'В13: загрузка с истёкшим сроком не завершается в обход предела');
+select pg_temp.obj('all', 52428800);
+select is((select sum((metadata ->> 'size')::bigint) from storage.objects), 1000000000::numeric, 'В12: даже наибольший файл вместо заявленного байта не выводит за 1 ГБ');
+delete from homework_submissions where id = pg_temp.v('all'); delete from storage.objects;
+select pg_temp.obj('lim1', 1000), pg_temp.obj('lim2', 1), pg_temp.fill('homework', 700000000 - 1001 - 52428800);
+select pg_temp.act('d3');
+select lives_ok($$insert into t values ('lim4', pg_temp.begin_as('84', 40000000))$$, 'В12: 700 МБ: ровно в остаток проходит; брошенные загрузки в пределе трёх не мешают');
+-- повтор держит то же место; если общий предел уже превышен другими файлами, ссылка не продлевается
+select is(pg_temp.begin_as('84', 40000000), pg_temp.v('lim4'), 'В12: повтор при полном хранилище продолжает ту же отправку');
+select pg_temp.fill('photos', 990000000);
+select throws_ok($$select pg_temp.begin_as('84', 40000000)$$, '22023', 'storage full', 'В12: общий предел превышен: повтор не продлевает ссылку');
+reset role;
+select is((select homework_submit_finish(id, true, size_bytes) from homework_submissions where player_id = pg_temp.id('f3') and task_id = pg_temp.id('83')), 'failed', 'В13: загрузка с истёкшим сроком не завершается в обход предела');
 select is(homework_submit_finish(pg_temp.v('lim4'), true, 40000000), 'pending', 'В12: начатая отправка завершается и при полном хранилище');
 select is((select purge_after - submitted_at from homework_submissions where id = pg_temp.v('lim4')), interval '60 days', 'непроверенное хранится 60 дней');
 select pg_temp.act('a1');
@@ -517,15 +558,50 @@ select throws_ok($$select homework_review_cancel(pg_temp.v('lim4'))$$, '22023', 
 reset role;
 select is((select status || ' ' || (purge_after = now() + interval '25 days')::text from homework_submissions where id = pg_temp.v('lim4')), 'accepted true', 'В5: отказ ничего не меняет');
 
--- В12: плохая связь: повторы одной отправки держат место один раз, иначе одна семья остановила бы загрузку всему клубу
-delete from homework_submissions where player_id = pg_temp.id('f3');
-delete from storage.objects;
-select pg_temp.act('d3');
-select lives_ok($$select pg_temp.begin_as('85', 52428800) from generate_series(1, 10)$$, 'десять попыток одного видео');
+-- В13: отмена решения не создаёт четвёртую работу
+delete from homework_submissions where player_id = pg_temp.id('f3'); delete from storage.objects;
+select pg_temp.act('d3'); insert into t values ('ca', pg_temp.begin_as('81', 1000));
+reset role; select pg_temp.obj('ca', 1000), homework_submit_finish(pg_temp.v('ca'), true, 1000);
+select pg_temp.act('a1'); select homework_review(pg_temp.v('ca'), true, 3, 'Молодец');
+select pg_temp.act('d3'); insert into t values ('cb', pg_temp.begin_as('82', 1000)), ('cc', pg_temp.begin_as('83', 1000)), ('cd', pg_temp.begin_as('84', 1000));
+reset role; select pg_temp.obj(k, 1000), homework_submit_finish(pg_temp.v(k), true, 1000) from unnest(array['cb', 'cc']) k;
+create temp table ca_before as select s::text as h, (select string_agg(l::text, ',' order by l.id) from points_ledger l where l.source_id = s.id) as p from homework_submissions s where s.id = pg_temp.v('ca');
+select pg_temp.act('a1');
+select throws_ok($$select homework_review_cancel(pg_temp.v('ca'))$$, '22023', 'three videos already', 'В13: два видео ждут, третье загружается: отмена решения отклонена');
+reset role; select pg_temp.obj('cd', 1000), homework_submit_finish(pg_temp.v('cd'), true, 1000);
+select pg_temp.act('a1');
+select throws_ok($$select homework_review_cancel(pg_temp.v('ca'))$$, '22023', 'three videos already', 'В13: три видео ждут проверки: отмена решения отклонена');
 reset role;
-select is((select count(*)::int from homework_submissions where player_id = pg_temp.id('f3') and status = 'failed'), 9, 'девять прежних попыток уступили последней');
-select is(homework_storage_free(), 700000000 - 52428800::bigint, 'В12: повторы одного задания занимают место один раз');
-insert into storage.objects select 'homework', storage_path, '{"size": 1000}' from homework_submissions where player_id = pg_temp.id('f3') and status = 'failed' limit 1;
-select is(homework_storage_free(), 700000000 - 52428800 - 1000::bigint, 'В12: файл, дошедший по прежней ссылке, считается');
+select ok((select b.h = s::text and b.p is not distinct from (select string_agg(l::text, ',' order by l.id) from points_ledger l where l.source_id = s.id)
+             from ca_before b, homework_submissions s where s.id = pg_temp.v('ca')), 'В13: отказ не меняет оценку, баллы и срок хранения');
+select pg_temp.act('a1'); select homework_review(pg_temp.v('cb'), false, null, 'Ещё раз');
+select lives_ok($$select homework_review_cancel(pg_temp.v('ca'))$$, 'В13: место освободилось: решение отменяется');
+reset role;
+select is((select count(*)::int from homework_submissions where player_id = pg_temp.id('f3') and status = 'pending'), 3, 'В13: на проверке ровно три');
+select pg_temp.act('a1');
+select throws_ok($$select homework_review_cancel(pg_temp.v('cb'))$$, '22023', 'three videos already', 'В13: вторая отмена уже не помещается');
+reset role;
+
+-- В12: плохая связь: повторы одной отправки держат место один раз, иначе одна семья остановила бы загрузку всему клубу
+delete from homework_submissions where player_id = pg_temp.id('f3'); delete from storage.objects;
+select pg_temp.act('d3');
+select lives_ok($$select pg_temp.begin_as('85', 1000 + g) from generate_series(1, 12) g$$, 'двенадцать попыток одного видео не упираются в суточный предел');
+reset role;
+select is((select count(*) || ' ' || min(size_bytes) from homework_submissions where player_id = pg_temp.id('f3')), '1 1012', 'В12: повтор получает тот же путь, размер берётся последний');
+select is(pg_temp.free(), 700000000 - 52428800::bigint, 'В12: повторы занимают место один раз');
+insert into t select 'late', id from homework_submissions where player_id = pg_temp.id('f3');
+update homework_submissions set link_at = now() - interval '2 hours' where id = pg_temp.v('late');
+select pg_temp.act('d3'); select pg_temp.begin_as('85', 1000);
+reset role;
+select is((select link_at = now() and purge_after = now() + interval '3 hours' from homework_submissions where id = pg_temp.v('late')), true, 'В12: новая ссылка держит место заново три часа');
+-- файл по прежней ссылке дошёл поздно: следующая попытка идёт новым путём, прежний файл уходит на удаление и до него считается
+select pg_temp.obj('late', 1000);
+select pg_temp.act('d3'); insert into t values ('next', pg_temp.begin_as('85', 1000));
+reset role;
+select isnt(pg_temp.v('next'), pg_temp.v('late'), 'В12: по занятому пути вторая запись невозможна, поэтому путь новый');
+select is(pg_temp.free(), 700000000 - 52428800 - 1000::bigint, 'В12: поздний файл и новая загрузка считаются вместе');
+set local role service_role;
+select is((select link_open from homework_purge_list(100) where id = pg_temp.v('late')), true, 'В9: поздний файл уходит на удаление сразу');
+reset role;
 select * from finish();
 rollback;

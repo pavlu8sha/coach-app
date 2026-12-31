@@ -18,6 +18,7 @@ import { useConfirm } from '../ui/ConfirmSheet';
 import { MoreMenu } from '../ui/MoreMenu';
 import { tr } from '../i18n';
 import { ratingLetter } from '../lib/rating';
+import { useServerTimeReached } from '../lib/serverClock';
 
 interface Match { id: string; club_id?: string; series_id?: string | null; team: string; played_on: string; opponent: string | null; goals_for: number | null; goals_against: number | null; technical?: boolean; lifecycle_status?: string; starts_at?: string | null }
 // Матч с подтверждением участия (PR 2–4 по #274): он открывается единым экраном матча («Состав и ответы» и «Результат»); отдельного раздела «Матчи с подтверждением» больше нет (PR 3)
@@ -35,6 +36,13 @@ const matchNewestFirst = (a: Match, b: Match) => a.played_on === b.played_on
   : a.played_on < b.played_on ? 1 : -1;
 
 const hasMatchScore = (m: Match) => m.goals_for != null && m.goals_against != null;
+
+/** Матч без счета: до времени начала «Предстоит», после «Без счета». Без времени начала решает только день (futureDay). */
+function NoScorePill({ startsAt, futureDay }: { startsAt?: string | null; futureDay: boolean }) {
+  const started = useServerTimeReached(startsAt);
+  const timed = Boolean(startsAt) && Number.isFinite(Date.parse(startsAt!));
+  return <Pill tone="primary">{(timed ? !started : futureDay) ? tr('Предстоит') : tr('Без счета')}</Pill>;
+}
 
 type TimedMatch = { match: Match; day: string; at: number };
 type MatchBlock = { key: string; team: string; title: string; items: Match[]; event?: EventRow; standalone?: boolean };
@@ -227,7 +235,7 @@ export function CoachTodayMatch({ matchId, groups, back, isActorCurrent, clubId,
 // «Матчи»: матчи групп тренера (у администратора — всех команд), добавление матча, ввод результата, состава, голов и лучшего игрока.
 // Тренеры видят матчи всех команд (allTeams), как и администратор; взносы и поиск чужих игроков остаются у администратора.
 // mine: группы, назначенные самому пользователю; по ним список делится на «Мои команды» и «Все матчи клуба» (docs/acceptance/matches-mine-club.md).
-export default function CoachMatches({ groups, admin = false, allTeams = false, mine = [] }: { groups: CoachGroup[]; admin?: boolean; allTeams?: boolean; mine?: CoachGroup[] }) {
+export default function CoachMatches({ groups, admin = false, allTeams = false, mine = [], competitionEntry }: { groups: CoachGroup[]; admin?: boolean; allTeams?: boolean; mine?: CoachGroup[]; competitionEntry?: import('react').ReactNode }) {
   const { compareGroups } = useGroupOrder();
   const showAll = admin || allTeams;
   const [matches, setMatches] = useState<Match[] | null>(null);
@@ -390,7 +398,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false, 
     }
   };
 
-  if (error) return <Failure title={tr('Не удалось загрузить матчи')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
+  if (error) {const retry=()=>{setError(null);setReload(n=>n+1);};return competitionEntry?<main className="page"><h1>{tr('Матчи')}</h1>{competitionEntry}<Failure embedded title={tr('Не удалось загрузить матчи')} text={error} onRetry={retry}/></main>:<Failure title={tr('Не удалось загрузить матчи')} text={error} onRetry={retry}/>;}
   const screen = nav.top.screen;
   const topId = nav.top.params.id;
   const back = () => { nav.back(); setCreatedNote(undefined); setSeriesNote(null); setReload(n => n + 1); };
@@ -421,7 +429,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false, 
     return <MatchHub match={formMatch} groups={groups} admin={admin} note={openedNote} onBack={back} renderResult={(row, active, ctl) => <MatchForm groups={groups} match={row} admin={admin} rosterOf={friendly ? null : t?.tournament_id ?? null} feeMode={friendly} embedded active={active} onDirty={ctl.onDirty} blocked={ctl.blocked} onBack={back} onSaved={() => setReload(n => n + 1)} />} />;
   }
   if (screen === 'form' && (formMatch || !topId)) return <MatchForm groups={groups} match={formMatch} admin={admin} rosterOf={formMatch && !(!tours.get(formMatch.id)?.tournament_id || tours.get(formMatch.id)?.match_kind === 'friendly' || tours.get(formMatch.id)?.tournament_kind === 'cup') ? tours.get(formMatch.id)?.tournament_id ?? null : null} feeMode={!formMatch || !tours.get(formMatch.id)?.tournament_id || tours.get(formMatch.id)?.match_kind === 'friendly' || tours.get(formMatch.id)?.tournament_kind === 'cup'} presetTeam={addTeam} onBack={back} onSaved={() => setReload(n => n + 1)} />;
-  if (!matches || listScope !== scope) return <Loading title={tr('Матчи')} />;
+  if (!matches || listScope !== scope) return competitionEntry?<main className="page"><h1>{tr('Матчи')}</h1>{competitionEntry}<Loading/></main>:<Loading title={tr('Матчи')}/>;
 
   const scopedCatalog = catalog?.scope === accessScope ? catalog : undefined;
   const teams = [...new Set([...(scopedCatalog?.teams ?? []), ...eventMatchRows.map(m => m.team),
@@ -466,8 +474,6 @@ export default function CoachMatches({ groups, admin = false, allTeams = false, 
   const renderMatch = (m: Match, standalone: boolean, upcomingDay?: string, when?: string) => {
     const ungrouped = standalone ? tours.get(m.id) : undefined;
     const cupName = ungrouped?.match_kind !== 'friendly' ? ungrouped?.tournament_name : null;
-    const isFuture = Boolean(upcomingDay && upcomingDay > clubDay);
-    const statusLabel = isFuture ? tr('Предстоит') : tr('Без счета');
     return <ListRow
       key={m.id}
       title={m.opponent ?? tr('Соперник не указан')}
@@ -476,7 +482,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false, 
         : m.technical && !hasMatchScore(m) ? <Pill tone="neutral">{tr('Технический результат')}</Pill>
         : m.lifecycle_status === 'draft' && (standalone || !hasMatchScore(m)) ? <Pill tone="warning">{tr('Черновик')}</Pill>
         : hasMatchScore(m) ? <span className="ks-score">{m.goals_for}:{m.goals_against}{m.technical ? tr(' (тех.)') : ''}</span>
-        : <Pill tone="primary">{statusLabel}</Pill>}
+        : <NoScorePill startsAt={m.starts_at} futureDay={Boolean(upcomingDay && upcomingDay > clubDay)} />}
       onClick={() => nav.push('form', { id: m.id })}
     />;
   };
@@ -489,6 +495,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false, 
           {admin && <MoreMenu items={[{ label: tr('Новое событие'), onSelect: () => nav.push('event') }]} />}
         </div>
       </div>
+      {competitionEntry}
       {addStep === 'pick' && (
         <div className="ks-card" aria-label={tr('Добавить матч')}>
           <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12 }}>
@@ -656,7 +663,9 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
   const [invitedIds, setInvitedIds] = useState<string[]>([]); // приглашенные матча с подтверждением: остаются в составе и после сохранения
   const [showAll, setShowAll] = useState(false);
   // правки считаются от загруженного состояния; после сохранения на месте принимаются за исходные
-  const sig = JSON.stringify([gid, date, opp, gf, ga, lines, bestId, technical]);
+  // состав сравнивается по смыслу: после сохранения он перечитывается, и база отдает строки в своем порядке, вместе с неигравшими
+  const lineup = Object.entries(lines).filter(([, l]) => l.played).map(([id, l]) => [id, l.goals, l.rating]).sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : 1));
+  const sig = JSON.stringify([gid, date, opp, gf, ga, lineup, bestId, technical]);
   const markCleanGuard = useDirtySignature(sig, players !== null);
   // то же «исходное состояние», что у useDirtySignature, чтобы сообщать о правках единому экрану
   const baseSig = useRef<string | null>(null);

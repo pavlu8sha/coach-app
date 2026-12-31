@@ -314,6 +314,23 @@ describe('Родитель: документы (условие 55)', () => {
   });
 });
 
+describe('Родитель: чат сбора (#989, Ч3 и Ч5)', () => {
+  it('записанный видит кнопку', async () => {
+    seed();
+    fake.rpc.camp_chat_get = () => 'https://t.me/+abc';
+    await openCamp();
+    expect(await screen.findByRole('link', { name: 'Перейти в чат сбора' })).toHaveAttribute('href', 'https://t.me/+abc');
+    expect(fake.rpcCalls('camp_chat_get')).toEqual([{ cid: 'c1' }]);
+  });
+  it('без записи ссылка даже не запрашивается', async () => {
+    seed();
+    await openCamp('Летний лагерь 2026');
+    await section('Иванов Петр');
+    expect(fake.rpcCalls('camp_chat_get')).toHaveLength(0);
+    expect(screen.queryByRole('link', { name: 'Перейти в чат сбора' })).toBeNull();
+  });
+});
+
 describe('Родитель: ошибки загрузки (условие 56)', () => {
   it('ошибка списка: текст и «Повторить»', async () => {
     seed();

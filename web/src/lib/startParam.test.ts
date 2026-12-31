@@ -73,6 +73,11 @@ describe('open=booking', () => {
     window.history.replaceState(null, '', '/?open=equipment');
     expect(peekOpenTarget()).toBe('equipment');
   });
+  it('link: кнопка «Привязать ребенка» под напоминанием (docs/LINK_REMINDER_ACCEPTANCE.md)', () => {
+    window.history.replaceState(null, '', '/?open=link#tgWebAppData=abc');
+    expect(takeOpenTarget()).toBe('link');
+    expect(peekOpenTarget()).toBeNull();
+  });
   it('нет параметра: null', () => {
     expect(peekOpenTarget()).toBeNull();
   });

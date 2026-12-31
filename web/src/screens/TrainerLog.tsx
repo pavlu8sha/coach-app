@@ -7,23 +7,22 @@ import CoachHistory from './CoachHistory';
 import { Failure, Loading } from './Message';
 import { monthPeriod, StaffGames, StaffStats } from './TrainerStaff';
 import { useNavState } from '../nav';
+import { BackNav } from '../ui/nav';
 import { tr } from '../i18n';
 import { splitCoaches as planCoaches, trainerLabel, useTrainerOptions } from '../lib/trainerOptions';
 import TrainerNamesError from '../ui/TrainerNamesError';
+import { monthYear } from '../lib/monthYear';
 
 interface Slot { weekday: number; starts_at: string; ends_at: string | null; location: string | null; coaches: string | null; kind: string; source_key: string | null; groups?: { name: string } | null }
 interface Log { id: string; held_on: string; coach: string; location: string | null; group_label: string; kind: string; starts_at: string | null; ends_at: string | null; hours: number | null; held: boolean }
 interface Item { label: string; kind: string; start: string | null; end: string | null; loc: string | null; plan: string[]; rows: Log[] }
 
 const errText = (m: string) =>
-  m.includes('date in the future') ? tr('Тренировку, которая еще не прошла, подтвердить нельзя.') : m.includes('coach already in') ? tr('Этот тренер уже записан на тренировку.') : m.includes('fields required') ? tr('Заполните все поля.') :
+  m.includes('date in the future') ? tr('Тренировку, которая еще не прошла, подтвердить нельзя.') : m.includes('coach already in') ? tr('Этот тренер уже записан на тренировку.') :
+  m.includes('session exists at new time') ? tr('На это время уже записана другая проведенная тренировка этой группы. Выберите другое время.') : m.includes('ambiguous session') ? tr('В журнале на это время записаны разные тренировки с одним названием, изменить их вместе нельзя.') : m.includes('fields required') ? tr('Заполните все поля.') :
   m.includes('Could not find the function') || m.includes('tl_') ? tr('Функция еще не установлена в базе (миграция 0038).') : coachError(m);
 const monthIso = (iso: string) => iso.slice(0, 7);
-const monthName = (ym: string) => {
-  const [y, m] = ym.split('-').map(Number);
-  const s = new Date(y, m - 1, 1).toLocaleDateString('ru', { month: 'long', year: 'numeric' });
-  return s.charAt(0).toUpperCase() + s.slice(1);
-};
+const monthName = (iso: string) => monthYear(iso);
 // До применения миграции 0079 база отдает тренеру пустой журнал без ошибки, поэтому пустой экран объясняем.
 const EMPTY_HINT = tr(' Если тренировки были, а журнал пуст, доступ тренерам еще не открыт в базе (миграция 0079): сообщите администратору.');
 // Ключ импорта «день|время|группа»; у тренировки, добавленной в приложении, ключа нет: берем название группы.
@@ -35,8 +34,8 @@ type CoachTab = 'mine' | Tab;
 // Учет проведенных тренировок и часов тренеров (миграция 0038). Администратор правит; тренер (readOnly) только смотрит (миграция 0079).
 const TABS = (): { value: Tab; label: string }[] => [{ value: 'day', label: tr('День') }, { value: 'month', label: tr('Месяц') }, { value: 'games', label: tr('Игры') }, { value: 'stats', label: tr('Статистика') }];
 
-export default function TrainerLog({ readOnly = false }: { readOnly?: boolean }) {
-  return readOnly ? <CoachLog /> : <AdminLog />;
+export default function TrainerLog({ readOnly = false, back }: { readOnly?: boolean; back?: () => void }) {
+  return readOnly ? <CoachLog back={back} /> : <AdminLog />;
 }
 
 function AdminLog() {
@@ -52,10 +51,11 @@ function AdminLog() {
 }
 
 // Тренер: первой открывается своя история (#911), журнал клуба остается рядом только для просмотра
-function CoachLog() {
+function CoachLog({ back }: { back?: () => void }) {
   const [tab, setTab] = useNavState<CoachTab>('tl.coachTab', 'mine', { persist: { kind: 'enum', values: ['mine', 'day', 'month', 'games', 'stats'] } });
   return (
     <main className="page">
+      {back && <BackNav onBack={back} managed />}
       <h1>{tr('Учет')}</h1>
       <SectionTabs label={tr('Раздел')} value={tab} onChange={setTab} items={[{ value: 'mine', label: tr('Мои') }, ...TABS()]}>
         {tab === 'mine' ? <CoachHistory /> : <LogTab tab={tab} readOnly />}
@@ -134,8 +134,12 @@ function Day({ readOnly }: { readOnly: boolean }) {
     setMsg(null);
     const r = await f();
     setBusy(null);
-    if (r.error) return setMsg(errText(r.error.message));
+    if (r.error) {
+      setMsg(errText(r.error.message));
+      return false;
+    }
     setReload(n => n + 1);
+    return true;
   };
 
   if (error) return <Failure title={tr('Не удалось загрузить тренировки')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
@@ -160,7 +164,7 @@ function Day({ readOnly }: { readOnly: boolean }) {
           if (form.end && form.end <= form.start) return setMsg(tr('Конец должен быть позже начала.'));
           setMsg(null);
           if (held.length > 0) {
-            void run(k, () => supabase.rpc('tl_edit_session', { d: date, label: it.label, old_st: orig.start, new_st: form.start, new_en: form.end || null, new_loc: form.loc })).then(() => setEditKey(null));
+            void run(k, () => supabase.rpc('tl_edit_session', { d: date, label: it.label, old_st: orig.start, new_st: form.start, new_en: form.end || null, new_loc: form.loc })).then(ok => ok && setEditKey(null));
           } else {
             setOv(x => ({ ...x, [k]: { start: form.start, end: form.end || null, loc: form.loc.trim() || null, coaches: form.coaches } }));
             setEditKey(null);

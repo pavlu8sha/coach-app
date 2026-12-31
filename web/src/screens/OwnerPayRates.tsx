@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useNavState } from '../nav';
 import { EmptyState, ListRow, Pill } from '../ui/components';
 import { Loading } from './Message';
-import { gel } from './MonthPayments';
+import { formatGroupedClubAmount as gel } from '../lib/currency';
 import { tbilisiToday } from './OwnerExpenses';
 import { tr } from '../i18n';
 

@@ -5,7 +5,7 @@ import { fmtDate } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { ListRow, Pill, Segmented } from '../ui/components';
 import { Loading } from './Message';
-import { gel } from './MonthPayments';
+import { formatGroupedClubAmount as gel } from '../lib/currency';
 import { tbilisiToday } from './OwnerExpenses';
 import { ownerRequestKey, clearOwnerRequestKey } from '../lib/ownerRequestKey';
 import { tr } from '../i18n';

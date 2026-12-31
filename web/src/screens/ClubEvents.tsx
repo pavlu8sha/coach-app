@@ -1,3 +1,5 @@
+import EventRefund from '../ui/events/EventRefund';
+import { refundSnapshot, blockedLabels, type Snapshot } from '../lib/eventRefundSources';
 import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { isPaymentMethod } from '../lib/paymentMethods';
 import { SectionTabs } from '../ui/SectionTabs';
@@ -10,9 +12,10 @@ import { tbilisiToday } from '../lib/campAttention';
 import { EXEMPT_REASON, UNEXEMPT_REASON, isExempt, missingPlayers, namesByGroupText, obligationCancelled, recordPill, STATUS_LABEL, STATUS_TONE, clubEventErr, deadlineText, gel, moneyOk, num, parseMoney, seatsText, whenText, type ClubEvent, type EventStatus, type Participant, type RosterPlayer } from '../lib/clubEvents';
 import { tr } from '../i18n';
 import { supabase } from '../lib/supabase';
-import { EmptyState, ListRow, Pill, Segmented, SkeletonRows } from '../ui/components';
+import { EmptyState, ListRow, Pill, SearchInput, Segmented, SkeletonRows } from '../ui/components';
 import { MoreMenu, type MoreItem } from '../ui/MoreMenu';
 import { useConfirm } from '../ui/ConfirmSheet';
+import EventParentSignup from './EventParentSignup';
 import { BackNav } from '../ui/nav';
 import { useIsOwner } from '../lib/ownerAccess';
 import { Failure, Loading } from './Message';
@@ -288,7 +291,8 @@ function ListText({ parts }: { parts: Participant[] }) {
 }
 
 function EventView({ id, index, ver, onBack }: { id: string; index: number; ver: number; onBack: () => void }) {
-  const { current, rpc } = useEventAccess();
+  const access = useEventAccess();
+  const { current, rpc } = access;
   const nav = useNav();
   const owner = useIsOwner(); // блок «Бюджет» (#269, шаг 4а): только если сервер подтвердил роль владельца
   const [tab, setTab] = useNavState<Tab>('ce.tab', 'people', { entry: index, persist: { kind: 'enum', values: ['people', 'finance', 'list'] } });
@@ -383,6 +387,7 @@ function EventView({ id, index, ver, onBack }: { id: string; index: number; ver:
       <p>{[whenText(ev.starts_on, ev.starts_time), ev.place, gel(ev.base_price), ev.signup_deadline ? tr('запись до {x}', { x: deadlineText(ev.signup_deadline) }) : ''].filter(Boolean).join(' · ')}</p>
       <p className="muted">{ev.club_wide ? tr('Весь клуб') : (ev.group_names ?? []).join(', ')} · {seatsText(ev)}{ev.over_limit ? tr(' · превышение лимита') : ''}</p>
       {ev.description && <Description text={ev.description} />}
+      {(ev.status === 'draft' || ev.status === 'active') && <EventParentSignup eventId={ev.id} signupDeadline={ev.signup_deadline} access={access} />}
       {fin && (
         <div className="ks-ce-tiles">
           <div className="ks-tile"><b>{tr('Записано')}</b>{parts.filter(p => p.status === 'active').length}</div>
@@ -523,7 +528,7 @@ function AddPeople({ ev, parts, mode, onBack, onDone }: { ev: ClubEvent; parts: 
       {dialog}
       {mode === 'player' && (
         <>
-          <label className="field">{tr('Поиск игрока')}<input value={q} placeholder={tr('Фамилия или имя')} onChange={e => setQ(e.target.value)} /></label>
+          <SearchInput label={tr('Поиск игрока')} placeholder={tr('Фамилия или имя')} value={q} onChange={setQ} />
           {found.filter(p => !have.has(p.id)).map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} sub={[p.groups?.name ?? tr('Без группы')]} onClick={() => void pick(p)} />)}
         </>
       )}
@@ -553,12 +558,12 @@ function AddPeople({ ev, parts, mode, onBack, onDone }: { ev: ClubEvent; parts: 
   );
 }
 
-interface PayRow { id: string; amount: number | string; paid_on: string; method: string | null }
 interface Bal { counted: number; debt: number; overpay: number }
 
 function PersonCard({ ev, p, statusError, onBack, onChanged, onStatusChanged }: { ev: ClubEvent; p: Participant; statusError: string | null; onBack: () => void; onChanged: () => void; onStatusChanged: (message?: string) => void }) {
-  const { current, read, rpc } = useEventAccess();
-  const [pays, setPays] = useState<PayRow[] | null>(null);
+  const { current, rpc } = useEventAccess();
+  const [sources, setSources] = useState<Snapshot | null>(null);
+  const pays = sources?.payments;
   const [paysErr, setPaysErr] = useState<string | null>(null);
   const [payVer, setPayVer] = useState(0);
   const [last, setLast] = useState<{ source: Participant; bal: Bal } | null>(null);
@@ -578,15 +583,15 @@ function PersonCard({ ev, p, statusError, onBack, onChanged, onStatusChanged }: 
 
   useEffect(() => {
     let active = true;
-    void read(() => supabase.from('service_payments').select('id, amount, paid_on, method, op').eq('kind', 'event').eq('ref_id', ev.id).eq('player_id', p.player_id).eq('op', 'payment').order('paid_on', { ascending: true }))
-      .then(r => {
-        if (!active || !current()) return;
-        if (r.error || !Array.isArray(r.data) || r.data.some(x => !moneyValue(x.amount))) return setPaysErr(eventError(r.error));
-        setPaysErr(null);
-        setPays(r.data);
-      });
+    setSources(null); setPaysErr(null);
+    void rpc('club_event_refund_sources',{p_event:ev.id,p_player:p.player_id}).then(r => {
+      if (!active || !current()) return;
+      const snapshot = !r.error && refundSnapshot(r.data);
+      if (!snapshot) { setPaysErr(eventError(r.error)); return; }
+      setSources(snapshot);
+    });
     return () => { active = false; };
-  }, [ev.id, p.player_id, payVer, current, read]);
+  }, [ev.id, p.player_id, payVer, current, rpc]);
 
   const rawBal: Bal = last?.source === p ? last.bal : { counted: num(p.counted), debt: num(p.debt), overpay: num(p.overpay) };
   const cancelled = p.status === 'cancelled';
@@ -739,7 +744,14 @@ function PersonCard({ ev, p, statusError, onBack, onChanged, onStatusChanged }: 
         <button type="button" className="ks-btn" disabled={busy || !payOk} onClick={() => void pay()}>{tr('Проверить и записать')}</button>
       </section>
       <h2>{tr('Платежи')}</h2>
-      {paysErr ? <><p className="error">{tr('Не удалось загрузить платежи: {paysErr}', { paysErr })}</p><button type="button" className="ks-btn secondary" onClick={() => { setPaysErr(null); setPayVer(n => n + 1); }}>{tr('Повторить')}</button></> : !pays ? <Loading rows={1} /> : pays.length === 0 ? <p className="muted">{tr('Платежей пока нет.')}</p> : pays.map(x => <p key={x.id}>{tr('{x} · {x2} · {x3}', { x: fmtDate(x.paid_on), x2: x.method ?? tr('не указан'), x3: gel(x.amount) })}</p>)}
+      {sources && !paysErr && <p>{tr('Внесено')}: {gel(sources.gross)} · {tr('Возвращено')}: {gel(sources.refunded)} · {tr('Засчитано')}: {gel(sources.counted)}</p>}
+      {pays && !paysErr && <button type="button" className="ks-btn secondary" onClick={()=>setPayVer(v=>v+1)}>{tr('Обновить')}</button>}
+      {paysErr ? <><p className="error">{tr('Не удалось загрузить платежи: {paysErr}', { paysErr })}</p><button type="button" className="ks-btn secondary" onClick={() => { setPaysErr(null); setPayVer(n => n + 1); }}>{tr('Повторить')}</button></> : !pays ? <Loading rows={1} /> : pays.length === 0 ? <p className="muted">{tr('Платежей пока нет.')}</p> : pays.map(x => <section className="ks-card" key={x.payment_id}>
+        <p>{tr('{x} · {x2} · {x3}', { x: fmtDate(x.paid_on), x2: x.method ? tr(x.method) : tr('не указан'), x3: gel(x.amount) })}</p>
+        <p>{tr('Доступно к возврату')}: {gel(x.available)}{x.blocked ? ' · ' + tr(blockedLabels[x.blocked]) : ''}</p>
+        <EventRefund key={payVer} event={ev.id} player={p.player_id} name={p.full_name} eventName={ev.name} source={x} snapshot={sources!} rpc={rpc} current={current} onDone={m=>{setLast(null);setMsg(m);setPayVer(v=>v+1);onChanged();}}/>
+        {x.refunds.map(r=><p key={r.refund_id}>{tr('Возврат')} · {fmtDate(r.paid_on)} · {gel(r.amount)} · {tr(r.method)} · {r.reason}{r.recorded_by_name ? ' · ' + r.recorded_by_name : ''}</p>)}
+      </section>)}
     </main>
   );
 }

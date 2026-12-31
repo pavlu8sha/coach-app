@@ -41,3 +41,9 @@ export function setCurrency(code: CurrencyCode): void {
   listeners.forEach(l => l());
 }
 export const onCurrency = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+
+// Сумма с пробелом между тысячами: «23 038 ₾».
+export const formatGroupedClubAmount = (n: number) => {
+  const [whole, frac] = (Number.isInteger(n) ? String(n) : n.toFixed(2)).split('.');
+  return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0')}${frac ? `.${frac}` : ''} ${currencySign()}`;
+};

@@ -9,17 +9,14 @@ import { Failure, Loading } from './Message';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { tr } from '../i18n';
 import PricePeriod from './PricePeriod';
+import { monthYear } from '../lib/monthYear';
 
 interface Price { id: string; group_id: string | null; kind: string; amount: number; valid_from: string; valid_to: string | null }
 interface Group { id: string; name: string }
 
 const KINDS: Record<string, string> = { subscription: tr('Абонемент'), individual: tr('Индивидуальное занятие') };
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ${currencySign()}`;
-const monthLabel = (iso: string) => {
-  const [y, m] = iso.split('-').map(Number);
-  const s = new Date(y, m - 1, 1).toLocaleDateString('ru', { month: 'long', year: 'numeric' });
-  return s.charAt(0).toUpperCase() + s.slice(1);
-};
+const monthLabel = (iso: string) => monthYear(iso);
 const thisMonth = () => new Date().toLocaleDateString('en-CA').slice(0, 7);
 
 // Для администратора: цены абонемента и индивидуального занятия по месяцам. Новая цена действует с выбранного месяца, прошлые

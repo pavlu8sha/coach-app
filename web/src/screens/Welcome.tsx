@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { tr } from '../i18n';
+import ClubEntry from '../ui/ClubEntry';
+import { sharedBotAddress } from '../lib/sharedBotAddress';
 
 // Подключение происходит в боте клуба. Страница без входа и без данных из базы: без имени бота кнопки нет
 // (раньше вела в чат администратора Kickstart, #1236 Э4: чужие контакты не подставляются).
@@ -24,6 +26,8 @@ const BENEFITS = [
 
 // Страница для тех, кто открыл приложение без входа. Данных из базы здесь нет.
 export default function Welcome({ onLogin }: { onLogin?: () => void }) {
+  // Общий бот клубов (?app=clubs): без имени и эмблемы KicksApp; вход из браузера есть только у бота Kickstart
+  if (sharedBotAddress()) return <ClubEntry />;
   const CONNECT_URL = connectUrl();
   return (
     <main className="page">

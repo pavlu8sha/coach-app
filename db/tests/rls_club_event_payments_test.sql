@@ -197,12 +197,12 @@ select is((t_list('Платный', '00000000-0000-0000-0000-000000000d02') ->> 
 select is((t_list('Платный', '00000000-0000-0000-0000-000000000d03') ->> 'debt')::numeric, 100.00, 'PAY17 у отменённой записи долг сохраняется (U10)');
 select is(club_event_get(t_ev('Платный')) -> 'finance', '{"counted": 135.00, "debt": 180.00, "overpay": 15.00}'::jsonb, 'PAY17 финансовая сводка карточки: засчитано 135, долг 180, переплата 15 отдельно');
 reset role;
-select is((select count(*)::int from information_schema.tables where table_schema = 'public' and table_name ~ '^club_event_(payment|refund|transfer)'), 0, 'PAY17/PAY18 таблиц платежей, возвратов и переносов мероприятий нет');
+select is((select count(*)::int from information_schema.tables where table_schema = 'public' and table_name ~ '^club_event_(payment|refund|transfer)' and table_name <> 'club_event_refund_cancellations'), 0, 'PAY17/PAY18 таблиц платежей, возвратов и переносов мероприятий нет, кроме закрытых ключей 0484 (без сумм)');
 
 -- ===== PAY18. границы объёма =====
 select is((select string_agg(column_name, ',' order by column_name) from information_schema.columns where table_schema = 'public' and table_name = 'service_payments'),
           'amount,cancels,created_at,id,kind,method,note,op,paid_on,player_id,recorded_at,recorded_by,ref_id,request_id', 'PAY18 в service_payments нет новых столбцов');
-select is((select count(*)::int from pg_proc where proname like 'club\_event\_%' and proname ~ '(refund|transfer|reverse|storno|writeoff|write_off)|pay(ment)?_(cancel|edit|update|delete|remove|correct)'), 0, 'PAY18/RF/TR функций возврата, переноса, сторно, списания, отмены и правки платежа мероприятий нет');
+select is((select count(*)::int from pg_proc where proname like 'club\_event\_%' and proname ~ '(refund|transfer|reverse|storno|writeoff|write_off)|pay(ment)?_(cancel|edit|update|delete|remove|correct)' and proname not in ('club_event_record_refund', 'club_event_refund_sources', 'club_event_refund_state', 'club_event_refund_finalize', 'club_event_refund_key')), 0, 'PAY18/TR кроме возвратов 0479 и 0484 функций возврата, переноса, сторно, списания, отмены и правки платежа мероприятий нет');
 select is((select pg_get_constraintdef(oid) ~ '^CHECK \(\(op = ANY \(ARRAY\[''payment''::text, ''reversal''::text, ''refund''::text, ''opening_balance''::text\]\)\)\)$' from pg_constraint where conname = 'service_payments_op_check'), true, 'PAY18 набор значений op не изменён');
 
 -- ===== PAY19. kind_check =====

@@ -7,7 +7,7 @@
 // Права проверяет база от имени пользователя. Сервисный ключ нужен для подписи ссылок, homework_submit_finish и удаления.
 // Деплой с --no-verify-jwt: расписание не присылает JWT, а запрос пользователя без токена функция отклоняет сама.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { BUCKET, completeVideo, HEAD_BYTES, isUuid, LINK_SECONDS, MAX_BYTES, rpcFailure, safePath, same, totalSize } from './video-logic.js';
+import { BUCKET, completeVideo, EXT_MIME, HEAD_BYTES, isUuid, LINK_SECONDS, MAX_BYTES, rpcFailure, safePath, same, totalSize } from './video-logic.js';
 
 const cors = {
   'Access-Control-Allow-Origin': Deno.env.get('ALLOWED_ORIGIN') ?? '*',
@@ -143,11 +143,20 @@ async function readPart(url: string, from: number, length: number): Promise<{ by
 async function purge(admin: Client): Promise<Response> {
   const l = await admin.rpc('homework_purge_list', { p_limit: 100 });
   if (l.error) { console.error('homework-video purge list', l.error.message); return json({ error: 'internal' }, 500); }
-  const rows = ((l.data ?? []) as { id: string; path: string }[]).filter(x => safePath(x.path));
+  const rows = ((l.data ?? []) as { id: string; path: string; link_open?: boolean }[]).filter(x => safePath(x.path));
   if (!rows.length) return json({ deleted: 0 });
   // Отметка ставится только после ответа хранилища: сбой оставляет строки для следующего запуска
   const rm = await admin.storage.from(BUCKET).remove(rows.map(x => x.path));
   if (rm.error) { console.error('homework-video remove', rm.error.message); return json({ error: 'storage' }, 502); }
+  // Пока ссылка на загрузку жива, на место файла кладем 1 байт: по занятому пути хранилище вторую запись не примет (ссылка подписана без upsert).
+  // Не получилось: файл все равно удален, а база считает место под эту ссылку занятым, пока она не истечет. Саму заглушку удалит уборка через 3 часа.
+  const open = rows.filter(x => x.link_open);
+  for (let i = 0; i < open.length; i += 10) {
+    await Promise.all(open.slice(i, i + 10).map(async x => {
+      const r = await admin.storage.from(BUCKET).upload(x.path, new Uint8Array(1), { upsert: true, cacheControl: '0', contentType: EXT_MIME[x.path.split('.').pop()!] });
+      if (r.error) console.error('homework-video tombstone', r.error.message);
+    }));
+  }
   const d = await admin.rpc('homework_purge_done', { p_ids: rows.map(x => x.id) });
   if (d.error) { console.error('homework-video purge done', d.error.message); return json({ error: 'internal' }, 500); }
   return json({ deleted: d.data });

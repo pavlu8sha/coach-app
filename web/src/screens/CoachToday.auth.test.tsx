@@ -258,7 +258,7 @@ it('applies the same filter to sessions and match from the Today tab; an unrelat
   await screen.findByRole('button',{name:/Соперник А/});
   expect(screen.queryByText(/U12/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Весь клуб' }));
-  expect((await screen.findByText('U12 — Соперник клуба')).closest('button')).toBeNull();
+  expect((await screen.findByText('16:00 · U12 — Соперник клуба')).closest('button')).toBeNull();
   expect(screen.getByText('15:00 · U12').closest('button')).toBeNull();
   expect(screen.queryByText(/Соперник А/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Мои' }));

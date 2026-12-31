@@ -1,6 +1,6 @@
 // Контур игрока по ответу модели (docs/PLAYER_PHOTO_ACCEPTANCE.md, Ф3.8–Ф3.9).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CutError, buildMask, maskPixels, modelInput } from './cutoutMask';
+import { CutCancelled, CutError, buildMask, maskPixels, modelInput } from './cutoutMask';
 import { MODEL_SIDE, type CutReply } from './cutoutModel';
 
 const N = MODEL_SIDE * MODEL_SIDE;
@@ -71,6 +71,18 @@ describe('вырезание в отдельном потоке', () => {
     const wait = expect(buildMask('AAAA')).rejects.toMatchObject({ kind: 'net' });
     await vi.advanceTimersByTimeAsync(120_000);
     await wait;
+    expect(ended).toHaveBeenCalledTimes(1);
+  });
+
+  it('#1509: отмена закрывает поток сразу; отмена до начала поток не открывает', async () => {
+    reply = 'silent';
+    const stop = new AbortController();
+    const wait = expect(buildMask('AAAA', stop.signal)).rejects.toBeInstanceOf(CutCancelled);
+    await new Promise(r => setTimeout(r, 0));
+    stop.abort();
+    await wait;
+    expect(ended).toHaveBeenCalledTimes(1);
+    await expect(buildMask('AAAA', stop.signal)).rejects.toBeInstanceOf(CutCancelled);
     expect(ended).toHaveBeenCalledTimes(1);
   });
 });

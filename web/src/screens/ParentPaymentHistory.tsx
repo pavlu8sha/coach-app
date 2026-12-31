@@ -3,7 +3,7 @@ import { fmtDate } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { Pill, SkeletonRows } from '../ui/components';
 import { locale, tr } from '../i18n';
-import { gel } from './MonthPayments';
+import { formatGroupedClubAmount as gel } from '../lib/currency';
 
 interface Entry { kind: string; purpose: string | null; subscription_month: string | null; paid_on: string | null; amount: number | string; method: string | null }
 interface HistoryPage { rows: Entry[]; snapshot: string; changed: boolean }
@@ -113,7 +113,7 @@ function History({ player, name }: { player: string; name: string }) {
         const purpose = r.subscription_month ? new Date(`${r.subscription_month}T12:00:00`).toLocaleDateString(locale(), { month: 'long', year: 'numeric' }) : r.purpose;
         return <li className="ks-slot" key={i}>
           <div className="ks-slot-main">
-            <b>{tr(LABEL[r.kind] ?? 'Платеж')}{purpose ? ` · ${purpose}` : ''}</b>
+            <b>{tr(LABEL[r.kind] ?? 'Платеж')}{r.kind === 'event' && amount < 0 ? ' · ' + tr('Возврат') : ''}{purpose ? ` · ${purpose}` : ''}</b>
             {r.kind === 'opening_balance' ? <>
               <small className="ks-muted">{tr('Внесено до начала учета')}</small>
               <small className="ks-muted">{tr('Точная дата и способ оплаты не сохранились.')}</small>

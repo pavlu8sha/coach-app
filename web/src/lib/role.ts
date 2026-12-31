@@ -1,6 +1,5 @@
 import { supabase } from './supabase';
-import { signInWithTelegram } from './auth';
-import { initData } from './telegram';
+import { currentUserId } from './auth';
 import { ERR_NETWORK } from './userError';
 
 export type RoleErrorKind = 'network' | 'profile' | 'session' | 'generic';
@@ -39,24 +38,11 @@ export function roleErrorMessage(err: unknown): string {
   return classify(err).text;
 }
 
-/** Запрос ушел без сессии пользователя (роль anon): «permission denied for function» (42501), 401 или JWT. Признак потерянной сессии, а не отказа прав. */
-function sessionLost(err: unknown): boolean {
+/** Возможно, запрос ушел без сессии (роль anon): «permission denied for function» (42501), 401 или JWT. Потерю подтверждает currentUserId. */
+function maybeNoSession(err: unknown): boolean {
   const e = (err ?? {}) as { code?: unknown; status?: unknown; message?: unknown };
   const text = String(e.message ?? '').toLowerCase();
   return String(e.code ?? '') === '42501' || e.status === 401 || text.includes('jwt') || text.includes('permission denied');
-}
-
-/** Один раз восстанавливает сессию штатным входом по initData Telegram (в Telegram WebView сессия иногда пропадает после входа). */
-async function restoreSession(): Promise<boolean> {
-  const data = initData();
-  if (!data) return false;
-  try {
-    await signInWithTelegram(data);
-    return true;
-  } catch (e) {
-    console.error('set_my_role: повторный вход', e);
-    return false;
-  }
 }
 
 /**
@@ -66,14 +52,13 @@ async function restoreSession(): Promise<boolean> {
  */
 export async function saveMyRole(r: string): Promise<SaveRoleResult> {
   try {
-    let res = await supabase.rpc('set_my_role', { r });
-    if (res.error && sessionLost(res.error)) {
-      // запрос ушел как anon: один раз входим заново и повторяем; не вышло — просим открыть приложение заново
-      console.error('set_my_role: нет сессии, повторный вход', res.error);
-      if (!(await restoreSession())) return { ok: false, text: ROLE_ERR_SESSION, kind: 'session' };
-      res = await supabase.rpc('set_my_role', { r });
-      if (res.error && sessionLost(res.error)) {
-        console.error('set_my_role: после повторного входа', res.error);
+    const res = await supabase.rpc('set_my_role', { r });
+    if (res.error && maybeNoSession(res.error)) {
+      // скрытого повторного входа нет (#1286): если сессия потеряна, currentUserId снимает ее и оболочка показывает «Войти снова»
+      const who = await currentUserId();
+      if (who.error === ERR_NETWORK) return { ok: false, text: ROLE_ERR_NETWORK, kind: 'network' };
+      if (who.error) {
+        console.error('set_my_role: нет сессии', res.error);
         return { ok: false, text: ROLE_ERR_SESSION, kind: 'session' };
       }
     }

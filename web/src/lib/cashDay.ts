@@ -28,7 +28,7 @@ const CAMP_KIND: Record<string, string> = { booking: 'Бронь', payment: 'О�
 // «Абонемент 10.26, U7-A, Оплата, Перевод» · «Экипировка: Форма + Куртка, Наличные» · «Индивидуальное, U9-A, Оплата, Перевод»
 function payLine(x: TodayRow, group: string | undefined, detail: string | undefined): string {
   const neg = Number(x.amount) < 0;
-  const kind = neg ? tr('Исправление') : x.what === 'Сбор' ? tr(CAMP_KIND[x.kind ?? ''] ?? 'Оплата') : tr('Оплата');
+  const kind = neg ? (x.what === 'Мероприятие' ? tr('Возврат') : tr('Исправление')) : x.what === 'Сбор' ? tr(CAMP_KIND[x.kind ?? ''] ?? 'Оплата') : tr('Оплата');
   const method = x.method && x.method !== 'Исправление' ? tr(x.method) : null;
   if (x.what === 'Экипировка') return [detail ? tr('Экипировка: {detail}', { detail }) : tr('Экипировка'), neg ? kind : null, method].filter(Boolean).join(', ');
   let head = tr(x.what);
@@ -58,9 +58,17 @@ export interface CashDayData {
   missingHistoricalPlayers: string[];
 }
 
+// Журнал, в котором лежит строка дня (docs/PAYMENT_METHOD_ALL_ACCEPTANCE.md). Неизвестный вид не угадываем.
+export type PaymentSource = 'payments' | 'camp_payments' | 'match_payments' | 'tournament_payments' | 'service_payments';
+const SOURCE: Record<string, PaymentSource> = {
+  'Абонемент': 'payments', 'Сбор': 'camp_payments', 'Взнос матча': 'match_payments', 'Взнос события': 'tournament_payments',
+  'Экипировка': 'service_payments', 'Индивидуальное': 'service_payments', 'Доп. посещение': 'service_payments',
+  'Оплата за визит': 'service_payments', 'Мероприятие': 'service_payments', 'Доп. занятие': 'service_payments',
+};
+
 type Totals = { total: number; cash: number; transfer: number };
 export interface CashDay {
-  rows: (TodayRow & { canCorrect: boolean; sub: string; staff?: string })[];
+  rows: (TodayRow & { canCorrect: boolean; source: PaymentSource | null; sub: string; staff?: string })[]; // source: чью проводку можно исправить по способу; null — нельзя
   failed: string[];
   totals: Totals | null;
 }
@@ -138,7 +146,9 @@ export function buildCashDay(day: string, data: CashDayData, failed: string[]): 
     const sk = sourceKey(x.what, String(x.id));
     const author = (staff.has(sk) ? staff.get(sk) : idCounts.get(x.id) === 1 ? legacyStaff.get(String(x.id)) : undefined) ?? undefined;
     const canCorrect = data.paymentActionsReady && x.what === 'Абонемент' && amount > 0 && !x.cancelled && !consumeCancellation(x);
-    return { ...x, canCorrect, staff: author, sub: [
+    // оплата гостя сбора (нет игрока) пока не правится (#1325); отмену и возврат остальных видов проверяет база
+    const source = x.what === 'Абонемент' ? (canCorrect ? 'payments' : null) : data.paymentActionsReady && amount > 0 && pid ? SOURCE[x.what] ?? null : null;
+    return { ...x, canCorrect, source, staff: author, sub: [
       x.recorded_at ? whenOf(x.recorded_at, day) : null, payLine(x, group, detail),
       author ? tr('внес {name}', { name: author }) : null,
     ].filter(Boolean).join(' · ') };
