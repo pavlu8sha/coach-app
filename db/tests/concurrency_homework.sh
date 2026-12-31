@@ -136,5 +136,21 @@ SQL2
     || { echo "not ok - homework: последнее из трёх мест, первым $1"; cat "$out"/t*; fail=1; }
 }
 slot cancel; slot begin
+# Д5: родитель даёт разрешение, пока его связь или общее согласие отзывают, в обоих порядках. Разрешения раньше не было.
+# Отозвали первым: отказ без разрешения и записи в журнале. Разрешили первым: отзыв снимает разрешение. Возврат доступа его не оживляет.
+grant_race() { # $1 что идёт первым, $2 название, $3 отзыв, $4 возврат доступа
+  q -c "delete from homework_submissions where player_id='${P}f1'" -c "delete from homework_video_consents where player_id='${P}f1'" -c "delete from audit_log where entity_id='${P}f1'" >/dev/null
+  local lose="begin; $3; select pg_sleep(0.6); commit;" give; give="$(ids d1) select homework_consent_set('${P}f1', true, 'v1'); select pg_sleep(0.6); commit;" log=0
+  if [ "$1" = lose ]; then (echo "$lose" | $PSQL -At -d "$DB" >"$out/t1" 2>&1) & sleep 0.2; (echo "$give" | $PSQL -At -d "$DB" >"$out/t2" 2>&1) &
+  else log=1; (echo "$give" | $PSQL -At -d "$DB" >"$out/t1" 2>&1) & sleep 0.2; (echo "$lose" | $PSQL -At -d "$DB" >"$out/t2" 2>&1) & fi; wait
+  [ "$(errors forbidden)" = $((1-log)) ] || { echo "not ok - homework: $2, первым $1: отказов $(errors forbidden)"; cat "$out"/t*; fail=1; }
+  q -c "$4" >/dev/null
+  check "$2 и разрешение на видео, первым $1" "0 $log false" "select (select count(*) from homework_video_consents where player_id='${P}f1') || ' ' || (select count(*) from audit_log where entity_id='${P}f1' and action='homework_consent_grant') || ' ' || homework_consent_ok('${P}f1')"
+}
+G="player_id='${P}f1' and user_id='${P}d1'"
+for o in lose give; do
+  grant_race $o "удаление связи" "delete from player_guardians where $G" "insert into player_guardians (player_id, user_id, consent_version, consent_given_at) values ('${P}f1','${P}d1','hw-conc',now())"
+  grant_race $o "отзыв общего согласия" "update player_guardians set consent_revoked_at = now() where $G" "update player_guardians set consent_revoked_at = null where $G"
+done
 rm -rf "$out"; clean
 exit $fail

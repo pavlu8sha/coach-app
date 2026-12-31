@@ -204,6 +204,7 @@ language plpgsql security definer set search_path = '' as $$
 declare c uuid := public.homework_staff_club();
 begin
   if not public.is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
+  perform pg_advisory_xact_lock(hashtext('homework_audience:' || c::text)); -- выключение не теряется, если другой администратор меняет показ (0413)
   insert into public.club_settings as s (club_id, key, scope, value, updated_at)
   values (c, 'homework.enabled', '', case when p_on is true then 'on' else 'off' end, public.tbilisi_day(now()))
   on conflict (club_id, key, scope) do update set value = excluded.value, updated_at = excluded.updated_at
@@ -462,6 +463,8 @@ begin
   -- разрешить можно только действующий текст; отозвать можно с любой версии приложения
   if p_on and p_version is distinct from 'v1' then raise exception 'consent text changed' using errcode = '22023'; end if;
   perform pg_advisory_xact_lock(hashtext('homework_player:' || p::text));
+  -- за время ожидания связь или общее согласие могли отозвать: без повторной проверки разрешение пережило бы отзыв и ожило вместе с новой связью
+  if not public.is_guardian_of(p) then raise exception 'forbidden' using errcode = '42501'; end if;
   insert into public.homework_video_consents as c (player_id, parent_id, granted, text_version) values (p, u, p_on, 'v1')
   on conflict (player_id, parent_id) do update set granted = excluded.granted, text_version = case when p_on then excluded.text_version else c.text_version end, changed_at = now()
     where c.granted <> excluded.granted or (p_on and c.text_version <> excluded.text_version);
@@ -666,8 +669,10 @@ create or replace function public.homework_access_changed() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare pid uuid := case when tg_op = 'DELETE' then old.player_id else new.player_id end;
 begin
+  -- завершение отправки и новое разрешение ждут отзыва или видят его итог; блокировка нужна и тогда, когда разрешения ещё нет:
+  -- его могут записывать в эту же минуту
+  perform pg_advisory_xact_lock(hashtext('homework_player:' || pid::text));
   if exists (select 1 from public.homework_video_consents c where c.player_id = pid) then
-    perform pg_advisory_xact_lock(hashtext('homework_player:' || pid::text)); -- завершение отправки ждёт отзыва или видит его итог
     perform public.homework_drop_lost_consents(pid);
   end if;
   return null;
