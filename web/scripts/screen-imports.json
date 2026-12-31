@@ -42,6 +42,7 @@
     "screens/Extra.tsx",
     "screens/FirstSteps.tsx",
     "screens/Group.tsx",
+    "screens/HomeworkStaff.tsx",
     "screens/Individual.tsx",
     "screens/Leads.tsx",
     "screens/MenuSettings.tsx",
@@ -110,6 +111,7 @@
     "screens/AttendanceSeriesCard.tsx",
     "screens/FamilyUpcoming.tsx",
     "screens/HomePlayerHero.tsx",
+    "screens/HomeworkFamily.tsx",
     "screens/Message.tsx",
     "screens/PlayerCardImage.tsx",
     "screens/PlayerProfile.tsx"
@@ -186,6 +188,7 @@
   ],
   "screens/CoachToday.tsx": [
     "screens/CoachMatches.tsx",
+    "screens/HomeworkStaff.tsx",
     "screens/Sessions.tsx"
   ],
   "screens/CoachWorkspace.tsx": [
@@ -280,6 +283,7 @@
     "screens/ConsentAccept.tsx",
     "screens/FamilyUpcoming.tsx",
     "screens/HomePlayerHero.tsx",
+    "screens/HomeworkFamily.tsx",
     "screens/Link.tsx",
     "screens/LinkOnboarding.tsx",
     "screens/LinkStatus.tsx",
@@ -291,6 +295,12 @@
   ],
   "screens/HomePlayerHero.tsx": [
     "screens/AttendanceSeriesCard.tsx"
+  ],
+  "screens/HomeworkFamily.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/HomeworkStaff.tsx": [
+    "screens/Message.tsx"
   ],
   "screens/IndRegulars.tsx": [
     "screens/Message.tsx"

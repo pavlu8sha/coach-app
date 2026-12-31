@@ -17,6 +17,7 @@ import Equipment from './Equipment';
 import FirstSteps from './FirstSteps';
 import Extra from './Extra';
 import Group from './Group';
+import HomeworkStaff from './HomeworkStaff';
 import Individual from './Individual';
 import Leads from './Leads';
 import MenuSettings from './MenuSettings';
@@ -69,6 +70,7 @@ export default function AdminSection({ id, groups, mine, onMenuChanged, onGroups
     case 'tlog': return <TrainerLog />;
     case 'points': return <Group groups={groups} />;
     case 'missed': return <MissedTrainings />; // право проверяет сервер (0391)
+    case 'homework': return <HomeworkStaff groups={groups} />;
     case 'coaches': return <Coaches />;
     case 'groups': return <ClubGroups onChanged={onGroupsChanged} />; // право проверяет сервер (0421)
     case 'prices': return <AdminPrices />;
