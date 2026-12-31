@@ -273,7 +273,7 @@ describe('экран на английском', () => {
     expect(tr('Не меньше {n}.', { n: 5 })).toBe('At least 5.');
   });
   it('Я20: статусы и ошибки мероприятий, статусы матчей, матчи ребенка и публичная страница сбора без русского текста вне tr(); причины освобождения из базы не переводятся', () => {
-    const files = ['../lib/clubEvents.ts', '../lib/matchRsvp.ts', '../screens/ChildMatches.tsx', '../camp/publicCamp.ts'];
+    const files = ['../lib/clubEvents.ts', '../lib/matchRsvp.ts', '../screens/ChildMatches.tsx', '../camp/publicCamp.ts', '../camp/guestForm.ts', '../screens/CampApplicationsMine.tsx', '../lib/campApplications.ts'];
     for (const f of files) {
       const src = SOURCES[f];
       expect(src, f).toBeTruthy();

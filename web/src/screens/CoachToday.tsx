@@ -10,6 +10,8 @@ import { TodayMutationScope } from '../lib/todayMutationScope';
 import { useNav, useNavState, useNavStore } from '../nav';
 import { ListRow, Pill, Segmented } from '../ui/components';
 import { BackNav } from '../ui/nav';
+import { squadFits } from '../lib/touchline';
+import CoachTouchline, { type SlotCheck } from './CoachTouchline';
 import HomeworkStaff from './HomeworkStaff';
 import Sessions from './Sessions';
 import { CoachTodayMatch } from './CoachMatches';
@@ -22,6 +24,12 @@ type Slot = {
   slot_kind?: 'moved-source' | 'moved' | 'unscheduled';
   from_day?: string | null; to_day?: string; to_time?: string; source_key?: string;
 };
+
+type SlotRef = Pick<Slot, 'gid' | 'day' | 'original' | 'time' | 'source_key'>;
+/** Занятие все еще есть в свежем ответе сервера, оно свое, не отменено, не перенесено и однозначно. */
+const openSlot = (items: Slot[], ref: SlotRef) => items.find(s => s.gid === ref.gid && s.day === ref.day && s.original === ref.original &&
+  s.time === ref.time && (s.source_key ?? '') === (ref.source_key ?? '') && s.mine && !s.cancelled && !s.ambiguous &&
+  s.slot_kind !== 'moved-source' && s.total !== 0);
 
 type IsCurrent = () => boolean;
 const detachedActor = () => true;
@@ -138,6 +146,26 @@ export default function CoachToday({ groups, journalGroups = groups, isActorCurr
     ) : <Sessions groups={journalGroups} />}
     </OpenGate>
   </FocusFrame></TodayMutationScope.Provider>;
+  if (next?.screen === 'today.touchline') {
+    const p = next.params;
+    const ref: SlotRef = { gid: p.gid, day: p.day, original: p.original, time: p.time, source_key: p.specialKey };
+    // Перед каждой передачей файла занятие, группа и клуб сверяются с сервером заново.
+    const check = async (): Promise<SlotCheck> => {
+      if (!isActorCurrent()) return null;
+      const response = await loadToday<Slot>('day', clubId, isActorCurrent, readScope);
+      if (!isActorCurrent()) return null;
+      if (clubChanged(response.error)) { onClubChanged?.(); return null; }
+      if (response.error || !Array.isArray(response.data?.items)) return { error: 'failed' };
+      const s = groups.some(g => g.id === ref.gid) ? openSlot(response.data.items, ref) : undefined;
+      return s && squadFits(s.total) ? { slot: { name: s.name, day: s.day, time: s.time, total: s.total } } : { error: 'changed' };
+    };
+    const key = JSON.stringify([actorId, clubId, ref]);
+    return <FocusFrame>
+      <OpenGate key={key} readScope={readScope} clubId={clubId} onClubChanged={onClubChanged} isActorCurrent={isActorCurrent} back={back} onReady={onOpenReady}>
+        <CoachTouchline initial={{ name: p.name, day: p.day, time: p.time, total: Number(p.total) }} check={check} onBack={back} />
+      </OpenGate>
+    </FocusFrame>;
+  }
   if (next?.screen === 'today.homework') return <FocusFrame><HomeworkStaff groups={groups} onBack={back} /></FocusFrame>;
   return <Dashboard groups={groups} anchor={anchor} isActorCurrent={isActorCurrent} clubId={clubId} onClubChanged={onClubChanged} readScope={readScope} />;
 }
@@ -201,7 +229,7 @@ function Dashboard({ groups, anchor, isActorCurrent, clubId, onClubChanged, read
     };
   }, [isActorCurrent]);
 
-  async function journal(opener: string, slot?: Slot, queue = false) {
+  async function journal(opener: string, slot?: Slot, queue = false, touchline = false) {
     if (!isActorCurrent()) return;
     const attempt = ++opening.current;
     const current = () => live.current && opening.current === attempt && isActorCurrent();
@@ -211,14 +239,17 @@ function Dashboard({ groups, anchor, isActorCurrent, clubId, onClubChanged, read
       if (!current()) return;
       if (clubChanged(response.error)) { onClubChanged?.(); return; }
       if (response.error || !response.data) { setActionError(tr('Не удалось загрузить этот раздел')); return; }
-      if (slot && !response.data.items.some(s => s.gid === slot.gid && s.day === slot.day && s.original === slot.original &&
-        s.time === slot.time && s.source_key === slot.source_key && s.mine && !s.cancelled && !s.ambiguous &&
-        s.slot_kind !== 'moved-source' && s.total !== 0)) {
+      if (slot && !openSlot(response.data.items, slot)) {
         setActionError(tr('Занятие изменилось или больше недоступно')); refresh(n => n + 1); return;
       }
     }
     if (!current()) return;
     anchor.current = opener;
+    if (slot && touchline) {
+      nav.push('today.touchline', { gid: slot.gid ?? '', day: slot.day, original: slot.original, time: slot.time, name: slot.name,
+        total: String(slot.total), ...(slot.source_key ? { specialKey: slot.source_key } : {}) });
+      return;
+    }
     if (slot) {
       store.setUi(nav.root, 0, 'date', slot.day);
       store.setUi(nav.root, 0, 'tab', 'grp');
@@ -243,7 +274,8 @@ function Dashboard({ groups, anchor, isActorCurrent, clubId, onClubChanged, read
       : s.slot_kind === 'unscheduled' ? tr('Внеплановая тренировка') : null;
     const progress = s.total ? tr('Отмечено {x} из {y}', { x: s.total - (s.missing ?? 0), y: s.total }) : null;
     const opener = (queue ? 'pending:' : 'day:') + [s.day, s.original, s.source_key ?? s.gid ?? i].join(':');
-    return <div key={opener} data-today-anchor={opener}><ListRow title={time + ' · ' + s.name}
+    const plan = action && !queue && squadFits(s.total) ? 'touchline:' + opener : null;
+    const row = <div key={opener} id={plan ? opener : undefined} data-today-anchor={opener}><ListRow title={time + ' · ' + s.name}
       sub={[...(queue ? [fmtDate(s.day)] : []), ...(s.location ? [s.location] : []), ...(change ? [change] : []),
         ...(s.cancelled ? [tr('Отменено')] : s.mine && review ? [review, tr('Уточните у администратора')] :
           progress ? [progress] : [])]}
@@ -252,6 +284,10 @@ function Dashboard({ groups, anchor, isActorCurrent, clubId, onClubChanged, read
         queue ? <Pill tone="warning">{review ? tr('Проверить') : tr('Осталось {x}', { x: s.missing ?? 0 })}</Pill> :
           filter === 'club' && s.mine ? <Pill tone="primary">{tr('Моя группа')}</Pill> : undefined}
       onClick={action ? () => void journal(opener, s, queue) : undefined} /></div>;
+    return plan ? <div key={opener}>{row}<div data-today-anchor={plan}>
+      <button type="button" className="ks-link" aria-describedby={opener}
+        onClick={() => void journal(plan, s, false, true)}>{tr('План Touchline')}</button>
+    </div></div> : row;
   }
 
   return <main ref={main} className="page coach-today">
