@@ -9,10 +9,10 @@ import { tariffFor, type MonthlyPrice } from './monthlyFinance';
 import { tr } from '../i18n';
 
 export interface Pl { id: string; full_name: string; group_id: string | null; groups: { name: string; has_subscription?: boolean | null } | null; external_id?: string | null; birth_date?: string | null; status?: string }
-export interface CalculatedDue { target: string; key: string; kind: 'sub' | 'eq' | 'ind' | 'extra' | 'visit' | 'own_visit' | 'camp' | 'match' | 'event' | 'club_event'; section: string; title: string; sub?: string; due: number; paid: number; month?: string; advance?: boolean; }
+export interface CalculatedDue { target: string; key: string; kind: 'sub' | 'eq' | 'ind' | 'extra' | 'visit' | 'own_visit' | 'camp' | 'match' | 'event' | 'club_event' | 'remote'; section: string; title: string; sub?: string; due: number; paid: number; month?: string; advance?: boolean; }
 
 export { r2 } from './cashOperations';
-export const SECTIONS = ['Абонемент', 'Экипировка', 'Индивидуальные и вратари', 'Дополнительные тренировки', 'Сборы', 'Взносы матчей', 'Взносы событий', 'Доп. посещения', 'Оплата за визит', 'Мероприятия'];
+export const SECTIONS = ['Абонемент', 'Экипировка', 'Индивидуальные и вратари', 'Дополнительные тренировки', 'Сборы', 'Взносы матчей', 'Взносы событий', 'Доп. посещения', 'Оплата за визит', 'Мероприятия', 'Тренер онлайн'];
 export const EVENT_KIND: Record<string, string> = { championship: tr('Чемпионат'), festival: tr('Фестиваль'), cup: tr('Кубок') };
 export const dayOf = (iso: string) => clubDay(iso); // YYYY-MM-DD по часам клуба
 

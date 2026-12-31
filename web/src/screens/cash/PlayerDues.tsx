@@ -7,6 +7,7 @@ import { campPaymentDuplicateNote } from '../../lib/campPay';
 import { useClubSettings } from '../../lib/clubSettings';
 import { nextMonthDueFor } from '../../lib/nextMonth';
 import { loadDues, dueSubtotal, dayOf, SECTIONS, type Due, type Pl } from '../../lib/cashDues';
+import { REMOTE_STATUS } from '../../lib/remoteCash';
 import { EmptyState } from '../../ui/components';
 import { BackNav } from '../../ui/nav';
 import { Failure, Loading } from '../Message';
@@ -33,7 +34,7 @@ export function PlayerDues({ player, onBack, embedded = false, sharedMethod, jum
   const retryKeys = useMemo(() => new Map<string, { sig: string; key: string }>(), [retryOwner]);
   const [reload, setReload] = useState(0);
   const { start: readStart, capture: readCapture } = useCashAuthorization(JSON.stringify([playerKey, reload, civilDay, nextDue]));
-  const [report, setReport] = useState<{ playerKey: string; owner: typeof ownerCapture; reload: number; civilDay: string; nextDue: boolean; dues: Due[]; missing: string[]; uncalc: boolean } | null>(null);
+  const [report, setReport] = useState<{ playerKey: string; owner: typeof ownerCapture; reload: number; civilDay: string; nextDue: boolean; dues: Due[]; missing: string[]; uncalc: boolean; closed?: string } | null>(null);
   const ownReport = report?.playerKey === playerKey && report.owner === ownerCapture ? report : null;
   const reportCurrent = ownReport?.reload === reload && ownReport.civilDay === civilDay && ownReport.nextDue === nextDue;
   // Old same-player rows may hold layout during refresh, not show a total or permit payment.
@@ -45,6 +46,7 @@ export function PlayerDues({ player, onBack, embedded = false, sharedMethod, jum
   const error = failure?.playerKey === playerKey && failure.owner === ownerCapture && failure.reload === reload && failure.civilDay === civilDay && failure.nextDue === nextDue ? failure.error : null;
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [stale, setStale] = useState<string | null>(null); // отказ базы, после которого данные перечитаны
   const retry = () => { setOpenKey(null); setReload(n => n + 1); };
 
   useEffect(() => {
@@ -64,11 +66,12 @@ export function PlayerDues({ player, onBack, embedded = false, sharedMethod, jum
   if (error) return <Failure title={tr('Не удалось загрузить долги игрока')} text={coachError(error)} embedded={embedded} onRetry={retry} />;
   const sum = reportCurrent && dues ? dueSubtotal(dues, uncalc, missing) : null;
   const Wrap = embedded ? 'div' : 'main';
+  const remote = player.status === REMOTE_STATUS;
   return (
     <Wrap className={embedded ? undefined : 'page'}>
       {!embedded && onBack && <BackNav onBack={onBack} />}
       {!embedded && <h1 style={{ overflowWrap: 'anywhere' }}>{player.full_name}</h1>}
-      {jumps && dues && (
+      {jumps && !remote && dues && (
         <>
           <p className="ks-label">{tr('Перейти к оплате')}</p>
           <div className="two">
@@ -95,15 +98,18 @@ export function PlayerDues({ player, onBack, embedded = false, sharedMethod, jum
         </div>
       )}
       {msg && <p className="ks-ok">{msg}</p>}
-      {reportCurrent && dues && missing.length === 0 && !uncalc && dues.length > 0 && !dues.some(d => !d.advance) && <p className="muted">{tr('Долгов нет. Ниже можно принять оплату вперед.')}</p>}
-      {!dues ? <Loading /> : dues.length === 0 ? (!reportCurrent || missing.length > 0 || uncalc ? null : (
+      {stale && <p className="error" role="alert">{stale}</p>}
+      {reportCurrent && dues && missing.length === 0 && !uncalc && !remote && dues.length > 0 && !dues.some(d => !d.advance) && <p className="muted">{tr('Долгов нет. Ниже можно принять оплату вперед.')}</p>}
+      {!dues ? <Loading /> : dues.length === 0 ? (!reportCurrent || missing.length > 0 || uncalc ? null : ownReport?.closed ? (
+        <EmptyState icon="calendar" title={tr('Оплату записать нельзя')} text={ownReport.closed} />
+      ) : (
         <EmptyState icon="users" title={tr('Долгов нет')} text={tr('По абонементу, экипировке, занятиям, сборам, взносам матчей и событий и мероприятиям все оплачено.')} />
       )) : (
         SECTIONS.filter(s => dues.some(d => d.section === s)).map(s => (
           <section key={s} data-sec={s}>
             <h2 className="ks-sub">{tr(s)}</h2>
             {dues.filter(d => d.section === s).map(d => (
-              <DueCard key={JSON.stringify([playerKey, d.key, d.due, d.paid, reload, civilDay, nextDue])} due={d} discounts={discounts} who={player.full_name} playerId={player.id} sharedMethod={sharedMethod} open={openKey === d.key} onOpen={() => setOpenKey(openKey === d.key ? null : d.key)} retryKeys={retryKeys} locked={!reportCurrent} revision={JSON.stringify([reload, civilDay, nextDue])} onPaid={dup => { setOpenKey(null); setMsg(dup ? (d.kind === 'camp' ? campPaymentDuplicateNote() : d.kind === 'match' || d.kind === 'event' || d.kind === 'club_event' ? duplicateFeePayNote() : DUPLICATE_PAYMENT_NOTE) : tr('Платеж записан.')); setReload(n => n + 1); }} onClosed={text => { setOpenKey(null); setMsg(text); setReload(n => n + 1); }} />
+              <DueCard key={JSON.stringify([playerKey, d.key, d.due, d.paid, reload, civilDay, nextDue])} due={d} discounts={discounts} who={player.full_name} playerId={player.id} sharedMethod={sharedMethod} open={openKey === d.key} onOpen={() => { setStale(null); setOpenKey(openKey === d.key ? null : d.key); }} retryKeys={retryKeys} locked={!reportCurrent} revision={JSON.stringify([reload, civilDay, nextDue])} onPaid={dup => { setOpenKey(null); setStale(null); setMsg(dup ? (d.kind === 'camp' ? campPaymentDuplicateNote() : d.kind === 'match' || d.kind === 'event' || d.kind === 'club_event' || d.kind === 'remote' ? duplicateFeePayNote() : DUPLICATE_PAYMENT_NOTE) : tr('Платеж записан.')); setReload(n => n + 1); }} onClosed={text => { setOpenKey(null); setStale(null); setMsg(text); setReload(n => n + 1); }} onStale={text => { setOpenKey(null); setMsg(null); setStale(text); setReload(n => n + 1); }} />
             ))}
           </section>
         ))
