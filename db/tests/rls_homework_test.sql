@@ -453,6 +453,42 @@ insert into homework_video_consents (player_id, parent_id, granted, text_version
 update player_guardians set consent_revoked_at = now() where player_id = pg_temp.id('f1') and user_id = pg_temp.id('d1');
 select is(homework_consent_ok(pg_temp.id('f1')), false, 'Д5: отказ родителя не теряется, пока его доступ закрыт');
 
+-- Д7: доступ родителя, давшего разрешение, приостановлен. Тренеру и администратору видео закрыто, а семья с собственным действующим доступом
+-- смотрит своё видео как раньше
+delete from homework_submissions where player_id = pg_temp.id('f1');
+delete from homework_video_consents where player_id = pg_temp.id('f1');
+update player_guardians set consent_revoked_at = null where player_id = pg_temp.id('f1');
+select pg_temp.act('d1'); select accept_consent(pg_temp.id('f1'), 'data_processing', pg_temp.id('73')); select homework_consent_set(pg_temp.id('f1'), true, 'v1');
+select pg_temp.send('d1', 'near', 'hold');
+reset role;
+insert into consent_doc_versions (id, consent_type, version, effective_from) values (pg_temp.id('74'), 'data_processing', 'hw-4', now() - interval '30 minutes');
+select set_config('request.jwt.claims', '', true);
+update club_settings set value = 'all' where club_id = pg_temp.id('c1') and key = 'consent.mode';
+select pg_temp.act('d2'); select accept_consent(pg_temp.id('f1'), 'data_processing', pg_temp.id('74'));
+select is((homework_player(pg_temp.id('f1')) ->> 'consent') || ',' || (homework_player(pg_temp.id('f1')) #>> '{history,0,has_video}'), 'false,true', 'Д7: второй родитель видит, что разрешение не действует, а видео хранится');
+select lives_ok($$select homework_video_path(pg_temp.v('hold'))$$, 'Д7: второй родитель со своим доступом смотрит видео ребёнка');
+select throws_ok($$select homework_submit_begin(pg_temp.id('f1'), pg_temp.id('12'), 10, 'video/mp4')$$, '22023', 'consent required', 'Д7: но новое видео не отправить');
+select pg_temp.act('e1');
+select lives_ok($$select homework_video_path(pg_temp.v('hold'))$$, 'Д7: ребёнок смотрит своё видео');
+select pg_temp.act('d1');
+select throws_ok($$select homework_video_path(pg_temp.v('hold'))$$, '42501', 'forbidden', 'Д7: родителю без действующего доступа видео закрыто');
+select pg_temp.act('b1');
+select throws_ok($$select homework_video_path(pg_temp.v('hold'))$$, '42501', 'forbidden', 'Д7: тренеру видео закрыто');
+select is((homework_queue() ->> 'total')::int, 0, 'Д7: и в очереди его нет');
+select pg_temp.act('a1');
+select throws_ok($$select homework_video_path(pg_temp.v('hold'))$$, '42501', 'forbidden', 'Д7: администратору видео закрыто');
+select pg_temp.act('d1'); select accept_consent(pg_temp.id('f1'), 'data_processing', pg_temp.id('74'));
+select pg_temp.act('b1');
+select lives_ok($$select homework_video_path(pg_temp.v('hold'))$$, 'Д7: родитель принял новую версию: тренер снова смотрит');
+select pg_temp.act('d2'); select homework_consent_set(pg_temp.id('f1'), false, 'v1');
+select throws_ok($$select homework_video_path(pg_temp.v('hold'))$$, '42501', 'forbidden', 'Д7: отзыв разрешения любым родителем закрывает видео и семье');
+reset role;
+select is((select count(*)::int from homework_purge_list(100) where id = pg_temp.v('hold')), 1, 'Д7: и ставит его на удаление');
+select set_config('request.jwt.claims', '', true);
+update club_settings set value = 'off' where club_id = pg_temp.id('c1') and key = 'consent.mode';
+delete from homework_video_consents where player_id = pg_temp.id('f1');
+select pg_temp.act('d2'); select homework_consent_set(pg_temp.id('f1'), true, 'v1');
+
 -- В12, В13: пределы хранилища и числа видео. Схемы storage в проверочной базе нет, поэтому таблица файлов создаётся здесь
 reset role;
 delete from homework_submissions where player_id in (pg_temp.id('f1'), pg_temp.id('f3'));
