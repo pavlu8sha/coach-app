@@ -28,6 +28,8 @@ async function loadTaken(): Promise<{ taken: Set<string> } | { error: string }> 
   if (error) return { error: error.message };
   return { taken: new Set([...(made.data ?? []), ...(skipped.data ?? [])].map(r => (r as { external_id: string | null }).external_id ?? '')) };
 }
+const cleanTopics = (list: readonly string[]) => list.map(x => x.trim().replace(/\s+/g, ' ')).filter(Boolean);
+const sameTopics = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 const openDay = (t: Template, taken: Set<string>) => nextOpenDay({ isodow: t.isodow, start: t.start_time, gk: t.goalkeepers }, taken, now());
 
 function errText(message: string): string {
@@ -45,6 +47,7 @@ export default function IndTemplates() {
   const [templates, setTemplates] = useState<Template[] | null>(null);
   const [clubId, setClubId] = useState('');
   const [taken, setTaken] = useState<Set<string>>(new Set());
+  const [shownTopics, setShownTopics] = useState<string[]>([]); // темы, как они были показаны при открытии формы
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Template | null>(null);
@@ -91,6 +94,7 @@ export default function IndTemplates() {
     setHasEnd(false);
     setEditing(null);
     setForm(EMPTY);
+    setShownTopics([]);
     setOpen(true);
     setNotice(null);
   };
@@ -99,7 +103,9 @@ export default function IndTemplates() {
     opener.current = button;
     setHasEnd(Boolean(t.end_time));
     setEditing(t);
-    setForm({ isodow: String(t.isodow), start: time5(t.start_time), end: t.end_time ? time5(t.end_time) : '', gk: t.goalkeepers, active: t.active, topics: topicsFrom(t.topics ?? [], openDay(t, taken)) });
+    const topics = topicsFrom(t.topics ?? [], openDay(t, taken));
+    setShownTopics(topics);
+    setForm({ isodow: String(t.isodow), start: time5(t.start_time), end: t.end_time ? time5(t.end_time) : '', gk: t.goalkeepers, active: t.active, topics });
     setOpen(true);
     setNotice(null);
   };
@@ -118,22 +124,18 @@ export default function IndTemplates() {
     if (form.end && form.end <= form.start) return setNotice({ ok: false, text: tr('Окончание должно быть позже начала.') });
     if (!editing && !clubId) return setNotice({ ok: false, text: tr('Не найден клуб. Обновите экран и попробуйте снова.') });
     const payload: Omit<Template, 'id' | 'club_id'> = { isodow, start_time: form.start, end_time: form.end || null, goalkeepers: form.gk, active: form.active };
-    const topics = form.topics.map(x => x.trim().replace(/\s+/g, ' ')).filter(Boolean);
-    const before = editing?.topics ?? [];
+    const topics = cleanTopics(form.topics);
     setBusy('save');
     setNotice(null);
     let first = '';
-    if (topics.length || before.length) {
+    if (!sameTopics(topics, cleanTopics(shownTopics))) { // темы не трогали: круг на сервере остается как есть
       // Пока форма была открыта, занятия могли создаться: ближайший день считаем заново перед записью
       const used = await loadTaken();
       if ('error' in used) { setBusy(null); return setNotice({ ok: false, text: errText(used.error) }); }
       setTaken(used.taken);
       const day = nextOpenDay({ isodow, start: form.start, gk: form.gk }, used.taken, now());
-      const stored = topicsToStore(topics, day);
-      if (stored.length !== before.length || stored.some((x, i) => x !== before[i])) {
-        payload.topics = stored;
-        if (stored.length) first = ' ' + tr('{date} будет тема «{topic}».', { date: fmtDate(day), topic: topics[0] });
-      }
+      payload.topics = topicsToStore(topics, day);
+      if (topics.length) first = ' ' + tr('{date} будет тема «{topic}».', { date: fmtDate(day), topic: topics[0] });
     }
     const r = editing
       ? await supabase.from('individual_templates').update(payload).eq('id', editing.id)
@@ -166,6 +168,9 @@ export default function IndTemplates() {
     return { ...f, topics };
   });
   const formDay = /^\d{2}:\d{2}$/.test(form.start) ? nextOpenDay({ isodow: Number(form.isodow), start: form.start, gk: form.gk }, taken, now()) : null;
+  const formTopics = cleanTopics(form.topics);
+  // Что будет на ближайшем занятии: список меняли, значит первая тема, иначе та, до которой дошел круг на сервере
+  const nextTopic = formDay && (sameTopics(formTopics, cleanTopics(shownTopics)) ? topicsFrom(editing?.topics ?? [], formDay) : formTopics)[0];
 
   if (error) return <><p className="error" role="alert">{error}</p><button type="button" className="ks-btn secondary" onClick={() => { setError(null); setReload(n => n + 1); }}>{tr('Повторить')}</button></>;
   if (!templates) return <Loading />;
@@ -197,7 +202,7 @@ export default function IndTemplates() {
               <div className="ks-template-label" id="tpl-topics">{tr('Темы по кругу')}</div>
               <p className="muted">{form.topics.length === 0 ? tr('Тем нет: занятия создаются без темы.')
                 : tr('Одна тема на неделю, после последней снова первая. Уже созданные занятия не меняются.')}
-                {form.topics.length > 0 && formDay ? ' ' + tr('Первая тема списка: {date}.', { date: fmtDate(formDay) }) : ''}</p>
+                {formDay && nextTopic ? ' ' + tr('{date} будет тема «{topic}».', { date: fmtDate(formDay), topic: nextTopic }) : ''}</p>
               {form.topics.map((topic, i) => (
                 <div key={i} style={{ marginBottom: 12 }}>
                   <label className="field">{tr('Тема {n}', { n: i + 1 })}

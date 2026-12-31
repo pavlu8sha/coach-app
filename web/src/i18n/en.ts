@@ -2737,7 +2737,6 @@ export const EN: Record<string, string> = {
   'Темы по кругу': 'Topics in rotation',
   'Тем нет: занятия создаются без темы.': 'No topics: sessions are created without a topic.',
   'Одна тема на неделю, после последней снова первая. Уже созданные занятия не меняются.': 'One topic per week, then back to the first. Sessions already created do not change.',
-  'Первая тема списка: {date}.': 'First topic in the list: {date}.',
   'Тема {n}': 'Topic {n}',
   'Тема {n}: выше': 'Topic {n}: move up',
   'Тема {n}: ниже': 'Topic {n}: move down',

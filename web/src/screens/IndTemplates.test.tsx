@@ -176,7 +176,7 @@ describe('темы шаблона по кругу', () => {
     expect(await screen.findByText('Темы с 16.01.2027: А, Б, В, Г')).toBeInTheDocument();
     await edit();
     expect(values()).toEqual(['А', 'Б', 'В', 'Г']);
-    expect(screen.getByText(/Первая тема списка: 16.01.2027/)).toBeInTheDocument();
+    expect(screen.getByText(/16.01.2027 будет тема «А»/)).toBeInTheDocument();
   });
 
   it('ИТ4: порядок, правка, удаление и добавление; в базу уходит список на месте круга', async () => {
@@ -229,6 +229,30 @@ describe('темы шаблона по кругу', () => {
     fake.db.individual_sessions = [{ external_id: 'IND-2027-01-02-1900', starts_at: '2027-01-02T19:00:00' }];
     save();
     expect(await screen.findByText('Шаблон сохранен. 09.01.2027 будет тема «Новая».')).toBeInTheDocument();
+  });
+
+  it('ИТ5: темы не трогали, а занятие создалось при открытой форме: меняется только окончание, круг на сервере прежний', async () => {
+    seedTopics();
+    render(<IndTemplates />);
+    await edit();
+    fake.db.individual_sessions = [{ external_id: 'IND-2027-01-02-1900', starts_at: '2027-01-02T19:00:00' }];
+    fireEvent.change(screen.getByLabelText('Окончание'), { target: { value: '20:30' } });
+    save();
+    await screen.findByText('Шаблон сохранен.');
+    expect(fake.writes('individual_templates', 'update')).toEqual([{ isodow: 6, start_time: '19:00', end_time: '20:30', goalkeepers: false, active: true }]);
+    expect((fake.db.individual_templates[0] as { topics: string[] }).topics).toEqual(['А', 'Б', 'В', 'Г']);
+  });
+
+  it('ИТ5: сменили день недели, темы не трогали: форма называет тему круга на новую дату, список не пишется', async () => {
+    seedTopics();
+    render(<IndTemplates />);
+    await edit();
+    expect(screen.getByText(/02.01.2027 будет тема «В»/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('День недели'), { target: { value: '1' } });
+    expect(screen.getByText(/04.01.2027 будет тема «Г»/)).toBeInTheDocument();
+    save();
+    await waitFor(() => expect(fake.writes('individual_templates', 'update')).toHaveLength(1));
+    expect(fake.writes('individual_templates', 'update')[0]).not.toHaveProperty('topics');
   });
 
   it('ИТ7: на английском и грузинском подписи без русского текста', async () => {
