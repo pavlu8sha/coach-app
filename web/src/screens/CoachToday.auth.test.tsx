@@ -388,6 +388,27 @@ const openTouchline = async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'План Touchline' }));
   return screen.findByRole('button', { name: 'Скачать файл занятия' });
 };
+it('Т9: состав изменился, пока список был открыт: экран плана открывается с новым составом', async () => {
+  let row = lesson;
+  fake.rpc.coach_today = ({ p_block }) => report(p_block === 'day' ? [row] : []);
+  render(<App />);
+  await openToday();
+  const open = await screen.findByRole('button', { name: 'План Touchline' });
+  row = { ...lesson, name: 'Учебная Б', total: 4 };
+  fireEvent.click(open);
+  expect(await screen.findByText(/Учебная Б · .* · 15:00 · Игроков: 4/)).toBeInTheDocument();
+});
+it('Т9: состав к открытию стал больше 100: экран плана не открывается', async () => {
+  let row = lesson;
+  fake.rpc.coach_today = ({ p_block }) => report(p_block === 'day' ? [row] : []);
+  render(<App />);
+  await openToday();
+  const open = await screen.findByRole('button', { name: 'План Touchline' });
+  row = { ...lesson, total: 101 };
+  fireEvent.click(open);
+  expect(await screen.findByText('Занятие изменилось или больше недоступно')).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'План Touchline' })).toBeNull();
+});
 it('Т7: план Touchline закрывается системной «Назад»', async () => {
   const send = await openTouchline();
   act(() => { expect(backStack().invoke()).toBe(true); });

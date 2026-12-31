@@ -149,7 +149,7 @@ export default function CoachToday({ groups, journalGroups = groups, isActorCurr
   if (next?.screen === 'today.touchline') {
     const p = next.params;
     const ref: SlotRef = { gid: p.gid, day: p.day, original: p.original, time: p.time, source_key: p.specialKey };
-    // Перед каждой передачей файла занятие, группа и клуб сверяются с сервером заново.
+    // Перед каждой передачей файла и перед показом выбранного плана занятие, группа и клуб сверяются с сервером заново.
     const check = async (): Promise<SlotCheck> => {
       if (!isActorCurrent()) return null;
       const response = await loadToday<Slot>('day', clubId, isActorCurrent, readScope);
@@ -234,20 +234,22 @@ function Dashboard({ groups, anchor, isActorCurrent, clubId, onClubChanged, read
     const attempt = ++opening.current;
     const current = () => live.current && opening.current === attempt && isActorCurrent();
     setActionError('');
+    let seen = slot; // экран плана открывается с тем составом, который сейчас подтвердил сервер (#1653)
     if (readScope || clubId !== undefined) {
       const response = await loadToday<Slot>(slot ? (queue ? 'pending' : 'day') : 'context', clubId, current, readScope);
       if (!current()) return;
       if (clubChanged(response.error)) { onClubChanged?.(); return; }
       if (response.error || !response.data) { setActionError(tr('Не удалось загрузить этот раздел')); return; }
-      if (slot && !openSlot(response.data.items, slot)) {
+      if (slot) seen = openSlot(response.data.items, slot);
+      if (slot && (!seen || (touchline && !squadFits(seen.total)))) {
         setActionError(tr('Занятие изменилось или больше недоступно')); refresh(n => n + 1); return;
       }
     }
     if (!current()) return;
     anchor.current = opener;
-    if (slot && touchline) {
-      nav.push('today.touchline', { gid: slot.gid ?? '', day: slot.day, original: slot.original, time: slot.time, name: slot.name,
-        total: String(slot.total), ...(slot.source_key ? { specialKey: slot.source_key } : {}) });
+    if (slot && seen && touchline) {
+      nav.push('today.touchline', { gid: slot.gid ?? '', day: slot.day, original: slot.original, time: slot.time, name: seen.name,
+        total: String(seen.total), ...(slot.source_key ? { specialKey: slot.source_key } : {}) });
       return;
     }
     if (slot) {
