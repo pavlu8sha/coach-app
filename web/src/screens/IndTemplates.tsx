@@ -25,7 +25,7 @@ async function loadTaken(): Promise<{ taken: Set<string> } | { error: string }> 
     supabase.from('individual_skips').select('external_id').gte('external_id', `IND-${day}`),
   ]);
   const error = made.error ?? skipped.error;
-  if (error) return { error: error.message };
+  if (error) return { error: errText(error.message) };
   return { taken: new Set([...(made.data ?? []), ...(skipped.data ?? [])].map(r => (r as { external_id: string | null }).external_id ?? '')) };
 }
 const cleanTopics = (list: readonly string[]) => list.map(x => x.trim().replace(/\s+/g, ' ')).filter(Boolean);
@@ -82,7 +82,7 @@ export default function IndTemplates() {
         loadTaken(),
       ]);
       if (t.error) return setError(errText(t.error.message));
-      if ('error' in used) return setError(errText(used.error));
+      if ('error' in used) return setError(used.error);
       setTaken(used.taken);
       setTemplates((t.data ?? []) as Template[]);
       if (!c.error) setClubId(((c.data ?? []) as Club[])[0]?.id ?? '');
@@ -131,7 +131,7 @@ export default function IndTemplates() {
     if (!sameTopics(topics, cleanTopics(shownTopics))) { // темы не трогали: круг на сервере остается как есть
       // Пока форма была открыта, занятия могли создаться: ближайший день считаем заново перед записью
       const used = await loadTaken();
-      if ('error' in used) { setBusy(null); return setNotice({ ok: false, text: errText(used.error) }); }
+      if ('error' in used) { setBusy(null); return setNotice({ ok: false, text: used.error }); }
       setTaken(used.taken);
       const day = nextOpenDay({ isodow, start: form.start, gk: form.gk }, used.taken, now());
       payload.topics = topicsToStore(topics, day);
