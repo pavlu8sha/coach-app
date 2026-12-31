@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGroupOrder } from '../lib/groupOrder';
-import { coachError, fmtDate, groupPlaysMatches, matchTeam, teamPlaysMatches, today, type CoachGroup, errMsg } from '../lib/coach';
+import { coachError, fmtDate, groupPlaysMatches, matchGroupOf, matchTeam, rosterGroups, teamPlaysMatches, today, type CoachGroup, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { useTodayMutations } from '../lib/todayMutationScope';
 import { authorizeToday, clubChanged, loadToday, todayRequest, verifyTodayClub, type TodayMatch, type TodayReadScope } from '../lib/coachToday';
@@ -622,7 +622,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
   const { isCurrent, mutate } = useTodayMutations();
   const { ask, dialog: confirmDialog } = useConfirm();
   const matchGroups = groups.filter(groupPlaysMatches);
-  const matched = match ? (groups.find(g => g.name === match.team) ?? matchGroups.find(g => matchTeam(g.name) === match.team) ?? groups.find(g => matchTeam(g.name) === match.team))?.id : undefined;
+  const matched = match ? matchGroupOf(match.team, groups)?.id : undefined;
   // у тренера матч всегда своей группы; у администратора название команды может не совпасть ни с одной группой — тогда группа не нужна
   // новый матч: группа команды, выбранной раньше (presetTeam), иначе первая группа
   const presetGid = presetTeam ? matchGroups.find(g => matchTeam(g.name) === presetTeam)?.id : undefined;
@@ -698,7 +698,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
         if (sel && !groupOnly) {
           const gr = await supabase.from('groups').select('id, name, plays_matches');
           if (!isCurrent()) return;
-          if (!gr.error) ids = [...new Set([gid, ...((gr.data ?? []) as CoachGroup[]).filter(g => groupPlaysMatches(g) && matchTeam(g.name) === matchTeam(sel)).map(g => g.id)])];
+          if (!gr.error) ids = [...new Set([gid, ...rosterGroups(matchTeam(sel), (gr.data ?? []) as CoachGroup[]).map(g => g.id)])];
         }
         const p = await supabase.from('players').select('id, full_name').in('group_id', ids).eq('status', 'active').order('full_name');
         if (!isCurrent()) return;

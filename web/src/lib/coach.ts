@@ -24,16 +24,18 @@ export const playsMatches = (groupName: string) => !/индивидуальн|в
 type MatchGroup = Pick<CoachGroup, 'name' | 'plays_matches'>;
 /** Играет ли группа матчи по признаку groups.plays_matches (#1008, 0477). Признак сильнее названия в обе стороны; пока он не задан, действует правило по названию. */
 export const groupPlaysMatches = (g: MatchGroup) => (typeof g.plays_matches === 'boolean' ? g.plays_matches : playsMatches(g.name));
-/** То же для команды матча или события: «U10-B» решает сама группа, «U10» играет, если играет хоть одна ее группа; команда без группы — по названию. */
-export const teamPlaysMatches = (team: string, groups: readonly MatchGroup[]) => {
-  const exact = groups.filter(g => g.name === team);
-  const own = exact.length ? exact : groups.filter(g => matchTeam(g.name) === team);
-  return own.length ? own.some(groupPlaysMatches) : playsMatches(team);
+/** Группы команды: у «U10-B» только она сама, у «U10» группа с этим именем и все «U10-A», «U10-B». */
+const teamGroups = <G extends MatchGroup>(team: string, groups: readonly G[]) => groups.filter(g => g.name === team || matchTeam(g.name) === team);
+/** Группы команды матча, чьих детей берем в состав: те из них, которые играют матчи. Один отбор для списка команд, результата, первого и повторного заполнения (#1656). */
+export const rosterGroups = <G extends MatchGroup>(team: string, groups: readonly G[]) => teamGroups(team, groups).filter(groupPlaysMatches);
+/** Играет ли команда матча или события: играет хоть одна ее группа; команда без группы — по названию. */
+export const teamPlaysMatches = (team: string, groups: readonly MatchGroup[]) =>
+  teamGroups(team, groups).length ? rosterGroups(team, groups).length > 0 : playsMatches(team);
+/** Группа, от которой открывается сохраненный матч: играющая, а если таких больше нет, прежняя (матч остается виден). */
+export const matchGroupOf = <G extends MatchGroup>(team: string, groups: readonly G[]): G | undefined => {
+  const playing = rosterGroups(team, groups), own = playing.length ? playing : teamGroups(team, groups);
+  return own.find(g => g.name === team) ?? own[0];
 };
-
-/** Группы команды матча, чьих детей берем в состав: «U10-B» — сама группа, «U10» — все ее группы, которые играют матчи. Один отбор для первого и повторного заполнения. */
-export const rosterGroups = <G extends MatchGroup>(team: string, groups: readonly G[]) =>
-  groups.filter(g => groupPlaysMatches(g) && (g.name === team || matchTeam(g.name) === team));
 
 /** Есть ли у группы абонемент. У «Индивидуальные / Вратарские» его нет: платят за занятия. Регистр, пробелы и опечатка во второй половине названия не важны. */
 export const hasSubscription = (groupName: string | null | undefined) => !/^индивидуальн/i.test((groupName ?? '').trim());
