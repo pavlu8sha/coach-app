@@ -497,7 +497,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
         action={{ label: tr('Повторить'), run: retryProfile }} />
     : <Failure title={tr('Профиль недоступен')} text={profileError} onRetry={retryProfile} />;
   if (!navReady) return <Splash />;
-  if (appOwner) return <AppOwner />;
+  if (appOwner && uid) return <AppOwner accountId={uid} current={() => actor.isCurrent(epoch) && actor.expected() === uid} />;
   // Separate owner-only entry. Never grant the existing admin role or tabs.
   const diaryTop = navStore.top(tabRaw);
   const ownerDiaryMode = !preview && !asParent && role !== 'child';

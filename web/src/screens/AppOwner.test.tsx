@@ -5,10 +5,11 @@ import { fake } from '../test/fakeSupabase';
 import { resetTgUsernameSync } from '../lib/tgUsername';
 import { NavProvider } from '../nav';
 import App from '../App';
+import { saveCabinetColor } from '../lib/theme';
 import AppOwner, { type AppClub } from './AppOwner';
 
 const club = (x: Partial<AppClub>): AppClub => ({ id: 'c1', title: 'Клуб Мечта', created_on: '2026-12-21', players: 2, groups: 1, last_training: '2026-12-23', owners: [{ name: 'Иван', username: 'ivan_coach' }], ...x });
-const show = () => render(<NavProvider initial="home"><AppOwner /></NavProvider>);
+const show = () => render(<NavProvider initial="home"><AppOwner accountId="test-owner" /></NavProvider>);
 
 beforeEach(() => {
   resetTgUsernameSync();
@@ -73,9 +74,12 @@ describe('какое приложение открыть', () => {
   const says = (shared: boolean) => () => new Response(JSON.stringify({ ok: true, shared }));
 
   it('В1, В4: право и общий бот — админка; запрос к серверу один', async () => {
+    saveCabinetColor('u', '#c8102e');
     const mock = launch(true, says(true));
     expect(await screen.findByText('Клуб Мечта')).toBeInTheDocument();
     expect(screen.queryByRole('navigation')).toBeNull();
+    expect(document.querySelector<HTMLElement>('[data-owner-cabinet]')?.style.getPropertyValue('--ks-fill')).toBe('#c8102e');
+    expect(document.documentElement.style.getPropertyValue('--ks-fill')).not.toBe('#c8102e');
     expect(mock).toHaveBeenCalledTimes(1);
   });
 
@@ -85,9 +89,13 @@ describe('какое приложение открыть', () => {
     ['В5: сервер не ответил', true, () => Promise.reject(new Error('network'))],
     ['В6: 0450 не применена', { error: { code: 'PGRST202', message: 'no function' } }, says(true)],
   ])('%s — обычное приложение', async (_n, right, answer) => {
+    saveCabinetColor('u', '#c8102e');
     launch(right, answer as () => Response);
     expect(await screen.findByRole('navigation')).toBeInTheDocument();
     await waitFor(() => expect(fake.rpcCalls('app_owner_me')).toHaveLength(1));
     expect(fake.rpcCalls('app_clubs')).toHaveLength(0);
+    expect(document.querySelector('[data-owner-cabinet]')).toBeNull();
+    expect(document.documentElement.style.getPropertyValue('--ks-fill')).not.toBe('#c8102e');
+    expect(fake.rpcCalls('app_club_colors')).toHaveLength(0);
   });
 });

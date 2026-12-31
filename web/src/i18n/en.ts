@@ -5705,4 +5705,10 @@ export const EN: Record<string, string> = {
   "Повторить сохранение": "Retry save",
   "Сохранение не подтверждено. Вернуться к списку?": "Save not confirmed. Return to the list?",
   "Текущий цвет будет загружен заново в списке клубов.": "The club list will reload the current color.",
+  'Цвет кабинета': 'Cabinet color',
+  'Только ваш кабинет MyFCApp на этом устройстве. Цвета клубов не меняются.': 'Only your MyFCApp cabinet on this device. Club colors do not change.',
+  'Цвет слишком светлый: выберите более насыщенный цвет.': 'The color is too light: choose a more saturated color.',
+  'Не удалось сохранить цвет на устройстве.': 'Could not save the color on this device.',
+  'Цвет кабинета сохранен на этом устройстве.': 'Cabinet color saved on this device.',
+  'Изменить цвет кабинета?': 'Change the cabinet color?',
 };
