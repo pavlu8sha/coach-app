@@ -124,6 +124,9 @@ select is(pg_temp.snap(2), (select h from before2), '[public.homework_submit_fin
 select pg_temp.act('d1');
 select is((select array_agg(k order by k) from jsonb_object_keys(homework_state() - 'groups' - 'players' - 'audience') k), array['admin', 'enabled', 'keep', 'pending', 'staff'],
   '[public.homework_state()] legacy');
+select pg_temp.act('a1'); select homework_set_enabled(false); select homework_set_enabled(true);
+select is((homework_state() ->> 'enabled') || coalesce(homework_state() ->> 'groups', ' весь клуб'), 'true весь клуб', '[public.homework_set_enabled(boolean)] legacy');
+select pg_temp.act('d1');
 select ok((homework_player(pg_temp.id('f1')) ->> 'enabled')::boolean and jsonb_array_length(homework_player(pg_temp.id('f1')) -> 'tasks') = 4, '[public.homework_player(uuid)] legacy');
 select is(homework_submit_begin(pg_temp.id('f1'), pg_temp.id('114'), 100, 'video/mp4') ->> 'id', pg_temp.sub(1, 4)::text, '[public.homework_submit_begin(uuid,uuid,bigint,text)] legacy');
 select pg_temp.act('server');
