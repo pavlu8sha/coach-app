@@ -3,7 +3,7 @@ import { clubDay } from '../lib/clubTime';
 import { currencySign, maxAmount } from '../lib/currency';
 import { newFeeKey } from '../lib/feePay';
 import { hwRpc } from '../lib/homework';
-import { remoteError, remoteDate, videosLeft, type RemoteAdminData, type RemoteMember, type RemoteSettings } from '../lib/remoteCoach';
+import { remoteError, remoteDate, remotePaidAhead, videosLeft, type RemoteAdminData, type RemoteMember, type RemoteSettings } from '../lib/remoteCoach';
 import { useDirtyGuard, useNav } from '../nav';
 import { ConfirmSheet, useConfirm } from '../ui/ConfirmSheet';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
@@ -109,7 +109,7 @@ export function RemoteStudentCard({ m, data, reload, onRemoved }: { m: RemoteMem
   const [note, setNote] = useState<string | null>(null);
   const key = useRef<{ from: string; id: string } | null>(null);
   const price = data.settings.price;
-  const paidAhead = Boolean(m.renew_from && m.ends_at && m.renew_from !== m.ends_at);
+  const paidAhead = remotePaidAhead(m);
 
   const act = async (run: () => Promise<string | null>) => {
     setBusy(true);

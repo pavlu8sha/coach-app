@@ -230,8 +230,9 @@ function LifeNews({ audience, onOpen }: { audience: 'guest' | 'parent'; onOpen: 
 // Главная «О клубе» в стиле V3 (#1258). Гость: запись на пробную и выбор роли. Родитель и ребенок: тот же вид без записи на пробную;
 // у родителя нет материалов клуба (они в профиле), у ребенка нет чата администратора. Материалы только ссылки на разделы:
 // ошибка их загрузки не блокирует запись, контакты и карты.
-export default function GuestHome({ variant = 'guest', cabinet = false, trials, onTrial, onChangeRole, onInbox, onRetry, onOpen, onRemote, onMaterials, onArticle }: {
+export default function GuestHome({ variant = 'guest', cabinet = false, trials, onTrial, onChangeRole, onInbox, onRetry, campApps = 'none', onCampApps, onCampAppsRetry, onOpen, onRemote, onMaterials, onArticle }: {
   variant?: HomeVariant; cabinet?: boolean; trials: TrialsState; onTrial: () => void; onChangeRole?: () => void; onInbox: () => void; onRetry: () => void;
+  campApps?: 'none' | 'some' | 'error'; onCampApps?: () => void; onCampAppsRetry?: () => void;
   onOpen: (id: GuestSection) => void; onRemote?: () => void; onMaterials: (s: ArticleSection) => void; onArticle: (id: string) => void;
 }) {
   const guest = variant === 'guest';
@@ -271,7 +272,9 @@ export default function GuestHome({ variant = 'guest', cabinet = false, trials, 
             {withAdmin && <ClubLink kind="adminChat">{tr('Написать администратору')}</ClubLink>}
             {onChangeRole && <button type="button" onClick={onChangeRole}>{guest ? tr('Выбрать роль') : tr('Сменить роль')}<span aria-hidden="true"> ›</span></button>}
             {trials === 'some' && <button type="button" onClick={onInbox}>{tr('Мои заявки')}<span aria-hidden="true"> ›</span></button>}
+            {campApps === 'some' && <button type="button" onClick={onCampApps}>{tr('Заявки на сборы')}<span aria-hidden="true"> ›</span></button>}
             {profile.status === 'error' && <span className="gv-note">{tr('Не удалось загрузить контакты клуба')} <button type="button" onClick={profile.retry}>{tr('Повторить')}</button></span>}
+            {campApps === 'error' && <span className="gv-note">{tr('Не удалось проверить заявки на сборы')} <button type="button" onClick={onCampAppsRetry}>{tr('Повторить')}</button></span>}
             {trials === 'error' && <span className="gv-note">{tr('Не удалось проверить ваши заявки')} <button type="button" onClick={onRetry}>{tr('Повторить')}</button></span>}
           </div>
           {/* Нет филиалов в паспорте (#1236 Э4): блока нет; пока паспорт грузится, место занято */}

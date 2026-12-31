@@ -1,5 +1,6 @@
 {
   "screens/About.tsx": [
+    "screens/CampApplicationsMine.tsx",
     "screens/ClubArticles.tsx",
     "screens/GuestHome.tsx",
     "screens/ParentCamps.tsx",
@@ -82,6 +83,9 @@
     "screens/Message.tsx"
   ],
   "screens/BookingCancellations.tsx": [
+    "screens/Message.tsx"
+  ],
+  "screens/CampApplicationsMine.tsx": [
     "screens/Message.tsx"
   ],
   "screens/CampDiary.tsx": [
@@ -189,6 +193,7 @@
   ],
   "screens/CoachToday.tsx": [
     "screens/CoachMatches.tsx",
+    "screens/CoachTouchline.tsx",
     "screens/HomeworkStaff.tsx",
     "screens/Sessions.tsx"
   ],
@@ -540,6 +545,7 @@
   ],
   "screens/Profile.tsx": [
     "screens/About.tsx",
+    "screens/CampApplicationsMine.tsx",
     "screens/ClubArticles.tsx",
     "screens/MyData.tsx",
     "screens/MyKids.tsx",

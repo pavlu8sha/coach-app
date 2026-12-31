@@ -11,12 +11,15 @@ const camp = {
 };
 // Ответ базы подставляется вместо fetch: значение, функция или { fail } (сбой сети)
 type Reply = unknown | (() => unknown | Promise<unknown>);
-const calls: { url: string; init: RequestInit }[] = [];
+const calls: { url: string; init: RequestInit }[] = []; // только camp_public
+const guestCalls: { url: string; init: RequestInit }[] = []; // camp_guest_form (#1223): здесь прием закрыт, форма проверяется в guestForm.test.ts
 function api(reply: Reply, status = 200) {
   vi.stubEnv('VITE_SUPABASE_URL', 'http://fake.supabase');
   vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', 'sb_publishable_test');
   calls.length = 0;
+  guestCalls.length = 0;
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+    if (url.endsWith('/camp_guest_form')) { guestCalls.push({ url, init }); return new Response('null', { status: 200 }); }
     calls.push({ url, init });
     const v = typeof reply === 'function' ? await (reply as () => unknown)() : reply;
     if (v && typeof v === 'object' && 'fail' in (v as object)) throw new TypeError('Failed to fetch');
@@ -50,17 +53,21 @@ describe('адрес страницы (условие 57)', () => {
 });
 
 describe('данные сбора (условия 58, 61)', () => {
-  it('один анонимный вызов camp_public с именем; показаны только его поля', async () => {
+  it('анонимные вызовы camp_public и camp_guest_form с именем; показаны только его поля', async () => {
     api(camp);
     mount('/camp/Zima');
     expect(await screen.findByRole('heading', { name: 'Зимний лагерь' })).toBeInTheDocument();
-    // ровно один запрос: анонимный вызов функции базы, только публичный ключ, без токена пользователя и cookie
+    // по одному запросу на данные сбора и на форму: анонимный вызов функции базы, только публичный ключ, без токена пользователя и cookie
     expect(calls).toHaveLength(1);
     expect(calls[0].url).toBe('http://fake.supabase/rest/v1/rpc/camp_public');
     expect(calls[0].init.method).toBe('POST');
     expect(JSON.parse(String(calls[0].init.body))).toEqual({ sl: 'zima' });
     expect(calls[0].init.headers).toEqual({ apikey: 'sb_publishable_test', 'Content-Type': 'application/json' });
     expect(calls[0].init.credentials).toBe('omit');
+    expect(guestCalls).toHaveLength(1);
+    expect(JSON.parse(String(guestCalls[0].init.body))).toEqual({ p_slug: 'zima' });
+    expect(guestCalls[0].init.headers).toEqual({ apikey: 'sb_publishable_test', 'Content-Type': 'application/json' });
+    expect(guestCalls[0].init.credentials).toBe('omit');
     expect(screen.getByText(/02\.01\.2027 — 09\.01\.2027/)).toBeInTheDocument();
     expect(screen.getByText(/Бакуриани/)).toBeInTheDocument();
     expect(screen.getByText('Футболист: 850 ₾')).toBeInTheDocument();
