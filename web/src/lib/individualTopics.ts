@@ -9,15 +9,17 @@ export const TOPIC_LENGTH = 80;
 
 const DAY = 86_400_000;
 const at = (day: string) => Date.parse(`${day}T00:00:00Z`);
+/** «19:00» и «19:00:00» сравниваются одинаково. */
+const full = (time: string) => (time.length === 5 ? `${time}:00` : time.slice(0, 8));
 const plus = (day: string, n: number) => new Date(at(day) + n * DAY).toISOString().slice(0, 10);
 
 /** Как ind_ext_id на сервере: по нему узнаем, что занятие на эту дату уже создано или отменено. */
 export const slotKey = (day: string, s: TopicSlot) => `IND-${day}-${s.start.slice(0, 5).replace(':', '')}${s.gk ? '-GK' : ''}`;
 
-/** Ближайший день, на который занятие еще может быть создано: не прошел, не создан и не отменен. */
+/** Ближайший день, на который занятие еще может быть создано: не прошел (до секунды, как в ind_autocreate), не создан и не отменен. */
 export function nextOpenDay(s: TopicSlot, taken: ReadonlySet<string>, now: ClubNow): string {
   let day = plus(now.day, (s.isodow - (new Date(at(now.day)).getUTCDay() || 7) + 7) % 7);
-  if (day === now.day && s.start.slice(0, 5) < now.time.slice(0, 5)) day = plus(day, 7);
+  if (day === now.day && full(s.start) < full(now.time)) day = plus(day, 7);
   while (taken.has(slotKey(day, s))) day = plus(day, 7);
   return day;
 }

@@ -255,6 +255,26 @@ describe('темы шаблона по кругу', () => {
     expect(fake.writes('individual_templates', 'update')[0]).not.toHaveProperty('topics');
   });
 
+  it('ИТ8: занятых дней больше 1000: дочитываем все, а не первую тысячу', async () => {
+    const day = (n: number) => new Date(Date.UTC(2027, 0, 2 + n * 7)).toISOString().slice(0, 10);
+    // 12 субботних занятий стоят в самом конце, перед ними больше 1000 чужих строк на те же даты
+    const ids = Array.from({ length: 12 }, (_, n) => [...Array.from({ length: 95 }, (_, k) => `IND-${day(n)}-${String(k).padStart(4, '0')}`), `IND-${day(n)}-1900`]).flat();
+    expect(ids.length).toBeGreaterThan(1000);
+    seedTopics([themed], ids.map(external_id => ({ external_id })));
+    render(<IndTemplates />);
+    expect(await screen.findByText(/^Темы с 27\.03\.2027/)).toBeInTheDocument();
+  });
+
+  it('ИТ8: занятые дни не прочитались: вместо даты ошибка и «Повторить»', async () => {
+    seedTopics();
+    fake.errorsNext.individual_skips = 'boom';
+    render(<IndTemplates />);
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByText(/Темы с/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText(/^Темы с 02\.01\.2027/)).toBeInTheDocument();
+  });
+
   it('ИТ7: на английском и грузинском подписи без русского текста', async () => {
     for (const l of ['en', 'ka'] as const) {
       setLangForTests(l);
