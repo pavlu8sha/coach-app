@@ -7,6 +7,13 @@
       "test": "rls_homework_pilot_test.sql",
       "concurrency": "concurrency_homework_pilot.sh"
     },
+    "public.homework_set_enabled(boolean)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "homework_contracts_test.sql",
+      "concurrency": "concurrency_homework_pilot.sh"
+    },
     "public.homework_state()": {
       "roles": [
         "authenticated"

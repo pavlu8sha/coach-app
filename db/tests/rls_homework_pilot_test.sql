@@ -29,37 +29,47 @@ create function pg_temp.begin_as(pl text, tk text) returns uuid language sql as 
 -- включить с тем состоянием, которое администратор видит сейчас
 create function pg_temp.show(g uuid[]) returns void language sql volatile as $$ select homework_show(g, homework_state() ->> 'audience') $$;
 create temp table t (k text primary key, v uuid);
+create temp table seen (k text primary key, v text);
+grant all on seen to authenticated;
 grant all on t to authenticated, service_role;
 grant execute on all functions in schema pg_temp to authenticated, service_role;
 
 -- П1: права и проверка списка
 select pg_temp.act('b1');
-select throws_ok($$select homework_show(array[pg_temp.id('91')], 'off|all')$$, '42501', 'forbidden', 'П1: тренер не выбирает группы');
+select throws_ok($$select homework_show(array[pg_temp.id('91')], 'off|all|0')$$, '42501', 'forbidden', 'П1: тренер не выбирает группы');
 select pg_temp.act('d1');
-select throws_ok($$select homework_show(null, 'off|all')$$, '42501', 'forbidden', 'П1: родитель не выбирает группы');
+select throws_ok($$select homework_show(null, 'off|all|0')$$, '42501', 'forbidden', 'П1: родитель не выбирает группы');
 select throws_ok($$select homework_on_for(pg_temp.id('f1'))$$, '42501', null, 'П1: внутренняя проверка приложению закрыта');
 select pg_temp.act('a1');
-select throws_ok($$select homework_show('{}'::uuid[], 'off|all')$$, '22023', 'choose groups', 'П1: пустой список не принимается');
-select throws_ok($$select homework_show(array[pg_temp.id('91'), pg_temp.id('93')], 'off|all')$$, '42501', 'forbidden', '[public.homework_show(uuid[],text)] cross-club');
-select throws_ok($$select homework_show(array[pg_temp.id('91'), null], 'off|all')$$, '42501', 'forbidden', 'П1: пустой элемент не принимается');
+select throws_ok($$select homework_show('{}'::uuid[], 'off|all|0')$$, '22023', 'choose groups', 'П1: пустой список не принимается');
+select throws_ok($$select homework_show(array[pg_temp.id('91'), pg_temp.id('93')], 'off|all|0')$$, '42501', 'forbidden', '[public.homework_show(uuid[],text)] cross-club');
+select throws_ok($$select homework_show(array[pg_temp.id('91'), null], 'off|all|0')$$, '42501', 'forbidden', 'П1: пустой элемент не принимается');
 select is(homework_state() -> 'groups', 'null'::jsonb, 'П1: отказы ничего не записали');
 
 -- П3: включение и список групп одним действием, только если состояние не изменилось
-select is(homework_state() ->> 'audience', 'off|all', 'П3: администратор видит состояние');
+select is(homework_state() ->> 'audience', 'off|all|0', 'П3: администратор видит состояние');
 select throws_ok($$select homework_show(array[pg_temp.id('91')], null)$$, '22023', 'audience changed', 'П3: без увиденного состояния отказ');
-select throws_ok($$select homework_show(array[pg_temp.id('91')], 'on|all')$$, '22023', 'audience changed', 'П3: устаревшее состояние: отказ');
-select is(homework_state() ->> 'audience', 'off|all', 'П3: отказ ничего не записал');
-select lives_ok($$select homework_show(array[pg_temp.id('91'), pg_temp.id('91')], 'off|all')$$, '[public.homework_show(uuid[],text)] direct');
-select is(homework_state() ->> 'audience', 'on|' || pg_temp.id('91'), 'П3: включён и показан одной группе, группа записана один раз');
--- второй администратор со старым экраном «выключено, весь клуб» и с сохранённым списком
-select throws_ok($$select homework_show(null, 'off|all')$$, '22023', 'audience changed', 'П3: старый экран не открывает раздел всему клубу');
+select throws_ok($$select homework_show(array[pg_temp.id('91')], 'on|all|0')$$, '22023', 'audience changed', 'П3: устаревшее состояние: отказ');
+select is(homework_state() ->> 'audience', 'off|all|0', 'П3: отказ ничего не записал');
+select lives_ok($$select homework_show(array[pg_temp.id('91'), pg_temp.id('91')], 'off|all|0')$$, '[public.homework_show(uuid[],text)] direct');
+select matches(homework_state() ->> 'audience', '^on\|' || pg_temp.id('91') || '\|\d{20}$', 'П3: включён и показан одной группе, группа записана один раз');
+-- второй администратор со старым экраном «выключено, весь клуб»
+select throws_ok($$select homework_show(null, 'off|all|0')$$, '22023', 'audience changed', 'П3: старый экран не открывает раздел всему клубу');
 select homework_set_enabled(false);
-select throws_ok($$select homework_show(array[pg_temp.id('91')], 'on|' || pg_temp.id('91'))$$, '22023', 'audience changed', 'П3: раздел выключили: старое подтверждение его не включает');
+insert into seen select 'off', homework_state() ->> 'audience';
+select pg_temp.show(array[pg_temp.id('91')]); select homework_set_enabled(false);
+select is(regexp_replace(homework_state() ->> 'audience', '\d+$', ''), (select regexp_replace(v, '\d+$', '') from seen where k = 'off'), 'П3: раздел включили и снова выключили, выбор прежний');
+select throws_ok($$select homework_show(array[pg_temp.id('91')], (select v from seen where k = 'off'))$$, '22023', 'audience changed', 'П3: но старое подтверждение его не включает');
+select pg_temp.show(null); insert into seen select 'all', homework_state() ->> 'audience';
+select pg_temp.show(array[pg_temp.id('91')]); select pg_temp.show(null);
+select throws_ok($$select homework_show(array[pg_temp.id('92')], (select v from seen where k = 'all'))$$, '22023', 'audience changed', 'П3: группу выбрали и вернули весь клуб: старое подтверждение отклонено');
+select pg_temp.show(array[pg_temp.id('91')]); select homework_set_enabled(false);
 select pg_temp.act('b1');
 select is(homework_state() ->> 'audience', null, 'П3: тренеру состояние для включения не отдаётся');
 select pg_temp.act('d1');
 select is(homework_state() -> 'players', '[]'::jsonb, 'П3: до включения семьи раздел не видят');
 select throws_ok($$select homework_audience(pg_temp.id('c1'))$$, '42501', null, 'П3: внутренняя функция приложению закрыта');
+select throws_ok($$select homework_admin_still(pg_temp.id('c1'))$$, '42501', null, 'П3: и проверка права тоже');
 select pg_temp.act('a1'); select pg_temp.show(array[pg_temp.id('91')]);
 select pg_temp.act('a2'); select homework_set_enabled(true);
 
