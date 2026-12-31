@@ -65,6 +65,14 @@ Players и cashDuesCalculation получают правила непосред�
 - В web запустить `npm test -- monthlyFinance MonthPayments Players.test PlayerCard.test cashDuesCalculation CashDesk PaymentIdempotency`
   и `npm run build`. Отдельно сверить карту по инструкции ниже.
 
+## Домашние видеозадания · #265
+
+Карта дополнена шестью связями. Home и ChildHome открывают HomeworkFamily,
+CoachToday и AdminSection открывают HomeworkStaff: это сборка экранов, расчётов
+из экрана они не берут. Оба новых экрана используют общие заглушки Message.
+Дата отправки (dayOf) лежит в lib/homework, поэтому экраны раздела друг от друга
+не зависят.
+
 ## Проверка изменений
 
 Из web после установки зависимостей выполнить

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fmtDate, groupInOrder, plural, type CoachGroup } from '../lib/coach';
 import { useGroupOrder } from '../lib/groupOrder';
-import { SKILLS, homeworkError, hwRpc, reviewIsStale, skillLabel, youtubeId, type HomeworkState, type LibraryTask, type QueueItem } from '../lib/homework';
+import { SKILLS, dayOf, homeworkError, hwRpc, reviewIsStale, skillLabel, youtubeId, type HomeworkState, type LibraryTask, type QueueItem } from '../lib/homework';
 import { useDirtyGuard, useNav, useNavState, useSubEntry } from '../nav';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
@@ -10,7 +10,6 @@ import { LessonVideo, SubmissionVideo } from '../ui/HomeworkVideo';
 import { SectionTabs } from '../ui/SectionTabs';
 import { PlayerSearch } from '../ui/PlayerSearch';
 import { BackNav } from '../ui/nav';
-import { dayOf } from './HomeworkFamily';
 import { Failure, Loading } from './Message';
 import { tr } from '../i18n';
 import './Homework.css';

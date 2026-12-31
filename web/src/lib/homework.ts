@@ -1,3 +1,5 @@
+import { clubDay } from './clubTime';
+import { fmtDate } from './coach';
 import { SUPABASE_URL, supabase } from './supabase';
 import { genericKnown, userError } from './userError';
 import { tr } from '../i18n';
@@ -5,6 +7,8 @@ import { tr } from '../i18n';
 // Домашние видеозадания (Issue #265, миграция 0398; условия: docs/HOMEWORK_ACCEPTANCE.md).
 // Права, уровни, лимиты и баллы решает база; файл идет напрямую в закрытое хранилище по ссылке от функции homework-video.
 export const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+
+export const dayOf = (ts: string) => fmtDate(clubDay(ts));
 
 export const SKILLS = ['dribbling', 'first_touch', 'passing', 'shooting', 'juggling', 'fitness', 'goalkeeper'] as const;
 export type Skill = (typeof SKILLS)[number];
