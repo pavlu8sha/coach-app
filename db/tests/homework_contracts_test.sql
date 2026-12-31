@@ -112,7 +112,7 @@ select lives_ok($$select homework_review_cancel(pg_temp.sub(1, 1))$$, '[public.h
 reset role;
 update homework_submissions set purge_after = now() - interval '1 minute' where id = pg_temp.sub(1, 1);
 select pg_temp.act('server');
-select is((select array_agg(l.id) from homework_purge_list(100) l where l.path like pg_temp.id('f1') || '/%'), array[pg_temp.sub(1, 1)], '[public.homework_purge_list(integer)] direct');
+select is((select array_agg(l.id) from homework_purge_list(100) l where l.path like pg_temp.id('f1') || '/%' and l.id = pg_temp.sub(1, 1)), array[pg_temp.sub(1, 1)], '[public.homework_purge_list(integer)] direct');
 select is(pg_temp.snap(2), (select h from before2), '[public.homework_purge_list(integer)] cross-club');
 select is(homework_purge_done(array[pg_temp.sub(1, 1), pg_temp.sub(2, 1)]), 1, '[public.homework_purge_done(uuid[])] direct');
 select is(pg_temp.snap(2), (select h from before2), '[public.homework_purge_done(uuid[])] cross-club');

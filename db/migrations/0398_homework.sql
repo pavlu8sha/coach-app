@@ -63,6 +63,7 @@ create table if not exists public.homework_submissions (
   size_bytes bigint not null check (size_bytes between 1 and 52428800),
   submitted_by uuid references public.users(id) on delete set null,
   created_at timestamptz not null default now(),
+  link_at timestamptz not null default now(), -- когда выдана последняя ссылка на загрузку (действует 2 часа, с запасом 3)
   submitted_at timestamptz,
   reviewed_by uuid references public.users(id) on delete set null,
   reviewed_at timestamptz,
@@ -405,6 +406,10 @@ begin
                  and n.created_at >= s.created_at and n.status in ('uploading', 'pending', 'accepted', 'retry')) then
     raise exception 'cannot cancel review' using errcode = '22023';
   end if;
+  -- возврат в очередь занимает то же место, что новая отправка (В13); счёт идёт под блокировкой игрока, до изменения баллов
+  if (select count(*) from public.homework_submissions n where n.player_id = pid and (n.status = 'pending' or (n.status = 'uploading' and n.purge_after > now()))) >= 3 then
+    raise exception 'three videos already' using errcode = '22023';
+  end if;
   perform public.points_ledger_apply(s.club_id, 'homework', s.id, '[]'::jsonb, 'homework_review_cancelled');
   update public.homework_submissions set status = 'pending', stars = null, comment = null, points = 0, reviewed_by = null, reviewed_at = null,
          purge_after = submitted_at + interval '60 days' where id = p_id;
@@ -463,34 +468,51 @@ begin
   insert into public.audit_log (actor_id, action, entity, entity_id) values (u, case when p_on then 'homework_consent_grant' else 'homework_consent_revoke' end, 'player', p);
   if not p_on then
     update public.homework_submissions
-       set purge_after = case when status in ('uploading', 'failed') then greatest(now(), created_at + interval '3 hours') else now() end,
+       set purge_after = least(purge_after, now()),
            status = case when status in ('uploading', 'pending') then 'withdrawn' else status end
      where player_id = p and file_deleted_at is null;
   end if;
 end $$;
 
 -- ===== Отправка видео =====
--- Сколько байт еще можно занять видео (В12). Два предела, действует меньший: 700 000 000 байт на видео домашних заданий и 1 000 000 000 байт на все файлы проекта
--- (бесплатный тариф Supabase), чтобы видео не вытеснили фото и документы клуба. Чтобы изменить пределы, поменяйте два числа ниже.
--- Считается настоящий размер файлов в хранилище и место под незавершённые загрузки. Прежние попытки той же отправки место не держат:
--- иначе одна семья с плохой связью остановила бы загрузку всему клубу. Если файл всё же дошёл по старой ссылке, он виден в хранилище.
-create or replace function public.homework_storage_free() returns bigint
+-- Ссылки, по которым файл ещё может появиться: выдана меньше 3 часов назад (сама ссылка живёт 2 часа, запас на идущую передачу), а файла по этому
+-- пути нет. Файл по ссылке записывается один раз: пока по пути что-то лежит, вторая запись отклоняется. Состояние отправки не важно: отзыв или
+-- повтор ссылку не отменяют. Её закрывает функция homework-video, когда удаляет файл: кладёт на его место заглушку в 1 байт.
+create or replace function public.homework_open_links() returns table (id uuid, player_id uuid)
 language plpgsql stable security definer set search_path = '' as $$
-declare max_video constant bigint := 700000000; max_all constant bigint := 1000000000; video bigint; everything bigint; started bigint;
 begin
   if to_regclass('storage.objects') is null then -- проверочная база без хранилища: по нашим записям
-    return max_video - (select coalesce(sum(s.size_bytes), 0) from public.homework_submissions s where s.file_deleted_at is null);
+    return query select s.id, s.player_id from public.homework_submissions s
+      where s.link_at > now() - interval '3 hours' and s.status not in ('pending', 'accepted', 'retry') and s.file_deleted_at is null;
+    return;
   end if;
-  execute $q$ select coalesce(sum(x.bytes) filter (where x.bucket_id = 'homework'), 0), coalesce(sum(x.bytes), 0)
-                from (select o.bucket_id, (o.metadata ->> 'size')::bigint as bytes from storage.objects o) x $q$ into video, everything;
-  execute $q$ select coalesce(sum(s.size_bytes), 0) from public.homework_submissions s where s.status = 'uploading' and s.purge_after > now()
-                and not exists (select 1 from storage.objects o where o.bucket_id = 'homework' and o.name = s.storage_path) $q$ into started;
-  return least(max_video - video, max_all - everything) - started;
+  return query execute $q$ select s.id, s.player_id from public.homework_submissions s where s.link_at > now() - interval '3 hours'
+    and not exists (select 1 from storage.objects o where o.bucket_id = 'homework' and o.name = s.storage_path) $q$;
+end $$;
+
+-- Сколько байт еще можно занять видео (В12). Два предела, действует меньший: 700 000 000 байт на видео домашних заданий и 1 000 000 000 байт на все файлы проекта
+-- (бесплатный тариф Supabase), чтобы видео не вытеснили фото и документы клуба. Чтобы изменить пределы, поменяйте два числа ниже.
+-- Считается настоящий размер файлов, а под каждую открытую ссылку полные 50 МБ: ссылка не ограничивает размер заявленным, его ограничивает только хранилище.
+create or replace function public.homework_storage_free() returns bigint
+language plpgsql stable security definer set search_path = '' as $$
+declare max_video constant bigint := 700000000; max_all constant bigint := 1000000000; max_file constant bigint := 52428800; video bigint; everything bigint;
+begin
+  if to_regclass('storage.objects') is null then
+    select coalesce(sum(s.size_bytes), 0) into video from public.homework_submissions s
+     where s.file_deleted_at is null and not exists (select 1 from public.homework_open_links() l where l.id = s.id);
+    everything := video;
+  else
+    -- размер видео ещё не записан: считаем наибольший
+    execute $q$ select coalesce(sum(x.bytes) filter (where x.bucket_id = 'homework'), 0), coalesce(sum(x.bytes), 0)
+                  from (select o.bucket_id, coalesce((o.metadata ->> 'size')::bigint, case when o.bucket_id = 'homework' then $1 end) as bytes from storage.objects o) x $q$
+      into video, everything using max_file;
+  end if;
+  return least(max_video - video, max_all - everything) - max_file * (select count(*) from public.homework_open_links());
 end $$;
 
 create or replace function public.homework_submit_begin(p_player uuid, p_task uuid, p_size bigint, p_mime text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare u uuid := public.current_user_id(); pl public.players; nid uuid := gen_random_uuid(); path text; ext text;
+declare u uuid := public.current_user_id(); pl public.players; nid uuid := gen_random_uuid(); old_id uuid; path text; ext text;
 begin
   if u is null or not public.homework_is_family(p_player) then raise exception 'forbidden' using errcode = '42501'; end if;
   perform pg_advisory_xact_lock(hashtext('homework_player:' || p_player::text));
@@ -509,16 +531,27 @@ begin
   if exists (select 1 from public.homework_submissions s where s.player_id = p_player and s.task_id = p_task and s.status = 'pending') then
     raise exception 'already pending' using errcode = '22023';
   end if;
-  -- оборванная загрузка того же задания уступает новой; файл мог частично дойти, пока действует ссылка (2 часа)
-  update public.homework_submissions set status = 'failed', purge_after = greatest(now(), created_at + interval '3 hours')
-   where player_id = p_player and task_id = p_task and status = 'uploading';
-  if (select count(*) from public.homework_submissions s where s.player_id = p_player and (s.status = 'pending' or (s.status = 'uploading' and s.purge_after > now()))) >= 3
+  -- место проверяется по одному: иначе две семьи одновременно заняли бы последнее
+  perform pg_advisory_xact_lock(hashtext('homework_storage'));
+  -- Повтор оборванной загрузки получает новую ссылку на тот же путь: файл по нему всё равно один, поэтому повторы не занимают место ещё раз.
+  -- Новое место не нужно, но и продлевать ссылку, когда хранилище уже переполнено другими файлами, нельзя.
+  select s.id, s.storage_path into old_id, path from public.homework_submissions s join public.homework_open_links() l on l.id = s.id
+   where s.player_id = p_player and s.task_id = p_task and s.status = 'uploading' and s.purge_after > now() and s.mime = p_mime;
+  if old_id is not null then
+    if public.homework_storage_free() < 0 then raise exception 'storage full' using errcode = '22023'; end if;
+    update public.homework_submissions set size_bytes = p_size, submitted_by = u, link_at = now(), purge_after = now() + interval '3 hours' where id = old_id;
+    return jsonb_build_object('id', old_id, 'path', path);
+  end if;
+  -- файл уже дошёл или формат другой: прежняя загрузка уступает новой и уходит на удаление
+  update public.homework_submissions set status = 'failed', purge_after = now() where player_id = p_player and task_id = p_task and status = 'uploading';
+  -- в пределе трёх видео считаются и открытые ссылки снятых отправок: иначе одна семья заняла бы место всего клуба
+  if (select count(*) from public.homework_submissions s where s.player_id = p_player and (s.status = 'pending' or (s.status = 'uploading' and s.purge_after > now())
+        or s.id in (select l.id from public.homework_open_links() l where l.player_id = p_player))) >= 3
      or (select count(*) from public.homework_submissions s where s.player_id = p_player and s.created_at > now() - interval '1 day') >= 10 then
     raise exception 'too many videos' using errcode = '22023';
   end if;
-  -- место проверяется по одному: иначе две семьи одновременно заняли бы последнее. Видео раньше срока не удаляем, новые отправки ждут
-  perform pg_advisory_xact_lock(hashtext('homework_storage'));
-  if p_size > public.homework_storage_free() then raise exception 'storage full' using errcode = '22023'; end if;
+  -- видео раньше срока не удаляем, новые отправки ждут
+  if public.homework_storage_free() < 52428800 then raise exception 'storage full' using errcode = '22023'; end if;
   path := p_player::text || '/' || nid::text || '.' || ext;
   insert into public.homework_submissions (id, club_id, task_id, player_id, storage_path, mime, size_bytes, submitted_by, purge_after)
   values (nid, pl.club_id, p_task, p_player, path, p_mime, p_size, u, now() + interval '3 hours');
@@ -554,13 +587,13 @@ begin
      or not exists (select 1 from public.players pl where pl.id = pid and pl.status = 'active')
      or not (exists (select 1 from public.player_guardians g where g.player_id = pid and g.user_id = s.submitted_by and public.parent_access_ok(g.user_id, g.player_id))
              or exists (select 1 from public.child_links l where l.player_id = pid and l.user_id = s.submitted_by)) then
-    update public.homework_submissions set status = 'withdrawn', purge_after = greatest(now(), created_at + interval '3 hours') where id = p_id;
+    update public.homework_submissions set status = 'withdrawn', purge_after = now() where id = p_id;
     return 'withdrawn';
   end if;
   -- размер обязан совпасть с заявленным: оборванный файл тренеру не показываем
   -- просроченная загрузка уже не занимает место в пределе трёх видео, поэтому и завершить её нельзя
   if p_ok is not true or p_size is distinct from s.size_bytes or s.purge_after <= now() then
-    update public.homework_submissions set status = 'failed', purge_after = greatest(now(), created_at + interval '3 hours') where id = p_id;
+    update public.homework_submissions set status = 'failed', purge_after = now() where id = p_id;
     return 'failed';
   end if;
   update public.homework_submissions set status = 'pending', size_bytes = p_size, submitted_at = now(), purge_after = now() + interval '60 days' where id = p_id;
@@ -583,8 +616,7 @@ begin
   if not found or not public.homework_is_family(s.player_id) then raise exception 'forbidden' using errcode = '42501'; end if;
   if s.status = 'withdrawn' then return; end if;
   if s.status not in ('uploading', 'pending') then raise exception 'already reviewed' using errcode = '22023'; end if;
-  update public.homework_submissions set status = 'withdrawn',
-         purge_after = case when s.status = 'uploading' then greatest(now(), created_at + interval '3 hours') else now() end where id = p_id;
+  update public.homework_submissions set status = 'withdrawn', purge_after = now() where id = p_id;
 end $$;
 
 -- Путь к видео для ссылки на просмотр. Отказ одинаков для чужого, удалённого и несуществующего видео.
@@ -612,10 +644,10 @@ language sql stable security definer set search_path = '' as $$
     -- по прежним правилам доступ пропадает только из-за отзыва; по новым причиной может быть непринятая версия
     or not public.consent_new_model_for(p_parent, p_player))
 $$;
--- Ссылка на загрузку живёт 2 часа: файл, удалённый раньше, по ней можно положить снова. Поэтому такой файл удаляем ещё раз через 3 часа.
-create or replace function public.homework_file_due(p_created timestamptz, p_deleted timestamptz) returns boolean
+-- Ссылка на загрузку живёт 2 часа: на место файла, удалённого раньше, кладётся заглушка. Через 3 часа после выдачи ссылки удаляем и её.
+create or replace function public.homework_file_due(p_link timestamptz, p_deleted timestamptz) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select p_deleted is null or (p_deleted < p_created + interval '3 hours' and now() >= p_created + interval '3 hours')
+  select p_deleted is null or (p_deleted < p_link + interval '3 hours' and now() >= p_link + interval '3 hours')
 $$;
 -- Общее согласие родителя отозвано или связь удалена: разрешение на видео больше не действует и не вернётся вместе с доступом.
 -- Отказ сохраняем. Если разрешений не осталось, видео игрока удаляем так же, как при отзыве. Без аргумента: по всем игрокам.
@@ -624,7 +656,7 @@ language plpgsql security definer set search_path = '' as $$
 begin
   delete from public.homework_video_consents c where c.granted and (p is null or c.player_id = p) and public.homework_access_withdrawn(c.parent_id, c.player_id);
   update public.homework_submissions s
-     set purge_after = case when s.status in ('uploading', 'failed') then least(s.purge_after, greatest(now(), s.created_at + interval '3 hours')) else now() end,
+     set purge_after = least(s.purge_after, now()),
          status = case when s.status in ('uploading', 'pending') then 'withdrawn' else s.status end
    where (p is null or s.player_id = p) and s.file_deleted_at is null and (s.purge_after > now() or s.status in ('pending', 'uploading'))
      and not exists (select 1 from public.homework_video_consents c where c.player_id = s.player_id and c.granted);
@@ -646,14 +678,14 @@ create trigger homework_access_changed after update or delete on public.player_g
 drop trigger if exists homework_access_changed on public.parental_consents;
 create trigger homework_access_changed after insert or update on public.parental_consents
   for each row when (new.status = 'revoked' and new.consent_type = 'data_processing') execute function public.homework_access_changed();
-create or replace function public.homework_purge_list(p_limit int default 100) returns table (id uuid, path text)
+create or replace function public.homework_purge_list(p_limit int default 100) returns table (id uuid, path text, link_open boolean)
 language plpgsql security definer set search_path = '' as $$
 begin
   perform public.homework_drop_lost_consents(); -- страховка к триггерам: меняется и режим согласий клуба
   update public.homework_submissions s set status = case s.status when 'pending' then 'expired' else 'failed' end
    where s.status in ('pending', 'uploading') and s.purge_after <= now();
-  return query select s.id, s.storage_path from public.homework_submissions s
-    where s.purge_after <= now() and public.homework_file_due(s.created_at, s.file_deleted_at) order by s.purge_after, s.id limit least(greatest(coalesce(p_limit, 100), 1), 500);
+  return query select s.id, s.storage_path, s.link_at > now() - interval '3 hours' from public.homework_submissions s
+    where s.purge_after <= now() and public.homework_file_due(s.link_at, s.file_deleted_at) order by s.purge_after, s.id limit least(greatest(coalesce(p_limit, 100), 1), 500);
 end $$;
 
 create or replace function public.homework_purge_done(p_ids uuid[]) returns int
@@ -661,7 +693,7 @@ language plpgsql security definer set search_path = '' as $$
 declare n int;
 begin
   update public.homework_submissions set file_deleted_at = now()
-   where id = any (p_ids) and public.homework_file_due(created_at, file_deleted_at) and purge_after <= now() and status not in ('uploading', 'pending');
+   where id = any (p_ids) and public.homework_file_due(link_at, file_deleted_at) and purge_after <= now() and status not in ('uploading', 'pending');
   get diagnostics n = row_count;
   return n;
 end $$;

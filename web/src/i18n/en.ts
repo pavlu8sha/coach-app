@@ -5109,6 +5109,7 @@ export const EN: Record<string, string> = {
   'Видео больше не ждет проверки.': 'This video is no longer waiting for review.',
   'Решение уже отменено.': 'The decision has already been undone.',
   'Отменить решение уже нельзя: есть новая отправка, видео удалено или прошло 60 дней с отправки.': 'This decision can no longer be undone: there is a newer video, the video is gone or 60 days have passed since it was sent.',
+  'Отменить решение нельзя: у ребенка уже 3 видео на проверке или в загрузке. Сначала проверьте одно из них.': 'This decision cannot be undone: the child already has 3 videos in review or uploading. Review one of them first.',
   'Поставьте оценку от 1 до 3 звезд.': 'Give 1 to 3 stars.',
   'Напишите, что исправить.': 'Write what to improve.',
   'Комментарий длиннее 500 символов.': 'The comment is over 500 characters.',
@@ -5282,7 +5283,6 @@ export const EN: Record<string, string> = {
   'Не придет до {x}': 'Away until {x}',
   'Не придет': 'Not coming',
   // «Давно не были» (0391)
-  'Имя игрока': 'Player name',
   'Связь с семьей': 'Family contact',
   'Можно написать в Telegram': 'Can message on Telegram',
   'Нет контакта в Telegram': 'No Telegram contact',
@@ -5644,7 +5644,6 @@ export const EN: Record<string, string> = {
   'После этого здесь появятся тренировки': 'Training sessions will then appear here',
   'Пригласите тренеров и родителей': 'Invite coaches and parents',
   'Ссылка-приглашение в «Настройках клуба»': 'Invitation link in “Club settings”',
-  'Скрыть': 'Hide',
   'Карточка тренера': 'Coach card',
   'Связана с этим аккаунтом. Изменить ее можно в «Реестре».': 'Linked to this account. You can edit it in “Registry”.',
   'Без карточки тренера нельзя поставить в расписание, и его «Учет» будет пустым.': 'Without a card, the coach cannot be added to the schedule and their “Log” will be empty.',

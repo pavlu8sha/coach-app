@@ -392,6 +392,17 @@ describe('тренер и администратор', () => {
     expect(await screen.findByText('Иванов Иван')).toBeInTheDocument();
     expect(screen.queryByText('Отменить решение')).toBeNull();
   });
+  it('у ребенка уже три видео: отмена не проходит, решение остается, причина названа (В13)', async () => {
+    const s = setup();
+    fake.rpc.homework_review = () => { s.items = []; return { points: 2 }; };
+    fake.rpc.homework_review_cancel = () => ({ error: { message: 'three videos already' } });
+    await toReview();
+    fireEvent.click(screen.getByLabelText('3 из 3'));
+    fireEvent.click(screen.getByText('Принять'));
+    fireEvent.click(await screen.findByText('Отменить решение'));
+    expect(await screen.findByText(/у ребенка уже 3 видео на проверке или в загрузке/)).toBeInTheDocument();
+    expect(screen.getByText('Отменить решение')).toBeInTheDocument();
+  });
   it('видео уже проверил другой тренер: понятный экран, без второй записи (В4)', async () => {
     const s = setup();
     fake.rpc.homework_review = () => { s.items = []; return { error: { message: 'already reviewed' } }; };

@@ -60,7 +60,7 @@ s=$(q -c "select sum(points) from points_ledger where player_id='${P}f1' and sta
 # В1: две одновременные отправки одного задания оставляют одну загрузку
 for n in 1 2; do (ids d1; echo "select homework_submit_begin('${P}f1', '${P}14', 10, 'video/mp4'); select pg_sleep(0.6); commit;") | $PSQL -At -d "$DB" >"$out/b$n" 2>&1 & done; wait
 s=$(q -c "select string_agg(status, ',' order by status) from homework_submissions where task_id='${P}14'")
-[ "$s" = "failed,uploading" ] && echo "ok - homework: из двух одновременных отправок остаётся одна загрузка" || { echo "not ok - homework: одновременные отправки, получено $s"; cat "$out"/b*; fail=1; }
+[ "$s" = "uploading" ] && echo "ok - homework: из двух одновременных отправок остаётся одна загрузка" || { echo "not ok - homework: одновременные отправки, получено $s"; cat "$out"/b*; fail=1; }
 # Повтор одной операции из двух сеансов: twice <кто> <вызов>; ответы обоих в $out/t1 и $out/t2
 twice() {
   for n in 1 2; do ( { [ "$1" = srv ] && srv || ids "$1"; }; echo "select 'r=' || coalesce(($2)::text, ''); select pg_sleep(0.4); commit;") | $PSQL -At -d "$DB" >"$out/t$n" 2>&1 & done; wait
@@ -120,5 +120,21 @@ SQL
 for n in 1 2; do (ids d1; echo "select homework_submit_begin('${P}f$n', '${P}14', 52428800, 'video/mp4'); select pg_sleep(0.6); commit;") | $PSQL -At -d "$DB" >"$out/t$n" 2>&1 & done; wait
 [ "$(errors 'storage full')" = 1 ] && check "последнее место в хранилище получает одна из двух отправок" 1 "select count(*) from homework_submissions where task_id='${P}14' and status='uploading'" \
   || { echo "not ok - homework: последнее место в хранилище"; cat "$out"/t*; fail=1; }
+# В13: два видео ждут, одно место. Отмена решения и новая отправка одновременно, в обоих порядках: проходит одна, вместе не больше трёх
+slot() { # $1 что идёт первым
+  q >/dev/null <<SQL2
+delete from homework_submissions where player_id = '${P}f1';
+insert into homework_submissions (id, club_id, task_id, player_id, status, storage_path, mime, size_bytes, submitted_at, reviewed_at, link_at, purge_after)
+  select ('${P}4' || g)::uuid, '${P}c1', ('${P}1' || g)::uuid, '${P}f1', case g when 1 then 'retry' else 'pending' end, 'conc/slot' || g, 'video/mp4', 1, now(), case g when 1 then now() end,
+         now() - interval '1 day', now() + interval '1 day' from generate_series(1, 3) g;
+delete from homework_submissions where player_id = '${P}f2';
+SQL2
+  local c="$(ids a1) select homework_review_cancel('${P}41'); select pg_sleep(0.6); commit;" b="$(ids d1) select homework_submit_begin('${P}f1', '${P}14', 10, 'video/mp4'); select pg_sleep(0.6); commit;" x y
+  if [ "$1" = cancel ]; then x=$c; y=$b; else x=$b; y=$c; fi
+  (echo "$x" | $PSQL -At -d "$DB" >"$out/t1" 2>&1) & sleep 0.2; (echo "$y" | $PSQL -At -d "$DB" >"$out/t2" 2>&1) & wait
+  [ "$(errors '\(too many videos\|three videos already\)')" = 1 ] && check "последнее из трёх мест, первым $1" 3 "select count(*) from homework_submissions where player_id='${P}f1' and status in ('pending','uploading')" \
+    || { echo "not ok - homework: последнее из трёх мест, первым $1"; cat "$out"/t*; fail=1; }
+}
+slot cancel; slot begin
 rm -rf "$out"; clean
 exit $fail
