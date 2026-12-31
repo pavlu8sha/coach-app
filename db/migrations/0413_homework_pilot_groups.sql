@@ -1,5 +1,5 @@
 -- 0413 (#265): пробный запуск домашних видеозаданий для выбранных групп. Условия: docs/HOMEWORK_ACCEPTANCE.md, П1–П7.
--- Список групп хранится в club_settings (homework.groups, id через запятую). Записи нет: раздел видит весь клуб.
+-- Список групп хранится в club_settings (homework.groups, id через запятую). Значение all или записи нет: раздел видит весь клуб.
 -- Требует 0398. Применять после 0398 и до 0430. Повторное применение проходит. Если 0398 применили ещё раз, эту миграцию тоже повторить.
 -- Откат: db/ops/rollback-0413-homework-pilot-groups.sql.
 begin;
@@ -11,7 +11,7 @@ end $$;
 -- Выбранные группы клуба; null: ограничения нет
 create or replace function public.homework_pilot_groups(c uuid) returns text[]
 language sql stable security definer set search_path = '' as $$
-  select string_to_array(s.value, ',') from public.club_settings s where s.club_id = c and s.key = 'homework.groups' and s.scope = ''
+  select string_to_array(nullif(s.value, 'all'), ',') from public.club_settings s where s.club_id = c and s.key = 'homework.groups' and s.scope = ''
 $$;
 
 -- Раздел показан семье этого игрока: включён в клубе, и группа игрока выбрана (или выбран весь клуб)
@@ -23,18 +23,30 @@ language sql stable security definer set search_path = '' as $$
                     where pl.id = p), false)
 $$;
 
--- Что сейчас сохранено: «on» или «off» и «all» или список групп. Экран показывает это администратору и возвращает при включении.
+-- Что сейчас сохранено: «on» или «off», «all» или список групп и время последнего изменения любой из двух настроек (club_setting_stamp).
+-- Экран показывает это администратору и возвращает при включении. Время отличает прежнее состояние от такого же после чужих изменений.
 create or replace function public.homework_audience(c uuid) returns text
 language sql stable security definer set search_path = '' as $$
-  select case when public.homework_enabled(c) then 'on' else 'off' end || '|' || coalesce(array_to_string(public.homework_pilot_groups(c), ','), 'all')
+  select case when public.homework_enabled(c) then 'on' else 'off' end || '|' || coalesce(array_to_string(public.homework_pilot_groups(c), ','), 'all') || '|'
+    || coalesce((select to_char(max(s.changed_at) at time zone 'UTC', 'YYYYMMDDHH24MISSUS') from public.club_settings s
+                  where s.club_id = c and s.key in ('homework.enabled', 'homework.groups') and s.scope = ''), '0')
 $$;
 
+-- Пока операция ждала блокировку, администратора могли лишить прав или перевести в другой клуб: проверяем заново.
+-- Строка пользователя держится до конца операции, поэтому право не исчезнет между проверкой и записью.
+create or replace function public.homework_admin_still(c uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform 1 from public.users u where u.id = public.current_user_id() for share;
+  if not public.is_admin() or public.club_event_current_club() is distinct from c then raise exception 'forbidden' using errcode = '42501'; end if;
+end $$;
+
 -- Включить раздел ровно для подтверждённых семей: список групп своего клуба или null (весь клуб). Выключатель и список меняются вместе.
--- p_seen: состояние, которое видел администратор. Другой администратор успел его изменить: отказ, ничего не записано.
+-- p_seen: состояние, которое видел администратор. Его успели изменить, даже если потом вернули: отказ, ничего не записано.
 -- Выключает раздел homework_set_enabled(false); обе функции ждут друг друга на одной блокировке.
 create or replace function public.homework_show(p_groups uuid[], p_seen text) returns void
 language plpgsql security definer set search_path = '' as $$
-declare c uuid := public.homework_staff_club(); v text;
+declare c uuid := public.homework_staff_club(); v text := 'all';
 begin
   if not public.is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
   if cardinality(p_groups) = 0 then raise exception 'choose groups' using errcode = '22023'; end if;
@@ -42,15 +54,12 @@ begin
     raise exception 'forbidden' using errcode = '42501';
   end if;
   perform pg_advisory_xact_lock(hashtext('homework_audience:' || c::text));
+  perform public.homework_admin_still(c);
   if p_seen is distinct from public.homework_audience(c) then raise exception 'audience changed' using errcode = '22023'; end if;
-  if p_groups is null then
-    delete from public.club_settings where club_id = c and key = 'homework.groups' and scope = '';
-  else
-    select string_agg(g::text, ',' order by g) into v from (select distinct g from unnest(p_groups) g) x;
-    insert into public.club_settings as s (club_id, key, scope, value, updated_at) values (c, 'homework.groups', '', v, public.tbilisi_day(now()))
-    on conflict (club_id, key, scope) do update set value = excluded.value, updated_at = excluded.updated_at where s.value is distinct from excluded.value;
-  end if;
-  perform public.homework_set_enabled(true);
+  if p_groups is not null then select string_agg(g::text, ',' order by g) into v from (select distinct g from unnest(p_groups) g) x; end if;
+  insert into public.club_settings as s (club_id, key, scope, value, updated_at)
+  values (c, 'homework.groups', '', v, public.tbilisi_day(now())), (c, 'homework.enabled', '', 'on', public.tbilisi_day(now()))
+  on conflict (club_id, key, scope) do update set value = excluded.value, updated_at = excluded.updated_at where s.value is distinct from excluded.value;
 end $$;
 
 -- В функциях 0398 вместо «раздел включён в клубе» проверяется «показан семье этого игрока».
@@ -59,6 +68,7 @@ do $$
 declare r record; def text; n int;
 begin
   for r in select * from (values
+    ('public.homework_set_enabled(boolean)', 'меняет показ (0413)', E'меняет показ (0413)\n  perform public.homework_admin_still(c);', 1),
     ('public.homework_player(uuid)', 'public.homework_enabled(pl.club_id)', 'public.homework_on_for(p)', 2),
     ('public.homework_submit_begin(uuid,uuid,bigint,text)', 'public.homework_enabled(pl.club_id)', 'public.homework_on_for(p_player)', 1),
     ('public.homework_submit_finish(uuid,boolean,bigint)', 'public.homework_enabled(s.club_id)', 'public.homework_on_for(pid)', 1),
@@ -85,7 +95,7 @@ begin
   end loop;
 end $$;
 
-revoke all on function public.homework_pilot_groups(uuid), public.homework_on_for(uuid), public.homework_audience(uuid), public.homework_show(uuid[], text) from public, anon, authenticated, service_role;
+revoke all on function public.homework_pilot_groups(uuid), public.homework_on_for(uuid), public.homework_audience(uuid), public.homework_admin_still(uuid), public.homework_show(uuid[], text) from public, anon, authenticated, service_role;
 grant execute on function public.homework_show(uuid[], text) to authenticated;
 
 commit;
