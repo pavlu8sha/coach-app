@@ -136,10 +136,28 @@ scenario() {  # $1 метка, $2 FROM, $3 supabase|plain, $4 atomic|-
   same "preflight" "$s/a.preflight" "$s/b.preflight" && ok "$label: вывод preflight.sql совпадает" || bad "$label: вывод preflight.sql отличается"
   same "postcheck" "$s/a.postcheck" "$s/b.postcheck" && ok "$label: вывод postcheck.sql совпадает ($(grep -c '|f$' "$s/a.postcheck") строк ok = false на обеих)" || bad "$label: вывод postcheck.sql отличается"
 
+  # #1208: на полной базе каждая строка postcheck.sql даёт ok = true. Известное отличие чистой базы с привилегиями Supabase:
+  # у гостя остаётся EXECUTE на can_see_team (0180 не снимала его намеренно; в проде его нет), и строка 0247 красная.
+  # Имя строки причину не доказывает: в 0247 два условия. Поэтому сначала красной может быть только она, а после снятия
+  # ровно этой выдачи обязаны быть зелёными все строки, включая 0247.
+  local pc_expected="" pc_false fix_acl="revoke execute on function public.can_see_team(uuid,text) from anon"
+  [ "$privs" = supabase ] && pc_expected="0247 пачка 1"
+  pc_red() { awk -F'|' 'NF != 5 || $NF != "t" { sub(/:.*/, "", $1); print $1 }' "$1"; }
+  pc_false=$(pc_red "$s/a.postcheck")
+  if [ -s "$s/a.postcheck" ] && [ "$pc_false" = "$pc_expected" ]; then ok "$label: postcheck до снятия выдачи: красные строки только ожидаемые (${pc_expected:-нет})"
+  else echo "$pc_false" | sed 's/^/#   /'; bad "$label: postcheck: строки ok = false не совпали с ожидаемыми (${pc_expected:-ни одной})"; fi
+  if q "$A" -c "$fix_acl" >/dev/null && q "$A" -f db/ops/postcheck.sql > "$s/a_fixed.postcheck" && [ -s "$s/a_fixed.postcheck" ] && [ -z "$(pc_red "$s/a_fixed.postcheck")" ]; then
+    ok "$label: postcheck без выдачи can_see_team гостю: все $(grep -c . "$s/a_fixed.postcheck") строк ok = true"
+  else pc_red "$s/a_fixed.postcheck" | sed 's/^/#   /'; bad "$label: postcheck: красное не объясняется выдачей can_see_team гостю"; fi
+
   # 5. Сравнение не пустое: изменение одной функции видно.
   q "$B" -c "alter function public.is_admin() security invoker" >/dev/null
   $PG_DUMP --schema-only -d "$B" 2>/dev/null | grep -vE '^\\(un)?restrict ' > "$s/b2.schema"
   cmp -s "$s/a.schema" "$s/b2.schema" && bad "$label: сравнение схем не заметило изменённую функцию" || ok "$label: сравнение схем замечает изменение одной функции"
+  # #1208: то же изменение is_admin() ломает другое условие строки 0247; снятие известной выдачи его не прячет.
+  if q "$B" -c "$fix_acl" >/dev/null && q "$B" -f db/ops/postcheck.sql > "$s/b_broken.postcheck" && pc_red "$s/b_broken.postcheck" | grep -qxF "0247 пачка 1"; then
+    ok "$label: postcheck: другое нарушение в строке 0247 остаётся красным"
+  else bad "$label: postcheck: другое нарушение в строке 0247 не замечено"; fi
 
   [ "$atomic" = atomic ] || return 0
   # 6. Откат: искусственная ошибка перед миграцией из середины диапазона, только в тестовой копии пакета.

@@ -1,7 +1,7 @@
 -- Defensive authorization checks against the scoped endpoint definitions only.
 begin;
 create extension if not exists pgtap;
-select plan(16);
+select plan(21);
 
 insert into public.clubs (id, name) values ('10000000-0000-0000-0000-000000000001', 'Fixture A');
 insert into public.users (id, telegram_id, display_name, is_admin, club_id) values
@@ -47,6 +47,28 @@ select is((select count(*)::int from public.training_log where club_id = '100000
 select ok(not has_function_privilege('anon', 'public.tl_legacy_admin_club()', 'execute')
   and not has_function_privilege('authenticated', 'public.tl_legacy_admin_club()', 'execute')
   and not has_function_privilege('service_role', 'public.tl_legacy_admin_club()', 'execute'), 'internal resolver is not an endpoint');
+
+-- #915, условия 5 и 6: занятие без времени в двух клубах и ошибка в середине подтверждения.
+insert into public.training_log (club_id, external_id, held_on, coach, group_label, kind, starts_at, ends_at, held) values
+  ('10000000-0000-0000-0000-000000000002', 'fixture-b-null-confirm', '2026-10-05', 'Coach fixture', 'Shared legacy label', 'Групповая', null, null, true);
+create function public.fixture_fail_second_coach() returns trigger language plpgsql as $$
+begin
+  if new.coach = 'Second coach' then raise exception 'fixture failure' using errcode = 'P0915'; end if;
+  return new;
+end $$;
+create trigger fixture_fail_second_coach before insert on public.training_log for each row execute function public.fixture_fail_second_coach();
+create temp table log_before on commit drop as select * from public.training_log;
+
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000011","role":"authenticated"}', true);
+set local role authenticated;
+select throws_ok($$select public.tl_confirm('2026-10-06', 'Shared legacy label', 'Групповая', '17:00', '18:00', null, array['First coach', 'Second coach'])$$, 'P0915', 'fixture failure', 'ошибка на втором тренере прерывает подтверждение');
+reset role;
+select is_empty($$(table public.training_log except table log_before) union all (table log_before except table public.training_log)$$, 'после ошибки журнал прежний: первый тренер тоже не записан');
+set local role authenticated;
+select is(public.tl_confirm('2026-10-05', 'Shared legacy label', 'Групповая', null, null, null, array['Coach fixture']), 1, 'без времени: подтверждение другого клуба не мешает своему');
+reset role;
+select is((select count(*)::int from public.training_log where club_id = '10000000-0000-0000-0000-000000000001' and held_on = '2026-10-05'), 1, 'без времени: запись создана в своём клубе');
+select is((select count(*)::int from public.training_log where club_id = '10000000-0000-0000-0000-000000000002' and held_on = '2026-10-05'), 1, 'без времени: строки другого клуба не изменились');
 
 select * from finish();
 rollback;
