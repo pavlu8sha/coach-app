@@ -136,6 +136,14 @@ scenario() {  # $1 метка, $2 FROM, $3 supabase|plain, $4 atomic|-
   same "preflight" "$s/a.preflight" "$s/b.preflight" && ok "$label: вывод preflight.sql совпадает" || bad "$label: вывод preflight.sql отличается"
   same "postcheck" "$s/a.postcheck" "$s/b.postcheck" && ok "$label: вывод postcheck.sql совпадает ($(grep -c '|f$' "$s/a.postcheck") строк ok = false на обеих)" || bad "$label: вывод postcheck.sql отличается"
 
+  # #1208: на полной базе каждая строка postcheck.sql даёт ok = true. Единственная известная красная строка: 0247 на чистой
+  # базе с привилегиями Supabase, там у гостя остаётся EXECUTE на can_see_team (0180 не снимала его намеренно; в проде его нет).
+  local pc_expected="" pc_false
+  [ "$privs" = supabase ] && pc_expected="0247 пачка 1"
+  pc_false=$(awk -F'|' 'NF != 5 || $NF != "t" { sub(/:.*/, "", $1); print $1 }' "$s/a.postcheck")
+  if [ -s "$s/a.postcheck" ] && [ "$pc_false" = "$pc_expected" ]; then ok "$label: postcheck: лишних строк ok = false нет (известная: ${pc_expected:-нет})"
+  else echo "$pc_false" | sed 's/^/#   /'; bad "$label: postcheck: строки ok = false не совпали с ожидаемыми (${pc_expected:-ни одной})"; fi
+
   # 5. Сравнение не пустое: изменение одной функции видно.
   q "$B" -c "alter function public.is_admin() security invoker" >/dev/null
   $PG_DUMP --schema-only -d "$B" 2>/dev/null | grep -vE '^\\(un)?restrict ' > "$s/b2.schema"
