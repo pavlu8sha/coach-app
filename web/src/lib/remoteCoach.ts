@@ -62,6 +62,9 @@ export const remoteMissing = (e: unknown): boolean => {
   return /Could not find the function|schema cache/.test(err.message);
 };
 
+/** Следующий месяц уже оплачен: оплатить можно только один месяц вперед (О4). */
+export const remotePaidAhead = (m: RemoteMember): boolean => Boolean(m.renew_from && m.ends_at && m.renew_from !== m.ends_at);
+
 /** Можно ли отправить видео: у игрока клуба ограничений подписки нет. */
 export const remoteCanSend = (r: RemoteView | null | undefined): boolean => !r || (r.state === 'active' && videosLeft(r) > 0);
 export const videosLeft = (r: RemoteView): number => Math.max(0, (r.video_limit ?? 0) - (r.videos_used ?? 0));

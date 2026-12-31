@@ -1,9 +1,10 @@
 import { PAYMENT_METHODS } from '../lib/paymentMethods';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { today } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { EmptyState, ListRow, SearchInput } from '../ui/components';
 import type { Pl } from '../lib/cashDues';
+import { findRemoteStudents, REMOTE_STATUS } from '../lib/remoteCash';
 import { useNavState } from '../nav';
 import { tr } from '../i18n';
 import { PlayerDues } from './cash/PlayerDues';
@@ -13,13 +14,15 @@ import { useCashDayReport } from './cash/useCashDayReport';
 export { PlayerDues } from './cash/PlayerDues';
 
 // «Прием оплат»: найти игрока, увидеть все, что к оплате, и принять платеж одним шагом (миграции 0023, 0034–0037).
+// Главному администратору поиск отдает и учеников подписки «Тренер онлайн» (0430): оплату им тоже принимают здесь.
 // mainAdmin=false: локальный администратор. Скидку месяца, скидку (закрытие без оплаты) доп. посещения и смену способа оплаты база разрешает только главному администратору, поэтому этих действий у него нет.
 export default function CashDesk({ mainAdmin = true }: { mainAdmin?: boolean } = {}) {
   // Выбранный игрок, поиск, день и способ оплаты возвращаются при смене вкладок. Введенные суммы (черновики) не сохраняются.
   const [q, setQ] = useNavState('cd.q', '');
   // Результат относится только к строке, по которой искали. Пока ждем debounce/ответ,
   // прежние строки не показываем и не выдаем ожидание или ошибку за пустой список.
-  const [search, setSearch] = useState<{ q: string; rows: Pl[] | null } | null>(null);
+  const [search, setSearch] = useState<{ q: string; rows: Pl[] | null; remoteFailed?: boolean } | null>(null);
+  const noRemote = useRef(false); // функций 0430 в базе нет: пока экран открыт, больше не спрашиваем
   const [searchTry, setSearchTry] = useState(0);
   const query = q.trim();
   const currentSearch = query.length >= 2 && search?.q === q ? search : null;
@@ -34,20 +37,22 @@ export default function CashDesk({ mainAdmin = true }: { mainAdmin?: boolean } =
       // поиск через cash_find_players (0154): только игроки, у которых пользователь может принимать оплаты
       void (async () => {
         try {
-          const r = await supabase.rpc('cash_find_players', { q: query });
+          const [r, remote] = await Promise.all([supabase.rpc('cash_find_players', { q: query }), mainAdmin && !noRemote.current ? findRemoteStudents(query) : null]);
+          if (remote?.missing) noRemote.current = true;
           if (!live) return;
           if (r.error) return setSearch({ q, rows: null });
           const rows = (r.data ?? []) as { id: string; full_name: string; group_id: string | null; external_id: string | null; birth_date: string | null; status: string; group_name: string | null }[];
-          setSearch({ q, rows: rows.map(x => ({ id: x.id, full_name: x.full_name, group_id: x.group_id, external_id: x.external_id, birth_date: x.birth_date, status: x.status, groups: x.group_name ? { name: x.group_name } : null })) });
+          setSearch({ q, remoteFailed: remote?.failed, rows: [...rows.map(x => ({ id: x.id, full_name: x.full_name, group_id: x.group_id, external_id: x.external_id, birth_date: x.birth_date, status: x.status, groups: x.group_name ? { name: x.group_name } : null })), ...(remote?.rows ?? [])] });
         } catch {
           if (live) setSearch({ q, rows: null });
         }
       })();
     }, 250);
     return () => { live = false; clearTimeout(t); };
-  }, [q, query, searchTry]);
+  }, [q, query, searchTry, mainAdmin]);
 
   const { cashDay, cancelErr, dialog, refresh, retry, cancelPay, changeMethod } = useCashDayReport(day, player);
+  const placeOf = (p: Pl) => p.status === REMOTE_STATUS ? tr('Тренер онлайн') : p.groups?.name ?? tr('без группы');
   return (
     <main className="page">
       <h1>{tr('Прием оплат')}</h1>
@@ -56,7 +61,7 @@ export default function CashDesk({ mainAdmin = true }: { mainAdmin?: boolean } =
         <>
           <div className="ks-card">
             <div className="ks-line">
-              <span style={{ minWidth: 0 }}><b style={{ overflowWrap: 'anywhere' }}>{player.full_name}</b><br /><span className="muted">{[player.external_id, player.groups?.name ?? tr('без группы'), player.birth_date ? tr('{x} г.', { x: player.birth_date.slice(0, 4) }) : null].filter(Boolean).join(' · ')}</span></span>
+              <span style={{ minWidth: 0 }}><b style={{ overflowWrap: 'anywhere' }}>{player.full_name}</b><br /><span className="muted">{[player.external_id, placeOf(player), player.birth_date ? tr('{x} г.', { x: player.birth_date.slice(0, 4) }) : null].filter(Boolean).join(' · ')}</span></span>
               <button type="button" className="ks-btn secondary sm" onClick={() => { setPlayer(null); refresh(); }}>{tr('Сменить')}</button>
             </div>
           </div>
@@ -78,8 +83,14 @@ export default function CashDesk({ mainAdmin = true }: { mainAdmin?: boolean } =
               <button type="button" className="ks-btn secondary" onClick={() => { setSearch(null); setSearchTry(n => n + 1); }}>{tr('Повторить поиск')}</button>
             </div>
           )}
-          {currentSearch?.rows?.length === 0 && <EmptyState icon="search" title={tr('Никого не найдено')} text={tr('Проверьте написание.')} />}
-          {found.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} sub={[p.groups?.name ?? tr('без группы')]} onClick={() => setPlayer(p)} />)}
+          {currentSearch?.rows && currentSearch.remoteFailed && (
+            <div role="alert" className="ks-card">
+              <p className="ks-error">{tr('Ученики «Тренер онлайн» не загрузились. Их может не быть в списке.')}</p>
+              <button type="button" className="ks-btn secondary" onClick={() => { setSearch(null); setSearchTry(n => n + 1); }}>{tr('Повторить поиск')}</button>
+            </div>
+          )}
+          {currentSearch?.rows?.length === 0 && !currentSearch.remoteFailed && <EmptyState icon="search" title={tr('Никого не найдено')} text={tr('Проверьте написание.')} />}
+          {found.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} sub={[placeOf(p)]} onClick={() => setPlayer(p)} />)}
         </>
       )}
       <CashDayList day={day} onDayChange={setDay} cashDay={cashDay} retry={retry} cancelPay={cancelPay} changeMethod={mainAdmin ? changeMethod : undefined} />

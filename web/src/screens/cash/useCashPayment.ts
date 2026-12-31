@@ -14,11 +14,12 @@ import { campPaymentError } from '../../lib/campPay';
 import { r2, type Due } from '../../lib/cashDues';
 import { formatGroupedClubAmount as gel } from '../../lib/currency';
 import { tr } from '../../i18n';
+import { remoteCashError } from '../../lib/remoteCash';
 import { errText } from './cashError';
 
-export type DueCardProps = { due: Due; discounts: boolean; open: boolean; onOpen: () => void; onPaid: (duplicate?: boolean) => void; onClosed?: (text: string) => void; sharedMethod?: string; who: string; playerId: string; retryKeys: Map<string, { sig: string; key: string }>; locked?: boolean; revision?: string };
+export type DueCardProps = { due: Due; discounts: boolean; open: boolean; onOpen: () => void; onPaid: (duplicate?: boolean) => void; onClosed?: (text: string) => void; onStale?: (text: string) => void; sharedMethod?: string; who: string; playerId: string; retryKeys: Map<string, { sig: string; key: string }>; locked?: boolean; revision?: string };
 
-export function useCashPayment({ due, open, onPaid, onClosed, sharedMethod, who, playerId, retryKeys, locked = false, revision = '' }: DueCardProps) {
+export function useCashPayment({ due, open, onPaid, onClosed, onStale, sharedMethod, who, playerId, retryKeys, locked = false, revision = '' }: DueCardProps) {
   const { current: cashCurrent, start: cashStart, capture: cashCapture } = useCashAuthorization(JSON.stringify([playerId, due.key, due.due, due.paid, open, locked, revision]));
   const left = r2(due.due - due.paid);
   const intake = usePaymentIntakeBranch(open && due.kind === 'sub' ? playerId : null);
@@ -44,7 +45,7 @@ export function useCashPayment({ due, open, onPaid, onClosed, sharedMethod, who,
   const { askClosure, closureDialog } = useClosure();
   const [discOpen, setDiscOpen] = useState(false);
   const [discAmount, setDiscAmount] = useState('0');
-  const fixedAmount = due.kind === 'ind' || due.kind === 'extra' || due.kind === 'visit' || due.kind === 'own_visit'; // Эти RPC закрывают запись целиком, не принимают частичный платеж.
+  const fixedAmount = due.kind === 'ind' || due.kind === 'extra' || due.kind === 'visit' || due.kind === 'own_visit' || due.kind === 'remote'; // Эти RPC закрывают запись целиком, не принимают частичный платеж.
   const num = Number(amount.replace(',', '.'));
   const [recoverableDiscount, setRecoverableDiscount] = useState(false);
   useEffect(() => {
@@ -95,7 +96,7 @@ export function useCashPayment({ due, open, onPaid, onClosed, sharedMethod, who,
     if (!actionCurrent()) return;
     if (due.kind === 'sub' && !selected) return setErr(intake.problem);
     const ok = await ask({
-      title: fixedAmount ? tr('Отметить занятие оплаченным?') : tr('Записать платеж?'),
+      title: fixedAmount && due.kind !== 'remote' ? tr('Отметить занятие оплаченным?') : tr('Записать платеж?'),
       lines: [[tr('Игрок'), who], [tr('За что'), due.title], [tr('Сумма'), gel(sum)], [tr('Способ'), tr(method)], [tr('Дата'), fmtDate(date)], ...(selected ? [selected.detail] : [])],
       note: tr('Запись нельзя изменить или удалить, ошибку исправляют записью с минусом.'),
       confirmLabel: tr('Записать'),
@@ -106,9 +107,14 @@ export function useCashPayment({ due, open, onPaid, onClosed, sharedMethod, who,
     const auth = await cashStart();
     const r = await due.pay(auth, sum, method, date, reqFor(`${sum}|${method}|${date}`), undefined, selected?.branch);
     if (!actionCurrent()) return;
+    if (r.error && due.kind === 'remote') {
+      const { text, stale } = remoteCashError(r.error);
+      return stale && onStale ? onStale(text) : setErr(text);
+    }
     if (r.error) return setErr(due.kind === 'sub' ? paymentError(r.error) : due.kind === 'camp' ? campPaymentError(r.error.message, errText) : due.kind === 'club_event' ? tr(clubEventErr(r.error.message)) : errText(r.error.message));
     retryKeys.delete(due.key);
     if (r.warning && onClosed) return onClosed(r.warning);
+    if (r.note && !r.duplicate && onClosed) return onClosed(r.note);
     onPaid(r.duplicate);
   };
   // «Оплатить со скидкой»: то же, что внести меньшую сумму и затем применить скидку месяца, одним действием

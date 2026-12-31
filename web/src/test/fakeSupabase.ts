@@ -193,6 +193,8 @@ export const supabase: any = {
           }
         : name === 'player_save_group_checked'
         ? () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.player_save_group_checked(p_id, p_club, p_row, p_profile, p_expected_group) in the schema cache' } })
+        : name === 'remote_admin'
+        ? () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.remote_admin without parameters in the schema cache' } }) // по умолчанию «0430 не применена»
         : name === 'service_waive_state'
         ? () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.service_waive_state(p_include_details, p_kind, p_session_ids) in the schema cache' } })
         : name === 'coach_today_club'
