@@ -1,18 +1,34 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { coachError } from '../lib/coach';
+import { clubClock, clubDay } from '../lib/clubTime';
+import { coachError, fmtDate } from '../lib/coach';
+import { MAX_TOPICS, nextOpenDay, TOPIC_LENGTH, topicsFrom, topicsToStore } from '../lib/individualTopics';
 import { supabase } from '../lib/supabase';
 import { EmptyState, Pill, Segmented, SwitchRow } from '../ui/components';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { Loading } from './Message';
 import { tr } from '../i18n';
 
-interface Template { id: string; club_id?: string; isodow: number; start_time: string; end_time?: string | null; goalkeepers: boolean; active: boolean }
+interface Template { id: string; club_id?: string; isodow: number; start_time: string; end_time?: string | null; goalkeepers: boolean; active: boolean; topics?: string[] | null }
 interface Club { id: string }
-interface FormState { isodow: string; start: string; end: string; gk: boolean; active: boolean }
+interface FormState { isodow: string; start: string; end: string; gk: boolean; active: boolean; topics: string[] }
 const DAYS = ['', tr('Понедельник'), tr('Вторник'), tr('Среда'), tr('Четверг'), tr('Пятница'), tr('Суббота'), tr('Воскресенье')];
-const EMPTY: FormState = { isodow: '6', start: '19:00', end: '', gk: false, active: true };
+const EMPTY: FormState = { isodow: '6', start: '19:00', end: '', gk: false, active: true, topics: [] };
 const time5 = (v: string) => v.slice(0, 5);
 const slotTitle = (t: Template) => `${DAYS[t.isodow]} ${time5(t.start_time)}${t.end_time ? `–${time5(t.end_time)}` : ''} · ${t.goalkeepers ? tr('Вратари') : tr('Индивидуальные')}`;
+
+const now = () => { const at = new Date(); return { day: clubDay(at), time: clubClock(at) }; };
+/** Даты, которые уже заняты: занятие создано или отменено. Их темы список шаблона больше не меняет. */
+async function loadTaken(): Promise<{ taken: Set<string> } | { error: string }> {
+  const day = now().day;
+  const [made, skipped] = await Promise.all([
+    supabase.from('individual_sessions').select('external_id').gte('starts_at', `${day}T00:00:00`),
+    supabase.from('individual_skips').select('external_id').gte('external_id', `IND-${day}`),
+  ]);
+  const error = made.error ?? skipped.error;
+  if (error) return { error: error.message };
+  return { taken: new Set([...(made.data ?? []), ...(skipped.data ?? [])].map(r => (r as { external_id: string | null }).external_id ?? '')) };
+}
+const openDay = (t: Template, taken: Set<string>) => nextOpenDay({ isodow: t.isodow, start: t.start_time, gk: t.goalkeepers }, taken, now());
 
 function errText(message: string): string {
   const m = message.toLowerCase();
@@ -28,6 +44,7 @@ function errText(message: string): string {
 export default function IndTemplates() {
   const [templates, setTemplates] = useState<Template[] | null>(null);
   const [clubId, setClubId] = useState('');
+  const [taken, setTaken] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Template | null>(null);
@@ -56,11 +73,14 @@ export default function IndTemplates() {
 
   useEffect(() => {
     void (async () => {
-      const [t, c] = await Promise.all([
-        supabase.from('individual_templates').select('id, club_id, isodow, start_time, end_time, goalkeepers, active').order('isodow').order('start_time'),
+      const [t, c, used] = await Promise.all([
+        supabase.from('individual_templates').select('id, club_id, isodow, start_time, end_time, goalkeepers, active, topics').order('isodow').order('start_time'),
         supabase.from('clubs').select('id').order('id').limit(1),
+        loadTaken(),
       ]);
       if (t.error) return setError(errText(t.error.message));
+      if ('error' in used) return setError(errText(used.error));
+      setTaken(used.taken);
       setTemplates((t.data ?? []) as Template[]);
       if (!c.error) setClubId(((c.data ?? []) as Club[])[0]?.id ?? '');
     })();
@@ -79,7 +99,7 @@ export default function IndTemplates() {
     opener.current = button;
     setHasEnd(Boolean(t.end_time));
     setEditing(t);
-    setForm({ isodow: String(t.isodow), start: time5(t.start_time), end: t.end_time ? time5(t.end_time) : '', gk: t.goalkeepers, active: t.active });
+    setForm({ isodow: String(t.isodow), start: time5(t.start_time), end: t.end_time ? time5(t.end_time) : '', gk: t.goalkeepers, active: t.active, topics: topicsFrom(t.topics ?? [], openDay(t, taken)) });
     setOpen(true);
     setNotice(null);
   };
@@ -97,9 +117,24 @@ export default function IndTemplates() {
     if (form.end && !/^\d{2}:\d{2}$/.test(form.end)) return setNotice({ ok: false, text: tr('Укажите корректное время окончания.') });
     if (form.end && form.end <= form.start) return setNotice({ ok: false, text: tr('Окончание должно быть позже начала.') });
     if (!editing && !clubId) return setNotice({ ok: false, text: tr('Не найден клуб. Обновите экран и попробуйте снова.') });
-    const payload = { isodow, start_time: form.start, end_time: form.end || null, goalkeepers: form.gk, active: form.active };
+    const payload: Omit<Template, 'id' | 'club_id'> = { isodow, start_time: form.start, end_time: form.end || null, goalkeepers: form.gk, active: form.active };
+    const topics = form.topics.map(x => x.trim().replace(/\s+/g, ' ')).filter(Boolean);
+    const before = editing?.topics ?? [];
     setBusy('save');
     setNotice(null);
+    let first = '';
+    if (topics.length || before.length) {
+      // Пока форма была открыта, занятия могли создаться: ближайший день считаем заново перед записью
+      const used = await loadTaken();
+      if ('error' in used) { setBusy(null); return setNotice({ ok: false, text: errText(used.error) }); }
+      setTaken(used.taken);
+      const day = nextOpenDay({ isodow, start: form.start, gk: form.gk }, used.taken, now());
+      const stored = topicsToStore(topics, day);
+      if (stored.length !== before.length || stored.some((x, i) => x !== before[i])) {
+        payload.topics = stored;
+        if (stored.length) first = ' ' + tr('{date} будет тема «{topic}».', { date: fmtDate(day), topic: topics[0] });
+      }
+    }
     const r = editing
       ? await supabase.from('individual_templates').update(payload).eq('id', editing.id)
       : await supabase.from('individual_templates').insert({ ...payload, club_id: clubId });
@@ -110,7 +145,7 @@ export default function IndTemplates() {
     setOpen(false);
     setEditing(null);
     setForm(EMPTY);
-    setNotice({ ok: true, text: editing ? tr('Шаблон сохранен.') : tr('Шаблон создан.') });
+    setNotice({ ok: true, text: (editing ? tr('Шаблон сохранен.') : tr('Шаблон создан.')) + first });
   };
 
   const toggle = async (t: Template) => {
@@ -123,6 +158,14 @@ export default function IndTemplates() {
     setTemplates(cur => (cur ?? []).map(x => (x.id === t.id ? { ...x, active: !t.active } : x)));
     setNotice({ ok: true, text: t.active ? tr('Шаблон отключен. История и постоянные сохранены.') : tr('Шаблон включен.') });
   };
+
+  const setTopic = (i: number, v: string) => setForm(f => ({ ...f, topics: f.topics.map((x, j) => (j === i ? v : x)) }));
+  const moveTopic = (i: number, by: -1 | 1) => setForm(f => {
+    const topics = [...f.topics];
+    [topics[i], topics[i + by]] = [topics[i + by], topics[i]];
+    return { ...f, topics };
+  });
+  const formDay = /^\d{2}:\d{2}$/.test(form.start) ? nextOpenDay({ isodow: Number(form.isodow), start: form.start, gk: form.gk }, taken, now()) : null;
 
   if (error) return <><p className="error" role="alert">{error}</p><button type="button" className="ks-btn secondary" onClick={() => { setError(null); setReload(n => n + 1); }}>{tr('Повторить')}</button></>;
   if (!templates) return <Loading />;
@@ -150,6 +193,24 @@ export default function IndTemplates() {
                 <button ref={endAction} type="button" className="ks-template-link" onClick={() => { endFocus.current = true; setHasEnd(true); }}>{tr('Добавить окончание')}</button>}
             </div>
             {hasEnd && <button type="button" className="ks-template-link ks-template-clear" onClick={() => { endFocus.current = true; setForm(f => ({ ...f, end: '' })); setHasEnd(false); }}>{tr('Убрать окончание')}</button>}
+            <div role="group" aria-labelledby="tpl-topics">
+              <div className="ks-template-label" id="tpl-topics">{tr('Темы по кругу')}</div>
+              <p className="muted">{form.topics.length === 0 ? tr('Тем нет: занятия создаются без темы.')
+                : tr('Одна тема на неделю, после последней снова первая. Уже созданные занятия не меняются.')}
+                {form.topics.length > 0 && formDay ? ' ' + tr('Первая тема списка: {date}.', { date: fmtDate(formDay) }) : ''}</p>
+              {form.topics.map((topic, i) => (
+                <div key={i} style={{ marginBottom: 12 }}>
+                  <label className="field">{tr('Тема {n}', { n: i + 1 })}
+                    <input type="text" maxLength={TOPIC_LENGTH} value={topic} onChange={e => setTopic(i, e.target.value)} /></label>
+                  <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                    <button type="button" className="ks-btn secondary sm" style={{ flex: 1 }} disabled={i === 0} aria-label={tr('Тема {n}: выше', { n: i + 1 })} onClick={() => moveTopic(i, -1)}>↑</button>
+                    <button type="button" className="ks-btn secondary sm" style={{ flex: 1 }} disabled={i === form.topics.length - 1} aria-label={tr('Тема {n}: ниже', { n: i + 1 })} onClick={() => moveTopic(i, 1)}>↓</button>
+                    <button type="button" className="ks-btn secondary sm" style={{ flex: 2 }} aria-label={tr('Тема {n}: удалить', { n: i + 1 })} onClick={() => setForm(f => ({ ...f, topics: f.topics.filter((_, j) => j !== i) }))}>{tr('Удалить')}</button>
+                  </div>
+                </div>
+              ))}
+              <button type="button" className="ks-btn secondary" disabled={form.topics.length >= MAX_TOPICS} onClick={() => setForm(f => ({ ...f, topics: [...f.topics, ''] }))}>{tr('Добавить тему')}</button>
+            </div>
             <SwitchRow id="tpl-active" label={tr('Шаблон активен')} checked={form.active} onChange={v => setForm(f => ({ ...f, active: v }))} disabled={busy === 'save'} />
             {notice && <p className={notice.ok ? 'muted' : 'error'} role={notice.ok ? 'status' : 'alert'}>{notice.text}</p>}
             <div className="ks-template-actions">
@@ -169,6 +230,7 @@ export default function IndTemplates() {
             <b>{slotTitle(t)}</b>
             <Pill tone={t.active ? 'success' : 'neutral'} dot>{t.active ? tr('Активен') : tr('Отключен')}</Pill>
           </div>
+          {t.topics?.length ? <p className="muted" style={{ margin: '6px 0 0', overflowWrap: 'anywhere' }}>{tr('Темы с {date}: {list}', { date: fmtDate(openDay(t, taken)), list: topicsFrom(t.topics, openDay(t, taken)).join(', ') })}</p> : null}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
             <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} onClick={e => startEdit(t, e.currentTarget)}>{tr('Изменить')}</button>
             <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} disabled={busy === 't' + t.id} onClick={() => void toggle(t)}>{t.active ? tr('Отключить') : tr('Включить')}</button>

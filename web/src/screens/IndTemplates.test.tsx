@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setLangForTests } from '../i18n';
 import { fake } from '../test/fakeSupabase';
 import IndTemplates from './IndTemplates';
 
@@ -147,5 +148,98 @@ describe('Шаблоны индивидуальных тренировок', () 
     fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
     expect(await screen.findByText('Недостаточно прав: изменять шаблоны может только администратор.')).toBeInTheDocument();
     expect(fake.writes('individual_templates')).toEqual([]);
+  });
+});
+
+// #1105: docs/acceptance/ind-template-topics.md. Четверг 31.12.2026, 20:00 по Тбилиси; круг считает сервер, на экране первой идет ближайшая тема
+describe('темы шаблона по кругу', () => {
+  const themed = { ...active, topics: ['А', 'Б', 'В', 'Г'] };
+  const seedTopics = (rows: object[] = [themed], sessions: object[] = [], skips: object[] = []) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-12-31T16:00:00Z') });
+    seed(rows as (typeof active)[]);
+    fake.db.individual_sessions = sessions;
+    fake.db.individual_skips = skips;
+  };
+  afterEach(() => { vi.useRealTimers(); setLangForTests(null); });
+  const values = () => screen.getAllByLabelText(/^Тема \d+$/).map(x => (x as HTMLInputElement).value);
+  const edit = async () => fireEvent.click(await screen.findByRole('button', { name: 'Изменить' }));
+  const save = () => fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+  it('ИТ3: карточка и форма показывают темы с ближайшего занятия, созданная и отмененная даты пропущены', async () => {
+    // 02.01.2027: неделя 156 от 01.01.2024, место (156 + 2) % 4 = 2, то есть «В»
+    seedTopics();
+    const { unmount } = render(<IndTemplates />);
+    expect(await screen.findByText('Темы с 02.01.2027: В, Г, А, Б')).toBeInTheDocument();
+    unmount();
+    seedTopics([themed], [{ external_id: 'IND-2027-01-02-1900', starts_at: '2027-01-02T19:00:00' }], [{ external_id: 'IND-2027-01-09-1900' }]);
+    render(<IndTemplates />);
+    expect(await screen.findByText('Темы с 16.01.2027: А, Б, В, Г')).toBeInTheDocument();
+    await edit();
+    expect(values()).toEqual(['А', 'Б', 'В', 'Г']);
+    expect(screen.getByText(/Первая тема списка: 16.01.2027/)).toBeInTheDocument();
+  });
+
+  it('ИТ4: порядок, правка, удаление и добавление; в базу уходит список на месте круга', async () => {
+    seedTopics();
+    render(<IndTemplates />);
+    await edit();
+    fireEvent.click(screen.getByRole('button', { name: 'Тема 2: выше' })); // Г, В, А, Б
+    fireEvent.click(screen.getByRole('button', { name: 'Тема 4: удалить' })); // Г, В, А
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить тему' }));
+    fireEvent.change(screen.getByLabelText('Тема 4'), { target: { value: '  Удары   левой ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить тему' })); // пустая строка не сохраняется
+    expect(screen.getByRole('button', { name: 'Тема 1: выше' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Тема 5: ниже' })).toBeDisabled();
+    save();
+    await waitFor(() => expect(fake.writes('individual_templates', 'update')).toHaveLength(1));
+    expect(fake.writes('individual_templates', 'update')[0]).toMatchObject({ topics: ['А', 'Удары левой', 'Г', 'В'] });
+    expect(await screen.findByText('Шаблон сохранен. 02.01.2027 будет тема «Г».')).toBeInTheDocument();
+    expect(screen.getByText('Темы с 02.01.2027: Г, В, А, Удары левой')).toBeInTheDocument();
+  });
+
+  it('ИТ4: число тем меняется, а первая все равно идет на ближайшее занятие', async () => {
+    seedTopics();
+    render(<IndTemplates />);
+    await edit();
+    fireEvent.click(screen.getByRole('button', { name: 'Тема 4: удалить' })); // В, Г, А; место (156 + 2) % 3 = 2
+    save();
+    await waitFor(() => expect(fake.writes('individual_templates', 'update')[0]).toMatchObject({ topics: ['Г', 'А', 'В'] }));
+  });
+
+  it('ИТ5: темы не трогали: в запросе их нет; убрали все: уходит пустой список', async () => {
+    seedTopics();
+    render(<IndTemplates />);
+    await edit();
+    save();
+    await screen.findByText('Шаблон сохранен.');
+    expect(fake.writes('individual_templates', 'update')[0]).not.toHaveProperty('topics');
+    await edit();
+    for (let n = 4; n > 0; n--) fireEvent.click(screen.getByRole('button', { name: `Тема ${n}: удалить` }));
+    expect(screen.getByText('Тем нет: занятия создаются без темы.')).toBeInTheDocument();
+    save();
+    await waitFor(() => expect(fake.writes('individual_templates', 'update')).toHaveLength(2));
+    expect(fake.writes('individual_templates', 'update')[1]).toMatchObject({ topics: [] });
+  });
+
+  it('ИТ6: пока форма открыта, занятие создалось: первая тема идет на следующую дату', async () => {
+    seedTopics();
+    render(<IndTemplates />);
+    await edit();
+    fireEvent.change(screen.getByLabelText('Тема 1'), { target: { value: 'Новая' } });
+    fake.db.individual_sessions = [{ external_id: 'IND-2027-01-02-1900', starts_at: '2027-01-02T19:00:00' }];
+    save();
+    expect(await screen.findByText('Шаблон сохранен. 09.01.2027 будет тема «Новая».')).toBeInTheDocument();
+  });
+
+  it('ИТ7: на английском и грузинском подписи без русского текста', async () => {
+    for (const l of ['en', 'ka'] as const) {
+      setLangForTests(l);
+      seedTopics([{ ...themed, topics: ['A', 'B'] }]);
+      const { container, unmount } = render(<IndTemplates />);
+      await screen.findByText(/02\.01\.2027/);
+      fireEvent.click(container.querySelectorAll<HTMLElement>('.ks-card button')[0]);
+      expect(container.querySelector('[role="group"][aria-labelledby="tpl-topics"]')!.textContent).not.toMatch(/[\u0400-\u04FF]/);
+      unmount();
+    }
   });
 });
