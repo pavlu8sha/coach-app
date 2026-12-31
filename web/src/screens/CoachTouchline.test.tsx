@@ -60,9 +60,11 @@ describe('передача занятия', () => {
   });
 
   it('Т4: состав изменился: файл с новым числом, открытый план сброшен', async () => {
-    show(async () => ({ slot: { ...slot, total: 11 } }));
+    let total = 10;
+    show(async () => ({ slot: { ...slot, total } }));
     pick(planFile());
     await screen.findByText('Тема: пас');
+    total = 11;
     fireEvent.click(screen.getByRole('button', { name: 'Скачать файл занятия' }));
     expect(await screen.findByText(/Игроков: 11/)).toBeInTheDocument();
     expect(screen.queryByText('Тема: пас')).toBeNull();
@@ -79,19 +81,92 @@ describe('передача занятия', () => {
     expect(click).not.toHaveBeenCalled();
   });
 
-  it('Т5: «Поделиться» не открылось после ожидания: второе нажатие идет без новой сверки, отмена не ошибка', async () => {
+  const gesture = () => new DOMException('gesture', 'NotAllowedError');
+  const sendButton = () => screen.getByRole('button', { name: 'Передать файл занятия' });
+  const players = async (share: ReturnType<typeof vi.fn>, call: number) => {
+    const file = share.mock.calls[call][0].files[0] as File;
+    const text = await new Promise<string>(done => { const r = new FileReader(); r.onload = () => done(String(r.result)); r.readAsText(file); });
+    return JSON.parse(text).players;
+  };
+
+  it('Т5: «Поделиться» не открылось после ожидания: проверенный файл отдается одним отдельным нажатием, дальше снова сверка', async () => {
     telegram();
-    const share = vi.fn().mockRejectedValueOnce(new DOMException('gesture', 'NotAllowedError')).mockRejectedValueOnce(new DOMException('cancel', 'AbortError'));
+    const share = vi.fn().mockRejectedValueOnce(gesture()).mockRejectedValueOnce(new DOMException('cancel', 'AbortError')).mockResolvedValue(undefined);
     sharing(share);
-    const check = vi.fn(async () => ({ slot }));
+    let total = 10;
+    const check = vi.fn(async () => ({ slot: { ...slot, total } }));
     show(check);
-    fireEvent.click(screen.getByRole('button', { name: 'Передать файл занятия' }));
-    expect(await screen.findByText('Файл готов. Нажмите «Передать файл занятия» еще раз.')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Передать файл занятия' }));
-    await waitFor(() => expect(share).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Передать файл занятия' })).toBeEnabled());
+    fireEvent.click(sendButton());
+    fireEvent.click(await screen.findByRole('button', { name: 'Поделиться проверенным файлом' }));
+    expect(share).toHaveBeenCalledTimes(2); // без ожидания: меню открывается в самом касании
+    await waitFor(() => expect(sendButton()).toBeEnabled());
     expect(check).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('alert')).toBeNull();
+    total = 11;
+    fireEvent.click(sendButton());
+    expect(await screen.findByText('Файл передан в меню «Поделиться».')).toBeInTheDocument();
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(await players(share, 1)).toBe(10);
+    expect(await players(share, 2)).toBe(11);
+  });
+
+  it.each([['AbortError'], ['DataError']])('Т4: после %s состав изменился: повтор сверяет занятие и отдает новый файл', async name => {
+    telegram();
+    const share = vi.fn().mockRejectedValueOnce(new DOMException('x', name)).mockResolvedValue(undefined);
+    sharing(share);
+    let total = 10;
+    show(async () => ({ slot: { ...slot, total } }));
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(sendButton()).toBeEnabled());
+    if (name === 'AbortError') expect(screen.queryByRole('alert')).toBeNull();
+    else expect(screen.getByRole('alert')).toHaveTextContent('Не удалось передать файл');
+    total = 13;
+    fireEvent.click(sendButton());
+    await screen.findByText('Файл передан в меню «Поделиться».');
+    expect(await players(share, 1)).toBe(13);
+  });
+
+  it('Т4: после отмены «Поделиться» занятие отменили: прежний файл не отдается', async () => {
+    telegram();
+    const share = vi.fn().mockRejectedValue(new DOMException('x', 'AbortError'));
+    sharing(share);
+    let answer: SlotCheck = { slot };
+    show(async () => answer);
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(sendButton()).toBeEnabled());
+    answer = { error: 'changed' };
+    fireEvent.click(sendButton());
+    expect(await screen.findByText('Занятие изменилось или больше недоступно')).toBeInTheDocument();
+    expect(share).toHaveBeenCalledTimes(1);
+  });
+
+  it('Т4: проверенный файл ждет нажатия 15 секунд, потом нужна новая сверка', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      telegram();
+      const share = vi.fn().mockRejectedValueOnce(gesture()).mockResolvedValue(undefined);
+      sharing(share);
+      const check = vi.fn(async () => ({ slot }));
+      show(check);
+      fireEvent.click(sendButton());
+      await screen.findByRole('button', { name: 'Поделиться проверенным файлом' });
+      await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+      fireEvent.click(sendButton());
+      await screen.findByText('Файл передан в меню «Поделиться».');
+      expect(check).toHaveBeenCalledTimes(2);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('Т5: «Поделиться» запрещено и в самом касании: предлагаем браузер, а не бесконечный повтор', async () => {
+    telegram();
+    sharing(vi.fn().mockRejectedValue(gesture()));
+    show();
+    fireEvent.click(sendButton());
+    fireEvent.click(await screen.findByRole('button', { name: 'Поделиться проверенным файлом' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Откройте приложение в браузере');
+    expect(sendButton()).toBeEnabled();
   });
 
   it('Т5: Telegram без передачи файлов: понятный текст, сервер не спрашиваем', () => {
@@ -117,6 +192,69 @@ describe('вернувшийся план', () => {
     expect(screen.queryByText('Тема: пас')).toBeNull();
     pick(planFile({ format: 'x' }));
     expect(await screen.findByText(/Это не план Touchline/)).toBeInTheDocument();
+  });
+
+  it('Т9: пока экран открыт, состав изменился: старый план отклонен, план на новый состав показан', async () => {
+    show(async () => ({ slot: { ...slot, total: 13 } }));
+    pick(planFile());
+    expect(await screen.findByText(/для другого занятия/)).toBeInTheDocument();
+    expect(screen.queryByText('Тема: пас')).toBeNull();
+    expect(screen.getByText(/Игроков: 13/)).toBeInTheDocument();
+    pick(planFile({ players: 13 }));
+    expect(await screen.findByText('Тема: пас')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('Т9: группу переименовали: план со старым названием отклонен, с новым показан', async () => {
+    show(async () => ({ slot: { ...slot, name: 'U9 Красные' } }));
+    pick(planFile());
+    expect(await screen.findByText(/для другого занятия/)).toBeInTheDocument();
+    pick(planFile({ team: 'U9 Красные' }));
+    expect(await screen.findByText('Тема: пас')).toBeInTheDocument();
+  });
+
+  it('Т9: занятие отменили или сверка не удалась: план не показан, причина на экране', async () => {
+    let answer: () => Promise<SlotCheck> = async () => ({ error: 'changed' });
+    show(() => answer());
+    pick(planFile());
+    expect(await screen.findByText('Занятие изменилось или больше недоступно')).toBeInTheDocument();
+    for (const failed of [async () => ({ error: 'failed' as const }), async () => { throw new Error('offline'); }]) {
+      answer = failed;
+      pick(planFile());
+      expect(await screen.findByText('Не удалось сверить занятие. Проверьте связь и выберите файл еще раз.')).toBeInTheDocument();
+      expect(screen.queryByText('Тема: пас')).toBeNull();
+    }
+  });
+
+  it('Т9: поздняя сверка первого файла не заменяет второй, файл занятия в это время не передать', async () => {
+    const waits: ((v: SlotCheck) => void)[] = [];
+    show(() => new Promise(done => { waits.push(done); }));
+    pick(planFile());
+    await waitFor(() => expect(waits).toHaveLength(1));
+    expect(screen.getByRole('button', { name: 'Скачать файл занятия' })).toBeDisabled();
+    pick(planFile({ title: 'Второй', players: 11 }));
+    await waitFor(() => expect(waits).toHaveLength(2));
+    await act(async () => waits[1]({ slot: { ...slot, total: 11 } }));
+    expect(screen.getByText('Второй')).toBeInTheDocument();
+    await act(async () => waits[0]({ slot }));
+    expect(screen.getByText('Второй')).toBeInTheDocument();
+    expect(screen.getByText(/Игроков: 11/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Скачать файл занятия' })).toBeEnabled();
+  });
+
+  it('Т9: смена клуба во время сверки (ответа нет): план не показан', async () => {
+    show(async () => null);
+    pick(planFile());
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    expect(screen.queryByText('Тема: пас')).toBeNull();
+  });
+
+  it('Т6: поврежденный файл сервер не спрашивает', async () => {
+    const check = vi.fn(async () => ({ slot }));
+    show(check);
+    pick(planFile({ format: 'x' }));
+    expect(await screen.findByText(/Это не план Touchline/)).toBeInTheDocument();
+    expect(check).not.toHaveBeenCalled();
   });
 
   it('Т6: файл больше 512 КБ не читается', async () => {
