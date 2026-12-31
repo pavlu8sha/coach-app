@@ -101,7 +101,7 @@ async function handle(req: Request): Promise<Response> {
       return json({ error: 'club_create', detail: made.error.message }, 500);
     }
     try { await saveVerifiedUsername(admin, v.user); } catch { /* ник не критичен */ }
-    return json({ token_hash: auth.token, email });
+    return json({ token_hash: auth.token, email, created_club_id: made.data });
   }
 
   // Клуб (Л2–Л4): решает база по боту, параметру запуска (club_<код>) и текущему клубу человека. Отказ — до создания аккаунта.

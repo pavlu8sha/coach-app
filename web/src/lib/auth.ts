@@ -12,14 +12,14 @@ export class AuthError extends Error {
 }
 
 /** Обмен подписанных данных Telegram на сессию Supabase через Edge Function: токен одноразовый, сессию выдает сам Supabase. */
-async function signInVia(fn: 'tg-auth' | 'tg-login', body: object): Promise<void> {
+async function signInVia(fn: 'tg-auth' | 'tg-login', body: object): Promise<string | undefined> {
   const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
   const res = await fetch(`${SUPABASE_URL}/functions/v1/${fn}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', apikey: key },
     body: JSON.stringify(body),
   });
-  const out = (await res.json().catch(() => ({}))) as { token_hash?: string; error?: string; reason?: string; move?: boolean };
+  const out = (await res.json().catch(() => ({}))) as { token_hash?: string; created_club_id?: string; error?: string; reason?: string; move?: boolean };
   if (res.status === 429) throw new AuthError(tr('Слишком много попыток входа. Подождите несколько минут и откройте приложение снова.'), 'rate_limited');
   // Общий бот клубов: отказ из-за клуба объясняется отдельным экраном (Э1/Э2, docs/SECOND_CLUB_BOTS_ACCEPTANCE.md).
   if (res.status === 403 && out.error === 'no_club_invite') {
@@ -41,17 +41,18 @@ async function signInVia(fn: 'tg-auth' | 'tg-login', body: object): Promise<void
   }
   const { error } = await supabase.auth.verifyOtp({ token_hash: out.token_hash, type: 'email' });
   if (error) throw new AuthError(tr('Не удалось открыть сессию. Закройте приложение и откройте его заново.'), 'verify', String(error));
+  return out.created_club_id;
 }
 
 /** Вход через Telegram Mini App: initData → Edge Function tg-auth → token_hash → сессия Supabase. */
-export const signInWithTelegram = (initData: string): Promise<void> => signInVia('tg-auth', { initData });
+export const signInWithTelegram = (initData: string): Promise<void> => signInVia('tg-auth', { initData }).then(() => undefined);
 
 export interface NewClub { title: string; short_title: string | null; currency: string; time_zone: string; move?: true }
 /** Создание клуба по одноразовой ссылке и вход его владельцем: клуб создает tg-auth после проверки подписи (0446). */
-export const createClubWithTelegram = (initData: string, club: NewClub): Promise<void> => signInVia('tg-auth', { initData, create_club: club });
+export const createClubWithTelegram = (initData: string, club: NewClub): Promise<string | undefined> => signInVia('tg-auth', { initData, create_club: club });
 
 /** Вход из обычного браузера: данные виджета Telegram Login → Edge Function tg-login (тот же пользователь, что в Mini App). */
-export const signInWithWidget = (auth: Record<string, unknown>): Promise<void> => signInVia('tg-login', { auth });
+export const signInWithWidget = (auth: Record<string, unknown>): Promise<void> => signInVia('tg-login', { auth }).then(() => undefined);
 
 /** Есть ли уже сессия (повторное открытие приложения в пределах срока жизни). */
 export async function hasSession(): Promise<boolean> {

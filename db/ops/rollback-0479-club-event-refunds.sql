@@ -1,9 +1,11 @@
 -- Откат 0479 (#1228): возвраты за мероприятия. Отказывает, если записан хотя бы один возврат: деньги и выдачи #719 не стираются.
+-- Если применена 0484, сначала db/ops/rollback-0484-club-event-refund-key.sql.
 -- После первого возврата откатывается только экран либо выпускается исправление вперед.
 begin;
 set local lock_timeout = '5s';
 lock table public.service_payments in share row exclusive mode;
 do $m$ begin
+  if to_regclass('public.club_event_refund_cancellations') is not null then raise exception 'rollback 0479 blocked: roll back 0484 first' using errcode = '55000'; end if;
   if exists (select 1 from public.service_payments where kind = 'event' and op = 'refund') then raise exception 'rollback 0479 blocked: event refunds are recorded' using errcode = '55000'; end if;
 end $m$;
 do $m$

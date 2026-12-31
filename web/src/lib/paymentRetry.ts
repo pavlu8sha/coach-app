@@ -131,3 +131,58 @@ export const retryTicket = async (kind: RetryKind, fields: unknown[], purpose: P
     : locks.request(lockSlots[i], () => acquire(i + 1));
   return acquire(0);
 };
+
+
+// #1228/0484: event refunds have a separate pending-key namespace. Unlike ordinary
+// payments, the request must survive indefinitely until explicit authoritative reconciliation.
+// Scope includes project, authenticated operator, globally unique club event, player, receipt.
+// Keep existing prefix/serialization so persisted attempts survive component and app reloads.
+export const refundPayloadDigest = async (v: unknown) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(v)))), x => x.toString(16).padStart(2, '0')).join('');
+type EventRefundScope = readonly [event: string, player: string, receipt: string];
+export type EventRefundTicket = { key: string; sig: string; actor: string; slot: string };
+async function scopeKey(scope: EventRefundScope) {
+  const {data, error} = await supabase.auth.getSession();
+  const actor = data.session?.user.id;
+  if (error || !actor) throw Error('no session');
+  return {actor, slot: 'ks:event-refund:v1:' + await refundPayloadDigest([SUPABASE_URL, actor, ...scope])};
+}
+function readEventRefund(actor: string, slot: string): EventRefundTicket | null {
+  const raw = localStorage.getItem(slot);
+  if (raw === null) return null;
+  const [key, sig, extra] = raw.split(':');
+  if (!uuid.test(key) || !/^[a-f0-9]{64}$/.test(sig) || extra !== undefined) throw Error('invalid unfinished refund');
+  return {key, sig, actor, slot};
+}
+function eventRefundLocked<T>(slot: string, fn: () => T): Promise<T> {
+  // A localStorage check-then-set is not atomic across tabs. Fail closed in older hosts.
+  if (!navigator.locks) return Promise.reject(Error('cross-tab lock unavailable'));
+  return navigator.locks.request(slot, fn);
+}
+export async function settleEventRefund(t: EventRefundTicket) {
+  return eventRefundLocked(t.slot, () => {
+    if (localStorage.getItem(t.slot) === t.key + ':' + t.sig) localStorage.removeItem(t.slot);
+    return localStorage.getItem(t.slot) !== t.key + ':' + t.sig;
+  });
+}
+export async function pendingEventRefund(scope: EventRefundScope): Promise<EventRefundTicket|null> {
+  const {actor,slot} = await scopeKey(scope);
+  return eventRefundLocked(slot, () => readEventRefund(actor,slot));
+}
+export async function checkEventRefund(scope: EventRefundScope): Promise<'ready' | 'retry'> {
+  // Loading the journal cannot close a request. Only explicit recovery uses 0484.
+  return await pendingEventRefund(scope) ? 'retry' : 'ready';
+}
+export async function eventRefundTicket(scope: EventRefundScope, fields: readonly unknown[], retry: boolean): Promise<EventRefundTicket | null> {
+  const {actor,slot} = await scopeKey(scope);
+  const sig = await refundPayloadDigest(fields);
+  return eventRefundLocked(slot, () => {
+    const old = readEventRefund(actor,slot);
+    if (retry) return old?.sig === sig ? old : null;
+    if (old) return null; // new and retry are separate, explicit operator actions
+    const key = crypto.randomUUID();
+    localStorage.setItem(slot,key + ':' + sig);
+    const saved = readEventRefund(actor,slot);
+    if (!saved || saved.key !== key || saved.sig !== sig) throw Error('storage unavailable');
+    return saved;
+  });
+}
