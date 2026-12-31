@@ -1,0 +1,70 @@
+.booking-kids {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.booking-kids { margin: 16px 0; }
+.booking-kids button, .booking-pick {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.booking-kids button {
+  max-width: 100%;
+  padding: 8px 14px;
+  min-height: 44px;
+  border-radius: 22px;
+  border: 1px solid var(--ks-border-strong);
+  background: var(--ks-surface);
+  font-size: 14px;
+}
+.booking-kids button[aria-pressed=true] {
+  background: var(--ks-primary);
+  color: var(--ks-on-primary);
+  border-color: var(--ks-primary);
+}
+.booking-quote, .booking-main { display: grid; gap: 3px; overflow-wrap: anywhere; }
+.booking-quote strong { font-size: 22px; }
+.booking-quote span, .booking-main { color: var(--ks-text-muted); font-size: 14px; }
+.booking-heading { font-size: 18px; margin: 20px 0 12px; }
+.booking-list:not(:empty) {
+  border: 1px solid var(--ks-border);
+  border-radius: 16px;
+  background: var(--ks-surface);
+  padding: 0 14px;
+}
+.booking-slot { overflow-wrap: anywhere; }
+.booking-slot + .booking-slot { border-top: 1px solid var(--ks-border); }
+.booking-pick {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  background: transparent;
+  border: 0;
+  padding: 16px 0;
+  text-align: left;
+}
+.booking-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--ks-border-strong);
+}
+.booking-pick[aria-pressed=true] .booking-check {
+  border-color: var(--ks-primary);
+  background: var(--ks-primary);
+  box-shadow: inset 0 0 0 3px var(--ks-surface);
+}
+.booking-main strong { color: var(--ks-text); font-size: 15px; }
+.booking-main strong::first-letter { text-transform: uppercase; }
+.booking-main b { font-weight: 500; text-wrap: balance; }
+.booking-actions { padding-bottom: 14px; font-size: 14px; }
+.booking-slot .ks-btn { white-space: normal; overflow-wrap: anywhere; }
+
+.booking-kids button:focus-visible, .booking-pick:focus-visible { outline: 3px solid var(--ks-primary); outline-offset: 1px; }
+.booking-kids button[aria-pressed=true]:focus-visible { outline-color: var(--ks-on-primary); outline-offset: -4px; }
+.booking-pick:disabled, .booking-kids button:disabled { cursor: default; }

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { describe, expect, it, vi } from 'vitest';
 import { fake, supabase } from '../test/fakeSupabase';
 import CoachMatches from './CoachMatches';
+import { setClubZone } from '../lib/clubTime';
 import { NavProvider, NavRoot, resetDetachedNav, useNav } from '../nav';
 
 const groups = [{ id: 'g1', name: 'U9' }];
@@ -749,7 +750,9 @@ describe('«Новое событие»', () => {
       expect(mixed.getAllByRole('button').filter(x => x.classList.contains('ks-row')).map(x => x.querySelector('.ks-row-title')?.textContent)).toEqual([
         'Сегодня утром', 'Сегодня вечером', 'Сегодня без времени', 'Завтра',
       ]);
-      expect(mixed.getByRole('button', { name: /Сегодня утром.*10:00.*Без счета/ })).toBeInTheDocument();
+      expect(mixed.getByRole('button', { name: /Сегодня утром.*10:00.*Предстоит/ })).toBeInTheDocument();
+      expect(mixed.getByRole('button', { name: /Сегодня вечером.*16:00.*Предстоит/ })).toBeInTheDocument();
+      expect(mixed.getByRole('button', { name: /Сегодня без времени.*Без счета/ })).toBeInTheDocument();
       const disclosure = mixed.getByRole('button', { name: 'История матчей (5)', expanded: false });
       expect(mixed.queryByRole('button', { name: /Отмененный будущий|Вчера нет счета|Сегодня сыграли|Технический итог|Отложенный черновик/ })).toBeNull();
       fireEvent.click(disclosure);
@@ -767,6 +770,45 @@ describe('«Новое событие»', () => {
       }
       expect(screen.getByRole('button', { name: /Будущий в завершенном/ })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Только будущий/ })).toBeInTheDocument();
+    } finally { vi.useRealTimers(); }
+  });
+
+  // docs/acceptance/coach-match-upcoming-by-time.md
+  it.each([
+    ['ПН1: за минуту до начала', '2026-12-25T13:29:00Z', 'Asia/Tbilisi', 'Предстоит'],
+    ['ПН2: ровно в начало', '2026-12-25T13:30:00Z', 'Asia/Tbilisi', 'Без счета'],
+    ['ПН2: после начала', '2026-12-25T15:00:00Z', 'Asia/Tbilisi', 'Без счета'],
+    ['ПН4: другой пояс клуба, до начала', '2026-12-25T13:29:00Z', 'America/New_York', 'Предстоит'],
+    ['ПН4: другой пояс клуба, после начала', '2026-12-25T13:31:00Z', 'America/New_York', 'Без счета'],
+  ])('%s: отметка сегодняшнего матча без счета', async (_name, now, zone, label) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date(now));
+      setClubZone(zone);
+      const base = { team: 'U9', played_on: '2026-12-25', starts_at: '2026-12-25T13:30:00Z', goals_for: null, goals_against: null, lifecycle_status: 'published' };
+      fake.db.matches = [{ ...base, id: 'm1', opponent: 'Кубковый' }, { ...base, id: 'm2', opponent: 'Товарищеский' }];
+      fake.rpc.event_list = () => [{ id: 'e1', team: 'U9', kind: 'cup', name: 'Кубок', players: 0, games: 1, status: 'active' }];
+      fake.rpc.match_tournaments = () => [
+        { match_id: 'm1', tournament_id: 'e1', tournament_name: 'Кубок', tournament_kind: 'cup', match_kind: 'game' },
+        { match_id: 'm2', tournament_id: null, tournament_name: null, tournament_kind: null, match_kind: 'friendly' },
+      ];
+      render(<CoachMatches groups={groups} />);
+      for (const opponent of ['Кубковый', 'Товарищеский']) {
+        expect(await screen.findByRole('button', { name: new RegExp(`${opponent}.*${label}`) })).toBeInTheDocument();
+      }
+    } finally { vi.useRealTimers(); setClubZone('Asia/Tbilisi'); }
+  });
+
+  it('ПН6: матч начался, пока список открыт: отметка меняется без выхода с экрана', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-25T13:29:00Z'));
+      fake.db.matches = [{ id: 'm1', team: 'U9', played_on: '2026-12-25', starts_at: '2026-12-25T13:30:00Z', opponent: 'Олимп', goals_for: null, goals_against: null, lifecycle_status: 'published' }];
+      render(<CoachMatches groups={groups} />);
+      expect(await screen.findByRole('button', { name: /Олимп.*Предстоит/ })).toBeInTheDocument();
+      vi.setSystemTime(new Date('2026-12-25T13:31:00Z'));
+      fireEvent.focus(window);
+      expect(await screen.findByRole('button', { name: /Олимп.*Без счета/ })).toBeInTheDocument();
     } finally { vi.useRealTimers(); }
   });
 

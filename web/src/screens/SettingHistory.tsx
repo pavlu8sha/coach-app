@@ -1,6 +1,8 @@
+import { clubCity, intlZone } from '../lib/clubTime';
 import { useEffect, useState } from 'react';
 import { lang, tr } from '../i18n';
 import { CHAMP_FEE_KEY, MATCH_DURATION_KEY, settingDef } from '../lib/clubSettings';
+import { BRAND_COLOR_KEY } from '../lib/clubColor';
 import { supabase } from '../lib/supabase';
 
 interface Snapshot { key: string; scope: string; value: string | null }
@@ -18,6 +20,7 @@ function titleOf({ key, scope }: Snapshot) {
   if (scope && key === MATCH_DURATION_KEY) return tr('Длительность матча команды, мин');
   if (key === 'equipment.required_text') return tr('Требование к форме');
   if (key === 'points_start') return tr('Дата начала начисления баллов');
+  if (key === BRAND_COLOR_KEY) return tr('Цвет клуба');
   if (key === 'admin_menu') return tr('Меню администратора');
   if (key === 'parent_debt_enabled') return tr('Показ долга родителям');
   if (key === '__restricted__') return tr('Служебная настройка');
@@ -54,14 +57,14 @@ function HistoryList({ club }: { club: string }) {
   }, [club, cursor, retry]);
 
   return <>
-    {rows.length > 0 && <p className="muted note">{tr('Время указано по Тбилиси.')}</p>}
+    {rows.length > 0 && <p className="muted note">{tr('Время указано по часам клуба: {city}.', { city: clubCity() })}</p>}
     {rows.map(r => {
       const setting = (r.after ?? r.before)!;
       const action = r.action === 'create' ? tr('Создание') : r.action === 'change' ? tr('Изменение')
         : r.action === 'reset' ? tr('Сброс') : tr('Удаление');
       return <article className="ks-card" key={r.id} style={{ overflowWrap: 'anywhere' }}>
         <strong>{titleOf(setting)}{setting.scope && ' · ' + setting.scope}</strong>
-        <p className="muted note" style={{ margin: '6px 0' }}>{action} · {new Date(r.at).toLocaleString(lang(), { timeZone: 'Asia/Tbilisi' })}</p>
+        <p className="muted note" style={{ margin: '6px 0' }}>{action} · {new Date(r.at).toLocaleString(lang(), { timeZone: intlZone() })}</p>
         <div style={{ whiteSpace: 'pre-wrap', marginBottom: 6 }}>{describe(r.before)} → <b>{describe(r.after)}</b></div>
         <small>{r.author || tr('Автор не отображается')}</small>
       </article>;

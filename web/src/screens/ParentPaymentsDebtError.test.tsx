@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake, supabase } from '../test/fakeSupabase';
 import Payments from './Payments';
@@ -144,17 +144,28 @@ describe('Ошибка загрузки задолженности родите�
     ] });
     render(<Payments />);
     fireEvent.click(await screen.findByRole('button', { name: 'История платежей: Аня' }));
-    expect(await screen.findByText(/Тестовая форма/)).toBeInTheDocument();
-    expect(screen.getByText('Закрыто без оплаты: 40 ₾')).toBeInTheDocument();
-    expect(screen.getByText(/закрыто без оплаты 20 ₾/)).toBeInTheDocument();
+    const journal = within(screen.getByRole('region', { name: 'История платежей: Аня' }));
+    const category = journal.getByRole('combobox', { name: 'Категория' });
+    expect(category).toHaveValue('subscription');
+    fireEvent.change(category, { target: { value: 'all' } });
+    expect(await journal.findByText(/Тестовая форма/)).toBeVisible();
+    expect(journal.getAllByRole('listitem')).toHaveLength(1);
+    expect(journal.getByText('55 ₾')).toBeVisible();
+    expect(journal.queryByText(/Закрыто без оплаты|Тестовая тренировка|Тестовый визит/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Сводка начислений'));
+    expect(screen.getByText('Закрыто без оплаты: 40 ₾')).toBeVisible();
+    expect(screen.getByText(/закрыто без оплаты 20 ₾/)).toBeVisible();
     expect(screen.queryByText(/К оплате:/)).not.toBeInTheDocument();
     expect(screen.queryByText('Оплаты по другим видам')).not.toBeInTheDocument();
 
     fake.rpc.parent_debts = () => [];
     fireEvent.click(screen.getByRole('button', { name: 'Повторить загрузку' }));
     await waitFor(() => expect(screen.queryByText('Не удалось загрузить задолженность')).not.toBeInTheDocument());
-    expect(screen.getByText(/Тестовая форма/)).toBeInTheDocument();
-    expect(screen.getByText('Закрыто без оплаты: 40 ₾')).toBeInTheDocument();
+    expect(category).toHaveValue('all');
+    expect(journal.getByText(/Тестовая форма/)).toBeVisible();
+    expect(journal.getAllByRole('listitem')).toHaveLength(1);
+    expect(journal.queryByText(/Закрыто без оплаты|Тестовая тренировка|Тестовый визит/)).not.toBeInTheDocument();
+    expect(screen.getByText('Закрыто без оплаты: 40 ₾')).toBeVisible();
     expect(fake.rpcCalls('parent_payment_history')).toHaveLength(1);
   });
 
@@ -183,31 +194,44 @@ describe('Ошибка загрузки задолженности родите�
     fake.db.payments = [{ player_id: 'p1', amount: 165, paid_on: '2026-09-05' }];
     fake.rpc.parent_debts = () => [];
     fake.rpc.parent_dues_with_payment_status = () => ({ error: { message: 'Synthetic outage' } });
-    fake.rpc.parent_payment_history = () => ({ snapshot: 'synthetic-v1', changed: false, rows: [
+    fake.rpc.parent_payment_history = ({ p_player }) => ({ snapshot: `synthetic-${p_player}`, changed: false, rows: p_player === 'p1' ? [
       { kind: 'equipment', purpose: 'Старая тестовая форма', subscription_month: null, paid_on: '2026-12-01', amount: 55, method: 'cash' },
-    ] });
+    ] : [{ kind: 'equipment', purpose: 'Новая тестовая форма', subscription_month: null, paid_on: '2026-12-02', amount: 75, method: 'cash' }] });
     const auth = mockShellAuth();
     try {
       render(<App />);
-      fireEvent.click(await screen.findByRole('button', { name: 'Оплата' }));
+      fireEvent.click(await waitFor(() => within(screen.getByRole('navigation', { name: 'Разделы' })).getByRole('button', { name: 'Оплата' })));
       fireEvent.click(await screen.findByRole('button', { name: 'История платежей: Аня' }));
-      expect(await screen.findByText(/Старая тестовая форма/)).toBeInTheDocument();
+      const oldJournal = within(screen.getByRole('region', { name: 'История платежей: Аня' }));
+      const oldCategory = oldJournal.getByRole('combobox', { name: 'Категория' });
+      expect(oldCategory).toHaveValue('subscription');
+      fireEvent.change(oldCategory, { target: { value: 'all' } });
+      expect(await oldJournal.findByText(/Старая тестовая форма/)).toBeVisible();
 
       let oldDues!: (rows: unknown) => void;
       fake.rpc.parent_dues_with_payment_status = () => new Promise(resolve => { oldDues = resolve; });
       fireEvent.click(screen.getByRole('button', { name: 'Повторить загрузку' }));
       await waitFor(() => expect(oldDues).toBeTypeOf('function'));
-      expect(screen.getByText(/Старая тестовая форма/)).toBeInTheDocument();
+      expect(oldJournal.getByText(/Старая тестовая форма/)).toBeVisible();
       await auth.change('SIGNED_IN', 'u2');
       expect(screen.queryByText(/Старая тестовая форма/)).not.toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'История платежей: Аня' })).not.toBeInTheDocument();
       fake.rpc.parent_dues_with_payment_status = () => [];
-      fireEvent.click(await screen.findByRole('button', { name: 'Оплата' }));
-      expect(await screen.findByRole('button', { name: 'История платежей: Борис' })).toBeInTheDocument();
+      fireEvent.click(await waitFor(() => within(screen.getByRole('navigation', { name: 'Разделы' })).getByRole('button', { name: 'Оплата' })));
+      fireEvent.click(await screen.findByRole('button', { name: 'История платежей: Борис' }));
+      const newJournal = within(screen.getByRole('region', { name: 'История платежей: Борис' }));
+      const newCategory = newJournal.getByRole('combobox', { name: 'Категория' });
+      expect(newCategory).toHaveValue('subscription');
+      fireEvent.change(newCategory, { target: { value: 'all' } });
+      expect(await newJournal.findByText(/Новая тестовая форма/)).toBeVisible();
+      expect(screen.queryByText(/Старая тестовая форма/)).not.toBeInTheDocument();
 
       await act(async () => oldDues([{ player_id: 'p1', kind: 'extra', title: 'Запоздалый старый долг', due: 90, paid: 0, debt: 90 }]));
       expect(screen.queryByText('Запоздалый старый долг')).not.toBeInTheDocument();
       expect(screen.queryByText(/Старая тестовая форма/)).not.toBeInTheDocument();
       expect(screen.queryByText('165 ₾')).not.toBeInTheDocument();
+      expect(newJournal.getByText(/Новая тестовая форма/)).toBeVisible();
+      expect(fake.rpcCalls('parent_payment_history').map(x => x.p_player)).toEqual(['p1', 'p2']);
     } finally {
       auth.restore();
     }

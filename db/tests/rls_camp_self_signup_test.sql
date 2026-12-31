@@ -10,6 +10,8 @@ insert into users (id, telegram_id, display_name, is_admin) values
   ('00000000-0000-0000-0000-0000000000b1', 9702, 'Родитель 1', false),
   ('00000000-0000-0000-0000-0000000000b2', 9703, 'Родитель 2', false),
   ('00000000-0000-0000-0000-0000000000c1', 9704, 'Тренер', false);
+-- 0363: один аккаунт = один клуб (users.club_id); пользователи фикстуры в клубе c001.
+update users set club_id = '00000000-0000-0000-0000-00000000c001' where club_id is null;
 insert into players (id, club_id, full_name, status) values
   ('00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-00000000c001', 'Аня', 'active'),
   ('00000000-0000-0000-0000-00000000d002', '00000000-0000-0000-0000-00000000c001', 'Боря', 'active'),
@@ -222,6 +224,9 @@ insert into player_guardians (player_id, user_id, consent_version, consent_given
 
 insert into users (id, telegram_id, display_name, is_admin) values ('00000000-0000-0000-0000-0000000000b4', 9706, 'Родитель без записей', false), ('00000000-0000-0000-0000-0000000000b5', 9707, 'Родитель без активного игрока', false);
 insert into players (id, club_id, full_name, status) values ('00000000-0000-0000-0000-00000000d008', '00000000-0000-0000-0000-00000000c001', 'Ребёнок без записей', 'active');
+-- 0363: родитель чужого клуба в клубе c002, остальные — в c001 (один аккаунт = один клуб).
+update users set club_id = '00000000-0000-0000-0000-00000000c002' where id = '00000000-0000-0000-0000-0000000000b3';
+update users set club_id = '00000000-0000-0000-0000-00000000c001' where club_id is null;
 insert into player_guardians (player_id, user_id, consent_version, consent_given_at) values
   ('00000000-0000-0000-0000-00000000d008', '00000000-0000-0000-0000-0000000000b4', 'test', now()),
   ('00000000-0000-0000-0000-00000000d004', '00000000-0000-0000-0000-0000000000b5', 'test', now());

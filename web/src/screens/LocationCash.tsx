@@ -1,5 +1,5 @@
+import { SectionTabs } from '../ui/SectionTabs';
 import { useNavState } from '../nav';
-import { Segmented } from '../ui/components';
 import CashDesk from './CashDesk';
 import CashReport from './CashReport';
 import LocationEquipment from './LocationEquipment';
@@ -13,11 +13,16 @@ export default function LocationCash({ locations }: { locations: string[] }) {
   const [sub, setSub] = useNavState<Sub>('sub', 'cash', { entry: 0, persist: { kind: 'enum', values: ['cash', 'report', 'issue'] } });
   return (
     <>
-      <header style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px 0' }}>
-        <p className="ks-muted" style={{ margin: 0 }}>{tr('Касса: {list}', { list: locations.join(', ') })}</p>
-        <Segmented label={tr('Раздел кассы')} value={sub} onChange={setSub} items={[{ value: 'cash', label: tr('Прием оплат') }, { value: 'issue', label: tr('Выдача формы') }, { value: 'report', label: tr('Отчет') }]} />
-      </header>
-      {sub === 'cash' ? <CashDesk /> : sub === 'issue' ? <LocationEquipment /> : <CashReport />}
+      <SectionTabs label={tr('Раздел кассы')} value={sub} onChange={setSub} items={[{ value: 'cash', label: tr('Прием оплат') }, { value: 'issue', label: tr('Выдача формы') }, { value: 'report', label: tr('Отчет') }]}
+        header={tabs => (
+          <header style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px 0' }}>
+            <p className="ks-muted" style={{ margin: 0 }}>{tr('Касса: {list}', { list: locations.join(', ') })}</p>
+            {tabs}
+          </header>
+        )}
+      >
+        {sub === 'cash' ? <CashDesk mainAdmin={false} /> : sub === 'issue' ? <LocationEquipment /> : <CashReport />}
+      </SectionTabs>
     </>
   );
 }

@@ -162,6 +162,16 @@ describe('«Игроки»', () => {
     expect(screen.getByText(/KS-0002/)).toBeInTheDocument();
   });
 
+  it('Б9: внесена вся цена месяца, статус «Оплачено», а не «Скидка»', async () => {
+    seed();
+    fake.db.prices = [{ id: 'pr', group_id: null, kind: 'subscription', amount: 100, valid_from: '2020-01-01', valid_to: null }];
+    const m = new Date().toLocaleDateString('en-CA').slice(0, 7) + '-01';
+    fake.db.payments = [{ id: 'pp', player_id: 'p1', amount: 100, paid_on: m, pay_month: m }];
+    fake.db.subscriptions = [{ id: 's1', player_id: 'p1', month: m, discount: true, written_off: false }];
+    render(<Players />);
+    expect(await screen.findByText('Оплачено')).toBeInTheDocument();
+    expect(screen.queryByText('Скидка')).toBeNull();
+  });
   describe('окно «Фильтры» и пилюли', () => {
     it('«+ Добавить» в шапке открывает форму нового игрока', async () => {
       seed();

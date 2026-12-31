@@ -1,13 +1,20 @@
+import { clubDay, fromClubLocal } from '../lib/clubTime';
+import { currencySign } from '../lib/currency';
 import { useCallback, useEffect, useState } from 'react';
 import { BackNav } from '../ui/nav';
-import { EmptyState, Pill, type Tone } from '../ui/components';
+import { EmptyState, Pill, SkeletonRows, type Tone } from '../ui/components';
 import { supabase } from '../lib/supabase';
 import { errMsg, fmtDate } from '../lib/coach';
 import { canonicalLocation } from '../lib/branches';
 import { orderStatusLabel } from '../lib/equipment';
 import { Failure, Loading } from './Message';
+import NoChildEmpty, { loadNoChildLink, type NoChildLink } from './NoChildEmpty';
 import ParentOrderForm, { ONE_SIZE, parentOrderError } from './ParentOrderForm';
 import { tr } from '../i18n';
+import { useClubContent } from '../lib/clubProfile';
+import OrderLinePhoto from './OrderLinePhoto';
+import { equipmentPhotoKey } from './ParentEquipmentCatalog';
+import { isFormerChild, loadMyChildren } from '../lib/myChildren';
 
 // Экран родителя «Экипировка» (#652, этап 7, AC-20; docs/acceptance/eq-652-stage7-parent-orders-history-2026-12-05.md, Р11–Р12).
 // Только читает безопасный вид eq_parent_orders (миграция 0254): права, состав ответа и признак can_edit решает база.
@@ -24,10 +31,10 @@ export interface ParentOrder {
 }
 interface Loaded { enabled: boolean; orders: ParentOrder[] }
 
-const money = (n: number | string | null | undefined) => `${Math.round((Number(n) || 0) * 100) / 100}\u00a0₾`;
+const money = (n: number | string | null | undefined) => `${Math.round((Number(n) || 0) * 100) / 100}\u00a0${currencySign()}`;
 const TONE: Record<string, Tone> = { new: 'neutral', accepted: 'primary', sewing: 'primary', ready: 'warning', issued: 'success', cancelled: 'danger' };
-const tbilisiDay = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' });
-const when = (iso: string) => fmtDate(tbilisiDay(iso));
+const orderDay = (iso: string) => clubDay(iso);
+const when = (iso: string) => fmtDate(orderDay(iso));
 // ordered_on в базе может быть пустым (импортные заказы, миграция 0006): дата не обязательна, иначе экран падает.
 const orderTitle = (o: ParentOrder) => (o.ordered_on ? tr('Заказ от\u00a0{x}', { x: fmtDate(o.ordered_on) }) : tr('Заказ'));
 const NBSP = ' ';
@@ -62,7 +69,7 @@ export function orderTimeline(o: ParentOrder): Item[] {
   });
   o.payments.forEach((p, i) => {
     const amt = money(Math.abs(Number(p.amount)));
-    items.push({ key: `p${i}`, ts: Date.parse(`${p.paid_on}T23:59:59+04:00`), text: p.op === 'payment' ? tr('Оплата {amt}', { amt }) : p.op === 'refund' ? tr('Возврат {amt}', { amt }) : tr('Оплата отменена {amt}', { amt }) });
+    items.push({ key: `p${i}`, ts: Date.parse(fromClubLocal(`${p.paid_on}T23:59:59`)), text: p.op === 'payment' ? tr('Оплата {amt}', { amt }) : p.op === 'refund' ? tr('Возврат {amt}', { amt }) : tr('Оплата отменена {amt}', { amt }) });
   });
   const hasCreated = items.some(i => i.text === tr('Заказ создан'));
   if (!hasCreated && o.created_at) items.push({ key: 'c', ts: Date.parse(o.created_at), text: tr('Заказ создан') });
@@ -70,6 +77,7 @@ export function orderTimeline(o: ParentOrder): Item[] {
 }
 
 function OrderCard({ o, enabled, onEdit, onDone, onStale }: { o: ParentOrder; enabled: boolean; onEdit: (o: ParentOrder) => void; onDone: (notice: string) => void; onStale: () => void }) {
+  const ownProducts = useClubContent() === 'own';
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState('');
@@ -94,10 +102,14 @@ function OrderCard({ o, enabled, onEdit, onDone, onStale }: { o: ParentOrder; en
         <Pill tone={TONE[o.status] ?? 'neutral'}>{orderStatusLabel(o.status)}</Pill>
       </div>
       {cancelled && o.cancel_reason && <div className="ks-muted">{tr('Причина отмены: {cancel_reason}', { cancel_reason: o.cancel_reason })}</div>}
-      <ul style={{ margin: 0, paddingLeft: 18 }}>
-        {o.lines.map((l, i) => (
-          <li key={i}>{l.kit}{l.size && l.size !== ONE_SIZE ? tr(', размер{NBSP}{size}', { NBSP, size: l.size }) : ''}{l.quantity > 1 ? tr(', {quantity}{NBSP}шт.', { quantity: l.quantity, NBSP }) : ''} — {money(Number(l.unit_price) * l.quantity)}</li>
-        ))}
+      <ul className="ks-order-history-lines" role="list">
+        {o.lines.map((l, i) => {
+          const photoKey = ownProducts ? equipmentPhotoKey(l.kit) : undefined;
+          return <li key={i}>
+            <OrderLinePhoto key={photoKey ?? ''} photoKey={photoKey} />
+            <span><b>{tr(l.kit)}</b>{l.size && l.size !== ONE_SIZE ? tr(', размер{NBSP}{size}', { NBSP, size: l.size }) : ''}{l.quantity > 1 ? tr(', {quantity}{NBSP}шт.', { quantity: l.quantity, NBSP }) : ''} — {money(Number(l.unit_price) * l.quantity)}</span>
+          </li>;
+        })}
       </ul>
       {(o.inscription || o.number) && <div className="ks-muted">{[o.inscription && tr('Надпись: {inscription}', { inscription: o.inscription }), o.number && tr('Номер: {number}', { number: o.number })].filter(Boolean).join(' · ')}</div>}
       {loc && <div className="ks-muted">{tr('Площадка: {loc}', { loc })}</div>}
@@ -134,11 +146,15 @@ function OrderCard({ o, enabled, onEdit, onDone, onStale }: { o: ParentOrder; en
   );
 }
 
-export default function ParentEquipment({ onBack }: { onBack: () => void }) {
+/** linkCta — экран открыт в кабинете родителя (#1265): без привязанного ребенка вместо «Заказов пока нет» показываем, как его подключить. */
+export default function ParentEquipment({ onBack, linkCta }: { onBack: () => void; linkCta?: boolean }) {
   const [data, setData] = useState<Loaded | null>(cache);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [kids, setKids] = useState<{ id: string; name: string }[]>([]);
+  const [kidsState, setKidsState] = useState<'loading' | 'ok' | 'error'>('loading');
+  const [kidsReload, setKidsReload] = useState(0);
+  const [link, setLink] = useState<NoChildLink | null>(null);
   const [mode, setMode] = useState<null | { type: 'create' } | { type: 'edit'; o: ParentOrder }>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const load = useCallback(async (): Promise<{ ok: true; v: Loaded } | { ok: false; e: string }> => {
@@ -158,16 +174,26 @@ export default function ParentEquipment({ onBack }: { onBack: () => void }) {
     return () => { alive = false; };
   }, [load, reload]);
 
+  // Список детей (#1360): ошибка и сбой сети отличаются от успешного пустого ответа. При ошибке кнопка заказа не исчезает молча:
+  // экран показывает, что оформить заказ сейчас нельзя, и дает «Повторить». Поздний ответ прежнего пользователя не используется.
   useEffect(() => {
     let alive = true;
-    void Promise.resolve(supabase.rpc('my_children')).then((r: any) => {
-      if (alive && !r.error) setKids(((r.data ?? []) as { player_id: string; full_name: string; status?: string | null }[]).filter(k => k.status !== 'inactive').map(k => ({ id: k.player_id, name: k.full_name }))); // бывшему новый заказ не оформляется (#707)
-    }).catch(() => {});
+    const gen = generation;
+    setKidsState('loading');
+    void loadMyChildren().then(async r => {
+      if (!alive || gen !== generation) return;
+      if (r.error || !r.kids) { setKids([]); setKidsState('error'); return; }
+      const nextLink = linkCta && !r.kids.length ? await loadNoChildLink() : null;
+      if (!alive || gen !== generation) return;
+      setLink(nextLink);
+      setKids(r.kids.filter(k => !isFormerChild(k)).map(k => ({ id: k.player_id, name: k.full_name }))); // бывшему новый заказ не оформляется (#707)
+      setKidsState('ok');
+    });
     return () => { alive = false; };
-  }, []);
+  }, [kidsReload, linkCta]);
 
   if (error && !data) return <Failure title={tr('Не удалось загрузить экипировку')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={<BackNav onBack={onBack} managed />} />;
-  if (!data) return <Loading title={tr('Экипировка')} rows={3} card />;
+  if (!data) return <><BackNav onBack={onBack} managed /><Loading title={tr('Экипировка')} rows={3} card /></>;
 
   const groups: string[] = [];
   for (const o of data.orders) if (!groups.includes(o.player_id)) groups.push(o.player_id);
@@ -182,9 +208,18 @@ export default function ParentEquipment({ onBack }: { onBack: () => void }) {
         <ParentOrderForm kids={kids} order={mode.type === 'edit' ? mode.o : undefined} onClose={() => setMode(null)} onDone={done} onStale={stale} />
       ) : (
         <>
+          {data.enabled && kidsState === 'error' && (
+            <div className="ks-card" role="alert" style={{ padding: 12, display: 'grid', gap: 8 }}>
+              <div>{tr('Не удалось загрузить список детей, поэтому оформить заказ сейчас нельзя.')}</div>
+              <button type="button" className="ks-btn secondary" onClick={() => setKidsReload(n => n + 1)}>{tr('Повторить')}</button>
+            </div>
+          )}
           {data.enabled && kids.length > 0 && <button type="button" className="ks-btn" onClick={() => { setNotice(null); setMode({ type: 'create' }); }}>{tr('Заказать экипировку')}</button>}
           {!data.enabled && <div className="ks-muted">{tr('Прием заказов сейчас закрыт. Историю уже оформленных заказов можно смотреть здесь.')}</div>}
-          {data.orders.length === 0 && <EmptyState icon="box" title={tr('Заказов пока нет')} text={tr('Здесь появятся заказы экипировки ваших детей и их история.')} />}
+          {data.orders.length === 0 && (linkCta && kidsState === 'loading'
+            ? <div role="status" aria-label={tr('Загрузка')}><SkeletonRows count={2} card /></div>
+            : link && kidsState === 'ok' ? <NoChildEmpty state={link} scope="equipment" />
+            : <EmptyState icon="box" title={tr('Заказов пока нет')} text={tr('Здесь появятся заказы экипировки ваших детей и их история.')} />)}
           {groups.map(pid => {
             const orders = data.orders.filter(o => o.player_id === pid);
             return (

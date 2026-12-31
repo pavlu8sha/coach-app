@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
-import { coachError, DAYS, fmtShort, isoDow, today, type CoachGroup, errMsg } from '../lib/coach';
+import { SectionTabs } from '../ui/SectionTabs';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { coachError, DAYS, fmtDate, fmtShort, isoDow, today, type CoachGroup, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
+import { clubDay } from '../lib/clubTime';
 import { useTodayMutations } from '../lib/todayMutationScope';
-import { EmptyState, ListRow, Segmented } from '../ui/components';
+import { EmptyState, ListRow } from '../ui/components';
 import { GroupPicker } from '../ui/coach';
 import { useMainButton } from '../ui/nav';
 import { dirtyGuard, useDirtyGuard, useNav, useNavState } from '../nav';
@@ -11,10 +13,13 @@ import { Failure, Loading } from './Message';
 import GuestVisits from './GuestVisits';
 import OwnVisits, { ATTENDANCE_SAVED } from './OwnVisits';
 import { isMissingColumn } from '../lib/payMode';
+import { absenceDate, isAbsenceMissing } from './TrainingAbsence';
 import DayChange, { DayChangeGate } from './DayChange';
+import SessionPick, { sessionKey, type SessionTarget } from './SessionPick';
 
 import { onRosterOn, type StatusLogPoint } from '../lib/playerStatus';
 import { tr } from '../i18n';
+import Testing from './Testing';
 
 // «Функции group_roster_on_date в базе нет» (0253 не применена): только PGRST202 либо точное сообщение об этой функции; остальные ошибки показываются.
 const isMissingRpc = (e: unknown): boolean => {
@@ -56,13 +61,78 @@ export function groupExtraRoster(rows: ExtraRosterRow[]): IndSession[] {
 const isIndGroup = (name: string) => /^(Индивидуальные|Вратар|Дополнительные)/.test(name);
 
 // «Отметки»: вкладки «Группы» и «Индивидуальные», выбор группы и даты, ниже сразу список детей — как в старом приложении.
-export default function Sessions({ groups, admin = false }: { groups: CoachGroup[]; admin?: boolean }) {
+type SpecialLink = { gid: string; day: string; key: string };
+type ResolveExisting = () => Promise<{ data: string | null; error: { message: string; reason: 'changed' | 'offline' } | null }>;
+
+export default function Sessions({ groups, admin = false, existing, intro }: { groups: CoachGroup[]; admin?: boolean; intro?: ReactNode; existing?: SpecialLink }) {
+  if (existing) {
+    const group = groups.find(g => g.id === existing.gid);
+    return group
+      ? <LinkedSpecial key={existing.gid + '|' + existing.key} group={group} link={existing} />
+      : <main className="page"><p role="alert">{tr('Занятие изменилось или больше недоступно')}</p></main>;
+  }
+  return <SessionsJournal groups={groups} admin={admin} intro={intro} />;
+}
+
+function LinkedSpecial({ group, link }: { group: CoachGroup; link: SpecialLink }) {
+  const { isCurrent } = useTodayMutations();
+  const [attempt, retry] = useState(0);
+  const [result, setResult] = useState<{ id?: string; error?: 'changed' | 'offline' }>({});
+  const { gid, day, key } = link;
+  const parsed = /^ATT\|(\d{4}-\d{2}-\d{2})\|(moved|unscheduled)\|([01]\d|2[0-3])([0-5]\d)(?:\|(\d{4}-\d{2}-\d{2}))?$/.exec(key);
+  const valid = parsed?.[1] === day && (parsed[2] === 'moved') === !!parsed[5];
+  const read = () => supabase.from('sessions').select('id').eq('group_id', gid).eq('source_key', key).maybeSingle();
+
+  useEffect(() => {
+    if (!valid || !isCurrent()) return;
+    let live = true;
+    setResult({});
+    void (async () => {
+      try {
+        const r = await supabase.from('sessions').select('id').eq('group_id', gid).eq('source_key', key).maybeSingle();
+        if (live && isCurrent()) setResult(r.error ? { error: 'offline' } : r.data ? { id: r.data.id as string } : { error: 'changed' });
+      } catch {
+        if (live && isCurrent()) setResult({ error: 'offline' });
+      }
+    })();
+    return () => { live = false; };
+  }, [valid, gid, key, attempt, isCurrent]);
+
+  // Deep links open an existing identity. Do not use session_special_open here:
+  // a move removed or reattached since opening must not be recreated.
+  const resolveExisting: ResolveExisting = async () => {
+    try {
+      const r = isCurrent() ? await read() : null;
+      if (r && !r.error && isCurrent() && r.data?.id === result.id && result.id) return { data: result.id, error: null };
+      if (r?.error) return { data: null, error: { message: '', reason: 'offline' } };
+    } catch { return { data: null, error: { message: '', reason: 'offline' } }; }
+    return { data: null, error: { message: '', reason: 'changed' } };
+  };
+
+  if (!valid || result.error) return <main className="page">
+    <p role="alert">{result.error === 'offline' ? tr('Не удалось загрузить занятие') : tr('Занятие изменилось или больше недоступно')}</p>
+    {valid && <button type="button" className="ks-btn secondary" onClick={() => retry(n => n + 1)}>{tr('Повторить')}</button>}
+  </main>;
+  const label = parsed[2] === 'moved' ? tr('Перенос вместо {day}', { day: fmtDate(parsed[5]) }) : tr('Внеплановая тренировка');
+  return <main className="page">
+    <h1>{tr('Отметки')}</h1>
+    <h2>{label}</h2>
+    <p>{group.name} · {fmtDate(day)} · {parsed[3]}:{parsed[4]}</p>
+    {result.id ? <>
+      <Roster gid={gid} date={day} existing={{ key, resolve: resolveExisting }} />
+      <OwnVisits gid={gid} date={day} sourceKey={key} />
+      <GuestVisits gid={gid} date={day} sourceKey={key} open={resolveExisting} />
+    </> : <Loading />}
+  </main>;
+}
+
+function SessionsJournal({ groups, admin, intro }: { groups: CoachGroup[]; admin: boolean; intro?: ReactNode }) {
   // Выбор вкладки, даты и группы живет в записи списка (entry: 0): возвращается при «Назад» из индивидуальной отметки и при смене вкладок.
   // После перезагрузки возвращаются вкладка, группа и «Все группы»; дата — только в тот же день (kind: 'day')
-  const { isCurrent } = useTodayMutations();
+  const { isCurrent, mutate } = useTodayMutations();
   const nav = useNav();
   const [tab, setTab] = useNavState<'grp' | 'ind'>('tab', 'grp', { entry: 0, persist: { kind: 'enum', values: ['grp', 'ind'] } });
-  const [date, setDate] = useNavState('date', today(), { entry: 0, persist: { kind: 'day' } });
+  const [date, setDate] = useNavState('date', clubDay(), { entry: 0, persist: { kind: 'day' } });
   const [gidPick, setGidPick] = useNavState('gid', '', { entry: 0, persist: { kind: 'uuid' } });
   const [all, setAll] = useNavState('all', false, { entry: 0, persist: { kind: 'bool' } });
   const [slots, setSlots] = useState<Slot[] | null>(null);
@@ -109,6 +179,7 @@ export default function Sessions({ groups, admin = false }: { groups: CoachGroup
   const changeDate = guarded(setDate);
   const changeAll = guarded(setAll);
 
+  if (nav.top.screen === 'testing' || nav.top.screen === 'testingSheet') return <Testing />;
   if (error) return <Failure title={tr('Не удалось загрузить расписание')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   const openInd = nav.top.screen === 'ind' ? indList?.find(x => x.id === nav.top.params.id) : undefined;
   if (openInd) return <IndMarks managed session={openInd} onBack={() => { nav.back(); setReload(n => n + 1); }} />;
@@ -123,10 +194,21 @@ export default function Sessions({ groups, admin = false }: { groups: CoachGroup
     return <DayChange groupId={gid} groupName={gidGroup.name} date={date} slots={slots.filter(x => x.group_id === gid) as never} onBack={() => setDayChangeOpen(false)} onSaved={() => setReloadChanges(n => n + 1)} />;
   }
 
+  // обычное занятие дня по расписанию: как раньше, под шлюзом изменения дня
+  const regular = () => (
+    <DayChangeGate key={`dc|${gid}|${date}|${reloadChanges}`} gid={gid} date={date} canChange={date >= today() && scheduled(gidGroup!)} onOpen={() => dirtyGuard.leave(() => setDayChangeOpen(true))}>
+      <Roster key={`${gid}|${date}`} gid={gid} date={date} />
+      <OwnVisits key={`own|${gid}|${date}`} gid={gid} date={date} admin={admin} />
+      <GuestVisits key={`guest|${gid}|${date}`} gid={gid} date={date} admin={admin} />
+    </DayChangeGate>
+  );
+
   return (
     <main className="page">
       <h1>{tr('Отметки')}</h1>
-      <Segmented label={tr('Тип занятий')} value={tab} onChange={changeTab} items={[{ value: 'grp', label: tr('Группы') }, { value: 'ind', label: tr('Индивидуальные') }]} />
+      {intro}
+      <button className="ks-btn secondary" type="button" onClick={() => dirtyGuard.leave(() => { if (isCurrent()) nav.push('testing'); })}>{tr('Тестирования')}</button>
+      <SectionTabs label={tr('Тип занятий')} value={tab} onChange={changeTab} items={[{ value: 'grp', label: tr('Группы') }, { value: 'ind', label: tr('Индивидуальные') }]}>
       <div className={tab === 'grp' && shown.length > 0 ? 'ks-pair' : undefined} style={{ marginBottom: 12 }}>
         {tab === 'grp' && shown.length > 0 && <GroupPicker groups={shown} value={gid} onChange={changeGroup} />}
         <input className="ks-input" type="date" aria-label={tr('Дата')} value={date} onChange={e => e.target.value && changeDate(e.target.value)} />
@@ -137,11 +219,18 @@ export default function Sessions({ groups, admin = false }: { groups: CoachGroup
             <EmptyState icon="box" title={tr('Нет занятий в расписании')} text={tr('В этот день по расписанию тренировок нет. Для дополнительной или перенесенной нажмите «Другая группа (доп. или перенос)…».')} />
           ) : (
             <>
-              <DayChangeGate key={`dc|${gid}|${date}|${reloadChanges}`} gid={gid} date={date} canChange={date >= today() && scheduled(gidGroup!)} onOpen={() => dirtyGuard.leave(() => setDayChangeOpen(true))}>
-                <Roster key={`${gid}|${date}`} gid={gid} date={date} />
-                <OwnVisits key={`own|${gid}|${date}`} gid={gid} date={date} admin={admin} />
-                <GuestVisits key={`guest|${gid}|${date}`} gid={gid} date={date} admin={admin} />
-              </DayChangeGate>
+              {all ? (
+                // #1020: в режиме «Другая группа» выбирается занятие: по расписанию, перенос или внеплановое
+                <SessionPick key={`sp|${gid}|${date}`} gid={gid} date={date} scheduled={scheduled(gidGroup!)}>
+                  {t => t.cls === 'regular' ? regular() : (
+                    <>
+                      <Roster key={`${gid}|${date}|special|${t.rev ?? 0}`} gid={gid} date={date} target={t} />
+                      {sessionKey(date, t) && <OwnVisits key={`own|${gid}|${sessionKey(date, t)}`} gid={gid} date={date} admin={admin} sourceKey={sessionKey(date, t)!} />}
+                      {sessionKey(date, t) && <GuestVisits key={`guest|${gid}|${sessionKey(date, t)}`} gid={gid} date={date} admin={admin} sourceKey={sessionKey(date, t)!} open={() => openSpecial(mutate, gid, date, t)} />}
+                    </>
+                  )}
+                </SessionPick>
+              ) : regular()}
             </>
           )}
           <button type="button" className="ks-link" aria-pressed={all} onClick={() => changeAll(!all)}>
@@ -156,22 +245,46 @@ export default function Sessions({ groups, admin = false }: { groups: CoachGroup
           <ListRow key={x.id} title={indTitle(x)} sub={[x.topic ?? tr('без темы'), tr('Записано: {individual_bookingsN}', { individual_bookingsN: x.individual_bookings.length })]} onClick={() => nav.push('ind', { id: x.id })} />
         ))
       )}
+      </SectionTabs>
     </main>
   );
 }
 
-function Roster({ gid, date }: { gid: string; date: string }) {
+type RosterMarks = Record<string, Status>;
+type RosterDraft = { marks: RosterMarks; confirmed: RosterMarks };
+
+// особое занятие (#1020): создается или находится тем же вызовом при сохранении отметок и при добавлении гостя
+const openSpecial = (mutate: ReturnType<typeof useTodayMutations>['mutate'], gid: string, date: string, t: SessionTarget) =>
+  mutate('session_special_open', { g: gid, d: date, t: t.time, cls: t.cls, from_day: t.cls === 'moved' ? t.from : null });
+
+const REGULAR: SessionTarget = { cls: 'regular', time: '', from: null };
+
+function Roster({ gid, date, target = REGULAR, existing }: {
+  gid: string; date: string; target?: SessionTarget; existing?: { key: string; resolve: ResolveExisting };
+}) {
+  const key = existing?.key ?? sessionKey(date, target); // ключ занятия на сервере; пусто, пока особое занятие не описано
   const { isCurrent, mutate } = useTodayMutations();
   const [players, setPlayers] = useState<Player[] | null>(null);
-  const [marks, setMarks] = useState<Record<string, Status>>({});
+  const [draft, setDraft] = useState<RosterDraft>(() => {
+    const marks = {};
+    return { marks, confirmed: marks };
+  });
+  const currentDraft = useRef(draft);
+  const updateDraft = useCallback((next: RosterDraft) => {
+    currentDraft.current = next;
+    setDraft(next);
+  }, []);
+  const { marks, confirmed } = draft;
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [dirty, setDirty] = useState(false);
+  const saving = useRef(false);
+  const dirty = marks !== confirmed;
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   useDirtyGuard(dirty); // несохраненные отметки: уход спрашивает подтверждение, на диск ничего не пишется
 
   useEffect(() => {
+    setMsg(null);
     void (async () => {
       // 0253: кандидаты по истории групп и дате добавления (группа на день занятия, не текущая); пока функции нет в базе, прежний выбор по текущей группе
       type Cand = Player & { status: string; created_at?: string | null; external_id?: string | null; joined_on?: string | null };
@@ -195,65 +308,104 @@ function Roster({ gid, date }: { gid: string; date: string }) {
       if (lg.error) return setError(errMsg(lg.error));
       const logBy = new Map<string, StatusLogPoint[]>();
       for (const r of (lg.data ?? []) as (StatusLogPoint & { player_id: string })[]) logBy.set(r.player_id, [...(logBy.get(r.player_id) ?? []), r]);
-      const s = await supabase.from('sessions').select('id').eq('group_id', gid).eq('source_key', 'ATT|' + date).maybeSingle();
+      const s = key ? await supabase.from('sessions').select('id').eq('group_id', gid).eq('source_key', key).maybeSingle() : { data: null, error: null };
       if (!isCurrent()) return;
       if (s.error) return setError(errMsg(s.error));
-      const existing: Record<string, Status> = {};
+      const saved: RosterMarks = {};
       if (s.data) {
         const a = await supabase.from('attendance').select('player_id, status').eq('session_id', (s.data as { id: string }).id);
         if (!isCurrent()) return;
         if (a.error) return setError(errMsg(a.error));
-        for (const r of (a.data ?? []) as { player_id: string; status: Status }[]) existing[r.player_id] = r.status;
+        for (const r of (a.data ?? []) as { player_id: string; status: Status }[]) saved[r.player_id] = r.status;
       }
-      setMarks(existing);
+      // #1020: правка времени или исходного дня особого занятия не стирает несохраненные отметки, пока такого занятия на сервере нет
+      if (s.data || currentDraft.current.marks === currentDraft.current.confirmed) updateDraft({ marks: saved, confirmed: saved });
       // в списке: кто занимался в этот день (ушедшие, вернувшиеся и добавленные позже не попадают; 0248), плюс те, у кого отметка уже есть
-      setPlayers(all.filter(x => existing[x.id] || onRosterOn(x.status, logBy.get(x.id) ?? [], date, x.created_at, x.external_id, x.joined_on)).map(x => ({ id: x.id, full_name: x.full_name })));
+      setPlayers(all.filter(x => saved[x.id] || onRosterOn(x.status, logBy.get(x.id) ?? [], date, x.created_at, x.external_id, x.joined_on)).map(x => ({ id: x.id, full_name: x.full_name })));
     })();
-  }, [gid, date, reload, isCurrent]);
+  }, [gid, date, key, reload, isCurrent, updateDraft]);
+
+  // предупреждения родителей «Не придем» (0390): только подсказка, отметки они не ставят; сбой не мешает отмечать
+  const [away, setAway] = useState<Map<string, { until: string; by: string | null }>>(new Map());
+  const [awayFailed, setAwayFailed] = useState(false);
+  const [awayReload, setAwayReload] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      let rows: { player_id: string; until: string; marked_by?: string | null }[] = [];
+      let failed = false;
+      try {
+        const r = await supabase.rpc('group_absences_on_date', { g: gid, d: date });
+        if (r.error) failed = !isAbsenceMissing(r.error);
+        else rows = (r.data ?? []) as typeof rows;
+      } catch { failed = true; }
+      if (!live || !isCurrent()) return;
+      setAway(new Map(rows.map(x => [x.player_id, { until: x.until, by: x.marked_by ?? null }])));
+      setAwayFailed(failed);
+    })();
+    return () => { live = false; };
+  }, [gid, date, awayReload, isCurrent]);
 
   const set = (id: string, st: Exclude<Status, 'excused'>) => {
-    setMarks(m => ({ ...m, [id]: st }));
-    setDirty(true);
+    if (!isCurrent() || saving.current) return;
+    const previous = currentDraft.current;
+    updateDraft({ ...previous, marks: { ...previous.marks, [id]: st } });
     setMsg(null);
   };
   const save = async () => {
-    if (!isCurrent()) return;
+    const { marks: snapshot, confirmed } = currentDraft.current;
+    if (!isCurrent() || saving.current || !key || snapshot === confirmed || !players?.length || players.some(p => !snapshot[p.id])) return;
+    // Block repeated native callbacks and stale click handlers before React commits disabled states.
+    saving.current = true;
     setBusy(true);
     setMsg(null);
-    const o = await mutate('open_session', { g: gid, d: date });
-    if (!isCurrent()) return;
-    if (o.error) {
-      setBusy(false);
-      return setMsg({ ok: false, text: coachError(o.error.message) });
+    try {
+      let sid: string;
+      if (existing) {
+        const o = await existing.resolve();
+        if (!isCurrent()) return;
+        if (o.error || !o.data) return setMsg({ ok: false, text: o.error?.reason === 'offline' ? tr('Не удалось загрузить занятие') : tr('Занятие изменилось или больше недоступно') });
+        sid = o.data;
+      } else {
+        const o = target.cls === 'regular' ? await mutate('open_session', { g: gid, d: date }) : await openSpecial(mutate, gid, date, target);
+        if (!isCurrent()) return;
+        if (o.error) return setMsg({ ok: false, text: coachError(o.error.message) });
+        sid = o.data as string;
+      }
+      const list = Object.entries(snapshot).filter(([, status]) => status !== 'excused').map(([player_id, status]) => ({ player_id, status }));
+      const m = await mutate('mark_attendance', { s: sid, marks: list });
+      if (!isCurrent()) return;
+      if (m.error) return setMsg({ ok: false, text: coachError(m.error.message) });
+      const latest = currentDraft.current;
+      updateDraft({ ...latest, confirmed: snapshot });
+      window.dispatchEvent(new Event(ATTENDANCE_SAVED));
+      if (latest.marks === snapshot) setMsg({ ok: true, text: tr('Отметки сохранены. Баллы за посещаемость начислены автоматически.') });
+    } catch (e) {
+      if (isCurrent()) setMsg({ ok: false, text: e instanceof Error ? coachError(e.message) : errMsg(e) });
+    } finally {
+      saving.current = false;
+      if (isCurrent()) setBusy(false);
     }
-    const list = Object.entries(marks).filter(([, status]) => status !== 'excused').map(([player_id, status]) => ({ player_id, status }));
-    const m = await mutate('mark_attendance', { s: o.data as string, marks: list });
-    if (!isCurrent()) return;
-    setBusy(false);
-    if (m.error) return setMsg({ ok: false, text: coachError(m.error.message) });
-    setDirty(false);
-    window.dispatchEvent(new Event(ATTENDANCE_SAVED));
-    setMsg({ ok: true, text: tr('Отметки сохранены. Баллы за посещаемость начислены автоматически.') });
   };
   const left = players ? players.filter(p => !marks[p.id]).length : 1; // сохранить можно, когда отмечены все (как в старом приложении)
-  const canSave = dirty && !busy && !!players && players.length > 0 && left === 0;
+  const canSave = dirty && !busy && !!key && !!players && players.length > 0 && left === 0;
   const native = useMainButton({ text: tr('Сохранить отметки'), visible: true, enabled: canSave, loading: busy, onClick: () => void save() });
 
   if (error) return <Failure title={tr('Не удалось загрузить занятие')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   if (!players) return <Loading />;
 
+  const awayCount = players.filter(p => away.has(p.id)).length;
   const count = (st: Status) => players.filter(p => marks[p.id] === st).length;
   const was = count('present'), absent = count('absent'), excused = count('excused');
   const setAll = (st: Exclude<Status, 'excused'> | null) => {
-    setMarks(previous => {
-      const all: Record<string, Status> = {};
-      for (const p of players) {
-        if (previous[p.id] === 'excused') all[p.id] = 'excused';
-        else if (st) all[p.id] = st;
-      }
-      return all;
-    });
-    setDirty(true);
+    if (!isCurrent() || saving.current) return;
+    const previous = currentDraft.current;
+    const all: RosterMarks = {};
+    for (const p of players) {
+      if (previous.marks[p.id] === 'excused') all[p.id] = 'excused';
+      else if (st) all[p.id] = st;
+    }
+    updateDraft({ ...previous, marks: all });
     setMsg(null);
   };
   return (
@@ -274,18 +426,20 @@ function Roster({ gid, date }: { gid: string; date: string }) {
                 <span><b>{left}</b> {tr('осталось')}</span>
               </p>
               <span className="ks-sumbtns">
-                <button type="button" className="ks-link" disabled={excused === players.length} onClick={() => setAll('present')}>{tr('Все были')}</button>
-                <button type="button" className="ks-link" disabled={!was && !absent} onClick={() => setAll(null)}>{tr('Сбросить')}</button>
+                <button type="button" className="ks-link" disabled={busy || excused === players.length} onClick={() => setAll('present')}>{tr('Все были')}</button>
+                <button type="button" className="ks-link" disabled={busy || (!was && !absent)} onClick={() => setAll(null)}>{tr('Сбросить')}</button>
               </span>
             </div>
           </div>
+          {awayCount > 0 && <p className="ks-absence-sum">{tr('Ожидаем {n} из {total}. Предупредили о пропуске: {names}.', { n: String(players.length - awayCount), total: String(players.length), names: players.filter(p => away.has(p.id)).map(p => p.full_name).join(', ') })}</p>}
+          {awayFailed && <p className="error" role="alert">{tr('Не удалось проверить предупреждения о пропуске.')} <button type="button" className="ks-link" onClick={() => setAwayReload(n => n + 1)}>{tr('Повторить')}</button></p>}
           {players.map(p => (
             <div className="ks-mark ks-coach-attendance-mark" key={p.id} role="group" aria-label={tr('Посещаемость: {full_name}', { full_name: p.full_name })}>
-              <b>{p.full_name}</b>
+              <b>{p.full_name}{away.has(p.id) && <small className="ks-absence">{away.get(p.id)!.until > date ? tr('Не придет до {x}', { x: absenceDate(away.get(p.id)!.until) }) : tr('Не придет')}{away.get(p.id)!.by && <span>{tr('Отметил родитель: {x}', { x: away.get(p.id)!.by! })}</span>}</small>}</b>
               {marks[p.id] === 'excused' ? <span>{tr('Уважительная причина')}</span> : (
                 <div className="ks-coach-attendance-actions">
                   {([['present', tr('Был')], ['absent', tr('Не был')]] as const).map(([st, label]) => (
-                    <button key={st} type="button" className={`mk ${st}${marks[p.id] === st ? ' on' : ''}`} aria-pressed={marks[p.id] === st} onClick={() => set(p.id, st)}>
+                    <button key={st} type="button" className={`mk ${st}${marks[p.id] === st ? ' on' : ''}`} aria-pressed={marks[p.id] === st} disabled={busy} onClick={() => set(p.id, st)}>
                       {label}
                     </button>
                   ))}

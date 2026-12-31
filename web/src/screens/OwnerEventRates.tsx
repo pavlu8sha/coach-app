@@ -1,9 +1,10 @@
+import { maxAmount } from '../lib/currency';
 import { useEffect, useRef, useState } from 'react';
 import { fmtDate } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { ListRow, Pill } from '../ui/components';
 import { Loading } from './Message';
-import { gel } from './MonthPayments';
+import { formatGroupedClubAmount as gel } from '../lib/currency';
 import { tr } from '../i18n';
 
 /** Ставка на отдельное событие (0290, Р5–Р7): сумма одному человеку на один матч или тренировку месяца, с причиной. */
@@ -60,7 +61,7 @@ export default function OwnerEventRates(props: { month: string; onChanged: (msg:
   };
 
   const shown = (list ?? []).filter(e => all || e.source === 'match' || e.event_rate);
-  const okAmount = (s: string) => { const n = num(s); return Number.isFinite(n) && n > 0 && n <= 100000; };
+  const okAmount = (s: string) => { const n = num(s); return Number.isFinite(n) && n > 0 && n <= maxAmount(); };
 
   return (
     <>

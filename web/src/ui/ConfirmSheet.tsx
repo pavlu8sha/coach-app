@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createContext, useContext, useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { tr } from '../i18n';
+
+/** An optional scoped portal host for a self-contained themed subtree. Defaults to body. */
+export const ConfirmPortalHost = createContext<HTMLElement | null>(null);
 
 export interface ConfirmRequest {
   title: string;
@@ -30,7 +33,8 @@ export const sheetCardStyle: CSSProperties = {
 };
 
 /** Окно подтверждения: показывает, что именно будет сделано, и ждет явного нажатия. Esc и фон закрывают без действия. */
-export function ConfirmSheet({ title, lines = [], note, confirmLabel, cancelLabel, danger, busy = false, children, onConfirm, onCancel }: ConfirmRequest & { onConfirm: () => void; onCancel: () => void; busy?: boolean; children?: ReactNode }) {
+export function ConfirmSheet({ title, lines = [], note, confirmLabel, cancelLabel, danger, busy = false, confirmDisabled = false, children, onConfirm, onCancel }: ConfirmRequest & { onConfirm: () => void; onCancel: () => void; busy?: boolean; /** Поля окна еще не заполнены: подтвердить нельзя, закрыть можно. */ confirmDisabled?: boolean; children?: ReactNode }) {
+  const portalHost = useContext(ConfirmPortalHost);
   const cancelRef = useRef<HTMLButtonElement | null>(null);
   const titleId = useId();
 
@@ -70,11 +74,11 @@ export function ConfirmSheet({ title, lines = [], note, confirmLabel, cancelLabe
         {children}
         <div className="ks-actions" style={{ flexWrap: 'wrap' }}>
           <button ref={cancelRef} disabled={busy} type="button" className="ks-btn secondary" style={{ flex: '1 1 120px' }} onClick={onCancel}>{cancelLabel ?? tr('Отмена')}</button>
-          <button type="button" disabled={busy} className={danger ? 'ks-btn ks-confirm-danger' : 'ks-btn'} style={{ flex: '1 1 120px' }} onClick={onConfirm}>{confirmLabel}</button>
+          <button type="button" disabled={busy || confirmDisabled} className={danger ? 'ks-btn ks-confirm-danger' : 'ks-btn'} style={{ flex: '1 1 120px' }} onClick={onConfirm}>{confirmLabel}</button>
         </div>
       </div>
     </div>,
-    document.body,
+    portalHost ?? document.body,
   );
 }
 

@@ -1,3 +1,5 @@
+import { currencySign, maxAmount } from '../lib/currency';
+import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { settingsClub, writeSetting } from '../lib/settingWrite';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
@@ -10,25 +12,22 @@ import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
 import AllDebts from './AllDebts';
 import DebtReminders from './DebtReminders';
 import { useConfirm } from '../ui/ConfirmSheet';
-import { closureFlags, useClosure, type ClosureKind } from '../ui/ClosureSheet';
+import { closureFlags, useClosure } from '../ui/ClosureSheet';
+import type { ClosureKind } from '../lib/monthlyFinance';
 import { Failure, Loading } from './Message';
 import { useNavState } from '../nav';
 import { useClubSettings } from '../lib/clubSettings';
 import { nextMonthDueFor } from '../lib/nextMonth';
 import { tr } from '../i18n';
+import { monthForParents, monthYear, monthYearInText } from '../lib/monthYear';
 
 interface Row { group_name: string; player_id: string; full_name: string; tariff: number; paid: number; debt: number }
 interface Disc { id: string; player_id: string; players: { full_name: string } | null }
 
-const METHODS = [tr('Наличные'), tr('Перевод')];
 const DEFAULT_TPL = 'Добрый день\nУ вас не оплачен абонемент за {месяц}'; // текст родителям, остается русским
-const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
+const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ${currencySign()}`;
 const monthIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
-const monthName = (iso: string) => {
-  const [y, m] = iso.split('-').map(Number);
-  const s = new Date(y, m - 1, 1).toLocaleDateString('ru', { month: 'long', year: 'numeric' });
-  return s.charAt(0).toUpperCase() + s.slice(1);
-};
+const monthName = (iso: string) => monthYear(iso);
 // С N-го числа (по умолчанию с 22-го) в списке и следующий месяц: он считается долгом, а не оплатой «вперед» (0230)
 const monthsList = (withNext = false) => {
   const out: string[] = [];
@@ -44,7 +43,7 @@ type View = 'month' | 'all';
 // «Должники»: по-прежнему абонемент за месяц и сводка «Все долги» по всем направлениям (#269, решение владельца 01.12.2026)
 export default function Debtors() {
   const [view, setView] = useNavState<View>('db.view', 'month', { persist: { kind: 'enum', values: ['month', 'all'] } });
-  const switcher = <Segmented label={tr('Вид должников')} value={view} onChange={setView} items={[{ value: 'month', label: tr('Абонемент за месяц') }, { value: 'all', label: tr('Все долги') }]} />;
+  const switcher = <Segmented mode="filter" label={tr('Вид должников')} value={view} onChange={setView} items={[{ value: 'month', label: tr('Абонемент за месяц') }, { value: 'all', label: tr('Все долги') }]} />;
   if (view === 'all') return (
     <main className="page">
       <h1>{tr('Должники')}</h1>
@@ -138,7 +137,7 @@ function DebtorsView({ withNext, switcher }: { withNext: boolean; switcher: Reac
   };
   const writeOff = (r: { player_id: string; full_name: string; debt: number }) => closeDebt(r, 'forgiven');
   const changeTpl = (v: string) => { setTpl(v); try { localStorage.setItem('debtTpl', v); } catch { /* без сохранения шаблон работает на этом экране */ } };
-  const textFor = (name: string) => tpl.replace(/\{месяц\}/g, monthName(month).split(' ')[0].toLowerCase()).replace(/\{имя\}/g, name);
+  const textFor = (name: string) => tpl.replace(/\{месяц\}/g, monthForParents(month)).replace(/\{имя\}/g, name);
   const copy = async (text: string, what: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -188,14 +187,14 @@ function DebtorsView({ withNext, switcher }: { withNext: boolean; switcher: Reac
       <div className="ks-card">
         <b>{tr('Показ долга родителям:')} {enabled ? tr('включен') : tr('выключен')}</b>
         <p className="ks-muted" style={{ margin: '6px 0 10px' }}>
-          {tr('Включение откроет родителям рассчитанные долги. Перед включением проверьте в Coach App скидки, суммы и этот список должников: у детей со скидкой иначе покажется неверный долг.')}
+          {tr('Включение откроет родителям рассчитанные долги. Перед включением проверьте скидки, суммы и этот список должников: у детей со скидкой иначе покажется неверный долг.')}
         </p>
         <button type="button" className="ks-btn secondary" disabled={busy === 'flag' || enabled === null} onClick={() => void toggleEnabled()}>
           {enabled ? tr('Выключить показ родителям') : tr('Включить показ родителям')}
         </button>
       </div>
       <div className="ks-card">
-        <b>{tr('Абонементы на {toLowerCase}: подготовка к долгам', { toLowerCase: monthName(month).toLowerCase() })}</b>
+        <b>{tr('Абонементы на {toLowerCase}: подготовка к долгам', { toLowerCase: monthYearInText(month) })}</b>
         <p className="ks-muted" style={{ margin: '6px 0 10px' }}>
           {tr('Оплатить абонемент можно и без этой кнопки. Она нужна, чтобы по окончании месяца неплательщик остался в долге: прошлый месяц считается долгом только у игроков со строкой абонемента. Строки создаются сами 1-го числа каждого месяца; кнопка запасная (например, если игрока добавили посреди месяца). Повторное нажатие безопасно: уже созданное не меняется, дублей не будет.')}
         </p>
@@ -222,7 +221,7 @@ function DebtorsView({ withNext, switcher }: { withNext: boolean; switcher: Reac
       )}
       <p className="muted" style={{ margin: '4px 0 10px' }}>{shown.length > 0 ? tr('Должны: {shownN}, всего {x}', { shownN: shown.length, x: gel(total) }) : ''}</p>
       {shown.length > 0 && (
-        <DebtReminders month={month} monthLabel={monthName(month).split(' ')[0].toLowerCase()} tpl={tpl}
+        <DebtReminders month={month} monthLabel={monthForParents(month)} tpl={tpl}
           onlyPlayers={gname ? shown.map(r => r.player_id) : null} scope={gname || tr('Все группы')} />
       )}
       {shown.length === 0 ? (
@@ -288,7 +287,7 @@ function PayInline({ playerId, month, debt, onSaved }: { playerId: string; month
   const nextMonth = () => { const [y, m] = month.split('-').map(Number); return monthIso(new Date(y, m, 1)); };
   const save = async () => {
     if (!method) return setErr(tr('Выберите способ оплаты.'));
-    if (!Number.isFinite(num) || num <= 0 || num > 100000) return setErr(tr('Введите сумму больше нуля.'));
+    if (!Number.isFinite(num) || num <= 0 || num > maxAmount()) return setErr(tr('Введите сумму больше нуля.'));
     if (date > today()) return setErr(tr('Дата платежа не может быть в будущем.'));
     const selected = await intake.resolve();
     if (!selected) return setErr(intake.problem);
@@ -304,7 +303,7 @@ function PayInline({ playerId, month, debt, onSaved }: { playerId: string; month
       <label className="field">{tr('Сумма, ₾ (меньше долга — частичный платеж, останется остаток)')}<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>
       <div className="two">
         <label className="field">{tr('Дата')}<input type="date" value={date} max={today()} onChange={e => setDate(e.target.value)} /></label>
-        <label className="field">{tr('Способ')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label>
+        <label className="field">{tr('Способ')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option><PaymentMethodOptions /></select></label>
       </div>
       {intake.field}
       {err && <p className="error">{err}</p>}

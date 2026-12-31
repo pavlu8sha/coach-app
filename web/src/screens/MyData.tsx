@@ -44,7 +44,7 @@ export default function MyData({ onBack }: { onBack: () => void }) {
       const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'kickstart-moi-dannye.json';
+      a.download = 'moi-dannye.json';
       document.body.appendChild(a);
       a.click();
       a.remove();

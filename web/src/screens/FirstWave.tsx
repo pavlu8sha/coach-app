@@ -36,12 +36,13 @@ export default function FirstWave() {
 
   useEffect(() => {
     if (q.trim().length < 2) return setFound([]);
+    let live = true; // ответ на прежний запрос не показываем
     const t = setTimeout(() => {
       void supabase.from('players').select('id, full_name').eq('status', 'active').ilike('full_name', `%${q.trim()}%`).order('full_name').limit(8).then(r => {
-        if (!r.error) setFound((r.data ?? []) as { id: string; full_name: string }[]);
+        if (live && !r.error) setFound((r.data ?? []) as { id: string; full_name: string }[]);
       });
     }, 250);
-    return () => clearTimeout(t);
+    return () => { live = false; clearTimeout(t); };
   }, [q]);
 
   const add = async (id: string) => {
@@ -106,7 +107,7 @@ export default function FirstWave() {
   return (
     <>
       <p className="muted">{tr('Дети, чьим родителям включаются уведомления о записи по направлению. Выбор самого родителя в профиле не перезаписывается.')}</p>
-      <Segmented label={tr('Направление')} value={dir} onChange={v => { setDir(v); setMsg(null); }} items={DIRS} />
+      <Segmented mode="filter" label={tr('Направление')} value={dir} onChange={v => { setDir(v); setMsg(null); }} items={DIRS} />
       {msg && <p className={msg.ok ? 'muted' : 'error'} role="status">{msg.text}</p>}
       <h3>{tr('В списке ({n})', { n: mine.length })}</h3>
       {mine.length === 0 ? <p className="muted">{tr('Пока никого.')}</p> : mine.map(r => (

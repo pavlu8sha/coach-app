@@ -1,10 +1,12 @@
 import { fallbackError } from './userError';
 import { useEffect, useState } from 'react';
+import { useClubContent } from './clubProfile';
 import { supabase } from './supabase';
 import { tr } from '../i18n';
 
 // Фото клуба: по умолчанию файл из /img/<ключ>.jpg, администратор может заменить его в приложении (таблица club_photos, миграция 0046).
 export const PHOTO_SLOTS: { key: string; label: string; group: string }[] = [
+  { key: 'club-logo', label: tr('Эмблема клуба'), group: tr('Клуб') },
   { key: 'camp-hero', label: tr('Сборы: обложка'), group: tr('Сборы') },
   { key: 'camp-snow', label: tr('Сборы: зимняя атмосфера'), group: tr('Сборы') },
   { key: 'camp-field', label: tr('Сборы: тренировка'), group: tr('Сборы') },
@@ -36,6 +38,7 @@ const subs = new Set<() => void>();
 const emit = () => subs.forEach(f => f());
 let known: Promise<Set<string>> | null = null; // ключи, у которых есть замена
 const inflight = new Set<string>();
+let generation = 0; // поздний ответ прежнего пользователя не принимается
 
 const loadKnown = () =>
   (known ??= (async () => {
@@ -50,7 +53,9 @@ const loadKnown = () =>
 async function fetchOne(key: string) {
   if (urls.has(key) || inflight.has(key)) return;
   inflight.add(key);
+  const gen = generation;
   const r = await supabase.from('club_photos').select('data').eq('key', key).limit(1);
+  if (gen !== generation) return;
   inflight.delete(key);
   const d = ((r.data ?? []) as { data: string }[])[0]?.data;
   if (d) {
@@ -59,8 +64,10 @@ async function fetchOne(key: string) {
   }
 }
 
-/** Адрес фото: замена администратора, иначе файл из приложения. Без ключа возвращает undefined. */
+/** Адрес фото: замена администратора, иначе файл из приложения (на них дети и форма Kickstart, поэтому только его клубу, #1236 Т3).
+ *  Без ключа и без фото возвращает undefined: блок показывает цветную обложку. */
 export function usePhoto(key?: string): string | undefined {
+  const own = useClubContent() === 'own';
   const [, tick] = useState(0);
   useEffect(() => {
     const f = () => tick(n => n + 1);
@@ -68,7 +75,19 @@ export function usePhoto(key?: string): string | undefined {
     if (key) void loadKnown().then(s => (s.has(key) ? fetchOne(key) : undefined));
     return () => void subs.delete(f);
   }, [key]);
-  return key ? urls.get(key) ?? defaultPhoto(key) : undefined;
+  return key ? urls.get(key) ?? (own ? defaultPhoto(key) : undefined) : undefined;
+}
+
+/** Только замена, загруженная администратором (без файла приложения): эмблема клуба (#1236 Б10). */
+export function usePhotoOverride(key: string): string | undefined {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const f = () => tick(n => n + 1);
+    subs.add(f);
+    void loadKnown().then(s => (s.has(key) ? fetchOne(key) : undefined));
+    return () => void subs.delete(f);
+  }, [key]);
+  return urls.get(key);
 }
 
 export function Photo({ name, alt, className }: { name: string; alt: string; className?: string }) {
@@ -107,6 +126,7 @@ export async function resetPhoto(key: string): Promise<string | null> {
 
 /** Только для тестов: сброс кэша. */
 export function resetPhotoCache() {
+  generation += 1;
   urls.clear();
   known = null;
   inflight.clear();
@@ -130,4 +150,13 @@ export async function shrinkImage(file: File, max = 1200): Promise<{ dataUrl: st
   } catch {
     return { error: tr('Не удалось открыть файл. Попробуйте другое фото.') };
   }
+}
+
+let lastAuthUser: string | undefined;
+/** Подключается к onAuthStateChange в App.tsx: фото одного клуба не остаются следующему пользователю устройства (#1236). */
+export function photosAuthEvent(ev: string, session: { user?: { id?: string } } | null): void {
+  const id = session?.user?.id;
+  if (ev === 'SIGNED_OUT' || (id && lastAuthUser && id !== lastAuthUser)) { resetPhotoCache(); emit(); }
+  if (ev === 'SIGNED_OUT') lastAuthUser = undefined;
+  else if (id) lastAuthUser = id;
 }

@@ -15,6 +15,8 @@ as() { printf "select set_config('role','authenticated',false), set_config('requ
 q <<SQL
 insert into clubs (id, name) values ('$CL', 'Конкурентность создания заказа экипировки');
 insert into users (id, telegram_id, display_name, is_admin) values ('$AD', 990652, 'Админ', true);
+-- 0363: пользователи этого клуба (в общей проверочной базе клубов много, клуб по умолчанию не определяется).
+update users set club_id = '$CL' where id in ('$AD');
 insert into players (id, club_id, full_name, status) values ('$PL', '$CL', 'Игрок', 'active');
 insert into equipment_catalog (club_id, kit, price, valid_from) values ('$CL', 'Форма', 300, '2026-09-01');
 SQL

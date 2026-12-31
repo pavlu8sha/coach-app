@@ -1,4 +1,4 @@
-import { compareGroups } from './coach';
+import { compareGroups as fallback } from './coach';
 import { tr } from '../i18n';
 // Выгрузка заказов экипировки в CSV (docs/acceptance/eq-export-csv-2026-11-09.md).
 // Колонки и порядок строк совпадают с эталонным запросом db/ops/readonly-raincoats-2026-11-09.sql.
@@ -55,7 +55,7 @@ export function notOrderedPlayers(players: RosterPlayer[], orders: NotOrderedOrd
     .sort((a, b) => a.full_name.localeCompare(b.full_name, 'ru'));
 }
 
-export function notOrderedCsv(players: RosterPlayer[]): string {
+export function notOrderedCsv(players: RosterPlayer[], compareGroups = fallback): string {
   if (!players.length) return '';
   const g = (p: RosterPlayer) => p.groups?.name ?? '';
   const sorted = [...players].sort((a, b) => (!g(a) ? 1 : 0) - (!g(b) ? 1 : 0) || compareGroups(g(a), g(b)) || a.full_name.localeCompare(b.full_name, 'ru'));

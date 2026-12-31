@@ -66,7 +66,7 @@ describe('«Индивидуальные» → «Списки»', () => {
     seed();
     render(<IndSignupList />);
     await waitFor(() => expect(box().value).toContain('Alfa Petr'));
-    fireEvent.click(screen.getByRole('tab', { name: 'Напоминание на сегодня' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Напоминание на сегодня' }));
     const t = box().value;
     expect(t.startsWith('Добрый день!\n\nЖдем сегодня всех записавшихся к указанному времени.')).toBe(true);
     expect(t).toContain('Alfa Petr');
@@ -79,7 +79,7 @@ describe('«Индивидуальные» → «Списки»', () => {
     fake.db.individual_sessions = fake.db.individual_sessions.filter(s => s.id !== 's1');
     render(<IndSignupList />);
     await waitFor(() => expect(box().value).toContain('Gk Oleg'));
-    fireEvent.click(screen.getByRole('tab', { name: 'Напоминание на сегодня' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Напоминание на сегодня' }));
     expect(box().value).toBe('Сегодня занятий нет.');
     expect(screen.getByRole('button', { name: 'Скопировать' })).toBeDisabled();
   });

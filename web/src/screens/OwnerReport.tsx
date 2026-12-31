@@ -3,7 +3,8 @@ import { supabase } from '../lib/supabase';
 import { useNavState } from '../nav';
 import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
 import { Loading } from './Message';
-import { gel, monthIso, monthName } from './MonthPayments';
+import { formatGroupedClubAmount as gel } from '../lib/currency';
+import { monthIso, monthName } from '../lib/monthFormat';
 import { tbilisiToday } from './OwnerExpenses';
 import { lastDay } from './OwnerIncome';
 import { tr } from '../i18n';
@@ -30,7 +31,7 @@ const repErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? tr('Не 
 const isForbidden = (e: { message: string; code?: string }) => e.code === '42501' || /forbidden/i.test(e.message);
 const monthsBack = () => {
   const out: string[] = [];
-  const [y, m] = tbilisiToday().split('-').map(Number); // месяцы по календарю Asia/Tbilisi, как и сервер
+  const [y, m] = tbilisiToday().split('-').map(Number); // месяцы по календарю клуба, как и сервер
   for (let i = 0; i < 13; i++) out.push(monthIso(new Date(y, m - 1 - i, 1)));
   return out;
 };
@@ -82,7 +83,7 @@ export default function OwnerReport() {
   return (
     <main style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px calc(88px + var(--ks-safe-b))' }}>
       <h1>{tr('Итоги за период')}</h1>
-      <Segmented label={tr('Период')} value={preset} onChange={choose} items={[{ value: 'month', label: tr('Месяц') }, { value: 'custom', label: tr('Период') }]} />
+      <Segmented mode="filter" label={tr('Период')} value={preset} onChange={choose} items={[{ value: 'month', label: tr('Месяц') }, { value: 'custom', label: tr('Период') }]} />
       {preset === 'month' && (
         <label className="field">{tr('Месяц')}
           <select value={from.slice(0, 8) + '01'} onChange={e => pickMonth(e.target.value)}>

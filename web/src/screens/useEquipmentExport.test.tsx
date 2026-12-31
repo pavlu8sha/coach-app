@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
+import { defaultGroupOrder } from '../lib/coach';
 import { useEquipmentExport } from './useEquipmentExport';
 import type { Order } from './equipmentOrder';
 
@@ -29,6 +30,7 @@ describe('useEquipmentExport (#1283)', () => {
       reload: 0, fOrd: '', fKit, q: '', fGroup: '', setError: () => {},
       matches: (o: Order) => o.equipment_order_lines.some(l => l.kit === fKit),
       lineOk: () => true,
+      compareGroups: defaultGroupOrder.compareGroups,
     }));
     await act(() => result.current.exportCsv('copy'));
     expect(writeText).toHaveBeenCalledTimes(1);

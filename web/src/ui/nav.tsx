@@ -2,14 +2,14 @@
 import { useEffect, useRef } from 'react';
 import { inTelegram, tgApp } from '../lib/telegram';
 
-/** Цвета главной кнопки: клубные (--ks-primary), чтобы кнопка Telegram не выбивалась из приложения. На старом клиенте или при сбое молча остается как есть. */
+/** Цвета главной кнопки: клубные (--ks-fill), чтобы кнопка Telegram не выбивалась из приложения. На старом клиенте или при сбое молча остается как есть. */
 function paintMainButton(b: { setParams?: (p: { color?: string; text_color?: string }) => void }, club: boolean): void {
   try {
     if (!b.setParams) return;
     if (club) {
       const cs = getComputedStyle(document.documentElement);
-      const color = cs.getPropertyValue('--ks-primary').trim();
-      const text_color = cs.getPropertyValue('--ks-on-primary').trim();
+      const color = cs.getPropertyValue('--ks-fill').trim();
+      const text_color = cs.getPropertyValue('--ks-on-fill').trim();
       if (color && text_color) b.setParams({ color, text_color });
       return;
     }
@@ -22,16 +22,22 @@ function paintMainButton(b: { setParams?: (p: { color?: string; text_color?: str
 import { backStack } from '../nav/backStack';
 import { dirtyGuard } from '../nav/dirtyGuard';
 import { BackButton } from './components';
+import { useThemeVersion } from './telegram-theme';
 
 /** «Назад»: оболочка над общим стеком (nav/backStack). Обработчик попадает в единый стек: его вызывают нативная кнопка Telegram,
  *  системная «Назад» браузера/PWA и кнопка на экране. В Telegram своей кнопки на экране нет, в браузере она рисуется здесь. */
-export function BackNav({ onBack, managed }: { onBack: () => void; managed?: boolean }) {
+export function BackNav({ onBack, managed, localConfirmation = false }: { onBack: () => void; managed?: boolean; /** Only when the callback owns its own confirmation and preserves other mounted drafts. */ localConfirmation?: boolean }) {
   const native = inTelegram() && Boolean(tgApp()?.BackButton);
   const cb = useRef(onBack);
   cb.current = onBack;
   // managed: экран открыт через стек навигации, его «Назад» уже зарегистрирован слоем (NavRoot): второй обработчик не нужен
-  useEffect(() => (managed ? undefined : backStack().register(() => dirtyGuard.leave(() => cb.current()))), [managed]);
-  return native ? null : <BackButton onClick={() => dirtyGuard.leave(onBack)} />;
+  // localConfirmation is opt-in for internal navigation which preserves other mounted drafts.
+  // Standard close/reload protection stays active; the caller handles confirmation of its own draft.
+  useEffect(() => (managed ? undefined : backStack().register(() => {
+    if (localConfirmation) cb.current();
+    else dirtyGuard.leave(() => cb.current());
+  })), [managed, localConfirmation]);
+  return native ? null : <BackButton onClick={() => localConfirmation ? onBack() : dirtyGuard.leave(onBack)} />;
 }
 
 // Сколько экранов сейчас держат главную кнопку и таймер отложенного возврата цветов Telegram.
@@ -66,6 +72,15 @@ export function useMainButton(o: { text: string; visible: boolean; enabled: bool
       restoreTimer = setTimeout(() => { if (mainActive === 0) paintMainButton(b, false); }, RESTORE_DELAY_MS);
     };
   }, [native, o.visible, o.text]);
+  // Цвет клуба или тема сменились, пока кнопка на экране (цвет приходит с сервера после первого кадра)
+  const theme = useThemeVersion();
+  const paintedTheme = useRef(theme);
+  useEffect(() => {
+    const b = tgApp()?.MainButton;
+    if (paintedTheme.current === theme) return;
+    paintedTheme.current = theme;
+    if (native && b && o.visible) paintMainButton(b, true);
+  }, [theme, native, o.visible]);
   useEffect(() => {
     const b = tgApp()?.MainButton;
     if (!native || !b || !o.visible) return;

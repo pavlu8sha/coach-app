@@ -1,0 +1,17 @@
+/* Keep labels whole without shrinking the font or tap target on narrow phones.
+   Only the player card changes: other SectionTabs keep their existing layout. */
+@media (max-width: 26rem) {
+  .ks-player-card-tabs > .ks-seg.many {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+  }
+}
+
+.ks-line.ks-player-payment { align-items: flex-start; }
+.ks-player-payment > b { overflow-wrap: anywhere; }
+/* Leave room for the title even when a cancelled order includes a paid amount. */
+.ks-player-payment > .ks-pill {
+  max-width: 50%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ks-player-payment > .ks-pill.dot::before { flex: none; }

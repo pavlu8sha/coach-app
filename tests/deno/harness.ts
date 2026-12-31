@@ -11,7 +11,7 @@ export interface SupabaseState {
   rates: Record<string, boolean | boolean[]>;
   rateError: string | null;
   users: Array<
-    { id: string; telegram_id: number; display_name?: string | null }
+    { id: string; telegram_id: number; display_name?: string | null; club_id?: string | null }
   >;
   authId: string;
   authCreateError: string | null;
@@ -29,11 +29,14 @@ export interface SupabaseState {
   rsvpError: string | null;
   bookingResults: Record<string, Json>;
   bookingError: string | null;
+  // tg-bot, гостевая заявка на сбор (camp_guest_*_by_telegram, 0480): ответы по порядку вызовов; нет ответа — ошибка базы
+  campGuest: unknown[];
   finish: Array<
     { id: string; ok: boolean; err: string | null; give_up: boolean; token: string | null }
   >;
   // tg-notify перед отправкой продлевает закрепление (renew_notifications, 0220)
   renewed: Array<{ id: string; token: string | null }>;
+  renewChats: Array<{ id: string; chat: number | null }>
   renewResults: boolean[];
   renewError: string | null;
   renewDelayMs: number;
@@ -53,6 +56,29 @@ export interface SupabaseState {
   storageSignStatus: number;
   docStatus: string | null;
   docStatusError: string | null;
+  // tg-bot читает паспорт клуба своего бота (rpc/club_profile_by_bot, 0361): строки ответа или ошибка
+  clubProfile: Json[];
+  clubProfileError: string | null;
+  // tg-auth выбирает клуб при входе (rpc/auth_login_club, 0362): ответ базы или ошибка
+  loginClub: Json;
+  loginClubError: string | null;
+  // club-export (0447): ответы функций базы по имени и сбой хранилища; загруженный файл лежит в exportFile
+  exportRpc: Record<string, (body: Json | null) => unknown>;
+  exportUploadStatus: number;
+  exportFile: Uint8Array | null;
+  // tg-auth, ссылка new_<код> (rpc/club_invite_ok и rpc/club_self_create, 0446); inviteOk null — миграции нет
+  inviteOk: boolean | null;
+  // tg-auth, владелец приложения в общем боте (rpc/app_owner_ok, 0450); null — миграции нет
+  appOwnerOk: boolean | null;
+  selfCreateError: { code: string; message: string } | null;
+  // tg-auth, гость Kickstart может перейти в свой клуб (rpc/club_guest_can_move, 0457); null — миграции нет
+  guestCanMove: boolean | null;
+  // tg-notify: бот клуба получателя (rpc/notify_bots, 0362); null — всем «kicksapp»
+  notifyBots: Record<string, string | null> | null;
+  notifyBotsError: string | null;
+  // tg-bot, общий бот: паспорт для текстов (rpc/shared_bot_club_profile, 0362)
+  botClub: Json[];
+  botClubStatus: number;
 }
 
 function freshState(): SupabaseState {
@@ -74,8 +100,10 @@ function freshState(): SupabaseState {
     rsvpError: null,
     bookingResults: {},
     bookingError: null,
+    campGuest: [],
     finish: [],
     renewed: [],
+    renewChats: [],
     renewResults: [],
     renewError: null,
     renewDelayMs: 0,
@@ -91,6 +119,29 @@ function freshState(): SupabaseState {
     storageSignStatus: 200,
     docStatus: null,
     docStatusError: null,
+    clubProfile: [{
+      club_id: "00000000-0000-0000-0000-000000000001",
+      title: "FC KickStart Tbilisi",
+      short_title: "FC KickStart",
+      channel_url: "https://t.me/fc_kickstart_tbs",
+      admin_chat_url: "https://t.me/fc_kickstart_tbs_admin",
+      installment_chat_url: "https://t.me/coach_siordia",
+      branches: [],
+    }],
+    clubProfileError: null,
+    loginClub: { club: "club-k" },
+    loginClubError: null,
+    exportRpc: {},
+    exportUploadStatus: 200,
+    exportFile: null,
+    inviteOk: true,
+    appOwnerOk: false,
+    selfCreateError: null,
+    guestCanMove: false,
+    notifyBots: null,
+    notifyBotsError: null,
+    botClub: [],
+    botClubStatus: 200,
   };
 }
 
@@ -165,6 +216,26 @@ export function createSupabaseFake() {
       return json(req.method === "POST" ? { Key: url.pathname, Id: "x" } : []);
     }
 
+    if (url.pathname.startsWith("/rest/v1/rpc/club_export_")) {
+      const out = state.exportRpc[url.pathname.split("/").pop()!]?.(body) ?? null;
+      return out && typeof out === "object" && "code" in out ? pgError(out as { code: string; message: string }) : json(out);
+    }
+    if (url.pathname.startsWith("/storage/v1/object/sign/club-exports/")) {
+      if (state.storageSignStatus !== 200) return json({ message: "sign failed" }, state.storageSignStatus);
+      return json({ signedURL: url.pathname.replace("/storage/v1", "") + "?token=signed-test-token" });
+    }
+    if (url.pathname.startsWith("/storage/v1/object/club-exports")) {
+      if (req.method === "DELETE") return json([]);
+      if (state.exportUploadStatus !== 200) return json({ message: "upload failed" }, state.exportUploadStatus);
+      state.exportFile = raw;
+      return json({ Key: url.pathname, Id: "x" });
+    }
+
+    if (url.pathname === "/rest/v1/rpc/club_profile_by_bot") {
+      if (state.clubProfileError) return postgrestError(state.clubProfileError);
+      return json(state.clubProfile);
+    }
+
     if (url.pathname === "/rest/v1/rpc/rate_limit_hit") {
       if (state.rateError) return postgrestError(state.rateError);
       return json(takeRate(state, String(body?.k ?? "")));
@@ -192,11 +263,16 @@ export function createSupabaseFake() {
       return json(state.bookingResults[url.pathname.split("/").pop()!] ?? { ok: false, code: "error" });
     }
 
-    if (url.pathname === "/rest/v1/rpc/renew_notifications") {
+    if (/^\/rest\/v1\/rpc\/camp_guest_(open|confirm|discard)_by_telegram$/.test(url.pathname)) {
+      return state.campGuest.length ? json(state.campGuest.shift()) : postgrestError("camp guest failed");
+    }
+
+    if (url.pathname === "/rest/v1/rpc/renew_notifications_v2") {
       if (state.renewError) return postgrestError(state.renewError);
       if (state.renewDelayMs > 0) {
         await new Promise((resolve) => setTimeout(resolve, state.renewDelayMs));
       }
+      state.renewChats.push({ id: String(body?.i ?? ''), chat: (body?.expected_chat as number | null) ?? null });
       state.renewed.push({
         id: String(body?.i ?? ""),
         token: (body?.token as string | null) ?? null,
@@ -228,6 +304,48 @@ export function createSupabaseFake() {
         String(url.searchParams.get("telegram_id") ?? "").replace(/^eq\./, ""),
       );
       return json(state.users.filter((u) => u.telegram_id === telegramId));
+    }
+
+    if (url.pathname === "/rest/v1/rpc/shared_bot_club_profile") {
+      return json(state.botClub, state.botClubStatus);
+    }
+
+    if (url.pathname === "/rest/v1/rpc/notify_bots") {
+      if (state.notifyBotsError) return postgrestError(state.notifyBotsError);
+      const ids = Array.isArray(body?.p_tg) ? (body?.p_tg as number[]) : [];
+      return json(ids.map((id) => ({
+        telegram_id: id,
+        bot_username: state.notifyBots ? (state.notifyBots[String(id)] ?? null) : "kicksapp",
+      })));
+    }
+
+    if (url.pathname === "/rest/v1/rpc/auth_login_club" || url.pathname === "/rest/v1/rpc/auth_shared_login_club") {
+      if (state.loginClubError) return postgrestError(state.loginClubError);
+      return json(state.loginClub);
+    }
+
+    if (url.pathname === "/rest/v1/rpc/club_invite_ok") {
+      return state.inviteOk === null ? json({ code: "PGRST202", message: "no function" }, 404) : json(state.inviteOk);
+    }
+    if (url.pathname === "/rest/v1/rpc/app_owner_ok") {
+      return state.appOwnerOk === null ? json({ code: "PGRST202", message: "no function" }, 404) : json(state.appOwnerOk);
+    }
+    if (url.pathname === "/rest/v1/rpc/club_guest_can_move") {
+      return state.guestCanMove === null ? json({ code: "PGRST202", message: "no function" }, 404) : json(state.guestCanMove);
+    }
+    if (url.pathname === "/rest/v1/rpc/club_self_create") {
+      if (state.selfCreateError) return json(state.selfCreateError, 400);
+      state.users.push({ id: String(body?.p_user), telegram_id: Number(body?.p_telegram_id), club_id: "club-new" });
+      return json("club-new");
+    }
+
+    if (url.pathname === "/rest/v1/users" && req.method === "PATCH") {
+      // обновление строк по telegram_id (ник 0218, клуб 0362); club_id=is.null — только строки без клуба
+      const telegramId = Number(String(url.searchParams.get("telegram_id") ?? "").replace(/^eq\./, ""));
+      const onlyNull = url.searchParams.get("club_id") === "is.null";
+      const hits = state.users.filter((u) => u.telegram_id === telegramId && (!onlyNull || !u.club_id));
+      for (const u of hits) Object.assign(u, body ?? {});
+      return json(hits.map((u) => ({ id: u.id })));
     }
 
     if (url.pathname === "/rest/v1/users" && req.method === "POST") {
@@ -291,11 +409,13 @@ export interface TelegramState {
 }
 
 export function createTelegramFake() {
-  const state: TelegramState = { status: 200, text: "{}", delayMs: 0, calls: [] };
+  const state: TelegramState & { tokens: string[] } = { status: 200, text: "{}", delayMs: 0, calls: [], tokens: [] };
   const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
     const url = new URL(req.url);
     const method = url.pathname.split("/").pop() ?? "";
     state.calls.push({ method, body: await bodyOf(req) });
+    // токен бота из адреса /bot<токен>/<метод> (#1236: от какого бота ушло сообщение)
+    state.tokens.push(url.pathname.split("/").find((p) => p.startsWith("bot"))?.slice(3) ?? "");
     if (state.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, state.delayMs));
     return new Response(state.text, {
       status: state.status,
@@ -311,6 +431,7 @@ export function createTelegramFake() {
       state.text = "{}";
       state.delayMs = 0;
       state.calls = [];
+      state.tokens = [];
     },
     close() {
       return server.shutdown();
@@ -333,17 +454,21 @@ async function freePort(): Promise<number> {
 
 export async function startFunction(name: string, env: Record<string, string>) {
   const port = await freePort();
+  // Never inherit the trial sweep opt-in from the machine running tests.
+  const inherited = Deno.env.toObject();
+  delete inherited.TRIAL_REMINDER_SWEEP_ENABLED;
   const child = new Deno.Command(Deno.execPath(), {
     args: [
       "run",
       "--allow-env",
-      "--allow-net",
+      name === "tg-notify" ? "--allow-net=127.0.0.1,localhost" : "--allow-net",
       "--allow-read",
       bootstrapPath(),
     ],
     cwd: Deno.realPathSync(ROOT),
+    clearEnv: true,
     env: {
-      ...Deno.env.toObject(),
+      ...inherited,
       ...env,
       EDGE_PORT: String(port),
       EDGE_FUNCTION: name,
@@ -425,6 +550,7 @@ export function envFor(
     SUPABASE_SERVICE_ROLE_KEY: "test-service-role-key",
     ALLOWED_ORIGIN: "https://app.test",
     MINI_APP_URL: APP_URL,
+    TELEGRAM_BOT_USERNAME: "kicksapp",
     TELEGRAM_API_BASE: telegramUrl,
   };
 }

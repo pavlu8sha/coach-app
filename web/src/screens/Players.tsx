@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { errMsg, fmtDate, groupByGroupName, groupHasSubscription, sortGroups, today } from '../lib/coach';
+import { useGroupOrder } from '../lib/groupOrder';
+import { errMsg, fmtDate, groupHasSubscription, today } from '../lib/coach';
 import { useClubSettings } from '../lib/clubSettings';
 import { nextMonthDueFor } from '../lib/nextMonth';
 import { isMissingColumn, perVisitMonth, type PayMode } from '../lib/payMode';
@@ -10,16 +11,19 @@ import { createPlayerCardMemoScope, usePlayerMemoViewActive, type PlayerCardMemo
 import { useNav, useNavState } from '../nav';
 import { EmptyState, ListRow, Pill, SearchInput, type Tone } from '../ui/components';
 import { FilterSheet } from '../ui/FilterSheet';
+import StaffPlayerAvatar, { createStaffPhotoQueue } from '../ui/StaffPlayerAvatar';
+import { BackNav } from '../ui/nav';
 import { Failure, Loading } from './Message';
-import { tariffFor } from './MonthPayments';
+import { paidInFull, tariffFor, type MonthlyPrice as Price } from '../lib/monthlyFinance';
 import PlayerCard, { type CardPlayer } from './PlayerCard';
 import PlayerEdit, { type PlayerForm } from './PlayerEdit';
+import GuardianCoverage, { CoverageLoading } from './GuardianCoverage';
+import PlayersImport from './PlayersImport';
 import { tr } from '../i18n';
 
 interface ProfileRow { first_name: string | null; last_name: string | null; primary_position: string | null; jersey_number: number | null; jersey_team: string | null; jersey_season_start: string | null }
 interface Row extends Partial<PayMode> { id: string; club_id?: string | null; full_name: string; group_id: string | null; birth_date: string | null; status: PlayerStatus; external_id: string | null; joined_on?: string | null; player_profiles: ProfileRow | ProfileRow[] | null }
 interface GroupRow { id: string; name: string; club_id: string; has_subscription?: boolean | null }
-interface Price { group_id: string | null; amount: number; valid_from: string; valid_to: string | null }
 interface Sub { player_id: string; discount: boolean; written_off: boolean }
 type StatusFilter = 'active' | 'paused' | 'inactive' | 'trial' | 'all';
 // «Пробный» (#707, решение Павла 17.12.2026): открытая заявка на пробную (trials), как «В работе» в «Заявках»; это не статус игрока.
@@ -37,14 +41,15 @@ const monthLabel = (month: string) => new Date(month + 'T12:00:00').toLocaleDate
 /** Статус оплаты абонемента за месяц: как в «Оплатах за месяц» (списано и скидка считаются оплаченным). */
 function payState(got: number, tariff: number | null, sub?: Sub): { tone: Tone; label: string } {
   if (sub?.written_off) return { tone: 'neutral', label: tr('Списано') };
-  if (sub?.discount && got > 0) return { tone: 'success', label: tr('Скидка') };
+  if (sub?.discount && got > 0 && !paidInFull(got, tariff)) return { tone: 'success', label: tr('Скидка') };
   if (tariff !== null && got >= tariff) return { tone: 'success', label: tr('Оплачено') };
   if (got > 0) return { tone: 'warning', label: tr('Частично') };
   return { tone: 'danger', label: tr('Не платил') };
 }
 
 // «Игроки» для администратора: поиск, фильтры, статус оплаты за текущий месяц. Права проверяет база (администратор читает все).
-export function VerifiedPlayers() {
+export function VerifiedPlayers({ coverageBack }: { coverageBack?: () => void } = {}) {
+  const coverageOnly = coverageBack !== undefined;
   const [attempt, setAttempt] = useState(0);
   const [access, setAccess] = useState<PlayerCardMemoScope | 'denied' | 'retry' | null>(null);
   useLayoutEffect(() => {
@@ -79,6 +84,9 @@ export function VerifiedPlayers() {
       if (!active()) return;
       if (staff.error) { setAccess('retry'); return; }
       if (!staff.data?.is_admin || staff.data.id !== verified) { retire(); return; }
+      // The coverage RPC requires an explicit club; never use the generic
+      // settings fallback for the shortcut from Requests.
+      if (coverageOnly && (typeof staff.data.club_id !== 'string' || !staff.data.club_id)) { retire(); return; }
       const club = staff.data.club_id || (await settingsClub()).id;
       if (!active()) return;
       scope = createPlayerCardMemoScope(verified, typeof club === 'string' && club.length > 0 ? club : null);
@@ -89,18 +97,25 @@ export function VerifiedPlayers() {
       scope?.revoke();
       sub?.data.subscription.unsubscribe();
     };
-  }, [attempt]);
-  if (access === 'denied') return <main className="page"><p role="alert">{tr('Нет прав на это действие.')}</p></main>;
-  if (access === 'retry') return <Failure title={tr('Не удалось загрузить игроков')} text={tr('Не удалось загрузить данные')} onRetry={() => setAttempt(n => n + 1)} />;
-  if (access?.active()) return <Players key={access.epoch} memoScope={access} />;
+  }, [attempt, coverageOnly]);
+  const coverageReturn = coverageBack && <BackNav managed onBack={coverageBack} />;
+  if (access === 'denied') return <main className="page">{coverageReturn}<p role="alert">{tr('Нет прав на это действие.')}</p></main>;
+  if (access === 'retry') return <Failure title={tr('Не удалось загрузить игроков')} text={tr('Не удалось загрузить данные')} onRetry={() => setAttempt(n => n + 1)} back={coverageReturn} />;
+  if (access?.active()) return coverageBack
+    ? <GuardianCoverage key={access.epoch} back={coverageBack} isScopeActive={access.active} fromRequests />
+    : <Players key={access.epoch} memoScope={access} />;
+  if (coverageBack) return <main className="page guardian-coverage">{coverageReturn}<h1>{tr('Игроки · Привязки родителей')}</h1><CoverageLoading /></main>;
   return <Loading title={tr('Игроки')} />;
 }
 
 export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope } = {}) {
   const scopeActive = usePlayerMemoViewActive(memoScope);
+  const [photoQueue] = useState(createStaffPhotoQueue);
   const [players, setPlayers] = useState<Row[] | null>(null);
   const [hasJoinedColumn, setHasJoinedColumn] = useState(false); // 0251 применена: колонка players.joined_on читается
-  const [groups, setGroups] = useState<GroupRow[]>([]);
+  const { sortGroups, groupByGroupName } = useGroupOrder();
+  const [rawGroups, setGroups] = useState<GroupRow[]>([]);
+  const groups = useMemo(() => sortGroups(rawGroups), [rawGroups, sortGroups]);
   const [paid, setPaid] = useState<Map<string, number>>(new Map());
   const [subs, setSubs] = useState<Map<string, Sub>>(new Map());
   const [prices, setPrices] = useState<Price[]>([]);
@@ -149,7 +164,7 @@ export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope
       if (bad) return setError(errMsg(bad));
       const m = new Map<string, number>();
       ((pay.data ?? []) as { player_id: string; amount: number }[]).forEach(x => m.set(x.player_id, (m.get(x.player_id) ?? 0) + Number(x.amount)));
-      setGroups(sortGroups((g.data ?? []) as GroupRow[]));
+      setGroups((g.data ?? []) as GroupRow[]);
       setHasJoinedColumn(joinedLoaded);
       setPlayers((p.data ?? []) as Row[]);
       setPrices(((pr.data ?? []) as Price[]).map(x => ({ ...x, amount: Number(x.amount) })));
@@ -197,12 +212,18 @@ export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope
   }, [players, q, gid, status, years, onlyUnpaid, paid, subs, prices, groupName, groupById, month]);
 
   if (memoScope && !memoScope.active()) return null;
+  if (memoScope && nav.top.screen === 'guardian.coverage') {
+    return <GuardianCoverage back={() => nav.back()} isScopeActive={scopeActive} />;
+  }
   if (error) return <Failure title={tr('Не удалось загрузить игроков')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   if (!players) return <Loading title={tr('Игроки')} />;
   const done = () => {
     nav.backToRoot();
     setReload(n => n + 1);
   };
+  if (nav.top.screen === 'import') {
+    return <PlayersImport groups={groups} onBack={() => nav.back()} onChanged={() => setReload(n => n + 1)} onDone={() => nav.backToRoot()} />;
+  }
   // Карточка и правка — вложенные экраны стека; игрока берем из уже загруженного списка по id
   const topId = nav.top.params.id;
   const found = topId ? players.find(p => p.id === topId) : undefined;
@@ -244,8 +265,10 @@ export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope
       </div>
       <SearchInput value={q} onChange={setQ} placeholder={tr('Поиск: ФИ, ID, группа')} label={tr('Поиск игроков')} suggestions={q.trim().length >= 2 ? list.slice(0, 8).map(p => p.full_name) : []} />
       <div className="ks-toolbar">
+        {memoScope && <button type="button" className="ks-chip" onClick={() => nav.push('guardian.coverage')}>{tr('Привязки родителей')}</button>}
         <button type="button" className="ks-chip" onClick={() => setSheet(true)}>{count ? tr('Фильтры · {count}', { count }) : tr('Фильтры')}</button>
         <button type="button" className="ks-chip" aria-pressed={onlyUnpaid} onClick={() => setOnlyUnpaid(v => !v)}>{tr('Не оплатили')}</button>
+        <button type="button" className="ks-chip" onClick={() => nav.push('import')}>{tr('Загрузить из таблицы')}</button>
       </div>
       {count > 0 && (
         <div className="ks-pills">
@@ -313,6 +336,7 @@ export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope
                 <ListRow
                   key={p.id}
                   avatar={p.full_name}
+                  avatarContent={memoScope ? <StaffPlayerAvatar key={p.id} playerId={p.id} name={p.full_name} queue={photoQueue} isActive={scopeActive} /> : undefined}
                   title={p.full_name}
                   sub={[[p.external_id, p.birth_date ? tr('р. {x}', { x: fmtDate(p.birth_date) }) : null].filter(Boolean).join(' · ')].filter(Boolean)}
                   end={p.status !== 'active' ? <Pill tone={statusTone(p.status)}>{statusLabel(p.status)}</Pill> : <Pill tone={s.tone} dot>{s.label}</Pill>}

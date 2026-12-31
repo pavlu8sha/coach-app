@@ -4,7 +4,7 @@ import { campSlugFromPath, mountPublicCamp, telegramLink } from './publicCamp';
 
 // Публичная страница сбора (Issue #470, docs/CAMP_SELF_SIGNUP_ACCEPTANCE.md, условия 57-61, 63)
 const camp = {
-  camp: { name: 'Зимний лагерь', location: 'Бакуриани', starts_on: '2027-01-02', ends_on: '2027-01-09', booking_fee: 100, booking_deadline: '2026-12-01', full_payment_deadline: '2026-12-20' },
+  camp: { name: 'Зимний лагерь', location: 'Бакуриани', starts_on: '2027-01-02', ends_on: '2027-01-09', booking_fee: 100, booking_deadline: '2026-12-01', full_payment_deadline: '2026-12-20', bot: 'kicksapp' },
   tariffs: [{ name: 'Футболист', price: 850 }, { name: 'Вратарь', price: 900 }],
   terms: [{ from: null, to: '2026-12-01', text: 'Возврат полный' }, { from: '2026-12-02', to: null, text: 'Возврат 50%' }],
   seats_available: true,
@@ -101,8 +101,32 @@ describe('данные сбора (условия 58, 61)', () => {
     mount('/camp/Zima');
     const link = await screen.findByRole('link', { name: 'Открыть в Telegram' });
     expect(link).toHaveAttribute('href', 'https://t.me/kicksapp?startapp=camp_zima');
-    expect(telegramLink('zima')).toBe('https://t.me/kicksapp?startapp=camp_zima');
+    expect(telegramLink('zima', 'kicksapp')).toBe('https://t.me/kicksapp?startapp=camp_zima');
     expect(document.querySelector('form, input, textarea, select')).toBeNull();
+  });
+  it('Д7: кнопка ведет в бота клуба этого сбора; без бота кнопки нет', async () => {
+    api({ ...camp, camp: { ...camp.camp, bot: 'club_b_bot' } });
+    mount('/camp/zima');
+    expect(await screen.findByRole('link', { name: 'Открыть в Telegram' })).toHaveAttribute('href', 'https://t.me/club_b_bot?startapp=camp_zima');
+  });
+  it('этап 4, Т6: описание Winter Camp только у сбора Kickstart', async () => {
+    api({ ...camp, camp: { ...camp.camp, bot: 'club_b_bot' } });
+    mount('/camp/zima');
+    await screen.findByRole('link', { name: 'Открыть в Telegram' });
+    expect(document.querySelector('img.hero')).toBeNull();
+    document.body.replaceChildren();
+    api(camp);
+    mount('/camp/zima');
+    await screen.findByRole('link', { name: 'Открыть в Telegram' });
+    expect(document.querySelector('img.hero')).not.toBeNull();
+  });
+  it('Д7: у клуба без бота кнопки «Открыть в Telegram» нет, текст о записи остается', async () => {
+    api({ ...camp, camp: { ...camp.camp, bot: null } });
+    mount('/camp/zima');
+    expect(await screen.findByText('Запись на сбор оформляется в приложении клуба.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Открыть в Telegram' })).toBeNull();
+    expect(telegramLink('zima', null)).toBeNull();
+    expect(telegramLink('zima', 'bad bot')).toBeNull();
   });
 });
 

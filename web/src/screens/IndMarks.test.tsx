@@ -27,6 +27,23 @@ const markPair = async () => {
 };
 
 describe('Отметки индивидуального занятия', () => {
+  it('#1309: строки и кнопки «Был / Не был» с разметкой общих групповых отметок', async () => {
+    fake.rpc.training_attendance_snapshot = () => baseline;
+    render(<IndMarks session={session} onBack={() => {}} />);
+    const row = await screen.findByRole('group', { name: 'Посещаемость: Иванов Петр' });
+    expect(row).toHaveClass('ks-mark', 'ks-coach-attendance-mark');
+    const was = within(row).getByRole('button', { name: 'Был' });
+    const absent = within(row).getByRole('button', { name: 'Не был' });
+    expect(was.closest('.ks-coach-attendance-actions')).toContainElement(absent);
+    expect(was).toHaveClass('mk', 'present');
+    fireEvent.click(was);
+    expect(was).toHaveClass('on');
+    expect(was).toHaveAttribute('aria-pressed', 'true');
+    // Повторное нажатие снимает отметку, как раньше
+    fireEvent.click(was);
+    expect(was).toHaveAttribute('aria-pressed', 'false');
+  });
+
   it('все отметки отправляются одним пакетом, результат берется из ответа сервера', async () => {
     fake.rpc.training_attendance_snapshot = () => baseline;
     fake.rpc.training_attendance_save_batch = () => saved;

@@ -1,3 +1,6 @@
+import { currencySign, maxAmount } from '../lib/currency';
+import { PAYMENT_CORRECTION } from '../lib/paymentMethods';
+import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { useEffect, useState } from 'react';
 import { today, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
@@ -11,11 +14,8 @@ import { tr } from '../i18n';
 interface Player { id: string; full_name: string; groups: { name: string } | null }
 interface Pay { id: string; amount: number; paid_on: string; method: string | null }
 
-const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
+const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ${currencySign()}`;
 const fmt = (iso: string) => iso.split('-').reverse().join('.');
-const METHODS = [tr('Наличные'), tr('Перевод')];
-
-// Для администратора: платежи игрока. Журнал платежей только добавляется (даже администратору нельзя менять и удалять записи):
 // ошибку исправляют записью с минусом («Исправление»). Расчет долга берет платежи по месяцу даты платежа.
 export default function AdminPayments() {
   const [q, setQ] = useState('');
@@ -24,12 +24,13 @@ export default function AdminPayments() {
 
   useEffect(() => {
     if (q.trim().length < 2) return setFound([]);
+    let live = true; // ответ на прежний запрос не показываем
     const t = setTimeout(() => {
       void supabase.from('players').select('id, full_name, groups(name)').ilike('full_name', `%${q.trim()}%`).order('full_name').limit(15).then(r => {
-        if (!r.error) setFound((r.data ?? []) as unknown as Player[]);
+        if (live && !r.error) setFound((r.data ?? []) as unknown as Player[]);
       });
     }, 250);
-    return () => clearTimeout(t);
+    return () => { live = false; clearTimeout(t); };
   }, [q]);
 
   if (open) return <PlayerPayments player={open} onBack={() => setOpen(null)} />;
@@ -71,7 +72,7 @@ function PlayerPayments({ player, onBack }: { player: Player; onBack: () => void
   const num = Number(amount.replace(',', '.'));
   const problem = (): string | null => {
     if (!amount.trim() || !Number.isFinite(num) || num === 0) return tr('Введите сумму (не ноль).');
-    if (Math.abs(num) > 100000) return tr('Сумма слишком большая.');
+    if (Math.abs(num) > maxAmount()) return tr('Сумма слишком большая.');
     if (date > today()) return tr('Дата платежа не может быть в будущем.');
     if (!method) return tr('Выберите способ оплаты.');
     return null;
@@ -81,7 +82,7 @@ function PlayerPayments({ player, onBack }: { player: Player; onBack: () => void
     if (p) return setMsg({ ok: false, text: p });
     const selected = await intake.resolve();
     if (!selected) return setMsg({ ok: false, text: intake.problem });
-    if (!(await ask({ title: tr('Записать платеж?'), lines: [[tr('Игрок'), player.full_name], [tr('Сумма'), gel(num)], [tr('Дата'), fmt(date)], [tr('Способ'), method], selected.detail], note: tr('Запись нельзя изменить или удалить, ошибку исправляют записью с минусом.'), confirmLabel: tr('Записать платеж') }))) return;
+    if (!(await ask({ title: tr('Записать платеж?'), lines: [[tr('Игрок'), player.full_name], [tr('Сумма'), gel(num)], [tr('Дата'), fmt(date)], [tr('Способ'), tr(method)], selected.detail], note: tr('Запись нельзя изменить или удалить, ошибку исправляют записью с минусом.'), confirmLabel: tr('Записать платеж') }))) return;
     await add({ amount: num, paid_on: date, method }, selected.branch);
   };
   const add = async (row: { amount: number; paid_on: string; method: string }, branch?: string | null) => {
@@ -119,9 +120,7 @@ function PlayerPayments({ player, onBack }: { player: Player; onBack: () => void
         <label className="ks-label" htmlFor="pay-method">{tr('Способ')}</label>
         <select id="pay-method" className="ks-select" value={method} onChange={e => setMethod(e.target.value)}>
           <option value="">{tr('Выберите способ')}</option>
-          {METHODS.map(m => (
-            <option key={m}>{m}</option>
-          ))}
+          <PaymentMethodOptions />
         </select>
         {intake.field}
         {msg && <p className={msg.ok ? 'ks-ok' : 'error'}>{msg.text}</p>}
@@ -141,7 +140,7 @@ function PlayerPayments({ player, onBack }: { player: Player; onBack: () => void
             {undo?.id === p.id ? (
               <div style={{ marginTop: 8 }}>
                 <p style={{ marginBottom: 8 }}>{tr('Записать исправление {x} (отменить этот платеж)?', { x: gel(-p.amount) })}</p>
-                <button type="button" className="ks-btn" disabled={busy} onClick={() => void add({ amount: -p.amount, paid_on: p.paid_on, method: tr('Исправление') })}>{tr('Записать исправление')}</button>
+                <button type="button" className="ks-btn" disabled={busy} onClick={() => void add({ amount: -p.amount, paid_on: p.paid_on, method: PAYMENT_CORRECTION })}>{tr('Записать исправление')}</button>
                 <div style={{ height: 8 }} />
                 <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => setUndo(null)}>{tr('Не нужно')}</button>
               </div>

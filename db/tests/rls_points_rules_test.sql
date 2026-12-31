@@ -4,8 +4,10 @@ create extension if not exists pgtap;
 select plan(16);
 
 insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c001', 'Клуб');
+-- клуб у администратора обязателен при нескольких клубах: правила пишутся в его клуб (0382, #1236)
+insert into users (id, telegram_id, display_name, is_admin, club_id) values
+  ('00000000-0000-0000-0000-0000000000a1', 7101, 'Админ', true, '00000000-0000-0000-0000-00000000c001');
 insert into users (id, telegram_id, display_name, is_admin) values
-  ('00000000-0000-0000-0000-0000000000a1', 7101, 'Админ', true),
   ('00000000-0000-0000-0000-0000000000c1', 7102, 'Тренер', false),
   ('00000000-0000-0000-0000-0000000000b1', 7103, 'Родитель', false);
 
@@ -53,7 +55,7 @@ select throws_ok($$select points_rules_save(current_date + 30, (select jsonb_set
 select throws_ok($$update points_rule_versions set comment = 'x'$$, '42501', null, 'версию нельзя править напрямую');
 select is((select count(*)::int from audit_log where action = 'points_rules_save'), 1, 'в аудит записана одна запись');
 reset role;
-select is((select (points_rules_for((select id from clubs limit 1), current_date + 31)).params #>> '{training,group}'), '2', 'на дату после вступления действует новая версия');
+select is((select (points_rules_for('00000000-0000-0000-0000-00000000c001'::uuid, current_date + 31)).params #>> '{training,group}'), '2', 'на дату после вступления действует новая версия');
 
 select * from finish();
 rollback;

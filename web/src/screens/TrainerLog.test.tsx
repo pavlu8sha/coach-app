@@ -101,6 +101,22 @@ describe('«Учет тренеров»', () => {
     expect(fake.rpcCalls('tl_edit_session')[0]).toMatchObject({ d: today(), label: 'U9', old_st: '17:00', new_st: '18:30', new_loc: 'Другой зал' });
   });
 
+  // #915 (0476): отказ базы понятен, а введенная правка остается на экране
+  it.each([
+    ['session exists at new time', /уже записана другая проведенная тренировка/],
+    ['ambiguous session', /разные тренировки с одним названием/],
+  ])('перенос отклонен базой (%s): понятный текст, форма открыта', async (message, text) => {
+    seed([row('l1', 'Павел')]);
+    fake.rpc.tl_edit_session = () => ({ error: { message } });
+    render(<TrainerLog />);
+    fireEvent.click(await screen.findByRole('button', { name: /Изменить время, место/ }));
+    fireEvent.change(screen.getByLabelText('Начало'), { target: { value: '18:30' } });
+    fireEvent.change(screen.getByLabelText('Конец'), { target: { value: '20:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.getByLabelText('Начало')).toHaveValue('18:30');
+  });
+
   it('будущую тренировку подтвердить нельзя — понятное сообщение', async () => {
     seed();
     fake.rpc.tl_confirm = () => ({ error: { message: 'date in the future' } });
@@ -123,6 +139,7 @@ describe('«Учет тренеров»', () => {
     fake.rpc.match_staff_list = () => [{ match_id: 'm1', played_on: today(), team: 'U9', opponent: 'Динамо', goals_for: 2, goals_against: 1, staff: [{ coach: 'Павел', role: 'Тренер', reg: true }] }];
     fake.rpc.trainer_stats = () => [{ coach: 'Павел', trainings: 3, hours: 4.5, as_coach: 1, as_operator: 0, parts: 1, reg_pct: 100 }];
     render(<TrainerLog readOnly />);
+    fireEvent.click(screen.getByRole('tab', { name: 'День' }));
     const card = (await screen.findByText(title('U9 · 17:00–18:30'))).closest('.ks-card') as HTMLElement;
     expect(within(card).getByText('Проведена')).toBeInTheDocument();
     expect(within(card).getByText('Павел · 1.5 ч')).toBeInTheDocument();
@@ -155,6 +172,7 @@ describe('«Учет тренеров»', () => {
     seed();
     fake.db.weekly_schedule = [];
     render(<TrainerLog readOnly />);
+    fireEvent.click(screen.getByRole('tab', { name: 'День' }));
     expect(await screen.findByText(/миграция 0079/)).toBeInTheDocument();
   });
   it('месяцы для выбора начинаются с первого месяца с данными, а не с 14 назад', async () => {
@@ -165,10 +183,10 @@ describe('«Учет тренеров»', () => {
     render(<TrainerLog />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Месяц' }));
     await waitFor(() => {
-      const select = screen.getByLabelText('Месяц') as HTMLSelectElement;
+      const select = screen.getByRole('combobox', { name: 'Месяц' }) as HTMLSelectElement;
       expect(select.options).toHaveLength(3);
     });
-    const select = screen.getByLabelText('Месяц') as HTMLSelectElement;
+    const select = screen.getByRole('combobox', { name: 'Месяц' }) as HTMLSelectElement;
     expect(select.options[select.options.length - 1].value).toBe(iso.slice(0, 7));
   });
 });

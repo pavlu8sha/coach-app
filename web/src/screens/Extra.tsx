@@ -1,7 +1,11 @@
+import { currencySign } from '../lib/currency';
+import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
+import { PAYMENT_METHODS } from '../lib/paymentMethods';
+import { SectionTabs } from '../ui/SectionTabs';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { coachError, fmtDate, groupInOrder, today } from '../lib/coach';
 import { supabase } from '../lib/supabase';
-import { EmptyState, ListRow, Pill, SearchInput, Segmented, SkeletonRows } from '../ui/components';
+import { EmptyState, ListRow, Pill, SearchInput, SkeletonRows } from '../ui/components';
 import { BackNav } from '../ui/nav';
 import { useDirtyGuard, useNav, useNavState, useNavStore } from '../nav';
 import Message, { Failure, Loading } from './Message';
@@ -10,6 +14,7 @@ import { clashConfirmed } from './bookingClash';
 import WaitlistList from './WaitlistList';
 import ExtraTargets, { TargetPicker, useGroups, type Pl } from './ExtraTargets';
 import { tr } from '../i18n';
+import AttendanceMarkButtons from '../ui/AttendanceMarkButtons';
 import { extraPhase, isExtraPast, tbilisiNow } from '../lib/extraSessionPhase';
 import { useWaive, waivedLine, waiveError } from '../ui/WaiveSheet';
 import { completePaymentSnapshot, isServiceReadAuthDenied, paymentKnown, paymentOf, paymentsFor, readServiceWaives, waiverManageable, waiverOf, type WaivePayment, type WaiveState } from '../lib/serviceWaiveState';
@@ -18,9 +23,7 @@ interface Booking extends WaivePayment { player_id: string; attended: boolean | 
 interface Session { id: string; starts_on: string; starts_time: string | null; ends_time: string | null; amount: number; place: string | null; capacity?: number | null; cancelled_at?: string | null; cancel_reason?: string | null; extra_bookings: Booking[] }
 interface DebtRow { session_id: string; player_id: string; players: { full_name: string } | null; extra_sessions: { starts_on: string; amount: number; place: string | null } }
 
-const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
-const METHODS = [tr('Наличные'), tr('Перевод')];
-// Базовый SELECT участвует в старом контракте #1299; закрытия читаем отдельно через scoped RPC.
+const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ${currencySign()}`;
 const BOOKING_COLS = 'player_id, paid, attended, paid_amount, method, players(full_name)';
 type ReadError = { message: string; code?: string; status?: number };
 // Don't infer that a migration is missing from an unrelated error or stale relationship cache.
@@ -30,10 +33,29 @@ const loadError = (e: ReadError) =>
     : coachError(e.message);
 const errText = (m: string): string => waiveError(m, errBase);
 const errBase = (m: string) =>
-  m.includes('already booked') ? tr('Игрок уже записан.') : m.includes('session full') ? tr('Все места заняты (лимит из настроек).') : m.includes('booking is paid') ? tr('Сначала отмените оплату.') : m.includes('session has payments') ? tr('На тренировке есть оплаты: сумму менять и тренировку удалять нельзя.') : m.includes('session exists') ? tr('Тренировка на эту дату уже есть.') : m.includes('session cancelled') ? tr('Тренировка отменена.') : m.includes('attendance marked') ? tr('У части записей отмечено посещение «Был(а)». Сначала снимите отметки («—»), затем отмените тренировку.') : m.includes('bad capacity') ? tr('Вместимость: число от 1 до 100.') : m.includes('bad amount') ? tr('Сумма указана неверно.') : m.includes('end before start') ? tr('Окончание должно быть позже начала.') : m.includes('start required') ? tr('Укажите время начала.') : coachError(m);
+  m.includes('already booked') ? tr('Игрок уже записан.') : m.includes('session full') ? tr('Все места заняты (лимит из настроек).') : m.includes('booking is paid') ? tr('Сначала отмените оплату.') : m.includes('session has payments') ? tr('На тренировке есть оплаты: сумму менять и тренировку удалять нельзя.') : m.includes('session exists') ? tr('Тренировка на эту дату уже есть.') : m.includes('session cancelled') ? tr('Тренировка отменена.') : m.includes('attendance marked') ? tr('У части записей отмечено посещение «Был». Сначала нажмите «Без отметки», затем отмените тренировку.') : m.includes('bad capacity') ? tr('Вместимость: число от 1 до 100.') : m.includes('bad amount') ? tr('Сумма указана неверно.') : m.includes('end before start') ? tr('Окончание должно быть позже начала.') : m.includes('start required') ? tr('Укажите время начала.') : coachError(m);
 
 // Время занятия «ЧЧ:ММ–ЧЧ:ММ» (миграция 0070); пусто, если время не указано
 const timeSpan = (s: { starts_time: string | null; ends_time: string | null }) => (s.starts_time ? ` ${s.starts_time.slice(0, 5)}${s.ends_time ? `–${s.ends_time.slice(0, 5)}` : ''}` : '');
+
+function SessionRow({ session, breakdown, running, onOpen }: { session: Session; breakdown: string; running: boolean; onOpen: () => void }) {
+  const time = timeSpan(session).trim();
+  return (
+    <button type="button" className="ks-row extra-session-row" onClick={onOpen}>
+      <span className="visually-hidden">{`${fmtDate(session.starts_on)}${timeSpan(session)} · ${gel(Number(session.amount))}`}</span>
+      <span className="extra-session-line extra-session-title" aria-hidden="true">
+        {time && <span>{time}</span>}
+        <span>{time && <span>· </span>}{gel(Number(session.amount))}</span>
+      </span>
+      <span className="extra-session-line extra-session-meta">
+        <span className="extra-session-place">{session.place ?? tr('место не указано')}</span>
+        {session.cancelled_at ? <Pill tone="danger">{tr('Отменена')}</Pill> : running ? <Pill tone="success">{tr('Идет')}</Pill> : null}
+      </span>
+      <span className="extra-session-line extra-session-counts"><span>{breakdown}</span></span>
+      <span className="ks-chev" aria-hidden="true" />
+    </button>
+  );
+}
 
 type Tab = 'next' | 'past' | 'debt';
 
@@ -152,7 +174,7 @@ function ExtraBody() {
   });
   // Оплата тренировки прямо из списка долгов
   const payDebt = async (d: DebtRow, mth: string) => {
-    if (!(await ask({ title: tr('Принять оплату?'), lines: [[tr('Игрок'), d.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(d.extra_sessions.amount))], [tr('Тренировка'), fmtDate(d.extra_sessions.starts_on)], [tr('Способ'), mth]], confirmLabel: tr('Принять оплату') }))) return;
+    if (!(await ask({ title: tr('Принять оплату?'), lines: [[tr('Игрок'), d.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(d.extra_sessions.amount))], [tr('Тренировка'), fmtDate(d.extra_sessions.starts_on)], [tr('Способ'), tr(mth)]], confirmLabel: tr('Принять оплату') }))) return;
     setPaying(d.session_id + d.player_id + mth);
     const r = await supabase.rpc('extra_set_paid', { s: d.session_id, p: d.player_id, is_paid: true, mth });
     setPaying(null);
@@ -175,9 +197,9 @@ function ExtraBody() {
   return (
     <main className="page">
       <h1>{tr('Дополнительные')}</h1>
-      <Segmented label={tr('Раздел')} value={tab} onChange={v => { setListing(null); setDebts(null); setTab(v); }} items={[{ value: 'next', label: tr('Предстоящие') }, { value: 'past', label: tr('Прошедшие') }, { value: 'debt', label: tr('Долги') }]} />
+      <SectionTabs label={tr('Раздел')} value={tab} onChange={v => { setListing(null); setDebts(null); setTab(v); }} items={[{ value: 'next', label: tr('Предстоящие') }, { value: 'past', label: tr('Прошедшие') }, { value: 'debt', label: tr('Долги') }]}>
       <div style={{ height: 10 }} />
-      {tab !== 'debt' && <button type="button" className="ks-btn" onClick={() => nav.push('new')}>{tr('Новая тренировка')}</button>}
+      {tab !== 'debt' && <button type="button" className="ks-btn" style={{ marginBottom: 12 }} onClick={() => nav.push('new')}>{tr('Новая тренировка')}</button>}
       {tab === 'debt' ? (
         !debts ? <Loading /> : byPlayer.size === 0 ? (
           <EmptyState icon="users" title={tr('Долгов нет')} text={tr('По прошедшим тренировкам нет открытых долгов.')} />
@@ -189,8 +211,8 @@ function ExtraBody() {
                 <div key={d.session_id} style={{ marginTop: 8 }}>
                   <span>{fmtDate(d.extra_sessions.starts_on)} · {tr('Дополнительная')}{d.extra_sessions.place ? ` · ${d.extra_sessions.place}` : ''} · {gel(Number(d.extra_sessions.amount))}</span>
                   {paymentKnown(debtWaivers, d.session_id) ? <div className="ks-line" style={{ marginTop: 4 }}>
-                    {[tr('Наличные'), tr('Перевод')].map(m => (
-                      <button type="button" key={m} className="ks-btn secondary sm" style={{ flex: 1 }} disabled={paying !== null} aria-label={`${m}: ${v.name}, ${fmtDate(d.extra_sessions.starts_on)}`} onClick={() => void payDebt(d, m)}>{m}</button>
+                    {PAYMENT_METHODS.map(m => (
+                      <button type="button" key={m} className="ks-btn secondary sm" style={{ flex: 1 }} disabled={paying !== null} aria-label={`${tr(m)}: ${v.name}, ${fmtDate(d.extra_sessions.starts_on)}`} onClick={() => void payDebt(d, m)}>{tr(m)}</button>
                     ))}
                     {waiverManageable(debtWaivers, d.session_id) && <button type="button" className="ks-btn secondary sm" style={{ flex: 1 }} disabled={paying !== null} aria-label={`${tr('Без оплаты')}: ${v.name}, ${fmtDate(d.extra_sessions.starts_on)}`} onClick={() => void waiveDebt(d)}>{tr('Без оплаты')}</button>}
                   </div> : <p className="muted">{tr('Статус оплаты недоступен')}</p>}
@@ -208,13 +230,14 @@ function ExtraBody() {
           <details className="ks-group" key={day}>
             <summary><div className="ks-line"><b>{fmtDate(day)}</b><span className="muted">{tr('{itemsN} тр.', { itemsN: items.length })}</span></div></summary>
             {items.map(s => (
-              <ListRow key={s.id} avatar="Д" title={`${fmtDate(s.starts_on)}${timeSpan(s)} · ${gel(Number(s.amount))}`} sub={[s.place ?? tr('место не указано'), paymentBreakdown(s)]} end={s.cancelled_at ? <Pill tone="danger">{tr('Отменена')}</Pill> : tab === 'next' && extraPhase(s) === 'running' ? <Pill tone="success">{tr('Идет')}</Pill> : undefined} onClick={() => nav.push('session', { id: s.id })} />
+              <SessionRow key={s.id} session={s} breakdown={paymentBreakdown(s)} running={tab === 'next' && extraPhase(s) === 'running'} onOpen={() => nav.push('session', { id: s.id })} />
             ))}
           </details>
         ))
       )}
       {confirmDialog}
       {waiveDialog}
+      </SectionTabs>
     </main>
   );
 }
@@ -370,12 +393,13 @@ function View({ session, work, onBack }: { session: Session; work: RosterWork; o
 
   useEffect(() => {
     if (q.trim().length < 2) return setFound([]);
+    let live = true; // ответ на прежний запрос не показываем
     const t = setTimeout(() => {
       void supabase.from('players').select('id, full_name').eq('status', 'active').ilike('full_name', `%${q.trim()}%`).order('full_name').limit(8).then(r => {
-        if (!r.error) setFound((r.data ?? []) as { id: string; full_name: string }[]);
+        if (live && !r.error) setFound((r.data ?? []) as { id: string; full_name: string }[]);
       });
     }, 250);
-    return () => clearTimeout(t);
+    return () => { live = false; clearTimeout(t); };
   }, [q]);
 
   const run = async (key: string, f: () => PromiseLike<{ error: { message: string } | null }>, ok?: string) => {
@@ -431,7 +455,7 @@ function View({ session, work, onBack }: { session: Session; work: RosterWork; o
     setMsg({ ok: over === 0, text: over > 0 ? tr('Вместимость сохранена, но записано на {over} больше лимита. Записи не удалены: решите, кого убрать.', { over }) : tr('Вместимость сохранена.') });
   };
   const cancelSession = async () => {
-    if (!(await ask({ title: tr('Отменить тренировку?'), lines: [[tr('Тренировка'), `${fmtDate(session.starts_on)}${timeSpan(session)}`]], note: tr('Все записи перейдут в историю отмен (раздел «Индивидуальные», вкладка «Отмены»), оплаты не меняются, решение по ним принимаете вы. Если у кого-то стоит отметка «Был(а)», отмена не пройдет: сначала снимите отметку. Новые записи и отметки закроются, баллы не начисляются. Отменить отмену нельзя.'), confirmLabel: tr('Отменить тренировку'), danger: true }))) return;
+    if (!(await ask({ title: tr('Отменить тренировку?'), lines: [[tr('Тренировка'), `${fmtDate(session.starts_on)}${timeSpan(session)}`]], note: tr('Все записи перейдут в историю отмен (раздел «Индивидуальные», вкладка «Отмены»), оплаты не меняются, решение по ним принимаете вы. Если у кого-то стоит отметка «Был», отмена не пройдет: сначала нажмите «Без отметки». Новые записи и отметки закроются, баллы не начисляются. Отменить отмену нельзя.'), confirmLabel: tr('Отменить тренировку'), danger: true }))) return;
     if (await changeRoster('cancel', () => supabase.rpc('extra_cancel_session', { s: session.id, p_reason: reason }))) setGone(true);
   };
   const waive = async (b: Booking) => {
@@ -506,19 +530,28 @@ function View({ session, work, onBack }: { session: Session; work: RosterWork; o
       {rosterState === 'ready' && !known && (waivers?.mode === 'error'
         ? <div role="alert" className="ks-callout">{tr('Статус оплаты недоступен')} <button type="button" className="ks-link" onClick={() => void refresh()}>{tr('Повторить')}</button></div>
         : <p className="muted" role="status">{tr('Проверяем статусы оплаты…')}</p>)}
-      {known && <label className="field">{tr('Способ оплаты')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label>}
+      {known && <label className="field">{tr('Способ оплаты')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option><PaymentMethodOptions /></select></label>}
       {sorted.length === 0 ? (rosterState === 'ready' && <p className="muted">{tr('Пока никого.')}</p>) : sorted.map(b => {
         const waived = waiverOf(waivers, session.id, b.player_id);
         const payment = paymentOf(waivers, session.id, b);
         return <div className="ks-card" key={b.player_id}>
-          <div className="ks-line">
-            <b style={{ overflowWrap: 'anywhere' }}>{b.players?.full_name ?? tr('Игрок')}</b>
-            {known && ineligible.includes(b.player_id) && <Pill tone="warning">{tr('Не из целевой группы')}</Pill>}
-            {payment && <Pill tone={payment.paid || waived ? 'success' : 'danger'} dot>{waived ? tr('Без оплаты') : payment.paid ? `${gel(Number(payment.paid_amount ?? session.amount))}${payment.method ? ` · ${tr(payment.method)}` : ''}` : tr('Не оплачено')}</Pill>}
+          <div className="extra-booking-head">
+            <b className="extra-booking-name">{b.players?.full_name ?? tr('Игрок')}</b>
+            {payment && <div className="extra-booking-payment">
+              <Pill tone={payment.paid || waived ? 'success' : 'danger'} dot>
+                {waived ? tr('Без оплаты') : payment.paid ? (
+                  <span><span className="extra-booking-amount">{gel(Number(payment.paid_amount ?? session.amount))}</span>{payment.method ? ` ·\u00a0${tr(payment.method)}` : ''}</span>
+                ) : tr('Не оплачено')}
+              </Pill>
+            </div>}
+            {known && ineligible.includes(b.player_id) && <div className="extra-booking-note"><Pill tone="warning">{tr('Не из целевой группы')}</Pill></div>}
           </div>
           {waived?.waived_reason && <p className="ks-muted" style={{ fontSize: 13, margin: '4px 0 0', overflowWrap: 'anywhere' }}>{waivedLine(waived)}</p>}
-          {known && !cancelled && <div style={{ marginTop: 8 }}>
-            <Segmented label={tr('Посещение: {x}', { x: b.players?.full_name ?? '' })} value={b.attended === true ? 'yes' : b.attended === false ? 'no' : 'none'} onChange={v => void run('t' + b.player_id, () => supabase.rpc('extra_set_attended', { s: session.id, p: b.player_id, was: v === 'yes' ? true : v === 'no' ? false : null }))} items={[{ value: 'yes', label: tr('Был(а)') }, { value: 'no', label: tr('Нет') }, { value: 'none', label: '—' }]} />
+          {known && !cancelled && <div className="ks-mark ks-coach-attendance-mark ks-mark-inline" role="group" aria-label={tr('Посещение: {x}', { x: b.players?.full_name ?? '' })}>
+            {/* #1309: кнопки как в «Отметки → Группы»; отметка сохраняется сразу, повторное нажатие ничего не меняет */}
+            <AttendanceMarkButtons value={b.attended === true ? 'present' : b.attended === false ? 'absent' : null} disabled={busy === 't' + b.player_id}
+              onSelect={m => { if ((m === 'present') !== b.attended) void run('t' + b.player_id, () => supabase.rpc('extra_set_attended', { s: session.id, p: b.player_id, was: m === 'present' })); }} />
+            {b.attended != null && <button type="button" className="ks-link" disabled={busy === 't' + b.player_id} onClick={() => void run('t' + b.player_id, () => supabase.rpc('extra_set_attended', { s: session.id, p: b.player_id, was: null }))}>{tr('Без отметки')}</button>}
           </div>}
           {known && !cancelled && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
             {payment && (waived ? (

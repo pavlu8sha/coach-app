@@ -87,9 +87,21 @@ scenario() {  # $1 метка, $2 FROM, $3 supabase|plain, $4 atomic|-
   if ! scripts/make-apply-bundle.sh "$from" "$s/preflight.txt" > "$s/bundle.sql" 2>"$s/bundle.err"; then
     bad "$label: make-apply-bundle.sh $from отказал: $(cat "$s/bundle.err")"; return
   fi
-  if scripts/make-apply-bundle.sh "$from" "$s/preflight.csv" > "$s/bundle_csv.sql" 2>/dev/null && cmp -s "$s/bundle.sql" "$s/bundle_csv.sql"; then
-    ok "$label: preflight в формате -At и CSV дают один и тот же пакет"
-  else bad "$label: пакет из CSV-вывода preflight отличается или не собран"; fi
+  # #1207: сверяем полный вывод, включая заголовок и итоговую строку psql.
+  $PSQL -X -q -v ON_ERROR_STOP=1 -d "$base" -f db/ops/preflight.sql > "$s/preflight.aligned" 2>>"$s/preflight.err" || { bad "$label: preflight в psql"; return; }
+  $PSQL -X -q -A -F $'\t' -v ON_ERROR_STOP=1 -d "$base" -f db/ops/preflight.sql > "$s/preflight.tsv" 2>>"$s/preflight.err" || { bad "$label: preflight в TSV"; return; }
+  {
+    echo '| migration | applied | status | note |'
+    echo '|---|---|---|---|'
+    sed 's/|/ | /g; s/^/| /; s/$/ |/' "$s/preflight.txt"
+  } > "$s/preflight.md"
+  local format
+  for format in csv tsv aligned md; do
+    if scripts/make-apply-bundle.sh "$from" "$s/preflight.$format" > "$s/bundle_$format.sql" 2>"$s/$format.err" &&
+       cmp -s "$s/bundle.sql" "$s/bundle_$format.sql"; then
+      ok "$label: preflight -At и $format дают один и тот же пакет"
+    else bad "$label: пакет из $format отличается или не собран: $(cat "$s/$format.err")"; fi
+  done
   local expect_headers got_headers
   expect_headers=$(for f in db/migrations/[0-9][0-9][0-9][0-9]_*.sql; do n=$(num "$f"); (( 10#$n >= 10#$from )) && echo "-- ===== ${f##*/} ====="; done)
   got_headers=$(grep -E '^-- ===== [0-9]{4}_.*\.sql =====$' "$s/bundle.sql")

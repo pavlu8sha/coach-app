@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from 'react';
 import { saveMyRole } from '../lib/role';
 import { tr } from '../i18n';
+import { useClub } from '../lib/clubProfile';
 
 export type Role = 'parent' | 'coach' | 'child' | 'guest';
 
@@ -55,6 +56,7 @@ const ROLES: { value: Role; title: string; text: string; icon: ReactElement }[] 
 export default function RoleSelect({ onDone, onCancel }: { onDone: (r: Role) => void; onCancel?: () => void }) {
   const [busy, setBusy] = useState<Role | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const club = useClub();
 
   const pick = async (r: Role) => {
     if (busy !== null) return;
@@ -70,9 +72,12 @@ export default function RoleSelect({ onDone, onCancel }: { onDone: (r: Role) => 
     }
   };
 
+  // Приветствие из паспорта клуба (#1236 Б9): короткое название, иначе полное, без паспорта без названия.
+  const name = club?.shortTitle ?? club?.title;
+  const welcome = name ? tr('Добро пожаловать в {club}', { club: name }) : tr('Добро пожаловать');
   return (
     <main className="page">
-      <h1>{tr('Добро пожаловать в FC KickStart')}</h1>
+      <h1>{welcome}</h1>
       <p className="muted" style={{ marginBottom: 16 }}>{tr('Выберите свою роль. Ее можно сменить позже.')}</p>
       {ROLES.map(r => (
         <button key={r.value} type="button" className="ks-row role" disabled={busy !== null} onClick={() => void pick(r.value)}>

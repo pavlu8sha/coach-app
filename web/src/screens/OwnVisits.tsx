@@ -1,3 +1,5 @@
+import { currencySign } from '../lib/currency';
+import { PAYMENT_METHODS } from '../lib/paymentMethods';
 import { useEffect, useState } from 'react';
 import { coachError, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
@@ -14,8 +16,7 @@ interface Visit extends WaivePayment { player_id: string; amount: number; player
 // Приватные причины #723 читаются только через scoped RPC и только для администратора.
 const COLS = 'player_id, amount, paid, paid_amount, method, players(full_name)';
 
-const METHODS = ['Наличные', 'Перевод']; // значения для базы, на экране через tr()
-const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
+const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ${currencySign()}`;
 const errText = (m: string): string => waiveError(m, errBase);
 const errBase = (m: string) =>
   m.includes('bad method') ? tr('Выберите способ оплаты: наличные или перевод.') :
@@ -24,7 +25,8 @@ const errBase = (m: string) =>
 /** Событие, которое отправляет экран отметок после сохранения: визиты появляются на сервере по триггеру. */
 export const ATTENDANCE_SAVED = 'ks-attendance-saved';
 
-export default function OwnVisits({ gid, date, admin = false }: { gid: string; date: string; admin?: boolean }) {
+// sourceKey: ключ занятия (#1020: перенесенное или внеплановое); по умолчанию обычное занятие дня
+export default function OwnVisits({ gid, date, admin = false, sourceKey }: { gid: string; date: string; admin?: boolean; sourceKey?: string }) {
   const { isCurrent, mutate } = useTodayMutations();
   const [visits, setVisits] = useState<Visit[] | null>(null);
   const [waivers, setWaivers] = useState<WaiveState | null>(null);
@@ -50,7 +52,7 @@ export default function OwnVisits({ gid, date, admin = false }: { gid: string; d
     setSessionId(null);
     void (async () => {
       if (!isCurrent()) return;
-      const s = await supabase.from('sessions').select('id').eq('group_id', gid).eq('source_key', 'ATT|' + date).maybeSingle();
+      const s = await supabase.from('sessions').select('id').eq('group_id', gid).eq('source_key', sourceKey ?? 'ATT|' + date).maybeSingle();
       if (!active || !isCurrent()) return;
       if (s.error) return setError(errMsg(s.error));
       const id = (s.data as { id: string } | null)?.id ?? null;
@@ -67,7 +69,7 @@ export default function OwnVisits({ gid, date, admin = false }: { gid: string; d
       setVisits(rows);
     })().catch(() => { if (active && isCurrent()) setError(coachError('')); });
     return () => { active = false; };
-  }, [gid, date, admin, reload, isCurrent]);
+  }, [gid, date, sourceKey, admin, reload, isCurrent]);
 
   const run = async (key: string, call: () => PromiseLike<{ error: { message: string } | null }>) => {
     if (!isCurrent()) return;
@@ -80,7 +82,7 @@ export default function OwnVisits({ gid, date, admin = false }: { gid: string; d
     setReload(n => n + 1);
   };
   const pay = async (v: Visit, mth: string) => {
-    if (!(await ask({ title: tr('Принять оплату за визит?'), lines: [[tr('Игрок'), v.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(v.amount))], [tr('Способ'), mth]], confirmLabel: tr('Принять оплату') }))) return;
+    if (!(await ask({ title: tr('Принять оплату за визит?'), lines: [[tr('Игрок'), v.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(v.amount))], [tr('Способ'), tr(mth)]], confirmLabel: tr('Принять оплату') }))) return;
     await run(v.player_id + mth, () => mutate('own_visit_set_paid', { s: sessionId, p: v.player_id, is_paid: true, mth }));
   };
   const unpay = async (v: Visit, payment: WaivePayment) => {
@@ -115,7 +117,7 @@ export default function OwnVisits({ gid, date, admin = false }: { gid: string; d
           <span className="muted">{gel(Number(v.amount))}</span>
           {payment && (waived ? <span className="ks-ok">{tr('Закрыто без оплаты')}</span> : payment.paid ? <span className="ks-ok">{tr('Оплачено')}{payment.method ? ` (${tr(payment.method)})` : ''}</span> : <span className="error">{tr('Не оплачено')}</span>)}
           <span className="ks-actions" style={{ flexWrap: 'wrap', minWidth: 0 }}>
-            {payment && !waived && !payment.paid && METHODS.map(m => (
+            {payment && !waived && !payment.paid && PAYMENT_METHODS.map(m => (
               <button key={m} type="button" className="ks-btn secondary sm" disabled={busy !== null} onClick={() => void pay(v, m)}>{tr(m)}</button>
             ))}
             {canWaive && payment && !payment.paid && !waived && Number(v.amount) > 0 && <button type="button" className="ks-btn secondary sm" disabled={busy !== null} onClick={() => void waive(v)}>{tr('Закрыть без оплаты')}</button>}

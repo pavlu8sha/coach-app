@@ -3,12 +3,16 @@
 // здесь только показ. callback_data не содержит ни пользователя, ни клуба; ребёнок задан первыми 8 знаками id и проверяется на сервере.
 // Условия: docs/TELEGRAM_BOOKING_ACCEPTANCE.md.
 
+import { shortcut } from './shortcuts.js';
+
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const SESSION = new RegExp(`^bs:(${UUID})$`);
 const BOOK = new RegExp(`^bc:(${UUID}):([0-9a-f]{8})$`);
 const WAIT = new RegExp(`^bw:(${UUID}):([0-9a-f]{8})$`);
 const MAX_SESSIONS = 10;
-const money = p => (p == null || Number.isNaN(Number(p)) ? '' : ` · ${Number(p)} ₾`);
+// Знак валюты клуба приходит с занятиями (0423); до миграции ₾, как раньше.
+const signOf = opts => (typeof opts.currency === 'string' && opts.currency ? opts.currency : '₾');
+const money = (p, sign) => (p == null || Number.isNaN(Number(p)) ? '' : ` · ${Number(p)} ${sign}`);
 
 /** @param {unknown} data  callback_data кнопки */
 export function parseBookingData(data) {
@@ -23,17 +27,17 @@ export function parseBookingData(data) {
   return null;
 }
 
-export const bookMenuButton = () => ({ text: 'Записаться на тренировку', callback_data: 'bk' });
+export const bookMenuButton = () => ({ text: 'Индивидуальные и вратарские', callback_data: 'bk' });
 
 /** @param {{id: string, label: string, free: boolean, price?: number|null}[]} sessions */
-export function sessionsMenu(sessions) {
+export function sessionsMenu(sessions, sign = '₾') {
   if (!sessions.length) {
     return {
       text: 'Сейчас нет ближайших занятий, на которые можно записать вашего ребёнка. Загляните позже или откройте приложение.',
       inline_keyboard: [[{ text: 'Обновить', callback_data: 'bk' }]],
     };
   }
-  const rows = sessions.slice(0, MAX_SESSIONS).map(s => [{ text: `${s.label}${money(s.price)}${s.free ? '' : ' · мест нет'}`, callback_data: `bs:${s.id}` }]);
+  const rows = sessions.slice(0, MAX_SESSIONS).map(s => [{ text: `${s.label}${money(s.price, sign)}${s.free ? '' : ' · мест нет'}`, callback_data: `bs:${s.id}` }]);
   return { text: 'Выберите занятие:', inline_keyboard: rows };
 }
 
@@ -42,13 +46,13 @@ export function sessionsMenu(sessions) {
  * @param {string} [label] название занятия: экран выбора ребенка заменяет текст сообщения (в том числе «Открыта запись», 0293),
  *   поэтому занятие называется в первой строке
  */
-export function childrenMenu(session, free, children, price, label) {
+export function childrenMenu(session, free, children, price, label, sign = '₾') {
   const head = typeof label === 'string' && label.trim() ? `${label.trim()}\n` : '';
   if (!children.length) return { text: `${head}Нет детей, которых можно записать на это занятие.`, inline_keyboard: [] };
   const rows = children.map(c => [free
     ? { text: `Записать: ${c.name}`, callback_data: `bc:${session}:${c.id8}` }
     : { text: `Встать в очередь: ${c.name}`, callback_data: `bw:${session}:${c.id8}` }]);
-  const cost = price == null || Number.isNaN(Number(price)) ? '' : ` Стоимость: ${Number(price)} ₾.`;
+  const cost = price == null || Number.isNaN(Number(price)) ? '' : ` Стоимость: ${Number(price)} ${sign}.`;
   return { text: head + (free ? `Кого записать?${cost} Можно записать нескольких детей по очереди.` : `Мест нет.${cost} Можно встать в очередь: когда место освободится, придёт сообщение. Кого поставить?`), inline_keyboard: rows };
 }
 
@@ -89,6 +93,22 @@ export function bookCalls(cb, kind, result) {
   return [answer(BOOK_FAIL[result?.code] ?? BOOK_FAIL.error, true)];
 }
 
+async function bookingRead(rpc, fn, args) {
+  try { return (await rpc(fn, args)) ?? { ok: false, code: 'error' }; }
+  catch { return { ok: false, code: 'error' }; }
+}
+
+export async function bookingCommand(message, rpc) {
+  if (shortcut(message) !== 'booking') return [];
+  const tg = message.from.id;
+  const opts = await bookingRead(rpc, 'booking_options_by_telegram', { p_telegram_id: tg });
+  const menu = opts.ok ? sessionsMenu(Array.isArray(opts.sessions) ? opts.sessions : [], signOf(opts)) : null;
+  return [{ method: 'sendMessage', body: {
+    chat_id: tg, text: menu ? menu.text : BOOK_FAIL[opts.code] ?? BOOK_FAIL.error,
+    ...(menu ? { reply_markup: { inline_keyboard: menu.inline_keyboard } } : {}),
+  } }];
+}
+
 /**
  * Одно нажатие кнопки записи → вызовы Bot API. Telegram ID берётся только из callback_query.from (проверенный update),
  * ничего о пользователе, ребёнке и клубе из callback_data не доверяется: ребёнка и занятие проверяет база.
@@ -102,9 +122,7 @@ export async function bookingFlow(cb, bk, rpc) {
   const chat = cb?.message?.chat;
   // имена детей показываем только в личном чате с самим родителем
   if (!bk || typeof tg !== 'number' || chat?.type !== 'private' || chat?.id !== tg || cb.message?.message_id == null) return fail('forbidden');
-  const call = async (fn, extra = {}) => {
-    try { return (await rpc(fn, { p_telegram_id: tg, ...extra })) ?? { ok: false, code: 'error' }; } catch { return { ok: false, code: 'error' }; }
-  };
+  const call = (fn, extra = {}) => bookingRead(rpc, fn, { p_telegram_id: tg, ...extra });
   const show = (menu, back) => [
     { method: 'answerCallbackQuery', body: { callback_query_id: cb.id } },
     { method: 'editMessageText', body: { chat_id: chat.id, message_id: cb.message.message_id, text: menu.text, reply_markup: { inline_keyboard: back ? [...menu.inline_keyboard, [{ text: '← К занятиям', callback_data: 'bk' }]] : menu.inline_keyboard } } },
@@ -114,8 +132,8 @@ export async function bookingFlow(cb, bk, rpc) {
   const opts = await call('booking_options_by_telegram');
   if (!opts.ok) return fail(opts.code);
   const sessions = Array.isArray(opts.sessions) ? opts.sessions : [];
-  if (bk.action === 'menu') return show(sessionsMenu(sessions), false);
+  if (bk.action === 'menu') return show(sessionsMenu(sessions, signOf(opts)), false);
   const s = sessions.find(x => x.id === bk.session);
   if (!s) return fail('unavailable');
-  return show(childrenMenu(s.id, s.free, s.children ?? [], s.price, s.label), true);
+  return show(childrenMenu(s.id, s.free, s.children ?? [], s.price, s.label, signOf(opts)), true);
 }

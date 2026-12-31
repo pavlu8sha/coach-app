@@ -1,0 +1,4 @@
+.coach-history-sum { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
+.coach-history-sum .ks-card { margin: 0; }
+.coach-history-sum b { display: block; font-size: 26px; font-variant-numeric: tabular-nums; }
+.coach-history-sum span { font-size: 13px; color: var(--ks-text-muted); overflow-wrap: anywhere; }

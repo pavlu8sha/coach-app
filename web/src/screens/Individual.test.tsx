@@ -100,7 +100,7 @@ describe('«Индивидуальные»', () => {
     fake.rpc.ind_create_session = () => ({ error: { message: 'session exists' } });
     render(<Individual />);
     fireEvent.click(await screen.findByRole('button', { name: 'Новое занятие' }));
-    fireEvent.click(screen.getByRole('tab', { name: 'Вратари' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Вратари' }));
     fireEvent.change(screen.getByLabelText('Дата'), { target: { value: '2099-02-01' } });
     fireEvent.change(screen.getByLabelText('Начало'), { target: { value: '10:30' } });
     fireEvent.change(screen.getByLabelText('Окончание (необязательно)'), { target: { value: '11:30' } });
@@ -121,7 +121,7 @@ describe('«Индивидуальные»', () => {
     fireEvent.change(screen.getByLabelText('Дата платежа'), { target: { value: '2020-01-05' } });
     fireEvent.click(within(ivan).getByRole('button', { name: 'Отметить оплату' }));
     await waitFor(() => expect(fake.rpcCalls('ind_set_paid')).toEqual([{ s: 's1', p: 'p1', is_paid: true, mth: 'Наличные', d: '2020-01-05' }]));
-    fireEvent.click(within(ivan).getByRole('tab', { name: 'Был(а)' }));
+    fireEvent.click(within(ivan).getByRole('button', { name: 'Был(а)' }));
     await waitFor(() => expect(fake.rpcCalls('ind_set_attended')).toEqual([{ s: 's1', p: 'p1', was: true }]));
     fireEvent.click(within(ivan).getByRole('button', { name: 'Убрать' }));
     expect(await screen.findByText('Сначала отмените оплату.')).toBeInTheDocument();
@@ -132,7 +132,7 @@ describe('«Индивидуальные»', () => {
     fake.rpc.ind_edit_session = () => null;
     render(<Individual />);
     fireEvent.click(await screen.findByText('10.01.2099 12:00 · Индивидуальные'));
-    fireEvent.click(await screen.findByRole('tab', { name: 'Вратари' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Вратари' }));
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
     await waitFor(() => expect(fake.rpcCalls('ind_edit_session')).toHaveLength(1));
     expect(fake.rpcCalls('ind_edit_session')[0]).toMatchObject({ s: 's1', gk: true });

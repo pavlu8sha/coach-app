@@ -1,5 +1,5 @@
+import { SectionTabs } from '../ui/SectionTabs';
 import { useNavState } from '../nav';
-import { Segmented } from '../ui/components';
 import CashDesk from './CashDesk';
 import CashReport from './CashReport';
 import Debtors from './Debtors';
@@ -13,10 +13,15 @@ export default function Money() {
   const [sub, setSub] = useNavState<Sub>('sub', 'cash', { entry: 0, persist: { kind: 'enum', values: ['cash', 'month', 'debtors', 'report'] } });
   return (
     <>
-      <header style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px 0' }}>
-        <Segmented label="Раздел оплат" value={sub} onChange={setSub} items={[{ value: 'cash', label: 'Прием оплат' }, { value: 'month', label: 'По месяцам' }, { value: 'debtors', label: 'Должники' }, { value: 'report', label: 'Отчет' }]} />
-      </header>
-      {sub === 'cash' ? <CashDesk /> : sub === 'month' ? <MonthPayments /> : sub === 'report' ? <CashReport /> : <Debtors />}
+      <SectionTabs label="Раздел оплат" value={sub} onChange={setSub} items={[{ value: 'cash', label: 'Прием оплат' }, { value: 'month', label: 'По месяцам' }, { value: 'debtors', label: 'Должники' }, { value: 'report', label: 'Отчет' }]}
+        header={tabs => (
+          <header style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px 0' }}>
+            {tabs}
+          </header>
+        )}
+      >
+        {sub === 'cash' ? <CashDesk /> : sub === 'month' ? <MonthPayments /> : sub === 'report' ? <CashReport /> : <Debtors />}
+      </SectionTabs>
     </>
   );
 }

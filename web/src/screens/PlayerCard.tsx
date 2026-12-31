@@ -1,9 +1,10 @@
+import { SectionTabs } from '../ui/SectionTabs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { errMsg, fmtDate, hasSubscription, playerTeam, today } from '../lib/coach';
 import { seasonStart } from '../lib/seasonStats';
-import { afterLeftMonthTest, pausedMonthTest, playerAddedDay, type PlayerStatus, type StatusLogPoint } from '../lib/playerStatus';
+import { afterLeftMonthTest, importedStartDay, pausedMonthTest, playerAddedDay, type PlayerStatus, type StatusLogPoint } from '../lib/playerStatus';
 import { supabase } from '../lib/supabase';
-import { Avatar, Segmented } from '../ui/components';
+import { Avatar } from '../ui/components';
 import { BackNav } from '../ui/nav';
 import { useNavState } from '../nav';
 import { PlayerDues } from './CashDesk';
@@ -13,16 +14,20 @@ import { playerMemoSlot, usePlayerMemoViewActive, type PlayerCardMemoScope } fro
 import { Failure, Loading } from './Message';
 import { EquipmentTab, MatchesTab, PointsTab, SessionsTab } from './PlayerCardTabs';
 import PlayerAttendanceTab from './PlayerAttendanceTab';
+import PlayerProgress from './PlayerProgress';
+import PlayerParentTelegram from './PlayerParentTelegram';
 import { prefetchPoints } from './PointsLedger';
 import { DEBT_START } from '../lib/debtSeason';
 import { isMissingColumn, loadPayMode, perVisitMonth, type PayMode } from '../lib/payMode';
 import { useClubSettings } from '../lib/clubSettings';
 import { nextMonthDueFor } from '../lib/nextMonth';
-import { monthIso, monthName, nextMonth, Row, tariffFor, type Sub } from './MonthPayments';
+import { monthIso, monthName, nextMonth } from '../lib/monthFormat';
+import { tariffFor, type MonthlyPrice as Price, type MonthlySubscription as Sub } from '../lib/monthlyFinance';
+import { Row } from './MonthPayments';
 import type { PlayerForm } from './PlayerEdit';
 import { tr } from '../i18n';
+import './PlayerCard.css';
 
-interface Price { group_id: string | null; amount: number; valid_from: string; valid_to: string | null }
 interface Pay { amount: number; paid_on: string; pay_month?: string | null }
 
 /** История платежей начинается с первого месяца игрока: самый ранний из месяца создания, абонемента и платежа. Месяцы до него не показываем (пришел в декабре, значит история с декабря). */
@@ -48,14 +53,14 @@ export interface CardPlayer extends PlayerForm { id: string; external_id: string
 // без заглушки вместо месяцев, а свежие данные подтягиваются тихо. docs/UI_PLAYER_CARD_BLINK_2026-12-18_ACCEPTANCE.md
 interface CardMemo { prices: Price[]; pays: Pay[]; subs: Map<string, Sub>; created: string | null; addedLimited: boolean; endsOn: string | null; payMode: PayMode | null; payModeFailed: boolean; shirt: string | null; statusLog: StatusLogPoint[]; photo: string | null }
 const cardMemo = playerMemoSlot<Partial<CardMemo>>();
-type Props = { player: CardPlayer; onBack: () => void; onEdit: () => void; onStatus?: (s: PlayerStatus) => void; managed?: boolean; memoScope?: PlayerCardMemoScope; playerClubId?: string | null };
+type Props = { player: CardPlayer; onBack: () => void; onEdit: () => void; onStatus?: (s: PlayerStatus) => void; managed?: boolean; memoScope?: PlayerCardMemoScope; playerClubId?: string | null; manualContactOpen?: (username: string) => void };
 
 // managed: карточка открыта через стек навигации (Players), ее «Назад» зарегистрирован слоем навигации
 export default function PlayerCard(props: Props) {
   return <PlayerCardInner key={`${props.memoScope?.epoch ?? 0}:${props.player.id}:${props.playerClubId ?? ''}`} {...props} />;
 }
 
-function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope, playerClubId }: Props) {
+function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope, playerClubId, manualContactOpen }: Props) {
   const activeView = usePlayerMemoViewActive(memoScope);
   const canMemo = memoScope?.allows(playerClubId) ?? false;
   const [memo] = useState(() => canMemo ? memoScope?.read(cardMemo, player.id) : undefined);
@@ -79,7 +84,7 @@ function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope,
   const [prices, setPrices] = useState<Price[]>(memo?.prices ?? []);
   const [pays, setPays] = useState<Pay[] | null>(memo?.pays ?? null);
   const [subs, setSubs] = useState<Map<string, Sub>>(memo?.subs ?? new Map());
-  const [created, setCreated] = useState<string | null>(memo?.created ?? null); // месяц добавления игрока (только созданные в приложении, не импорт)
+  const [created, setCreated] = useState<string | null>(memo?.created ?? null); // месяц добавления игрока; у импорта — месяц начала занятий из старого приложения
   const [addedLimited, setAddedLimited] = useState(memo?.addedLimited ?? false); // игрок добавлен в приложении: абонементы до месяца добавления не считаем началом истории (0248)
   const [endsOn, setEndsOn] = useState<string | null>(memo?.endsOn ?? null); // дата ухода из старой таблицы (если нет журнала)
   const [payModeFailed, setPayModeFailed] = useState(memo?.payModeFailed ?? false);
@@ -90,7 +95,7 @@ function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope,
   const [photo, setPhoto] = useState<string | null>(memo?.photo ?? null); // фото для просмотра (К2): украшение, ошибка чтения оставляет кружок с инициалами
   const [statusLog, setStatusLog] = useState<StatusLogPoint[]>(memo?.statusLog ?? []); // журнал статусов: месяцы паузы без платежей не рисуем
   const [openMonth, setOpenMonth] = useNavState<string | null>('openMonth', null); // раскрытый месяц возвращается при «Назад» из правки
-  const [tab, setTab] = useNavState<'sub' | 'dues' | 'sessions' | 'attend' | 'equip' | 'matches' | 'points'>('tab', 'sub', { persist: { kind: 'enum', values: ['sub', 'dues', 'sessions', 'attend', 'equip', 'matches', 'points'] } });
+  const [tab, setTab] = useNavState<'sub' | 'dues' | 'sessions' | 'attend' | 'equip' | 'matches' | 'points' | 'progress'>('tab', 'sub', { persist: { kind: 'enum', values: ['sub', 'dues', 'sessions', 'attend', 'equip', 'matches', 'points', 'progress'] } });
 
   useEffect(() => {
     let live = true;
@@ -108,9 +113,9 @@ function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope,
       if (!active()) return;
       const sb = await supabase.from('subscriptions').select('player_id, month, discount, written_off, closed_kind, closed_reason').eq('player_id', player.id);
       if (!active()) return;
-      let cr = await supabase.from('players').select('created_at, ends_on, external_id, joined_on').eq('id', player.id).maybeSingle();
+      let cr = await supabase.from('players').select('created_at, starts_on, ends_on, external_id, joined_on').eq('id', player.id).maybeSingle();
       if (!active()) return;
-      if (cr.error && isMissingColumn(cr.error)) cr = await supabase.from('players').select('created_at, ends_on, external_id').eq('id', player.id).maybeSingle(); // 0251 еще не применена
+      if (cr.error && isMissingColumn(cr.error)) cr = await supabase.from('players').select('created_at, starts_on, ends_on, external_id').eq('id', player.id).maybeSingle(); // 0251 еще не применена
       if (!active()) return;
       const bad = pr.error ?? pay.error ?? sb.error ?? cr.error ?? (cr.data ? null : { message: tr('Игрок не найден') });
       if (bad) { fail(bad); return; }
@@ -121,9 +126,12 @@ function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope,
       const eq = await supabase.from('equipment_orders').select('number, ordered_on').eq('player_id', player.id);
       if (!active()) return;
       const sh = eq.error ? snapshot.current.shirt ?? null : ((eq.data ?? []) as { number: string | null; ordered_on: string | null }[]).sort((a, b) => (b.ordered_on ?? '').localeCompare(a.ordered_on ?? '')).map(o => (o.number ?? '').trim()).find(Boolean) ?? null;
-      const row = cr.data as { created_at?: string; ends_on?: string | null; external_id?: string | null; joined_on?: string | null };
+      const row = cr.data as { created_at?: string; starts_on?: string | null; ends_on?: string | null; external_id?: string | null; joined_on?: string | null };
       const d = playerAddedDay(row.created_at, row.external_id, row.joined_on);
-      const createdM = d ? `${d.slice(0, 7)}-01` : null;
+      // Импорт без даты вступления: месяцы до «занимался с» не рисуем долгом. Строка абонемента или платеж за более ранний месяц
+      // по-прежнему открывают его (addedLimited = false), серверные долги и начисления от этой даты не зависят.
+      const from = d ?? importedStartDay(row.starts_on, row.ends_on);
+      const createdM = from ? `${from.slice(0, 7)}-01` : null;
       const ends = row.ends_on ?? null;
       const nextPrices = ((pr.data ?? []) as Price[]).map(x => ({ ...x, amount: Number(x.amount) }));
       const nextPays = ((pay.data ?? []) as Pay[]).map(x => ({ ...x, amount: Number(x.amount) }));
@@ -185,12 +193,14 @@ function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope,
       </div>
       <PlayerStatusPanel playerId={player.id} status={status} externalId={player.external_id} onChanged={st => { if (activeView()) { setStatus(st); onStatus?.(st); } }} />
       <PlayerPayMode playerId={player.id} memoScope={memoScope} playerClubId={playerClubId} />
+      <PlayerParentTelegram key={`${player.id}:${player.group_id ?? ''}:${status}`} playerId={player.id} withdrawOnly={!player.group_id || status !== 'active'} openContact={manualContactOpen} />
       <button type="button" className="ks-btn secondary" onClick={onEdit}>{tr('Изменить данные')}</button>
 
-      <Segmented label={tr('Раздел карточки')} value={tab} onChange={setTab} items={[
-        { value: 'sub', label: tr('Абонемент') }, { value: 'dues', label: tr('К оплате') }, { value: 'sessions', label: tr('Занятия') }, { value: 'attend', label: tr('Посещаемость') },
-        { value: 'equip', label: tr('Экипировка') }, { value: 'matches', label: tr('Матчи') }, { value: 'points', label: tr('Баллы') },
-      ]} />
+      <SectionTabs label={tr('Раздел карточки')} value={tab} onChange={setTab}
+        header={tabs => <div className="ks-player-card-tabs">{tabs}</div>} items={[
+        { value: 'sub', label: tr('Абонемент') }, { value: 'dues', label: tr('К оплате') }, { value: 'sessions', label: tr('Занятия') }, { value: 'attend', label: tr('Посещения') },
+        { value: 'equip', label: tr('Экипировка') }, { value: 'matches', label: tr('Матчи') }, { value: 'points', label: tr('Баллы') }, { value: 'progress', label: tr('Прогресс') },
+      ]}>
       <div style={{ height: 12 }} />
       {tab === 'dues' && <PlayerDues embedded player={{ id: player.id, full_name: player.full_name, group_id: player.group_id, groups: player.group_name ? { name: player.group_name } : null, status }} />}
       {tab === 'sessions' && <SessionsTab playerId={player.id} />}
@@ -198,6 +208,7 @@ function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope,
       {tab === 'equip' && <EquipmentTab playerId={player.id} staff />}
       {tab === 'matches' && <MatchesTab playerId={player.id} />}
       {tab === 'points' && <PointsTab playerId={player.id} />}
+      {tab === 'progress' && <PlayerProgress playerId={player.id} />}
       {tab === 'sub' && !hasSubscription(player.group_name) && (
         <div className="ks-card">
           <p>{tr('У этой группы нет абонемента: оплата идет за занятия.')}</p>
@@ -220,6 +231,7 @@ function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope,
           <Row key={`${m}|${got}`} player={{ id: player.id, full_name: player.full_name }} title={monthName(m)} month={m} tariff={tariff} got={got} sub={sub} paidUp={paidUp} advance={m > monthIso(new Date()) && !nextDue} open={openMonth === m} onOpen={() => setOpenMonth(openMonth === m ? null : m)} onSaved={() => { if (activeView()) { setOpenMonth(null); setReload(n => n + 1); } }} />
         );
       }))}
+      </SectionTabs>
     </main>
   );
 }

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { telegramHaptic } from '../lib/telegram';
 import { backStack, dirtyGuard, NavRoot, prefersReducedMotion, scrollActiveTop, useNavStore } from '../nav';
 import { BottomNav } from './components';
+import { typingField } from './typingField';
 import { editableTarget, hasOpenDialog, interactiveTarget, observeMobileTabSwipe } from './mobileTabSwipe';
 
 function selectedText() {
@@ -11,6 +12,13 @@ function selectedText() {
     && focused.selectionStart !== null && focused.selectionEnd !== null && focused.selectionEnd > focused.selectionStart;
 }
 const pageScroll = () => document.scrollingElement ?? document.documentElement;
+/** Ручки выделения и лупа iOS выходят за края поля: касание рядом с полем не считаем жестом «вне поля» (#1328). */
+const NEAR_FIELD = 32;
+function nearField(field: HTMLElement, x: number, y: number) {
+  const r = field.getBoundingClientRect();
+  if (!r.width && !r.height) return false;
+  return x >= r.left - NEAR_FIELD && x <= r.right + NEAR_FIELD && y >= r.top - NEAR_FIELD && y <= r.bottom + NEAR_FIELD;
+}
 
 interface ScrollTouch { id: number; x: number; y: number; scroll: number; field: HTMLElement; vertical: boolean }
 
@@ -26,6 +34,7 @@ function observeKeyboardScroll(content: HTMLElement) {
       || !(field instanceof HTMLElement) || !content.contains(field) || !field.matches(editableTarget)
       || selectedText() || hasOpenDialog()) return;
     const t = e.touches[0];
+    if (nearField(field, t.clientX, t.clientY)) return;
     state = { id: t.identifier, x: t.clientX, y: t.clientY, scroll: pageScroll().scrollTop, field, vertical: false };
   };
   const move = (e: TouchEvent) => {
@@ -62,6 +71,20 @@ function observeKeyboardScroll(content: HTMLElement) {
 export function MobileTabs<T extends string>({ children, ...nav }: ComponentProps<typeof BottomNav<T>> & { children: ReactNode }) {
   const content = useRef<HTMLDivElement>(null);
   const store = useNavStore();
+  // #1328: пока фокус в текстовом поле этого экрана, меню снизу не перекрывает поле и не ловит касания.
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    const sync = () => {
+      const el = document.activeElement;
+      setTyping(Boolean(content.current && el && content.current.contains(el) && typingField(el)));
+    };
+    // focusout приходит до смены activeElement: проверяем после того, как фокус переедет.
+    const later = () => { queueMicrotask(sync); };
+    sync();
+    document.addEventListener('focusin', sync);
+    document.addEventListener('focusout', later);
+    return () => { document.removeEventListener('focusin', sync); document.removeEventListener('focusout', later); };
+  }, []);
   const top = store.entries(nav.value).at(-1)?.id;
   useEffect(() => content.current ? observeKeyboardScroll(content.current) : undefined, [nav.value, top]);
   const latest = useRef(nav);
@@ -99,6 +122,6 @@ export function MobileTabs<T extends string>({ children, ...nav }: ComponentProp
   }, [nav.value]);
   return <>
     <div ref={content}><NavRoot root={nav.value}>{children}</NavRoot></div>
-    <BottomNav {...nav} onChange={select} onReselect={scrollActiveTop} />
+    <BottomNav {...nav} typing={typing} onChange={select} onReselect={scrollActiveTop} />
   </>;
 }

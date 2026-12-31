@@ -12,7 +12,7 @@ afterEach(() => vi.setSystemTime(new Date(2026, 9, 15, 12, 0, 0)));
 
 const seed = () => {
   fake.db.groups = [{ id: 'g1', name: 'U9' }];
-  fake.db.prices = [{ group_id: null, kind: 'subscription', amount: 165, valid_from: '2026-09-01', valid_to: null }];
+  fake.db.prices = [{ id: 'price1', group_id: null, kind: 'subscription', amount: 165, valid_from: '2026-09-01', valid_to: null }];
   fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' }];
   fake.db.payments = [];
   fake.db.subscriptions = [];

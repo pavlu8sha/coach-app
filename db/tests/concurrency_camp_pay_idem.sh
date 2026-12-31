@@ -10,7 +10,7 @@ q() { $PSQL -qAt -v ON_ERROR_STOP=1 -d "$DB" "$@"; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 q <<'SQL'
 insert into clubs (id,name) values ('72500000-0000-0000-0000-000000000099','Concurrency fixture');
-insert into users (id,telegram_id,display_name,is_admin) values ('72500000-0000-0000-0000-000000000098',972501,'Concurrency fixture admin',true);
+insert into users (id,telegram_id,display_name,is_admin,club_id) values ('72500000-0000-0000-0000-000000000098',972501,'Concurrency fixture admin',true,'72500000-0000-0000-0000-000000000099');
 insert into camps (id,club_id,name,starts_on,ends_on) values ('72500000-0000-0000-0000-000000000097','72500000-0000-0000-0000-000000000099','Concurrency fixture','2099-01-01','2099-01-08');
 insert into camp_participants (id,camp_id,guest_name,amount,status) values ('72500000-0000-0000-0000-000000000096','72500000-0000-0000-0000-000000000097','Concurrency guest',1000,'registered');
 SQL

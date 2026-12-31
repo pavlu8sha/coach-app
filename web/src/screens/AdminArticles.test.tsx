@@ -98,7 +98,7 @@ describe('Редактор материалов клуба (#236)', () => {
     await screen.findByRole('button', { name: /My article/ });
     fireEvent.click(screen.getByRole('button', { name: 'Создать статью' }));
     fireEvent.change(screen.getByLabelText('Заголовок'), { target: { value: 'Публикация' } });
-    fireEvent.click(screen.getByRole('tab', { name: 'Опубликовано' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Опубликовано' }));
     expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Текст'), { target: { value: 'Текст статьи.' } });
     fireEvent.change(screen.getByLabelText('Ссылка (необязательно)'), { target: { value: 'javascript:alert(1)' } });

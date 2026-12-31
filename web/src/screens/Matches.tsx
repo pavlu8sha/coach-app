@@ -6,14 +6,15 @@ import { supabase } from '../lib/supabase';
 import { currentUserId } from '../lib/auth';
 import { MATCH_DURATION_KEY, matchDurationFor, type ScopedValues, type SettingValues } from '../lib/clubSettings';
 import { teamResults } from '../lib/teamResults';
-import { EmptyState, ListRow, Pill, Segmented, type Tone } from '../ui/components';
+import { EmptyState, ListRow, Pill, Segmented, SkeletonRows, type Tone } from '../ui/components';
 import { type MyRsvp } from '../lib/matchRsvp';
 import Message, { Failure, Loading } from './Message';
 import RsvpSection from './MatchRsvp';
 import MatchResultRow, { ResultTiles } from '../ui/MatchResultRow';
-import { firstRecordDate, participation, type Part } from '../lib/parentMatches';
+import { participation, type Part } from '../lib/parentMatches';
 import { tr } from '../i18n';
 import { loadPlayerSex, playedWord, type Sex } from '../lib/playerSex';
+import { tbilisiNow } from '../lib/extraSessionPhase';
 
 interface Kid { id: string; name: string; sex?: Sex | null }
 interface Match { id: string; team: string; played_on: string; opponent: string | null; goals_for: number | null; goals_against: number | null }
@@ -34,12 +35,13 @@ export const tourLabel = (t: Tour | undefined) => (t && (t.match_kind === FRIEND
 
 const matchWord = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? tr('матч') : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? tr('матча') : tr('матчей'));
 const fmtDate = (iso: string) => iso.split('-').reverse().join('.');
-const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD по местному времени телефона
+// #1347: «сегодня» по календарному дню клуба (0429), как в календаре родителя (0353), а не по часовому поясу телефона
+const today = () => tbilisiNow().day;
 
 const isResult = (m: Match) => m.goals_for !== null && m.goals_against !== null;
 
 // Матчи групп, в которых играют дети текущего пользователя: ближайшие и сыгранные.
-export default function Matches() {
+export default function Matches({competitionEntry}: {competitionEntry?: import('react').ReactNode} = {}) {
   const [matches0, setMatches] = useState<Match[] | null>(null);
   const [multi, setMulti] = useState(false);
   const [noGroups, setNoGroups] = useState(false);
@@ -125,11 +127,17 @@ export default function Matches() {
       const scoreBad = Boolean(sc && (sc.error || !Array.isArray(sc.data)));
       setRsvpScored(new Set(scoreBad ? [] : ((sc?.data ?? []) as { id: string; goals_for: number | null; goals_against: number | null }[]).filter(x => x.goals_for !== null && x.goals_against !== null).map(x => x.id)));
       setScoreCheck(scoreBad ? 'error' : 'success');
-      // без группы командных матчей и турниров нет: остаются только личные приглашения выше (#1285)
+      // без группы командных матчей и турниров нет: остаются личные приглашения выше (#1285)
+      // и матчи с подтвержденным участием ребенка (played = true): участие от группы не зависит, как в календаре (#1347)
       if (!names.length) {
         setTours(new Map());
         setMyTours([]);
-        return setMatches([]);
+        const playedIds = [...new Set([...map.entries()].filter(([, v]) => v.played).map(([k]) => k.split('|')[0]))];
+        if (!playedIds.length) return setMatches([]);
+        const own = await supabase.from('matches').select('id, team, played_on, opponent, goals_for, goals_against').in('id', playedIds);
+        if (cancelled) return;
+        if (own.error) return setError(errMsg(own.error));
+        return setMatches(((own.data ?? []) as Match[]).sort((a, b) => (a.played_on < b.played_on ? 1 : -1)));
       }
       const m = await supabase.from('matches').select('id, team, played_on, opponent, goals_for, goals_against').in('team', teamNames(names)).order('played_on', { ascending: false }).limit(100);
       if (cancelled) return;
@@ -160,16 +168,16 @@ export default function Matches() {
     return () => { cancelled = true; };
   }, [reload]);
 
-  if (error) return <Failure title={tr('Не удалось загрузить матчи')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
-  if (!matches0) return <Loading title={tr('Матчи')} card rows={3} />;
+  if (error) { const retry=()=>{setError(null);setReload(n=>n+1);}; return competitionEntry?<main className="page"><h1>{tr('Матчи')}</h1>{competitionEntry}<EmptyState icon="alert" title={tr('Не удалось загрузить матчи')} text={error} action={{label:tr('Повторить'),run:retry}}/></main>:<Failure title={tr('Не удалось загрузить матчи')} text={error} onRetry={retry}/>; }
+  if (!matches0) return competitionEntry?<main className="page"><h1>{tr('Матчи')}</h1>{competitionEntry}<SkeletonRows count={3} card/></main>:<Loading title={tr('Матчи')} card rows={3}/>;
   let matches = matches0;
   const nameList = ungrouped.join(', ');
-  if (noGroups && ungrouped.length && !rsvp.length && !rsvpFailed) {
+  if (noGroups && ungrouped.length && !rsvp.length && !rsvpFailed && !matches.length) {
     // ребенок привязан, но группу ему еще не назначили: это не «связь не подтверждена».
-    // Если есть личное приглашение или его загрузка не удалась, показываем экран целиком (#1285)
-    return <main className="page"><h1>{tr('Матчи')}</h1><EmptyState icon="trophy" title={tr('Группа еще не назначена')} text={tr('Матчи появятся, когда администратор клуба назначит группу: {nameList}.', { nameList })} /></main>;
+    // Если есть личное приглашение, его загрузка не удалась или есть матч с участием ребенка, показываем экран целиком (#1285, #1347)
+    return <main className="page"><h1>{tr('Матчи')}</h1>{competitionEntry}<EmptyState icon="trophy" title={tr('Группа еще не назначена')} text={tr('Матчи появятся, когда администратор клуба назначит группу: {nameList}.', { nameList })} /></main>;
   }
-  if (noGroups && !ungrouped.length) return <main className="page"><h1>{tr('Матчи')}</h1><EmptyState icon="box" title={tr('Пока пусто')} text={tr('Матчи появятся, когда администратор подтвердит связь с ребенком.')} /></main>;
+  if (noGroups && !ungrouped.length) return <main className="page"><h1>{tr('Матчи')}</h1>{competitionEntry}<EmptyState icon="box" title={tr('Пока пусто')} text={tr('Матчи появятся, когда администратор подтвердит связь с ребенком.')} /></main>;
 
   const t = today();
   // матчи с подтверждением показываются карточками ниже и в общем списке не дублируются
@@ -182,9 +190,10 @@ export default function Matches() {
   matches = matches.filter(m => !rsvpIds.has(m.id));
   const hasRsvpUpcoming = rsvpShown.some(isUpcomingRsvp);
   const hasRsvpPast = rsvpShown.some(r => !isUpcomingRsvp(r) && (r.lifecycle_status === 'cancelled' || !rsvpScored.has(r.match_id)));
-  // ближайшие: только матчи, где ребенок в составе (старый вид без приглашений); приглашения показывает блок подтверждения выше.
+  // ближайшие: приглашенные матчи показывает блок подтверждения выше, здесь только матчи, где ребенок отмечен как игравший.
+  // Та же проверка, что в календаре (0353): приглашение или played; строка состава с played = false матч не открывает (#1284).
   // Матч команды, на который ребенка не пригласили, сюда не попадает (правило Павла 18.12); «Результаты» команды остаются.
-  const upcoming = matches.filter(m => m.played_on >= t && m.goals_for === null && kids.some(k => parts.has(`${m.id}|${k.id}`))).reverse();
+  const upcoming = matches.filter(m => m.played_on >= t && m.goals_for === null && kids.some(k => parts.get(`${m.id}|${k.id}`)?.played === true)).reverse();
   // сыгранные: со счетом, а также прошедшие без счета (например, товарищеские без результата): их тоже показываем, но в итоги команды они не входят
   const finished = (m: Match) => isResult(m) || m.played_on < t;
   const tourNames = [...new Set(matches.filter(finished).map(m => tours.get(m.id)).filter((n): n is string => Boolean(n)))].sort();
@@ -203,13 +212,11 @@ export default function Matches() {
       return r?.played ? [`${kids.length > 1 ? kidShort(k.name) + ': ' : ''}${playedWord(k.sex)}${r.goals > 0 ? tr(', голов: {goals}', { goals: r.goals }) : ''}`] : [];
     });
 
-  // первая запись ребенка в матчах: до нее «не играл» не ставим (его еще не было в команде)
-  const firstOn = new Map(kids.map(k => [k.id, firstRecordDate(matches0.filter(m => parts.has(`${m.id}|${k.id}`)).map(m => m.played_on))]));
-  const kidRows = (m: Match) => kids.map(k => { const r = parts.get(`${m.id}|${k.id}`); return { name: kids.length > 1 ? kidShort(k.name) : undefined, status: participation(r, m.played_on, firstOn.get(k.id) ?? null), goals: r?.goals, best: r?.best, rating: r?.rating, sex: k.sex }; });
+  const kidRows = (m: Match) => kids.map(k => { const r = parts.get(`${m.id}|${k.id}`); return { name: kids.length > 1 ? kidShort(k.name) : undefined, status: participation(r), goals: r?.goals, best: r?.best, rating: r?.rating, sex: k.sex }; });
 
   return (
     <main className="page">
-      <h1>{tr('Матчи')}</h1>
+      <h1>{tr('Матчи')}</h1>{competitionEntry}
       {ungrouped.length > 0 && (
         <p className="ks-card note" role="status">
           {tr('Группа еще не назначена: {nameList}. Матчи команды появятся после назначения группы.', { nameList })}
@@ -261,7 +268,8 @@ export default function Matches() {
         </>
       )}
 
-      {filter !== 'upcoming' && res.games > 0 && (
+      {/* без группы итогов команды нет: личные матчи ребенка не равны результатам команды (#1347) */}
+      {filter !== 'upcoming' && !noGroups && res.games > 0 && (
         <div className="ks-card" aria-label={tr('Итоги команды')}>
           <div className="ks-line"><span>{tr('Сыграно: {games}', { games: res.games })}</span></div>
           <ResultTiles wins={res.wins} draws={res.draws} losses={res.losses} />

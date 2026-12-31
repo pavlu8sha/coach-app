@@ -197,12 +197,12 @@ select is((t_list('Платный', '00000000-0000-0000-0000-000000000d02') ->> 
 select is((t_list('Платный', '00000000-0000-0000-0000-000000000d03') ->> 'debt')::numeric, 100.00, 'PAY17 у отменённой записи долг сохраняется (U10)');
 select is(club_event_get(t_ev('Платный')) -> 'finance', '{"counted": 135.00, "debt": 180.00, "overpay": 15.00}'::jsonb, 'PAY17 финансовая сводка карточки: засчитано 135, долг 180, переплата 15 отдельно');
 reset role;
-select is((select count(*)::int from information_schema.tables where table_schema = 'public' and table_name ~ '^club_event_(payment|refund|transfer)'), 0, 'PAY17/PAY18 таблиц платежей, возвратов и переносов мероприятий нет');
+select is((select count(*)::int from information_schema.tables where table_schema = 'public' and table_name ~ '^club_event_(payment|refund|transfer)' and table_name <> 'club_event_refund_cancellations'), 0, 'PAY17/PAY18 таблиц платежей, возвратов и переносов мероприятий нет, кроме закрытых ключей 0484 (без сумм)');
 
 -- ===== PAY18. границы объёма =====
 select is((select string_agg(column_name, ',' order by column_name) from information_schema.columns where table_schema = 'public' and table_name = 'service_payments'),
           'amount,cancels,created_at,id,kind,method,note,op,paid_on,player_id,recorded_at,recorded_by,ref_id,request_id', 'PAY18 в service_payments нет новых столбцов');
-select is((select count(*)::int from pg_proc where proname like 'club\_event\_%' and proname ~ '(refund|transfer|reverse|storno|writeoff|write_off)|pay(ment)?_(cancel|edit|update|delete|remove|correct)'), 0, 'PAY18/RF/TR функций возврата, переноса, сторно, списания, отмены и правки платежа мероприятий нет');
+select is((select count(*)::int from pg_proc where proname like 'club\_event\_%' and proname ~ '(refund|transfer|reverse|storno|writeoff|write_off)|pay(ment)?_(cancel|edit|update|delete|remove|correct)' and proname not in ('club_event_record_refund', 'club_event_refund_sources', 'club_event_refund_state', 'club_event_refund_finalize', 'club_event_refund_key')), 0, 'PAY18/TR кроме возвратов 0479 и 0484 функций возврата, переноса, сторно, списания, отмены и правки платежа мероприятий нет');
 select is((select pg_get_constraintdef(oid) ~ '^CHECK \(\(op = ANY \(ARRAY\[''payment''::text, ''reversal''::text, ''refund''::text, ''opening_balance''::text\]\)\)\)$' from pg_constraint where conname = 'service_payments_op_check'), true, 'PAY18 набор значений op не изменён');
 
 -- ===== PAY19. kind_check =====
@@ -243,7 +243,8 @@ select throws_ok($$update service_payments set ref_id = t_ev('Цены') where k
 select throws_ok($$update service_payments set kind = 'extra' where kind = 'event'$$, 'P0001', 'payment history is immutable', 'HIST1 вид платежа не правится');
 select throws_ok($$update service_payments set request_id = gen_random_uuid() where kind = 'event'$$, 'P0001', 'payment history is immutable', 'HIST1 request_id не правится');
 select throws_ok($$delete from service_payments where kind = 'event'$$, 'P0001', 'payment history is immutable', 'HIST1 платёж мероприятия не удаляется');
-select throws_ok($$truncate service_payments$$, 'P0001', 'payment history is immutable', 'HIST1 TRUNCATE журнала отклонён');
+-- cascade: на журнал ссылаются оплаченные месяцы подписки (0430), и без него отказ дал бы внешний ключ, а не проверяемый триггер
+select throws_ok($$truncate service_payments cascade$$, 'P0001', 'payment history is immutable', 'HIST1 TRUNCATE журнала отклонён');
 select as_user('00000000-0000-0000-0000-0000000000a1');
 select throws_ok($$update service_payments set method = 'Перевод' where kind = 'event'$$, '42501', null, 'HIST1 у админа приложения права UPDATE нет');
 reset role;
@@ -340,6 +341,8 @@ select set_config('request.jwt.claims', '{}', true);
 
 -- ISO/CASH5. клубная изоляция платежей и кассы
 insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c002', 'Другой клуб');
+-- 0363: пока клуб был один, триггер users_default_club дал всем пользователям этот клуб; сценарий «без users.club_id» задается явно.
+update users set club_id = null;
 insert into players (id, club_id, full_name, status) values ('00000000-0000-0000-0000-000000000d99', '00000000-0000-0000-0000-00000000c002', 'Чужой', 'active');
 select as_user('00000000-0000-0000-0000-0000000000a1');
 select throws_ok($$select club_event_pay(t_ev('Платный'), '00000000-0000-0000-0000-000000000d01', 5, 'Наличные', null, gen_random_uuid())$$, '42501', 'club not determined', 'ISO5 два клуба без users.club_id: платёж закрыт');

@@ -1,5 +1,6 @@
+import { useGroupOrder } from '../lib/groupOrder';
 import { useEffect, useMemo, useState } from 'react';
-import { coachError, compareGroups, fmtDate, groupByGroupName } from '../lib/coach';
+import { coachError, fmtDate } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { EmptyState, ListRow, Pill, SearchInput, Segmented } from '../ui/components';
 import { BackNav } from '../ui/nav';
@@ -24,6 +25,7 @@ const errText = (m: string) => (m.includes('forbidden') ? tr('Нет прав о
 // Выдача экипировки локальным администратором (0108): только заказы своих локаций, только отметка «выдано».
 // Снять выдачу, оплату и состав заказа здесь нельзя: это у администратора. Права проверяет база.
 export default function LocationEquipment() {
+  const { compareGroups, groupByGroupName } = useGroupOrder();
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
@@ -42,7 +44,7 @@ export default function LocationEquipment() {
     })();
   }, [reload]);
 
-  const groups = useMemo(() => [...new Set((orders ?? []).map(o => o.players?.groups?.name).filter((x): x is string => !!x))].sort(compareGroups), [orders]);
+  const groups = useMemo(() => [...new Set((orders ?? []).map(o => o.players?.groups?.name).filter((x): x is string => !!x))].sort(compareGroups), [orders, compareGroups]);
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
     return (orders ?? []).filter(o => (!t || (o.players?.full_name ?? '').toLowerCase().includes(t))

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import { backStack } from '../nav/backStack';
@@ -62,6 +62,28 @@ describe('Перевод игрока в другую группу (0364)', () =
     expect(await screen.findByText(/Абонемент остается в U9-A. Итог по платежам: 100 ₾/)).toBeInTheDocument();
     expect(screen.getByText(/Игровой номер будет снят/)).toBeInTheDocument();
   });
+  it('П8: абонемент следующего месяца: переходит, остается или не упоминается', async () => {
+    const show = async (extra: object) => {
+      fake.rpc.player_transfer_group = () => ({ ...preview, ...extra });
+      const v = open();
+      await start();
+      fireEvent.click(screen.getByRole('button', { name: 'Показать, что изменится' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Показать, что изменится' })).toBeEnabled());
+      return v;
+    };
+    let v = await show({ next_month_row: 'moves', next_month_group_id: 'g2', next_paid: 0 });
+    expect(await screen.findByText('Абонемент за следующий месяц перейдет в Isani, платежей по нему нет.')).toBeInTheDocument();
+    v.unmount();
+    v = await show({ next_month_row: 'stays', next_month_group_id: 'g1', next_paid: 50 });
+    expect(await screen.findByText('За следующий месяц уже есть операции. Абонемент остается в U9-A. Итог по платежам: 50 ₾.')).toBeInTheDocument();
+    v.unmount();
+    v = await show({ next_month_row: 'none', next_month_group_id: null, next_paid: 0 });
+    expect(await screen.findByText(/Из U9-A в Isani/)).toBeInTheDocument();
+    expect(screen.queryByText(/следующий месяц/)).toBeNull();
+    v.unmount();
+    await show({ next_month_row: 'later', next_month_group_id: null, next_paid: 0 }); // неизвестный ответ не считается предпросмотром
+    expect(await screen.findByText('Не удалось загрузить предпросмотр. Попробуйте еще раз.')).toBeInTheDocument();
+  });
   it('П4: подтверждение с датой, точным снимком и обновление формы', async () => {
     const onDone = vi.fn();
     open(initial, onDone);
@@ -109,11 +131,17 @@ describe('Перевод игрока в другую группу (0364)', () =
   });
   it('П7: системная «Назад» закрывает панель перевода, обработчик снимается', async () => {
     open();
+    const baseline = backStack().size();
     fireEvent.click(await screen.findByRole('button', { name: 'Перевести в другую группу' }));
-    const before = backStack().size();
-    expect(backStack().invoke()).toBe(true);
-    await waitFor(() => expect(screen.queryByLabelText('Новая группа')).toBeNull());
-    expect(backStack().size()).toBe(before - 1);
+    await waitFor(() => {
+      expect(screen.getByLabelText('Новая группа')).toBeInTheDocument();
+      expect(backStack().size()).toBe(baseline + 1);
+    });
+    act(() => { expect(backStack().invoke()).toBe(true); });
+    await waitFor(() => {
+      expect(screen.queryByLabelText('Новая группа')).toBeNull();
+      expect(backStack().size()).toBe(baseline);
+    });
   });
   it('П3: при несохраненных правках формы перевод недоступен', async () => {
     open();

@@ -20,12 +20,13 @@ function usePlayerSearch(q: string) {
   const [found, setFound] = useState<Pl[]>([]);
   useEffect(() => {
     if (q.trim().length < 2) { setFound([]); return; }
+    let live = true; // ответ на прежний запрос не показываем
     const t = setTimeout(() => {
       void supabase.from('players').select('id, full_name').eq('status', 'active').ilike('full_name', `%${q.trim()}%`).order('full_name').limit(8).then(r => {
-        if (!r.error) setFound((r.data ?? []) as Pl[]);
+        if (live && !r.error) setFound((r.data ?? []) as Pl[]);
       });
     }, 250);
-    return () => clearTimeout(t);
+    return () => { live = false; clearTimeout(t); };
   }, [q]);
   return found;
 }

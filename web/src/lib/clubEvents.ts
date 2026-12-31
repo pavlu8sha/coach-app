@@ -1,3 +1,4 @@
+import { currencySign } from './currency';
 import { fallbackError } from './userError';
 // «Мероприятия» (Issue #677, этап 4): общие подписи, цвета статусов, тексты ошибок базы. Деньги и правила считает база; здесь только показ.
 import type { Tone } from '../ui/components';
@@ -15,15 +16,20 @@ export interface ClubEvent {
 export interface Participant {
   id: string; player_id: string; full_name: string; group_id: string | null; group_name: string | null; player_status: string; status: 'active' | 'cancelled';
   base_price: number | string; individual_price: number | string | null; price: number | string; counted: number | string; debt: number | string; overpay: number | string;
-  pay_state: 'debt' | 'overpaid' | 'paid'; not_in_group: boolean;
+  pay_state: 'debt' | 'overpaid' | 'paid'; not_in_group: boolean; obligation_cancelled?: boolean;
 }
 
 // Статусы мероприятия по макету v3 (UI9, UI18): цвет всегда сопровождается текстом
 export const STATUS_LABEL: Record<EventStatus, string> = { draft: tr('Черновик'), active: tr('Активное'), finished: tr('Завершенное'), cancelled: tr('Отмененное') };
 export const STATUS_TONE: Record<EventStatus, Tone> = { draft: 'primary', active: 'success', finished: 'neutral', cancelled: 'danger' };
+/** Отмена закрывает только действующее обязательство; старый RPC еще может вернуть исторический долг. */
+export const obligationCancelled = (event: Pick<ClubEvent, 'status'>, p: Pick<Participant, 'status' | 'obligation_cancelled'>) =>
+  event.status === 'cancelled' || p.status === 'cancelled' || p.obligation_cancelled === true;
+
 /** Подпись записи по аналогии с экипировкой и сборами: «Оплачен» или «внесено из цены»; отмененная запись — «Отмена». */
-export function recordPill(p: Pick<Participant, 'status' | 'pay_state' | 'counted' | 'price'> & Partial<Pick<Participant, 'individual_price' | 'base_price'>>): { label: string; tone: Tone } {
+export function recordPill(p: Pick<Participant, 'status' | 'pay_state' | 'counted' | 'price'> & Partial<Pick<Participant, 'individual_price' | 'base_price'>>, cancelledEvent = false): { label: string; tone: Tone } {
   if (p.status === 'cancelled') return { label: tr('Отмена'), tone: 'neutral' };
+  if (cancelledEvent) return { label: tr('Без долга'), tone: 'neutral' };
   if (isExempt(p)) return { label: tr('Освобожден'), tone: 'primary' };
   if (p.pay_state === 'debt') return { label: tr('{x} из {x2}', { x: gel(p.counted), x2: gel(p.price) }), tone: 'danger' };
   return { label: tr('Оплачен'), tone: 'success' };
@@ -63,7 +69,7 @@ export function missingPlayers(events: Pick<ClubEvent, 'club_wide' | 'group_ids'
 }
 
 export const num = (v: number | string | null | undefined) => Number(v ?? 0);
-export const gel = (v: number | string) => { const n = num(v); return `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`; };
+export const gel = (v: number | string) => { const n = num(v); return `${Number.isInteger(n) ? n : n.toFixed(2)} ${currencySign()}`; };
 export const parseMoney = (s: string) => Number(s.trim().replace(',', '.'));
 export const moneyOk = (n: number) => Number.isFinite(n) && n >= 0 && Math.abs(n * 100 - Math.round(n * 100)) < 1e-6 && n < 100000000;
 

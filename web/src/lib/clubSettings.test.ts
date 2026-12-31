@@ -1,8 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { champFeeFor, matchDurationFor, settingError, settingDef, settingFlagOn, settingNumber, settingNumberError, settingText } from './clubSettings';
-import { compareGroups, setGroupOrder, sortGroups } from './coach';
+import { createGroupOrder } from './coach';
 
-afterEach(() => setGroupOrder(''));
 
 describe('Настройки клуба: значения и проверка', () => {
   it('пустая или отсутствующая настройка дает значение по умолчанию; для чисел без значения по умолчанию — «не задано»', () => {
@@ -86,13 +85,12 @@ describe('Настройки клуба: значения и проверка', 
 
 describe('Свой порядок групп', () => {
   it('группы из списка идут первыми в заданном порядке, остальные после них в обычном', () => {
-    setGroupOrder('weekends, U13-A, U7-A');
+    const { sortGroups, compareGroups } = createGroupOrder('weekends, U13-A, U7-A');
     expect(sortGroups(['U7-A', 'U9-A', 'U13-A', 'weekends', 'Isani', 'U7-B'].map(name => ({ name }))).map(g => g.name)).toEqual(['weekends', 'U13-A', 'U7-A', 'U7-B', 'U9-A', 'Isani']);
     expect(compareGroups('WEEKENDS', 'U7-A')).toBeLessThan(0); // регистр не важен
   });
   it('пустой список возвращает обычный порядок', () => {
-    setGroupOrder('weekends');
-    setGroupOrder('');
+    const { compareGroups } = createGroupOrder('');
     expect(compareGroups('U7-A', 'weekends')).toBeLessThan(0);
   });
 });

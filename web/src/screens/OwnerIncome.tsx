@@ -5,8 +5,11 @@ import { supabase } from '../lib/supabase';
 import { useNavState } from '../nav';
 import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
 import { Loading } from './Message';
-import { gel, monthIso, monthName } from './MonthPayments';
+import OwnerSubsGroups from './OwnerSubsGroups';
+import { formatGroupedClubAmount as gel } from '../lib/currency';
+import { monthIso, monthName } from '../lib/monthFormat';
 import { tr } from '../i18n';
+import { monthYearInText } from '../lib/monthYear';
 
 // Экран владельца клуба (#269, PR-C): подтвержденные поступления за период, только чтение.
 // Данные и право доступа дает сервер (owner_income_summary, owner_income_list; 0242): клуб и пользователь в вызов не передаются.
@@ -39,7 +42,7 @@ const PAGE = 50;
 const MAX_DAYS = 400;
 const SOURCE_ORDER: [string, string][] = [['subscription', tr('Абонементы')], ['camp', tr('Сборы')], ['match', tr('Взносы за матчи')], ['tournament', tr('Взносы за турниры')], ['service', tr('Услуги')]];
 const CAMP_KIND: Record<string, string> = { booking: tr('бронь'), payment: tr('платеж'), refund: tr('возврат') };
-const SERVICE_KIND: Record<string, string> = { equipment: tr('Экипировка'), individual: tr('Индивидуальное'), extra: tr('Доп. занятие'), visit: tr('Доп. посещение'), own_visit: tr('Оплата за визит'), event: tr('Мероприятие') };
+const SERVICE_KIND: Record<string, string> = { equipment: tr('Экипировка'), individual: tr('Индивидуальное'), extra: tr('Доп. занятие'), visit: tr('Доп. посещение'), own_visit: tr('Оплата за визит'), event: tr('Мероприятие'), remote: tr('Дистанционный тренер') };
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export const lastDay = (monthStart: string) => {
@@ -135,9 +138,9 @@ function Breakdowns({ bd, branchNote }: { bd: Breakdown; branchNote: boolean }) 
       {noBranchAtAll && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Филиалов в данных нет: все записи без филиала.')}</p>}
       {rows(loc)}
       {loc.some(x => x.unknown) && !noBranchAtAll && (
-        <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('«{NO_BRANCH}»: взносы за матчи и турниры, индивидуальные занятия и мероприятия филиала не имеют, к филиалу их никто не приписывает.', { NO_BRANCH })}</p>
+        <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('«{NO_BRANCH}»: оплаты абонемента за текущий или прошлый месяц без сохраненной группы абонемента, старые записи на матчи, турниры, мероприятия и индивидуальные занятия (до сохранения филиала), а также записи ребенка без группы. К филиалу их никто не приписывает.', { NO_BRANCH })}</p>
       )}
-      {branchNote && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Здесь филиал абонемента определяется по текущей группе игрока. В кассовом отчете используется филиал на момент приема платежа.')}</p>}
+      {branchNote && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Здесь абонемент относится к филиалу группы абонемента того месяца, за который платят. При оплате вперед, пока абонемента нет, берется текущая группа игрока. В кассовом отчете используется филиал на момент приема платежа.')}</p>}
       <h2 className="ks-list-head"><span>{tr('Группы')}</span></h2>
       {rows(grp)}
       <h2 className="ks-list-head"><span>{tr('Способ оплаты')}</span></h2>
@@ -202,7 +205,7 @@ function SubsBlock({ month }: { month: string }) {
     <>
       <section className="ks-card ks-income-basis" aria-labelledby="oi-subscription-basis">
         <h2 id="oi-subscription-basis">{tr('За месяц абонемента')}</h2>
-        <p>{tr('Абонементы за {x}', { x: monthName(month).toLowerCase() })} · {info.count}</p>
+        <p>{tr('Абонементы за {x}', { x: monthYearInText(month) })} · {info.count}</p>
         <div className="ks-tiles">
           <div className="ks-tile"><b>{tr('Начислено')}</b>{gel(Number(info.due_sum))}</div>
           <div className="ks-tile"><b>{tr('Оплачено')}</b>{gel(Number(info.paid_sum))}</div>
@@ -215,6 +218,7 @@ function SubsBlock({ month }: { month: string }) {
       <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>
         {tr('Платеж считается за тот месяц, за который его внесли (родители платят за следующий месяц с 22 числа). Внесено в этом месяце за другие месяцы: {x}; за этот месяц внесено в другие месяцы: {x2}.{x3}', { x: gel(Number(info.paid_in_month_for_other_sum)), x2: gel(Number(info.paid_for_month_outside_sum)), x3: Number(info.other_paid_sum) !== 0 ? tr(' Игроки без абонемента этого месяца: {x}.', { x: gel(Number(info.other_paid_sum)) }) : '' })}
       </p>
+      {info.count + info.closed_count > 0 && <OwnerSubsGroups key={month} month={month} />}
     </>
   );
 }
@@ -246,7 +250,7 @@ function ServicesBlock({ month }: { month: string }) {
   if (info.individual.count + info.extra.count === 0) return null;
   return (
     <>
-      <h2 className="ks-list-head"><span>{tr('Занятия за {x}', { x: monthName(month).toLowerCase() })}</span><span>{`${info.individual.count + info.extra.count}`}</span></h2>
+      <h2 className="ks-list-head"><span>{tr('Занятия за {x}', { x: monthYearInText(month) })}</span><span>{`${info.individual.count + info.extra.count}`}</span></h2>
       {kinds.filter(([, k]) => k.count > 0).map(([name, k]) => (
         <div key={name}>
           <h2 className="ks-list-head"><span>{name}</span><span>{`${k.count}`}</span></h2>
@@ -351,7 +355,7 @@ export default function OwnerIncome() {
   return (
     <main style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px calc(88px + var(--ks-safe-b))' }}>
       <h1>{tr('Поступления')}</h1>
-      <Segmented label={tr('Период')} value={preset} onChange={choose} items={[{ value: 'month', label: tr('Месяц') }, { value: 'custom', label: tr('Период') }]} />
+      <Segmented mode="filter" label={tr('Период')} value={preset} onChange={choose} items={[{ value: 'month', label: tr('Месяц') }, { value: 'custom', label: tr('Период') }]} />
       {preset === 'month' && (
         <div style={{ marginTop: 8 }}>
           <label className="field">{tr('Месяц')}
@@ -368,7 +372,7 @@ export default function OwnerIncome() {
         </div>
       )}
       <div style={{ marginTop: 8 }}>
-        <Segmented label={tr('Что показывать')} value={dir} onChange={setDir} wrap items={[{ value: '', label: tr('Все') }, { value: 'receipt', label: tr('Поступления') }, { value: 'reversal', label: tr('Отмены и возвраты') }]} />
+        <Segmented mode="filter" label={tr('Что показывать')} value={dir} onChange={setDir} wrap items={[{ value: '', label: tr('Все') }, { value: 'receipt', label: tr('Поступления') }, { value: 'reversal', label: tr('Отмены и возвраты') }]} />
       </div>
 
       {to < from && <p role="alert" className="ks-muted">{tr('Конец периода раньше начала.')}</p>}

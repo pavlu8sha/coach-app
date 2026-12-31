@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
+import { useClubContent } from './clubProfile';
 import { tr } from '../i18n';
 
 // Статусы заказа экипировки (#240, миграция 0098; «Новый» и «Отменен» — #471, 0185): порядок задает допустимые шаги.
@@ -84,9 +85,11 @@ export function orderMatchesIssue(lines: IssueLine[], issues: IssueRow[], want: 
   return done === want;
 }
 
-/** Текст требования к тренировочной форме для родителя. До ответа базы и при ошибке показывается утвержденный текст. */
+/** Текст требования к тренировочной форме для родителя. До ответа базы и при ошибке показывается утвержденный текст Kickstart;
+ * у другого клуба без своего текста пустая строка (#1236 Т5). */
 export function useEquipmentRequirement() {
-  const [text, setText] = useState(EQUIPMENT_REQUIRED_TEXT);
+  const own = useClubContent() === 'own';
+  const [text, setText] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
     void (async () => {
@@ -95,5 +98,5 @@ export function useEquipmentRequirement() {
     })();
     return () => { alive = false; };
   }, []);
-  return text;
+  return text ?? (own ? EQUIPMENT_REQUIRED_TEXT : '');
 }

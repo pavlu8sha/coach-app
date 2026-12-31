@@ -41,15 +41,31 @@ export const addDays = (iso: string, n: number) => {
 /** День недели 1 (пн) … 7 (вс), как weekday в расписании. */
 export const isoDow = (iso: string) => ((new Date(iso + 'T12:00:00').getDay() + 6) % 7) + 1;
 export const hm = (t: string | null) => (t ? t.slice(0, 5) : '');
-export const plural = (n: number) => trn(n, ['балл', 'балла', 'баллов'], ['point', 'points']);
+export const plural = (n: number) => trn(n, ['балл', 'балла', 'баллов'], ['point', 'points'], 'ქულა');
 
 /** Понятный текст по ошибке функций базы (миграции 0018–0020); неизвестная ошибка — «Нет связи» или общий текст, сырое сообщение не показывается. */
 export function coachError(m: string): string {
   const map: [string, string][] = [
     ['forbidden', tr('Нет прав на это действие для выбранной группы.')],
+    ['visit price not set', tr('В клубе не задана цена разового визита. Администратор задает ее в «Настройках клуба».')],
     ['match is a draft', tr('Матч еще не опубликован: результат вносится после публикации.')],
     ['match is cancelled', tr('Матч отменен: результат не вносится.')],
     ['no training scheduled', tr('В этот день нет занятия по расписанию группы.')],
+    // #1020: перенесенное и внеплановое занятие
+    ['training_moved', tr('Тренировка этого дня перенесена: отметки ставятся в перенесенном занятии («Другая группа» → «Перенос»).')],
+    ['original already marked', tr('По этой тренировке уже есть отметки: перенести ее нельзя. Выберите другой день или отметьте занятие как внеплановое.')],
+    ['original already moved', tr('Эта тренировка уже перенесена на другой день или время.')],
+    ['original day required', tr('Выберите, вместо какой тренировки перенос.')],
+    ['original day equals session day', tr('Перенос должен быть на другой день: в тот же день измените время через «Изменить время на этот день».')],
+    ['original day too far', tr('Переносить можно только тренировку в пределах месяца от даты занятия.')],
+    ['no training scheduled on original day', tr('В выбранный день у группы нет тренировки по расписанию.')],
+    ['original day only for moved', tr('Исходный день указывается только для переноса.')],
+    ['date and time required', tr('Укажите время начала занятия.')],
+    ['invalid class', tr('Выберите тип занятия: перенос или внеплановое.')],
+    ['session has marks', tr('На занятии уже есть отметки, гости или визиты: удалить его нельзя. Если перенос привязан не к той тренировке, нажмите «Другой день».')],
+    ['session changed', tr('Занятие уже изменили или удалили в другом окне. Список обновлен: проверьте и повторите.')],
+    ['only moved sessions', tr('Привязать к другому дню можно только перенос.')],
+    ['only special sessions', tr('Этим действием удаляются только перенесенные и внеплановые занятия.')],
     ['training_cancelled', tr('Тренировка в этот день отменена. Верните обычное время в «Изменить время на этот день», чтобы отмечать посещаемость.')],
     ['already_marked', tr('По этой тренировке уже есть отметки: отменить ее нельзя.')],
     ['date in the past', tr('Изменить время можно только на сегодня и на будущие дни.')],
@@ -125,25 +141,28 @@ function groupRank(name: string): [number, number, string] {
   return [3, 0, n.toLowerCase()];
 }
 // Свой порядок групп из настроек клуба («Порядок групп»): группы из списка идут первыми в заданном порядке, остальные после них в обычном.
-let customOrder: string[] = [];
-export function setGroupOrder(list: string): void {
-  customOrder = list.split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
-}
-const customRank = (name: string) => { const i = customOrder.indexOf(name.trim().toLowerCase()); return i < 0 ? Infinity : i; };
-export function compareGroups(a: string, b: string): number {
-  const ca = customRank(a), cb = customRank(b);
-  if (ca !== cb) return ca < cb ? -1 : 1; // оба вне списка: Infinity === Infinity, идем дальше
-  const x = groupRank(a), y = groupRank(b);
-  return x[0] - y[0] || x[1] - y[1] || x[2].localeCompare(y[2], 'ru', { numeric: true });
-}
-export function sortGroups<T extends { name: string }>(groups: T[]): T[] {
-  return [...groups].sort((p, q) => compareGroups(p.name, q.name));
+export function createGroupOrder(list = '') {
+  const customOrder = list.split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+  const customRank = (name: string) => { const i = customOrder.indexOf(name.trim().toLowerCase()); return i < 0 ? Infinity : i; };
+  function compareGroups(a: string, b: string): number {
+    const ca = customRank(a), cb = customRank(b);
+    if (ca !== cb) return ca < cb ? -1 : 1; // оба вне списка: Infinity === Infinity, идем дальше
+    const x = groupRank(a), y = groupRank(b);
+    return x[0] - y[0] || x[1] - y[1] || x[2].localeCompare(y[2], 'ru', { numeric: true });
+  }
+  function sortGroups<T extends { name: string }>(groups: T[]): T[] {
+    return [...groups].sort((p, q) => compareGroups(p.name, q.name));
+  }
+
+  // То же, что groupInOrder, но группы идут в едином порядке (compareGroups).
+  function groupByGroupName<T>(items: T[], key: (x: T) => string): [string, T[]][] {
+    return groupInOrder(items, key).sort((p, q) => compareGroups(p[0], q[0]));
+  }
+  return { compareGroups, sortGroups, groupByGroupName };
 }
 
-// То же, что groupInOrder, но группы идут в едином порядке (compareGroups).
-export function groupByGroupName<T>(items: T[], key: (x: T) => string): [string, T[]][] {
-  return groupInOrder(items, key).sort((p, q) => compareGroups(p[0], q[0]));
-}
+export const defaultGroupOrder = createGroupOrder();
+export const { compareGroups, sortGroups, groupByGroupName } = defaultGroupOrder;
 
 // Группирует по ключу, сохраняя порядок первого появления: для списков по дню или группе.
 export function groupInOrder<T>(items: T[], key: (x: T) => string): [string, T[]][] {

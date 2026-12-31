@@ -93,6 +93,7 @@ Deno.test("tg-login: HTTP → Supabase Auth/PostgREST", async (t) => {
           id: AUTH_ID,
           telegram_id: 777,
           display_name: "Anna Ivanova",
+          club_id: "club-k", // #1236 этап 4: клуб от базы (auth_login_club)
         }]);
         const paths = supa.state.requests.map((x) => `${x.method} ${x.path}`);
         assert.ok(paths.includes("POST /auth/v1/admin/users"));
@@ -135,7 +136,7 @@ Deno.test("tg-login: HTTP → Supabase Auth/PostgREST", async (t) => {
     await t.step("new-users rate limit returns 429", async () => {
       supa.reset();
       supa.state.rates["tg:777"] = true;
-      supa.state.rates.new_users = false;
+      supa.state.rates["new_users:club-k"] = false;
       const r = await send(await payload());
       assert.equal(r.res.status, 429);
       assert.equal(r.res.headers.get("retry-after"), "3600");
@@ -173,6 +174,56 @@ Deno.test("tg-login: HTTP → Supabase Auth/PostgREST", async (t) => {
         error: "users_insert",
         detail: "insert failed",
       });
+    });
+  } finally {
+    await fn.close();
+    await telegram.close();
+    await supa.close();
+  }
+});
+
+// #1236 этап 4: когда клубов несколько, база сама клуб не ставит — новый человек из браузера получает клуб бота Kickstart
+Deno.test("tg-login 1236: клуб от базы, человек другого клуба не входит", async (t) => {
+  const supa = createSupabaseFake();
+  const telegram = createTelegramFake();
+  const fn = await startFunction("tg-login", { ...envFor(supa.url, telegram.url), TELEGRAM_BOT_USERNAME: "kicksapp" });
+  try {
+    await t.step("новый человек получает клуб", async () => {
+      supa.reset();
+      supa.state.loginClub = { club: "club-k" };
+      const r = await postJson(fn.url, await payload());
+      assert.equal(r.res.status, 200);
+      assert.deepEqual(supa.state.requests.find((q) => q.path === "/rest/v1/rpc/auth_login_club")?.body, { p_bot: "kicksapp", p_start: null, p_user_club: null });
+      assert.equal(supa.state.users[0].club_id, "club-k");
+    });
+    await t.step("Л3: общий с tg-auth ключ клуба, 30 новых в час; исчерпан — 429 без аккаунта", async () => {
+      supa.reset();
+      supa.state.loginClub = { club: "club-k" };
+      supa.state.rates["new_users:club-k"] = false;
+      const r = await postJson(fn.url, await payload());
+      assert.equal(r.res.status, 429);
+      assert.deepEqual(
+        supa.state.requests.filter((q) => q.path === "/rest/v1/rpc/rate_limit_hit").at(-1)?.body,
+        { k: "new_users:club-k", max_hits: 30, window_seconds: 3600 },
+      );
+      assert.equal(supa.state.requests.filter((q) => q.path.startsWith("/auth/v1/")).length, 0);
+    });
+    await t.step("известный без клуба получает клуб", async () => {
+      supa.reset();
+      supa.state.loginClub = { club: "club-k" };
+      supa.state.users = [{ id: AUTH_ID, telegram_id: 777, club_id: null }];
+      const r = await postJson(fn.url, await payload());
+      assert.equal(r.res.status, 200);
+      assert.equal(supa.state.users[0].club_id, "club-k");
+    });
+    await t.step("человек другого клуба: 403, аккаунт не создаётся", async () => {
+      supa.reset();
+      supa.state.loginClub = { error: "other_club" };
+      supa.state.users = [{ id: AUTH_ID, telegram_id: 777, club_id: "club-b" }];
+      const r = await postJson(fn.url, await payload());
+      assert.equal(r.res.status, 403);
+      assert.deepEqual(r.data, { error: "other_club" });
+      assert.equal(supa.state.requests.filter((q) => q.path.startsWith("/auth/v1/")).length, 0);
     });
   } finally {
     await fn.close();

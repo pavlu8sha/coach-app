@@ -15,10 +15,11 @@ interface ExportOptions {
   fGroup: string;
   setError: (message: string) => void;
   matches: (order: Order) => boolean;
+  compareGroups: (a: string, b: string) => number;
   lineOk: (order: { equipment_issues?: { kit: string }[] }, kit: string) => boolean;
 }
 
-export function useEquipmentExport({ reload, fOrd, fKit, q, fGroup, setError, matches, lineOk }: ExportOptions) {
+export function useEquipmentExport({ reload, fOrd, fKit, q, fGroup, setError, matches, lineOk, compareGroups }: ExportOptions) {
   const [exportMsg, setExportMsg] = useState<{ ok: boolean; text: string } | null>(null);
   // Выгрузка в CSV (docs/acceptance/eq-export-csv-2026-11-09.md): все заказы клуба (экран держит только последние 500)
   // с теми же фильтрами, что на экране; файл и копирование (в Mini App скачивание может быть закрыто).
@@ -76,7 +77,7 @@ export function useEquipmentExport({ reload, fOrd, fKit, q, fGroup, setError, ma
       const all = await loadAll();
       if (!all) return;
       if (notMode && !notOrdered) return setExportMsg({ ok: false, text: tr('Список игроков еще загружается: нажмите еще раз через секунду.') });
-      const csv = notMode ? notOrderedCsv(notOrdered ?? []) : equipmentCsv(all.filter(o => !isCancelled(o) && matches(o)), fKit, lineOk); // отмененные в выгрузку не попадают
+      const csv = notMode ? notOrderedCsv(notOrdered ?? [], compareGroups) : equipmentCsv(all.filter(o => !isCancelled(o) && matches(o)), fKit, lineOk); // отмененные в выгрузку не попадают
       const fileName = notMode ? notOrderedFileName(today()) : csvFileName(today());
       if (!csv) return setExportMsg({ ok: false, text: notMode ? tr('Нет игроков по выбранным фильтрам.') : tr('Нет заказов по выбранным фильтрам.') });
       if (kind === 'copy') {

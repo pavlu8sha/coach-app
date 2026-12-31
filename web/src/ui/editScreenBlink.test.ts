@@ -25,7 +25,46 @@ describe('форма правки и карточка игрока: без вх�
   it('класс ks-calm больше нигде в стилях не используется', () => {
     const kit = readFileSync('src/ui/kit.css', 'utf8');
     const styles = readFileSync('src/styles.css', 'utf8');
-    expect((kit.match(/ks-calm/g) ?? []).length).toBe(2);
+    expect((kit.match(/ks-calm/g) ?? []).length).toBe(3);
     expect(styles).not.toMatch(/ks-calm/);
+  });
+});
+
+// #1297: исключение ks-calm проигрывало базовому проявлению по весу селектора, и дети экрана все равно мигали ks-fade.
+// Вес считается для простых селекторов kit.css: #id, .класс, [атрибут], :псевдокласс (у :not берется вес аргумента), тег; * не весит.
+function specificity(selector: string): [number, number, number] {
+  let a = 0, b = 0, c = 0;
+  let rest = selector.replace(/:not\(([^()]*)\)/g, (_m, arg: string) => {
+    const [x, y, z] = specificity(arg);
+    a += x; b += y; c += z;
+    return ' ';
+  });
+  rest = rest.replace(/#[\w-]+/g, () => { a++; return ' '; });
+  rest = rest.replace(/\.[\w-]+|\[[^\]]*\]|:[\w-]+(\([^()]*\))?/g, () => { b++; return ' '; });
+  rest = rest.replace(/[a-zA-Z][\w-]*/g, () => { c++; return ' '; });
+  return [a, b, c];
+}
+const stronger = (x: number[], y: number[]) => x[0] !== y[0] ? x[0] > y[0] : x[1] !== y[1] ? x[1] > y[1] : x[2] > y[2];
+const ruleSelectors = (css: string, body: RegExp) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+  .filter(m => body.test(m[2]))
+  .flatMap(m => m[1].replace(/\/\*[\s\S]*?\*\//g, '').split(',').map(x => x.trim()).filter(Boolean));
+
+describe('ks-calm: исключение сильнее проявления содержимого (#1297)', () => {
+  it('счетчик веса селекторов считает как браузер', () => {
+    expect(specificity('.page > :not(h1):not(.ks-group):not([aria-hidden])')).toEqual([0, 3, 1]);
+    expect(specificity('main.page.ks-calm > *:not(h1)')).toEqual([0, 2, 2]);
+    expect(specificity('main.page > :nth-child(2)')).toEqual([0, 2, 1]);
+  });
+
+  it('для каждого правила, которое анимирует прямых детей .page, есть исключение ks-calm с большим весом и тем же охватом', () => {
+    const kit = readFileSync('src/ui/kit.css', 'utf8');
+    const calm = ruleSelectors(kit, /animation:\s*none/).filter(x => /^main\.page\.ks-calm > /.test(x));
+    const animated = ruleSelectors(kit, /animation:\s*ks-/).filter(x => /\.page > /.test(x) && !/\.page > \.page/.test(x));
+    expect(animated).toContain('.page > :not(h1):not(.ks-group):not([aria-hidden])');
+    for (const sel of animated) {
+      const cover = calm.filter(x => stronger(specificity(x), specificity(sel)));
+      expect(cover.length, `нет исключения сильнее «${sel}»`).toBeGreaterThan(0);
+    }
+    expect(kit).toMatch(/main\.page\.ks-calm > :not\(h1\):not\(\.ks-group\):not\(\[aria-hidden\]\) \{ animation: none; \}/);
   });
 });

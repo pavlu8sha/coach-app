@@ -1,14 +1,18 @@
+import { clubClock } from '../lib/clubTime';
 import './ParentCalendar.css';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavState } from '../nav';
 import { canonicalLocation } from '../lib/branches';
-import { tbilisiNow } from '../lib/extraSessionPhase';
+import { eventTitle } from '../lib/trainingTitle';
+import { tbilisiNow, trainingStarted } from '../lib/extraSessionPhase';
 import { loadMyChildren } from '../lib/myChildren';
 import { supabase } from '../lib/supabase';
 import { ChevronSvg, EmptyState } from '../ui/components';
 import { Failure, Loading } from './Message';
+import { AbsenceControl, absenceDate, useAbsenceDays } from './TrainingAbsence';
 import NoChildEmpty, { loadNoChildLink, type NoChildLink } from './NoChildEmpty';
 import { locale, tr } from '../i18n';
+import { upFirst } from '../lib/monthYear';
 
 interface Child {
   id: string;
@@ -58,19 +62,19 @@ const formatDate = (key: string) => dateFromKey(key).toLocaleDateString(locale()
 // Назад листаем до месяца первой отметки ребенка; если отметок нет, до начала сезона (сентябрь 2026): раньше расписание было другим.
 const MATCH_KIND_LABEL: Record<string, string> = { championship: tr('Матч чемпионата'), festival: tr('Матч фестиваля'), cup: tr('Матч кубка') };
 const SEASON_MONTH = new Date(2026, 8, 1);
-const upFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1); // textTransform: capitalize давал «Ноября 2026 Г.»: заглавной должна быть только первая буква
+// textTransform: capitalize давал «Ноября 2026 Г.»: заглавной должна быть только первая буква
 const formatMonth = (date: Date) => date.toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
 const formatTime = (time: string | null) => time ? time.slice(0, 5) : null;
-const clockTbilisi = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tbilisi', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
 
 function statusLabel(event: CalendarEvent) {
   if (event.event_status === 'cancelled') return event.event_type === 'club_event' ? tr('Отменено') : tr('Отменена');
   if (event.event_type === 'match' && event.event_status === 'completed') return tr('Завершен');
-  if (event.event_status === 'past') {
+  const started = trainingStarted(event);
+  if (event.event_status === 'past' || started) {
     if (event.attendance_status === 'present') return tr('Был');
     if (event.attendance_status === 'absent') return tr('Не был');
     if (event.attendance_status === 'excused') return tr('Уважительная причина');
-    return tr('Прошло');
+    return started ? tr('Уже началась') : tr('Прошло');
   }
   if (event.event_type === 'match') return tr('Матч');
   if (event.event_type === 'club_event' || event.event_type === 'camp') return tr('Предстоит');
@@ -80,10 +84,11 @@ function statusLabel(event: CalendarEvent) {
 }
 
 // heading=false: заголовок рисует экран-обертка («Расписание» родителя, #1044)
-export default function ParentCalendar({ heading = true }: { heading?: boolean } = {}) {
+export default function ParentCalendar({ heading = true, onOpenCamp }: { heading?: boolean; onOpenCamp?: (id: string, player: string, day: string) => void } = {}) {
   const [children, setChildren] = useState<Child[]>([]);
   // выбор ребенка, месяц и день живут в записи стека: уход на другую вкладку и возврат ничего не сбрасывают
-  const [playerId, setPlayerId] = useNavState('pc.child', '', { persist: { kind: 'uuid' } });
+  const [selectedChild, setPlayerId] = useNavState('pc.child', '', { persist: { kind: 'uuid' } });
+  const playerId = children.some(child => child.id === selectedChild) ? selectedChild : '';
   const todayKey = tbilisiNow().day;
   const [monthKey, setMonthKey] = useNavState('pc.month', todayKey.slice(0, 7) + '-01');
   const month = useMemo(() => dateFromKey(monthKey), [monthKey]);
@@ -135,9 +140,15 @@ export default function ParentCalendar({ heading = true }: { heading?: boolean }
     return () => { cancelled = true; };
   }, [retry]);
 
+  // Мероприятия/сборы загружаются независимо. Их ответ не должен перезапускать
+  // чтение сведений о тех же матчах. Новый ответ основной доски, ребенок или месяц
+  // по-прежнему заставляют перечитать сведения, даже если состав матчей совпал.
+  const matchIdsKey = JSON.stringify([...new Set(events.filter(event => event.event_type === 'match').map(event => event.event_id.replace(/^match:/, '')))].sort());
+  const missingTimeIdsKey = JSON.stringify([...new Set(events.filter(event => event.event_type === 'match' && !event.event_time).map(event => event.event_id.replace(/^match:/, '')))].sort());
+
   // тип матча по настоящему виду: товарищеский, чемпионат, фестиваль, кубок (как на экране «Матчи»)
   useEffect(() => {
-    const ids = [...new Set(events.filter(event => event.event_type === 'match').map(event => event.event_id.replace(/^match:/, '')))];
+    const ids = JSON.parse(matchIdsKey) as string[];
     if (!ids.length) { setMatchLabels(new Map()); return; }
     let cancelled = false;
     void (async () => {
@@ -152,7 +163,7 @@ export default function ParentCalendar({ heading = true }: { heading?: boolean }
       setMatchLabels(labels);
     })().catch(() => { if (!cancelled) { setMatchLabels(new Map()); } });
     return () => { cancelled = true; };
-  }, [events]);
+  }, [baseEvents, baseScope, matchIdsKey]);
 
   // самая ранняя отметка ребенка задает, с какого месяца показывать календарь
   useEffect(() => {
@@ -212,7 +223,7 @@ export default function ParentCalendar({ heading = true }: { heading?: boolean }
   // время начала матча: RPC календаря его не отдает, берем из самого матча (родитель видит матчи своей команды)
   const [matchTimes, setMatchTimes] = useState<Map<string, string>>(new Map());
   useEffect(() => {
-    const ids = events.filter(event => event.event_type === 'match' && !event.event_time).map(event => event.event_id.replace(/^match:/, ''));
+    const ids = JSON.parse(missingTimeIdsKey) as string[];
     if (ids.length === 0) { setMatchTimes(new Map()); return; }
     let cancelled = false;
     void (async () => {
@@ -221,12 +232,20 @@ export default function ParentCalendar({ heading = true }: { heading?: boolean }
       if (error) { setMatchTimes(new Map()); return; }
       const times = new Map<string, string>();
       for (const row of (data ?? []) as { id: string; starts_at: string | null }[]) {
-        if (row.starts_at) times.set(row.id, clockTbilisi(row.starts_at));
+        if (row.starts_at) times.set(row.id, clubClock(row.starts_at));
       }
       setMatchTimes(times);
     })().catch(() => { if (!cancelled) { setMatchTimes(new Map()); } });
     return () => { cancelled = true; };
-  }, [events]);
+  }, [baseEvents, baseScope, missingTimeIdsKey]);
+
+  // «Не придем» (0390): только предстоящая групповая тренировка; дни и право менять считает сервер
+  const absence = useAbsenceDays(playerId, monthKey, keyOf(new Date(month.getFullYear(), month.getMonth() + 1, 0)));
+  const absenceOf = (event: CalendarEvent) => {
+    if (event.event_type !== 'training' || event.event_status !== 'upcoming' || !/^(schedule|session):/.test(event.event_id)) return null;
+    const day = absence.days.get(event.event_date);
+    return day && formatTime(day.starts_at) === formatTime(event.event_time) ? day : null;
+  };
 
   const eventTime = (event: CalendarEvent) => formatTime(event.event_time) ?? matchTimes.get(event.event_id.replace(/^match:/, '')) ?? null;
 
@@ -246,6 +265,7 @@ export default function ParentCalendar({ heading = true }: { heading?: boolean }
   }, [month]);
 
   const selectedEvents = eventDays.get(selectedDate) ?? [];
+  const dayAdditions = additions?.scope === scope ? additions.rows : [];
   const shiftMonth = (delta: number) => {
     const next = new Date(month.getFullYear(), month.getMonth() + delta, 1);
     if (next < minMonth) return;
@@ -329,21 +349,40 @@ export default function ParentCalendar({ heading = true }: { heading?: boolean }
           <EmptyState icon="alert" title={tr('События не загрузились')} text={tr('Данные не удалось получить. Повтори попытку.')} action={{ label: tr('Повторить'), run: () => setRetry(n => n + 1) }} />
         ) : selectedEvents.length ? (
           <div style={{ display: 'grid', gap: 8 }}>
-            {selectedEvents.map(event => (
-              <article key={event.event_id} style={{ border: '1px solid var(--ks-border, #dadfec)', borderRadius: 12, background: 'var(--ks-surface, #fff)', padding: 12 }}>
-                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
-                  <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                    <div style={{ fontWeight: 650 }}>{event.title}</div>
-                    <div style={{ color: 'var(--ks-text-muted, #5a6584)', fontSize: 13, marginTop: 4 }}>
-                      {[event.event_type === 'camp' ? tr('Сбор') : event.event_type === 'club_event' ? tr('Мероприятие') : null,
-                        eventTime(event), event.location ? canonicalLocation(event.location) : null].filter(Boolean).join(' · ') ||
-                        (event.event_type === 'match' ? matchLabel(event.event_id) : tr('Тренировка'))}
-                    </div>
-                  </div>
-                  <span style={{ maxWidth: '45%', flexShrink: 0, overflowWrap: 'anywhere', fontSize: 12, borderRadius: 999, padding: '4px 8px', background: 'var(--ks-primary-subtle, #dde4f6)', color: 'var(--ks-primary, #25335a)' }}>{statusLabel(event)}</span>
-                </div>
-              </article>
-            ))}
+            {selectedEvents.map(event => {
+              // Only the current child's server-confirmed addition can provide a route.
+              const camp = event.event_type === 'camp' && playerId && dayAdditions.includes(event) &&
+                (event.event_status === 'past' || event.event_status === 'upcoming')
+                ? /^camp:([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}):(\d{4}-\d{2}-\d{2})$/i.exec(event.event_id) : null;
+              const id = camp?.[2] === selectedDate ? camp[1] : null;
+              const open = id && onOpenCamp ? () => onOpenCamp(id, playerId, selectedDate) : undefined;
+              const Card = open ? 'button' : 'article';
+              const away = absenceOf(event);
+              return (
+                <Card key={event.event_id} {...(open ? { type: 'button' as const, onClick: open, 'aria-label': eventTitle(event) } : {})}
+                  className={open ? 'family-calendar-event family-calendar-open' : 'family-calendar-event'}>
+                  <span className="family-calendar-row">
+                    <span className="family-calendar-copy">
+                      <span className="family-calendar-name">{eventTitle(event)}</span>
+                      <span className="family-calendar-meta">
+                        {[event.event_type === 'camp' ? tr('Сбор') : event.event_type === 'club_event' ? tr('Мероприятие') : null,
+                          eventTime(event), event.location ? canonicalLocation(event.location) : null].filter(Boolean).join(' · ') ||
+                          (event.event_type === 'match' ? matchLabel(event.event_id) : tr('Тренировка'))}
+                      </span>
+                    </span>
+                    <span className="family-calendar-status">{away?.absent ? tr('Не придем') : statusLabel(event)}</span>
+                    {open && <span className="ks-chev family-calendar-arrow" aria-hidden="true" />}
+                  </span>
+                  {away?.absent && away.until && away.until > away.day && <p className="muted" style={{ margin: '8px 0 0' }}>{tr('Не придем до {x} включительно', { x: absenceDate(away.until) })}</p>}
+                  {away && <AbsenceControl key={`${playerId}|${away.day}`} playerId={playerId} childName={children.find(c => c.id === playerId)?.name ?? tr('Ребенок')} day={away} onChanged={absence.reload} />}
+                </Card>
+              );
+            })}
+            {absence.failed && selectedEvents.some(e => e.event_type === 'training' && e.event_status === 'upcoming') && (
+              <p className="error" role="alert" style={{ margin: 0 }}>
+                {tr('Не удалось проверить предупреждения о пропуске.')} <button type="button" className="ks-link" onClick={absence.reload}>{tr('Повторить')}</button>
+              </p>
+            )}
           </div>
         ) : additions?.scope !== scope ? <Loading rows={1} /> : additions.error ? null : (
           <EmptyState icon="calendar" title={tr('На этот день событий нет')} text={tr('Выбери другую дату или перейди к следующему месяцу.')} />

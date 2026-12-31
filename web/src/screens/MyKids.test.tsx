@@ -7,7 +7,7 @@ import { cleanup } from '@testing-library/react';
 
 const kid = (id: string, name: string) => ({ user_id: 'u', consent_revoked_at: null, players: { id, full_name: name, groups: { name: 'U9' } } });
 const realGetUser = supabase.auth.getUser;
-const row = (name: string) => screen.getByText(name).closest('div')!.parentElement!; // блок ребенка: строка и действия под ней
+const row = (name: string) => screen.getByText(name).closest('.ks-row')!.parentElement!; // блок ребенка: строка и действия под ней
 const CODE = 'Код для ребенка';
 const UNLINK = 'Отвязать аккаунт ребенка';
 const RETRY = 'Повторить проверку';

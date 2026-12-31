@@ -12,7 +12,7 @@ describe('Первая волна', () => {
     expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
     expect(screen.getByText('Родителей: 2, получают: 1')).toBeInTheDocument();
     expect(screen.queryByText('Сидоров Ян')).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: 'Вратарская' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Вратарская' }));
     expect(await screen.findByText('Сидоров Ян')).toBeInTheDocument();
   });
 
@@ -30,11 +30,11 @@ describe('Первая волна', () => {
     fake.rpc.first_wave_add = () => 1;
     fake.rpc.first_wave_remove = () => null;
     render(<FirstWave />);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Воскресенье' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Воскресенье' }));
     fireEvent.change(screen.getByLabelText('Найти игрока'), { target: { value: 'Кузн' } });
     fireEvent.click(await screen.findByRole('button', { name: 'Добавить: Кузнецов Лев' }));
     await waitFor(() => expect(fake.rpcCalls('first_wave_add')).toEqual([{ dirs: ['ind_sun'], pls: ['p9'] }]));
-    fireEvent.click(screen.getByRole('tab', { name: 'Суббота' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Суббота' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Убрать: Иванов Петр' }));
     await waitFor(() => expect(fake.rpcCalls('first_wave_remove')).toEqual([{ d: 'ind_sat', p: 'p1' }]));
   });

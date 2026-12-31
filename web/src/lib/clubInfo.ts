@@ -1,14 +1,6 @@
 import { tr } from '../i18n';
 // Открытая информация о клубе для экрана «О клубе» (гость, ребенок без привязки, тренер без групп). Сезон 2026/27.
-export const CLUB_CHANNEL = 'https://t.me/fc_kickstart_tbs';
-export const ADMIN_CHAT = 'https://t.me/fc_kickstart_tbs_admin';
-export const INSTALLMENT_CHAT = 'https://t.me/coach_siordia';
-
-export const BRANCHES: { name: string; map: string }[] = [
-  { name: 'Red Garden', map: 'https://www.google.com/maps?q=41.724328,44.755409' },
-  { name: 'Ortachala', map: 'https://maps.app.goo.gl/o1VdhsCw8cdAWUq4A' },
-  { name: 'Isani', map: 'https://maps.app.goo.gl/cSQRGNk3Ug1UBedx8' },
-];
+// Название, канал, чат администратора, контакт рассрочки и филиалы клуба — в паспорте клуба (lib/clubProfile.ts, #1236).
 
 // Чемпионаты сезона: команды по возрастам
 export const CHAMPIONSHIPS: { name: string; teams: string }[] = [

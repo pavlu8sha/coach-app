@@ -1,9 +1,12 @@
+import { clubDay } from '../lib/clubTime';
+import { SectionTabs } from '../ui/SectionTabs';
 import { useEffect, useState } from 'react';
 import { locale, tr } from '../i18n';
 import { canonicalLocation } from '../lib/branches';
+import { eventTitle } from '../lib/trainingTitle';
 import { supabase } from '../lib/supabase';
 import { useNavState } from '../nav';
-import { ChevronSvg, EmptyState, Pill, Segmented } from '../ui/components';
+import { ChevronSvg, EmptyState, Pill } from '../ui/components';
 import { Failure, Loading } from './Message';
 import Schedule from './Schedule';
 
@@ -23,7 +26,7 @@ const STATUS = {
   upcoming: 'Предстоит', past: 'Прошло', completed: 'Завершен', cancelled: 'Отменено',
   invited: 'Приглашение', confirmed: 'Подтвержден', not_coming: 'Ответ: не приду',
 } as const;
-const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' });
+const today = () => clubDay();
 const dateOf = (key: string) => new Date(key + 'T12:00:00');
 const keyOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const DAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] as const;
@@ -103,7 +106,7 @@ export function ChildCalendar() {
             {selected.map(event => (
               <article className="ks-card" key={event.event_id}>
                 <div className="ks-line">
-                  <b style={{ overflowWrap: 'anywhere' }}>{event.title}</b>
+                  <b style={{ overflowWrap: 'anywhere' }}>{eventTitle(event)}</b>
                   <Pill tone={event.event_status === 'confirmed' ? 'success' : 'neutral'}>{tr(STATUS[event.event_status])}</Pill>
                 </div>
                 <div className="ks-muted">{[tr(KIND[event.event_type]), event.event_time?.slice(0, 5), event.location && canonicalLocation(event.location)].filter(Boolean).join(' · ')}</div>
@@ -119,11 +122,16 @@ export function ChildCalendar() {
 export default function ChildSchedule() {
   const [tab, setTab] = useNavState<'calendar' | 'groups'>('childcal.tab', 'calendar', { persist: { kind: 'enum', values: ['calendar', 'groups'] } });
   return <>
-    <header className="ks-ps-head">
-      <h1>{tab === 'calendar' ? tr('Мой календарь') : tr('Группы')}</h1>
-      <Segmented label={tr('Раздел расписания')} value={tab} onChange={setTab}
-        items={[{ value: 'calendar', label: tr('Календарь') }, { value: 'groups', label: tr('Группы') }]} />
-    </header>
-    {tab === 'calendar' ? <ChildCalendar /> : <Schedule all editable={false} heading={false} />}
+    <SectionTabs label={tr('Раздел расписания')} value={tab} onChange={setTab}
+      items={[{ value: 'calendar', label: tr('Календарь') }, { value: 'groups', label: tr('Группы') }]}
+        header={tabs => (
+        <header className="ks-ps-head">
+          <h1>{tab === 'calendar' ? tr('Мой календарь') : tr('Группы')}</h1>
+          {tabs}
+        </header>
+        )}
+      >
+      {tab === 'calendar' ? <ChildCalendar /> : <Schedule all editable={false} heading={false} />}
+    </SectionTabs>
   </>;
 }

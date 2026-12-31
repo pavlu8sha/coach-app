@@ -102,8 +102,8 @@ describe('П3: экраны родителя у девочки', () => {
     expect(await screen.findByRole('heading', { name: 'Аня Петрова' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Матчи' }));
     const list = screen.getByRole('region', { name: 'Матчи' });
-    expect(await within(list).findByRole('tab', { name: 'Играла' })).toBeInTheDocument();
-    expect(within(list).getByRole('tab', { name: 'Не играла' })).toBeInTheDocument();
+    expect(await within(list).findByRole('button', { name: 'Играла' })).toBeInTheDocument();
+    expect(within(list).getByRole('button', { name: 'Не играла' })).toBeInTheDocument();
     expect(within(within(list).getByLabelText('Итоги ребенка')).getByText('играла')).toBeInTheDocument();
   });
 });

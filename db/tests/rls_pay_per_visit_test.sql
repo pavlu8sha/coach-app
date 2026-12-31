@@ -1,6 +1,7 @@
 -- pgTAP: оплата за визит, игрок без абонемента (миграция 0200). Условия: docs/PAY_PER_VISIT_ACCEPTANCE.md. Фикстуры вымышленные.
 -- Номера «У…» в комментариях — номера условий приёмки.
 begin;
+alter table club_settings drop constraint if exists club_settings_booking_values; -- 0445: здесь проверяется защита самой функции цены от неверного значения
 create extension if not exists pgtap;
 select plan(61);
 

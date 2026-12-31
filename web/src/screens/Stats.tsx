@@ -1,3 +1,4 @@
+import { SectionTabs } from '../ui/SectionTabs';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { addDays, coachError, today } from '../lib/coach';
 import { BAR_COLOR, attendanceTone, matchHighlights, prevWeek, seasonStart, thisWeek, type ScoredMatch } from '../lib/seasonStats';
@@ -33,10 +34,15 @@ export default function Stats({ own = false }: { own?: boolean }) {
   const [kind, setKind] = useNavState<Kind>('st.kind', 'att', { entry: 0, persist: { kind: 'enum', values: ['att', 'matches'] } });
   return (
     <>
-      <header style={{ maxWidth: 560, margin: '0 auto', padding: '8px 16px 0' }}>
-        <Segmented label={tr('Статистика')} value={kind} onChange={setKind} items={[{ value: 'att', label: tr('Посещаемость') }, { value: 'matches', label: tr('Матчи') }]} />
-      </header>
-      {kind === 'att' ? <Attendance own={own} /> : <Matches own={own} />}
+      <SectionTabs label={tr('Статистика')} value={kind} onChange={setKind} items={[{ value: 'att', label: tr('Посещаемость') }, { value: 'matches', label: tr('Матчи') }]}
+        header={tabs => (
+          <header style={{ maxWidth: 560, margin: '0 auto', padding: '8px 16px 0' }}>
+            {tabs}
+          </header>
+        )}
+      >
+        {kind === 'att' ? <Attendance own={own} /> : <Matches own={own} />}
+      </SectionTabs>
     </>
   );
 }
@@ -56,7 +62,7 @@ function usePeriod(scope: string) {
   }, [range, from, to]);
   const picker = (onChange: () => void) => (
     <>
-      <Segmented label={tr('Период')} value={range} onChange={v => { onChange(); setRange(v); }} items={[{ value: 'thisweek', label: tr('Эта неделя') }, { value: 'week', label: tr('Прошлая неделя') }, { value: 'month', label: tr('Месяц') }, { value: 'prev', label: tr('Прошлый') }, { value: 'season', label: tr('Сезон') }, { value: 'custom', label: tr('Период') }]} />
+      <Segmented mode="filter" label={tr('Период')} value={range} onChange={v => { onChange(); setRange(v); }} items={[{ value: 'thisweek', label: tr('Эта неделя') }, { value: 'week', label: tr('Прошлая неделя') }, { value: 'month', label: tr('Месяц') }, { value: 'prev', label: tr('Прошлый') }, { value: 'season', label: tr('Сезон') }, { value: 'custom', label: tr('Период') }]} />
       {range === 'custom' && (
         <div className="two" style={{ margin: '10px 0' }}>
           <input type="date" aria-label={tr('С даты')} value={from} max={to} onChange={e => { onChange(); setFrom(e.target.value); }} />
@@ -84,6 +90,9 @@ type Res = 'В' | 'Н' | 'П';
 const RES_TONE = { В: 'success', Н: 'warning', П: 'danger' } as const;
 const resOf = (f: number, a: number): Res => (f > a ? 'В' : f < a ? 'П' : 'Н');
 function ResPill({ r }: { r: Res }) { return <Pill tone={RES_TONE[r]}>{tr(r)}</Pill>; }
+// Процент побед (#893): победы от числа матчей той же выборки match_stats (техрезультаты входят, отмененные и без счета нет, 0369).
+// Для нескольких команд складываем победы и матчи, проценты не усредняем. 0 матчей: «—».
+const winRate = (wins: number, games: number): string => (games > 0 ? `${Math.round((wins / games) * 100)}%` : '—');
 
 function Matches({ own }: { own: boolean }) {
   const { period, picker } = usePeriod('matches');
@@ -98,7 +107,7 @@ function Matches({ own }: { own: boolean }) {
       if (period.f > period.t) return setError(tr('Начало периода позже конца.'));
       // Серия побед и лучший матч считаем по самим матчам; вид турнира у них не виден, поэтому только для «Все матчи».
       if (!cat) {
-        const g = await supabase.from('matches').select('team, played_on, opponent, goals_for, goals_against').gte('played_on', period.f).lte('played_on', period.t).order('played_on', { ascending: false }).limit(500);
+        const g = await supabase.from('matches').select('team, played_on, opponent, goals_for, goals_against').neq('lifecycle_status', 'cancelled').gte('played_on', period.f).lte('played_on', period.t).order('played_on', { ascending: false }).limit(500);
         setGames(g.error ? [] : ((g.data ?? []) as (ScoredMatch & { team: string })[]));
       } else setGames([]);
       const r = await supabase.rpc('match_stats', cat ? { p_from: period.f, p_to: period.t, p_cat: cat } : { p_from: period.f, p_to: period.t });
@@ -143,6 +152,7 @@ function Matches({ own }: { own: boolean }) {
             <Tile value={String(sum(t => t.wins))} label={tr('побед')} badge={<ResPill r="В" />} />
             <Tile value={String(sum(t => t.draws))} label={tr('ничьих')} badge={<ResPill r="Н" />} />
             <Tile value={String(sum(t => t.losses))} label={tr('поражений')} badge={<ResPill r="П" />} />
+            <div style={{ gridColumn: '1 / -1', minWidth: 0 }}><Tile value={winRate(sum(t => t.wins), sum(t => t.games))} label={tr('процент побед')} /></div>
           </div>
           {shownGames.length > 0 && (
             <details className="ks-card">
@@ -199,7 +209,7 @@ function SeasonTiles({ t, games, compact = false }: { t: MRow; games: ScoredMatc
   const diff = (t.goals_for ?? 0) - (t.goals_against ?? 0);
   const { streak, best } = matchHighlights(games);
   const tiles: [string, string | number][] = [
-    [tr('Матчей'), t.games ?? 0], [tr('Победы'), t.wins ?? 0], [tr('Ничьи'), t.draws ?? 0], [tr('Поражения'), t.losses ?? 0],
+    [tr('Матчей'), t.games ?? 0], [tr('Победы'), t.wins ?? 0], [tr('Ничьи'), t.draws ?? 0], [tr('Поражения'), t.losses ?? 0], [tr('Процент побед'), winRate(t.wins ?? 0, t.games ?? 0)],
     [tr('Забито'), t.goals_for ?? 0], [tr('Пропущено'), t.goals_against ?? 0], [tr('Разница'), diff > 0 ? `+${diff}` : diff],
   ];
   const own: [string, string | number][] = games.length ? [[tr('Серия побед'), streak]] : [];
@@ -270,7 +280,7 @@ function Attendance({ own }: { own: boolean }) {
       <h1>{tr('Статистика')}</h1>
       {lowPctError && <p className="error">{tr('Порог низкой посещаемости недопустим: {lowPctError} Подсветка отключена.', { lowPctError })}</p>}
       {!lowPctError && highPctError && <p className="error">{tr('Порог хорошей посещаемости недопустим: {highPctError} Подсветка отключена.', { highPctError })}</p>}
-      <Segmented
+      <Segmented mode="filter"
         label={tr('Период')}
         value={range}
         onChange={v => { setRows(null); setRange(v); }}

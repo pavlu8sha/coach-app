@@ -15,6 +15,13 @@ import { resetClubEventsCache } from '../screens/ClubEvents';
 import { resetOwnerAccess } from '../lib/ownerAccess';
 import { resetOwnerRequestKeys } from '../lib/ownerRequestKey';
 import { resetThemeSession } from '../lib/theme';
+import { resetServerClock } from '../lib/serverClock';
+import { seedClubProfile } from '../lib/clubProfile';
+import { resetPhotoCache } from '../lib/photos';
+import { KICKSTART_PROFILE } from './clubProfileFixture';
+import { resetClubCurrency } from '../lib/clubCurrency';
+import { forgetEquipment } from '../lib/equipmentLink';
+import { resetClubColor } from '../lib/clubColor';
 
 beforeEach(() => {
   fake.reset();
@@ -22,6 +29,7 @@ beforeEach(() => {
   resetDetachedNav();
   dirtyGuard.reset();
   localStorage.clear();
+  forgetEquipment();
   resetTgUsernameSync();
   resetPointsCache();
   resetParentEquipmentCache();
@@ -32,6 +40,11 @@ beforeEach(() => {
   resetOwnerAccess();
   resetOwnerRequestKeys();
   resetThemeSession();
+  resetServerClock();
+  seedClubProfile(KICKSTART_PROFILE);
+  resetPhotoCache();
+  resetClubColor();
+  resetClubCurrency();
   document.documentElement.removeAttribute('data-theme');
 });
 afterEach(() => {

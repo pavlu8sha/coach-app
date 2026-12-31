@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { coachError, fmtDate, today } from '../lib/coach';
-import { statusLabel, statusTone, type PlayerStatus } from '../lib/playerStatus';
+import { importedStartDay, statusLabel, statusTone, type PlayerStatus } from '../lib/playerStatus';
 import { supabase } from '../lib/supabase';
 import { Pill } from '../ui/components';
 import { tr } from '../i18n';
@@ -84,8 +84,7 @@ export default function PlayerStatusPanel({ playerId, status, onChanged }: { pla
 
   const last = log[0];
   const fromLog = last && last.status === status ? `${tr('с {x}', { x: fmtDate(last.on_date) })}${status === 'paused' && last.until_on ? tr(', вернется {x}', { x: fmtDate(last.until_on) }) : ''}` : '';
-  // 01.09.2026 в старой таблице стоит у большинства по умолчанию, а начало позже ухода противоречиво: такую дату начала не показываем
-  const startShown = dates.starts_on && dates.starts_on !== '2026-09-01' && !(dates.ends_on && dates.ends_on < dates.starts_on) ? dates.starts_on : null;
+  const startShown = importedStartDay(dates.starts_on, dates.ends_on);
   const legacy = [startShown ? tr('занимался с {x}', { x: fmtDate(startShown) }) : '', status === 'inactive' && dates.ends_on ? tr('ушел {x}', { x: fmtDate(dates.ends_on) }) : ''].filter(Boolean).join(', ');
   const detail = fromLog || legacy;
 

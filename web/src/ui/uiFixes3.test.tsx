@@ -9,8 +9,8 @@ const css: string = readFileSync('src/ui/kit.css', 'utf8');
 // jsdom не считает раскладку, поэтому проверяем разметку и сами правила; реальный рендер проверен в Chromium и владельцем на iPhone.
 describe('Правки верстки по скриншотам (часть 3)', () => {
   it('переключатель из двух пунктов получает класс pair: две равные колонки, подпись переносится', () => {
-    render(<Segmented label="Кому" value="a" onChange={() => {}} items={[{ value: 'a', label: 'Записанным на сбор' }, { value: 'b', label: 'Всем родителям клуба' }]} />);
-    expect(screen.getByRole('tablist', { name: 'Кому' }).className).toContain('pair');
+    render(<Segmented mode="filter" label="Кому" value="a" onChange={() => {}} items={[{ value: 'a', label: 'Записанным на сбор' }, { value: 'b', label: 'Всем родителям клуба' }]} />);
+    expect(screen.getByRole('group', { name: 'Кому' }).className).toContain('pair');
     expect(css).toMatch(/\.ks-seg\.pair \{[^}]*repeat\(2, minmax\(0, 1fr\)\)[^}]*overflow-x: visible/);
     expect(css).toMatch(/\.ks-seg\.pair button \{[^}]*white-space: normal/);
   });
@@ -27,8 +27,8 @@ describe('Правки верстки по скриншотам (часть 3)',
 
 describe('Переключатель с wrap (рассылки сбора)', () => {
   it('три длинные подписи: класс many, подпись переносится внутри кнопки', () => {
-    render(<Segmented wrap label="Вид" value="a" onChange={() => {}} items={[{ value: 'a', label: 'Записанным на сбор' }, { value: 'b', label: 'Всем родителям клуба' }, { value: 'c', label: 'Напоминание об оплате' }]} />);
-    expect(screen.getByRole('tablist', { name: 'Вид' }).className).toContain('many');
+    render(<Segmented mode="filter" wrap label="Вид" value="a" onChange={() => {}} items={[{ value: 'a', label: 'Записанным на сбор' }, { value: 'b', label: 'Всем родителям клуба' }, { value: 'c', label: 'Напоминание об оплате' }]} />);
+    expect(screen.getByRole('group', { name: 'Вид' }).className).toContain('many');
     expect(css).toMatch(/\.ks-seg\.many button \{[^}]*white-space: normal/);
   });
 });

@@ -1,9 +1,15 @@
+import ClubPassportEditor from './ClubPassportEditor';
+import ClubColor from './ClubColor';
+import ClubCurrency from './ClubCurrency';
+import ClubTimeZone from './ClubTimeZone';
+import { BRAND_COLOR_KEY } from '../lib/clubColor';
 import { SettingHistory } from './SettingHistory';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useDirtyGuard } from '../nav';
 import { useEffect, useRef, useState } from 'react';
-import { setGroupOrder } from '../lib/coach';
-import { CAMPS_SIGNUP_NOTIFY_KEY, CHAMP_FEE_KEY, MATCH_DURATION_KEY, SETTINGS, campSignupNotifyOn, settingError, settingText, useClubSettings, type SettingDef, type SettingValues } from '../lib/clubSettings';
+import { useApplyGroupOrder, useRefreshGroupOrder } from '../lib/groupOrder';
+import { CAMPS_SIGNUP_NOTIFY_KEY, CHAMP_FEE_KEY, MATCH_DURATION_KEY, SETTINGS, campSignupNotifyOn, settingError, settingToSave, settingFlagOn, settingText, useClubSettings, type SettingDef, type SettingValues } from '../lib/clubSettings';
+import { useIsOwner } from '../lib/ownerAccess';
 import { writeSetting } from '../lib/settingWrite';
 import { Pill, SwitchRow } from '../ui/components';
 import { Loading } from './Message';
@@ -15,6 +21,7 @@ import { tr } from '../i18n';
 function Row({ def, scope = '', title, saved, clubId, resetLabel = tr('По умолчанию'), resetText = tr('Команда снова берет общее значение.'), showDefault = true, onSaved }: {
   def: SettingDef; scope?: string; title?: string; saved: string | undefined; clubId: string; resetLabel?: string; resetText?: string; showDefault?: boolean; onSaved: () => void;
 }) {
+  const applyOrder = useApplyGroupOrder();
   const custom = saved !== undefined && saved.trim() !== '';
   const effective = custom ? saved!.trim() : def.def;
   const [value, setValue] = useState(effective);
@@ -39,20 +46,23 @@ function Row({ def, scope = '', title, saved, clubId, resetLabel = tr('По ум
     const r = await writeSetting(clubId, def.key, scope, null);
     setBusy(false);
     if (r.error) return setMsg({ ok: false, text: tr('Не удалось вернуть значение по умолчанию.') });
+    if (def.key === 'groups.order' && !scope) applyOrder(clubId, '');
     setValue(def.def);
     setMsg({ ok: true, text: okText });
     onSaved();
   };
   const save = async () => {
-    const text = value.trim();
-    if (text === '') return void remove(showDefault ? tr('Действует значение по умолчанию.') : tr('Значение убрано.'));
-    const bad = settingError(def, text);
+    const raw = value.trim();
+    if (raw === '') return void remove(showDefault ? tr('Действует значение по умолчанию.') : tr('Значение убрано.'));
+    const bad = settingError(def, raw);
     if (bad) return setMsg({ ok: false, text: bad });
+    const text = settingToSave(def, raw);
     setBusy(true);
     setMsg(null);
     const r = await writeSetting(clubId, def.key, scope, text);
     setBusy(false);
     if (r.error) return setMsg({ ok: false, text: tr('Не удалось сохранить. Проверьте, что вы вошли как администратор.') });
+    if (def.key === 'groups.order' && !scope) applyOrder(clubId, text);
     setValue(text);
     setMsg({ ok: true, text: tr('Сохранено.') });
     onSaved();
@@ -95,7 +105,7 @@ function FlagRow({ def, savedOn, inherited, clubId, onSaved }: { def: SettingDef
   const inputId = `setting-${def.key}`;
   const toggle = async (next: boolean) => {
     if (busy) return;
-    const failText = next ? tr('Не удалось включить уведомления.') : tr('Не удалось выключить уведомления.');
+    const failText = def.ownerOnly ? tr('Не удалось сохранить настройку.') : next ? tr('Не удалось включить уведомления.') : tr('Не удалось выключить уведомления.');
     setBusy(true);
     setMsg(null);
     try {
@@ -118,7 +128,7 @@ function FlagRow({ def, savedOn, inherited, clubId, onSaved }: { def: SettingDef
       </div>
       {def.hint && <p className="muted" style={{ margin: '4px 0 0' }}>{def.hint}</p>}
       <div style={{ marginTop: 10, opacity: busy ? 0.6 : 1 }}>
-        <SwitchRow id={inputId} label={tr('Включить уведомления')} checked={checked} disabled={busy} onChange={v => void toggle(v)} />
+        <SwitchRow id={inputId} label={def.flagLabel ?? tr('Включить уведомления')} checked={checked} disabled={busy} onChange={v => void toggle(v)} />
       </div>
       {inherited && <p className="muted" style={{ margin: '8px 0 0' }}>{tr('Пока действует общая настройка уведомлений по сборам.')}</p>}
       {msg && <p className={msg.ok ? 'muted' : 'error'} style={{ margin: '8px 0 0' }}>{msg.text}</p>}
@@ -127,7 +137,7 @@ function FlagRow({ def, savedOn, inherited, clubId, onSaved }: { def: SettingDef
 }
 
 interface TeamLabels { heading: string; team: string; value: string; add: string; reset: string; placeholder: string }
-const FEE_LABELS: TeamLabels = { heading: tr('Свои значения команд'), team: tr('Команда'), value: tr('Взнос, ₾'), add: tr('Добавить'), reset: tr('Команда снова берет общий взнос.'), placeholder: tr('Например U13-A') };
+const FEE_LABELS: TeamLabels = { heading: tr('Свои значения команд'), team: tr('Команда'), get value() { return tr('Взнос, ₾'); }, add: tr('Добавить'), reset: tr('Команда снова берет общий взнос.'), placeholder: tr('Например U13-A') };
 const DURATION_LABELS: TeamLabels = { heading: tr('Своя длительность матча у команд'), team: tr('Команда (длительность матча)'), value: tr('Длительность, минут'), add: tr('Добавить длительность'), reset: tr('Команда снова берет общую длительность.'), placeholder: tr('Например U8') };
 
 // Свои значения настройки по командам (область = название команды): взнос за чемпионат (matches.champFee) и длительность матча (matches.durationMin).
@@ -145,7 +155,7 @@ function TeamValues({ settingKey, labels, clubId, teams, onSaved }: { settingKey
     if (bad || fee.trim() === '') return setMsg({ ok: false, text: bad ?? tr('Нужно число.') });
     setBusy(true);
     setMsg(null);
-    const r = await writeSetting(clubId, settingKey, t, fee.trim());
+    const r = await writeSetting(clubId, settingKey, t, settingToSave(def, fee));
     setBusy(false);
     if (r.error) return setMsg({ ok: false, text: tr('Не удалось сохранить.') });
     setTeam('');
@@ -172,41 +182,59 @@ function TeamValues({ settingKey, labels, clubId, teams, onSaved }: { settingKey
 
 export default function ClubSettings() {
   const s = useClubSettings(undefined, true);
+  const isOwner = useIsOwner();
   const [historyVersion, setHistoryVersion] = useState(0);
   const saved = () => {
     setHistoryVersion(v => v + 1);
     s.reload();
   };
-  const order = s.values['groups.order'];
-  useEffect(() => { if (s.loaded) setGroupOrder(order ?? ''); }, [s.loaded, order]);
+  const refreshOrder = useRefreshGroupOrder();
+  useEffect(() => { refreshOrder(); }, [refreshOrder]);
   if (!s.loaded) return <Loading title={tr('Настройки клуба')} />;
   if (s.error) return (
     <main className="page">
       <p role="alert" className="error">{tr('Не удалось прочитать настройки клуба.')}</p>
-      <button type="button" className="ks-btn" onClick={s.reload}>{tr('Повторить')}</button>
+      <button type="button" className="ks-btn" onClick={() => { s.reload(); refreshOrder(); }}>{tr('Повторить')}</button>
     </main>
   );
   if (!s.clubId) return <main className="page"><p className="error">{tr('Клуб не найден.')}</p></main>;
-  const general = SETTINGS.filter(d => d.key !== CAMPS_SIGNUP_NOTIFY_KEY);
+  const general = SETTINGS.filter(d => d.kind !== 'flag');
   const groups = [...new Set(general.map(x => x.group))];
-  const campSignup = SETTINGS.find(d => d.key === CAMPS_SIGNUP_NOTIFY_KEY)!;
+  // Все переключатели уведомлений в одном разделе, по группам в порядке списка SETTINGS.
+  const flags = SETTINGS.filter(d => d.kind === 'flag' && !d.ownerOnly);
+  const ownerFlags = isOwner ? SETTINGS.filter(d => d.kind === 'flag' && d.ownerOnly) : [];
+  const flagGroups = [...new Set(flags.map(x => x.group))];
   const values: SettingValues = s.values;
   return (
     <main className="page">
       <h1>{tr('Настройки клуба')}</h1>
       <p className="muted" style={{ marginBottom: 12 }}>{tr('Общие значения для всего приложения. Цены, расписание и реквизиты оплаты правятся в своих разделах.')}</p>
       <SettingHistory club={s.clubId} version={historyVersion} />
+      <ClubPassportEditor clubId={s.clubId} />
+      <ClubCurrency clubId={s.clubId} onSaved={saved} />
+      <ClubTimeZone clubId={s.clubId} onSaved={saved} />
+      <ClubColor clubId={s.clubId} saved={values[BRAND_COLOR_KEY]} onSaved={saved} />
       <section aria-labelledby="club-notifications-title">
         <h2 id="club-notifications-title" className="ks-section-title">{tr('Уведомления')}</h2>
-        <h3 className="muted">{tr('Кэмпы')}</h3>
-        <FlagRow def={campSignup} savedOn={campSignupNotifyOn(values)} inherited={values[campSignup.key] === undefined} clubId={s.clubId} onSaved={saved} />
+        {flagGroups.map(g => (
+          <div key={g}>
+            <h3 className="muted">{g}</h3>
+            {flags.filter(d => d.group === g).map(d => d.key === CAMPS_SIGNUP_NOTIFY_KEY
+              ? <FlagRow key={d.key} def={d} savedOn={campSignupNotifyOn(values)} inherited={values[d.key] === undefined} clubId={s.clubId!} onSaved={saved} />
+              : <FlagRow key={d.key} def={d} savedOn={settingFlagOn(values[d.key])} inherited={false} clubId={s.clubId!} onSaved={saved} />)}
+          </div>
+        ))}
       </section>
+      {ownerFlags.length > 0 && (
+        <section aria-labelledby="club-owner-flags-title">
+          <h2 id="club-owner-flags-title" className="ks-section-title">{tr('Только для владельца')}</h2>
+          {ownerFlags.map(d => <FlagRow key={d.key} def={d} savedOn={settingFlagOn(values[d.key])} inherited={false} clubId={s.clubId!} onSaved={saved} />)}
+        </section>
+      )}
       {groups.map(g => (
         <section key={g}>
           <h3 className="ks-section-title">{g}</h3>
-          {general.filter(x => x.group === g).map(d => d.kind === 'flag'
-            ? <FlagRow key={d.key} def={d} savedOn={campSignupNotifyOn(values)} inherited={values[d.key] === undefined} clubId={s.clubId!} onSaved={saved} />
-            : <Row key={d.key} def={d} saved={values[d.key]} clubId={s.clubId!} onSaved={saved} />)}
+          {general.filter(x => x.group === g).map(d => <Row key={d.key} def={d} saved={values[d.key]} clubId={s.clubId!} onSaved={saved} />)}
           {g === 'Матчи' && <TeamValues settingKey={CHAMP_FEE_KEY} labels={FEE_LABELS} clubId={s.clubId!} teams={s.scoped[CHAMP_FEE_KEY] ?? {}} onSaved={saved} />}
           {g === 'Матчи' && <TeamValues settingKey={MATCH_DURATION_KEY} labels={DURATION_LABELS} clubId={s.clubId!} teams={s.scoped[MATCH_DURATION_KEY] ?? {}} onSaved={saved} />}
         </section>

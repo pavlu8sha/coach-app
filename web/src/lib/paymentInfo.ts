@@ -1,6 +1,8 @@
+import { intlZone } from './clubTime';
 import { useEffect, useState } from 'react';
 import { PAYMENT_DETAILS, PAYMENT_INFO_UPDATED, PAYMENT_RULES } from './clubInfo';
 import { supabase } from './supabase';
+import { locale } from '../i18n';
 
 // Реквизиты и правила оплаты (#239, миграция 0099): значения хранятся в таблице payment_info, правит администратор.
 // Начальные значения доступны администратору при отсутствии записи или явном сбросе.
@@ -16,6 +18,13 @@ export const COPY_LABELS = new Set(PAYMENT_DETAILS.filter(d => d.copy).map(d => 
 export const FALLBACK_PAYMENT_INFO: PaymentInfoData = {
   details: PAYMENT_DETAILS.map(({ label, value }) => ({ label, value })),
   rules: PAYMENT_RULES.map(r => ({ title: r.title, items: [...r.items] })),
+  updatedAt: PAYMENT_INFO_UPDATED,
+};
+
+/** Пустая форма для клуба без реквизитов (#1236 Т1): названия полей те же, значений Kickstart нет. */
+export const BLANK_PAYMENT_INFO: PaymentInfoData = {
+  details: PAYMENT_DETAILS.map(({ label }) => ({ label, value: '' })),
+  rules: [{ title: '', items: [] }],
   updatedAt: PAYMENT_INFO_UPDATED,
 };
 
@@ -38,7 +47,7 @@ export function parsePaymentInfo(row: { details?: unknown; rules?: unknown; upda
 /** Дата обновления для подписи: «2 ноября 2026» (время Тбилиси). */
 export const updatedLabel = (stamp: string) => {
   const d = stamp.length > 10 ? new Date(stamp) : new Date(`${stamp}T12:00:00`);
-  return d.toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Tbilisi' });
+  return d.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric', timeZone: intlZone() });
 };
 
 type PaymentState =

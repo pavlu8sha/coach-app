@@ -88,7 +88,7 @@ describe('Экран «Результат по направлениям» вла
     fake.rpc.owner_direction_report = () => data();
     const { container } = open();
     await screen.findByText('Направления');
-    fireEvent.click(screen.getByRole('tab', { name: 'Период' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Период' }));
     const [a, b] = Array.from(container.querySelectorAll('input[type="date"]')) as HTMLInputElement[];
     fireEvent.change(a, { target: { value: '2026-10-05' } });
     fireEvent.change(b, { target: { value: '2026-11-20' } });

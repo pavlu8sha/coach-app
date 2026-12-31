@@ -7,9 +7,14 @@ import { ListRow } from '../ui/components';
 import { BackNav } from '../ui/nav';
 import { Failure, Loading } from './Message';
 import { EQUIPMENT_REQUIRED_KEY, EQUIPMENT_REQUIRED_TEXT } from '../lib/equipment';
+import { useClubContent } from '../lib/clubProfile';
 import { tr } from '../i18n';
 import { ONE_SIZE } from './ParentOrderForm';
 import { gel, num, errText } from './equipmentOrder';
+import {useEquipmentProductPhotos} from './useEquipmentProductPhotos';
+import EquipmentProductPhotoEditor from './EquipmentProductPhotoEditor';
+import {equipmentPhotoKey,preloadDefaultProductPhotos,ProductThumbnail} from './ParentEquipmentCatalog';
+import {defaultPhoto} from '../lib/photos';
 
 interface Kit { kit: string; price: number }
 
@@ -28,6 +33,27 @@ export function useCatalog() {
 
 export function Catalog({ onBack }: { onBack: () => void }) {
   const { kits, refresh } = useCatalog();
+  const photos=useEquipmentProductPhotos(kits);
+  useEffect(preloadDefaultProductPhotos,[]);
+  const [selection,setSelection]=useState<{kit:string;id:string|null;awaiting:boolean}|null>(null);
+  const row=selection?photos.entries.get(selection.kit):undefined;
+  const selected=row&&row.product_id===selection?.id?row:undefined;
+  const fallbackKey=selection?equipmentPhotoKey(selection.kit):undefined;
+  // The first click may precede the photo metadata list. Resolve that exact
+  // selection once on a successful list; never replace an already known UUID.
+  useEffect(()=>{
+    if(photos.listState!=='ok')return;
+    setSelection(previous=>{
+      if(!previous?.awaiting||previous.id)return previous;
+      const fresh=kits?.some(k=>k.kit===previous.kit)?photos.entries.get(previous.kit):undefined;
+      return {...previous,id:fresh?.product_id??null,awaiting:false};
+    });
+  },[photos.listState,photos.entries,kits]);
+  const photoWaiting=!!selection&&(photos.listState==='idle'||photos.listState==='loading'||(selection.awaiting&&photos.listState==='ok'));
+  const photoUnavailable=photoWaiting?tr('Загружаю данные выбранной позиции…')
+    :selection&&photos.listState==='error'?tr('Данные позиции не загружены. Повторите загрузку фото.')
+    :selection&&photos.listState==='ok'&&!selected?tr('Позиция изменилась. Выберите ее в каталоге заново.'):undefined;
+
   const [kit, setKit] = useState('');
   const [price, setPrice] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -52,7 +78,7 @@ export function Catalog({ onBack }: { onBack: () => void }) {
     return () => { live = false; };
   }, [sizesReload]);
   const sizesReady = sizesState === 'ok';
-  const pickKit = (k: Kit) => { if (!sizesReady) { setKit(k.kit); setPrice(String(k.price)); return; } setKit(k.kit); setPrice(String(k.price)); setSizesText((sizesBy[k.kit] ?? []).join(', ')); setSizesMsg(null); };
+  const pickKit = (k: Kit) => { const id=photos.entries.get(k.kit)?.product_id??null; setSelection({kit:k.kit,id,awaiting:!id&&photos.listState!=='ok'}); if (!sizesReady) { setKit(k.kit); setPrice(String(k.price)); return; } setKit(k.kit); setPrice(String(k.price)); setSizesText((sizesBy[k.kit] ?? []).join(', ')); setSizesMsg(null); };
   const parsedSizes = sizesText.split(/[,;/\n]+/).map(x => x.trim()).filter(Boolean).filter((x, i, a) => a.findIndex(y => y.toLowerCase() === x.toLowerCase()) === i);
   const inCatalog = sizesReady && !!kits?.some(k => k.kit === kit.trim());
   const saveSizes = async () => {
@@ -71,19 +97,22 @@ export function Catalog({ onBack }: { onBack: () => void }) {
     setMsg({ ok: true, text: tr('Сохранено. Старые заказы остаются по прежней цене.') });
     setKit('');
     setPrice('');
+    setSelection(null);
     refresh();
   };
   return (
     <main className="page">
       <BackNav onBack={onBack} managed />
       <h1>{tr('Каталог')}</h1>
-      {!kits ? <Loading /> : kits.map(k => <ListRow key={k.kit} title={k.kit} sub={sizesReady ? [sizesBy[k.kit]?.length ? tr('Размеры: {x}', { x: sizesBy[k.kit].join(', ') }) : tr('Размеры не заданы')] : undefined} end={<b>{gel(k.price)}</b>} onClick={() => pickKit(k)} />)}
+      {!kits ? <Loading /> : kits.map(k => <ListRow key={k.kit} title={k.kit} avatarContent={<ProductThumbnail photo={photos.entries.get(k.kit)} fallback={equipmentPhotoKey(k.kit)?defaultPhoto(equipmentPhotoKey(k.kit)!):undefined} size={40}/>} sub={sizesReady ? [sizesBy[k.kit]?.length ? tr('Размеры: {x}', { x: sizesBy[k.kit].join(', ') }) : tr('Размеры не заданы')] : undefined} end={<b>{gel(k.price)}</b>} onClick={() => pickKit(k)} />)}
       <h3>{tr('Позиция и цена')}</h3>
       <p className="muted">{tr('Выберите позицию выше, чтобы изменить цену, или введите новое название. Новая цена действует с сегодняшнего дня.')}</p>
-      <label className="field">{tr('Название')}<input value={kit} maxLength={80} onChange={e => setKit(e.target.value)} /></label>
+      <label className="field">{tr('Название')}<input value={kit} maxLength={80} onChange={e => {setKit(e.target.value);setSelection(null);}} /></label>
       <label className="field">{tr('Цена, ₾')}<input inputMode="decimal" value={price} onChange={e => setPrice(e.target.value)} /></label>
       {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
       <button type="button" className="ks-btn" disabled={busy || !kit.trim() || price.trim() === '' || Number.isNaN(num(price))} onClick={() => void save()}>{tr('Сохранить')}</button>
+      {(photos.listState==='error'||photos.photoState==='error')&&<p className="error" role="status">{tr('Не удалось загрузить фото товаров.')} <button type="button" className="ks-btn secondary" onClick={photos.refresh}>{tr('Повторить загрузку фото')}</button></p>}
+      <EquipmentProductPhotoEditor key={selection?.id??selection?.kit??'unselected'} product={selected} productName={selection?.kit??''} ready={photos.listState==='ok'&&!!selected&&selection?.kit===kit} unavailableText={photoUnavailable} fallback={fallbackKey?defaultPhoto(fallbackKey):undefined} onChanged={photos.refreshProduct}/>
       <h3>{tr('Размеры')}</h3>
       <p className="muted">{tr('Выберите позицию выше и перечислите размеры через запятую (например: 28-30, 31-33, 34-36). Для вещи без размера (шапка) напишите: {oneSize}, родитель выберет ее без размера. Без размеров вещь родитель заказать не сможет.', { oneSize: ONE_SIZE })}</p>
       <label className="field">{tr('Размеры')}<input aria-label={tr('Размеры позиции')} value={sizesText} disabled={!inCatalog} onChange={e => setSizesText(e.target.value)} /></label>
@@ -98,8 +127,12 @@ export function Catalog({ onBack }: { onBack: () => void }) {
 
 // Требование к тренировочной форме (#240): текст в club_settings, его видит родитель; правит администратор.
 export function RequirementEditor({ onBack }: { onBack: () => void }) {
+  const content = useClubContent();
+  const approved = content === 'own' ? EQUIPMENT_REQUIRED_TEXT : ''; // утвержденный текст есть только у Kickstart (#1236 Т5)
   const [clubId, setClubId] = useState<string | null>(null);
-  const [text, setText] = useState<string | null>(null);
+  const [stored, setStored] = useState<string | null>(null);
+  const [draft, setText] = useState<string | null>(null);
+  const text = draft ?? (stored === null || content === 'unknown' ? null : stored || approved);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -111,7 +144,7 @@ export function RequirementEditor({ onBack }: { onBack: () => void }) {
       setClubId(cid);
       const r = await supabase.from('club_settings').select('value').eq('club_id', cid).eq('key', EQUIPMENT_REQUIRED_KEY).eq('scope', '').maybeSingle();
       if (r.error) return setError(errMsg(r.error));
-      setText(((r.data as { value: string } | null)?.value ?? '').trim() || EQUIPMENT_REQUIRED_TEXT);
+      setStored(((r.data as { value: string } | null)?.value ?? '').trim());
     })();
   }, []);
   const save = async () => {
@@ -134,7 +167,7 @@ export function RequirementEditor({ onBack }: { onBack: () => void }) {
           {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
           <button type="button" className="ks-btn" disabled={busy || !text.trim()} onClick={() => void save()}>{tr('Сохранить')}</button>
           <div style={{ height: 8 }} />
-          <button type="button" className="ks-btn secondary" disabled={busy || text === EQUIPMENT_REQUIRED_TEXT} onClick={() => setText(EQUIPMENT_REQUIRED_TEXT)}>{tr('Вернуть утвержденный текст')}</button>
+          <button type="button" className="ks-btn secondary" disabled={busy || text === approved} onClick={() => setText(approved)}>{tr('Вернуть утвержденный текст')}</button>
         </>
       )}
     </main>

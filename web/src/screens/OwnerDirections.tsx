@@ -4,7 +4,8 @@ import { supabase } from '../lib/supabase';
 import { useNavState } from '../nav';
 import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
 import { Loading } from './Message';
-import { gel, monthIso, monthName } from './MonthPayments';
+import { formatGroupedClubAmount as gel } from '../lib/currency';
+import { monthIso, monthName } from '../lib/monthFormat';
 import { tbilisiToday } from './OwnerExpenses';
 import { lastDay } from './OwnerIncome';
 import { tr } from '../i18n';
@@ -24,7 +25,7 @@ interface Report {
   expenses_by_location: { location: string | null; total: number }[];
 }
 
-const SERVICE: Record<string, string> = { equipment: tr('Экипировка'), individual: tr('Индивидуальные занятия'), extra: tr('Доп. занятия'), visit: tr('Доп. посещения'), own_visit: tr('Оплата за визит'), event: tr('Мероприятия') };
+const SERVICE: Record<string, string> = { equipment: tr('Экипировка'), individual: tr('Индивидуальные занятия'), extra: tr('Доп. занятия'), visit: tr('Доп. посещения'), own_visit: tr('Оплата за визит'), event: tr('Мероприятия'), remote: tr('Дистанционный тренер') };
 const SOURCE: Record<string, string> = { subscription: tr('Абонементы'), camp: tr('Сборы'), match: tr('Взносы за матчи'), tournament: tr('Взносы за турниры') };
 const dirLabel = (d: Dir) => (d.source === 'service' ? SERVICE[d.kind ?? ''] ?? tr('Услуги') : SOURCE[d.source] ?? tr('Прочее'));
 const ERR: [string, string][] = [
@@ -81,7 +82,7 @@ export default function OwnerDirections() {
   return (
     <main style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px calc(88px + var(--ks-safe-b))' }}>
       <h1>{tr('Результат по направлениям')}</h1>
-      <Segmented label={tr('Период')} value={preset} onChange={choose} items={[{ value: 'month', label: tr('Месяц') }, { value: 'custom', label: tr('Период') }]} />
+      <Segmented mode="filter" label={tr('Период')} value={preset} onChange={choose} items={[{ value: 'month', label: tr('Месяц') }, { value: 'custom', label: tr('Период') }]} />
       {preset === 'month' && (
         <label className="field">{tr('Месяц')}
           <select value={from.slice(0, 8) + '01'} onChange={e => pickMonth(e.target.value)}>
@@ -129,7 +130,7 @@ export default function OwnerDirections() {
 
           <h2 className="ks-list-head"><span>{tr('Филиалы: получено')}</span></h2>
           {branchIn.map(([n, v]) => <ListRow key={n} title={n} end={<Pill tone="neutral">{gel(v)}</Pill>} />)}
-          {branchIn.some(([n]) => n === tr('Филиал не определен')) && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Взносы за матчи и турниры, индивидуальные занятия и мероприятия филиала не имеют.')}</p>}
+          {branchIn.some(([n]) => n === tr('Филиал не определен')) && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Филиала нет у старых записей на матчи, турниры, мероприятия и индивидуальные занятия и у записей ребенка без группы.')}</p>}
           <h2 className="ks-list-head"><span>{tr('Филиалы: расходы клуба')}</span></h2>
           {branchOut.map(([n, v]) => <ListRow key={n} title={n} end={<Pill tone="neutral">{gel(v)}</Pill>} />)}
           <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>{tr('Прибыль филиала не считаем: часть платежей филиала не имеет.')}</p>

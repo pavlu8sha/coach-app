@@ -1,8 +1,9 @@
 // UI-kit Mini App: React-компоненты по образцу приложения тренеров. Пока не используются экранами —
 // подключение по шагам из docs/MINIAPP_UI_PLAN.md. Стили — ui/tokens.css и ui/kit.css.
-import { useId, type FocusEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type FocusEvent, type ReactNode } from 'react';
 import { dirtyGuard } from '../nav/dirtyGuard';
 import { tr } from '../i18n';
+import { keepNavAtBottom } from './navKeeper';
 
 export type Tone = 'success' | 'danger' | 'warning' | 'primary' | 'neutral';
 
@@ -30,10 +31,10 @@ export function Avatar({ name, large = false }: { name: string; large?: boolean 
 }
 
 /** Строка списка: аватар, заголовок, подписи, статус справа, стрелка. С onClick — кнопка. */
-export function ListRow(props: { title: string; sub?: ReactNode[]; avatar?: string; end?: ReactNode; onClick?: () => void; selected?: boolean; endInline?: boolean; icon?: NavIcon }) {
+export function ListRow(props: { title: string; sub?: ReactNode[]; avatar?: string; avatarContent?: ReactNode; end?: ReactNode; onClick?: () => void; selected?: boolean; endInline?: boolean; icon?: NavIcon }) {
   const inner = (
     <>
-      {props.avatar !== undefined && <Avatar name={props.avatar} />}
+      {props.avatarContent ?? (props.avatar !== undefined && <Avatar name={props.avatar} />)}
       {props.icon && (
         <span className="ks-row-ico" aria-hidden="true">
           <NavSvg icon={props.icon} size={22} />
@@ -65,12 +66,26 @@ export function ListRow(props: { title: string; sub?: ReactNode[]; avatar?: stri
 }
 
 /** Сегментный переключатель: legacy-вкладки или явно выбранная группа кнопок-фильтров. */
-export function Segmented<T extends string>(props: { value: T; items: { value: T; label: string }[]; onChange: (v: T) => void; label: string; mode?: 'tabs' | 'filter'; wrap?: boolean; row?: boolean; disabled?: boolean }) {
+export function Segmented<T extends string>(props: {
+  value: T;
+  // Команда перехода в ряду фильтров не имеет состояния «нажато».
+  items: { value: T; label: string; action?: boolean }[];
+  onChange: (v: T) => void;
+  label: string;
+  mode?: 'tabs' | 'filter';
+  wrap?: boolean;
+  row?: boolean;
+  disabled?: boolean;
+}) {
   const filter = props.mode === 'filter';
   return (
     <div className={props.row ? 'ks-seg row' : props.items.length > 4 || props.wrap ? 'ks-seg many' : props.items.length === 4 ? 'ks-seg quad' : props.items.length === 2 ? 'ks-seg pair' : 'ks-seg'} role={filter ? 'group' : 'tablist'} aria-label={props.label}>
       {props.items.map(it => (
-        <button key={it.value} type="button" role={filter ? undefined : 'tab'} aria-selected={filter ? undefined : it.value === props.value} aria-pressed={filter ? it.value === props.value : undefined} disabled={props.disabled} onClick={() => props.onChange(it.value)}>
+        <button key={it.value} type="button"
+          role={filter ? undefined : 'tab'}
+          aria-selected={filter ? undefined : it.value === props.value}
+          aria-pressed={filter && !it.action ? it.value === props.value : undefined}
+          disabled={props.disabled} onClick={() => props.onChange(it.value)}>
           {it.label}
         </button>
       ))}
@@ -97,6 +112,24 @@ const SEARCH_ICON = (
   </svg>
 );
 
+// Запас убирается после нажатия: на mousedown поле теряет фокус, и если страница станет короче раньше click,
+// список уедет из-под пальца и первое нажатие пропадет.
+let kbdTimer = 0;
+let pressed = false;
+const onPress = () => { pressed = true; };
+const onRelease = () => { pressed = false; };
+const watchPress = (on: boolean) => {
+  const act = on ? 'addEventListener' : 'removeEventListener';
+  window[act]('pointerdown', onPress, true);
+  window[act]('pointerup', onRelease, true);
+  window[act]('pointercancel', onRelease, true);
+  if (!on) pressed = false;
+};
+const dropKbdSpace = () => {
+  if (pressed) { kbdTimer = window.setTimeout(dropKbdSpace, 100); return; }
+  document.documentElement.classList.remove('ks-kbd');
+  watchPress(false);
+};
 /**
  * Поле поиска у верхнего края экрана, пока открыта клавиатура: результаты
  * (они ниже поля) остаются видимы над клавиатурой, без прокрутки вручную.
@@ -105,12 +138,17 @@ const SEARCH_ICON = (
 export const searchFocusProps = {
   onFocus(e: FocusEvent<HTMLInputElement>) {
     const el = e.currentTarget;
+    window.clearTimeout(kbdTimer);
+    watchPress(true);
     document.documentElement.classList.add('ks-kbd');
     const scroll = () => { if (document.activeElement === el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
     window.setTimeout(scroll, 50);
     window.setTimeout(scroll, 350); // клавиатура уже открылась и размер экрана изменился
   },
-  onBlur() { document.documentElement.classList.remove('ks-kbd'); },
+  onBlur() {
+    window.clearTimeout(kbdTimer);
+    kbdTimer = window.setTimeout(dropKbdSpace, 350);
+  },
 };
 
 /** Подсказки имен: на iPhone показываются в полосе над клавиатурой, как в старом приложении. */
@@ -118,13 +156,22 @@ export function NameDatalist({ id, names }: { id: string; names: string[] }) {
   return <datalist id={id}>{[...new Set(names)].map(n => <option key={n} value={n} />)}</datalist>;
 }
 
-/** Поле поиска со значком. */
-export function SearchInput(props: { value: string; onChange: (v: string) => void; placeholder: string; label: string; suggestions?: string[] }) {
+/** Поле поиска со значком и крестиком: крестик стирает текст, курсор остается в поле. id нужен, когда подпись над полем задана через label htmlFor. */
+export function SearchInput(props: { value: string; onChange: (v: string) => void; placeholder: string; label?: string; id?: string; suggestions?: string[] }) {
   const listId = useId();
+  const input = useRef<HTMLInputElement>(null);
   return (
     <div className="ks-search">
       {SEARCH_ICON}
-      <input className="ks-input" value={props.value} placeholder={props.placeholder} aria-label={props.label} onChange={e => props.onChange(e.target.value)} list={props.suggestions ? listId : undefined} autoComplete="off" {...searchFocusProps} />
+      <input ref={input} id={props.id} className="ks-input" value={props.value} placeholder={props.placeholder} aria-label={props.label} onChange={e => props.onChange(e.target.value)} list={props.suggestions ? listId : undefined} autoComplete="off" {...searchFocusProps} />
+      {props.value !== '' && (
+        // preventDefault на mousedown: поле не теряет фокус, клавиатура на телефоне не закрывается
+        <button type="button" className="ks-search-clear" aria-label={tr('Очистить поиск')} onMouseDown={e => e.preventDefault()} onClick={() => { props.onChange(''); input.current?.focus(); }}>
+          <span aria-hidden="true">
+            <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M2 2l8 8M10 2l-8 8" /></svg>
+          </span>
+        </button>
+      )}
       {props.suggestions && <NameDatalist id={listId} names={props.suggestions} />}
     </div>
   );
@@ -216,6 +263,12 @@ export function EmptyState(props: { icon: keyof typeof ICONS; title: string; tex
 }
 
 const NAV_ICONS = {
+  video: (
+    <>
+      <rect x="3" y="6" width="12" height="12" rx="2" />
+      <path d="M15 10.5l6-3v9l-6-3z" />
+    </>
+  ),
   child: (
     <>
       <circle cx="12" cy="12" r="9" />
@@ -279,6 +332,7 @@ const NAV_ICONS = {
       <path d="M14 8v1.5M14 11.25v1.5M14 14.5V16" />
     </>
   ),
+  bell: <path d="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20a2.5 2.5 0 0 0 4 0" />,
   dumbbell: <path d="M6 8v8M3.5 10v4M18 8v8M20.5 10v4M6 12h12" />,
   package: ICONS.box,
   tent: <path d="M3 20h18M12 5L4.5 20M12 5l7.5 15M10 20l2-5 2 5" />,
@@ -296,7 +350,19 @@ const NAV_ICONS = {
       <path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6" />
     </>
   ),
+  'user-minus': (
+    <>
+      <circle cx="9" cy="8" r="4" />
+      <path d="M2 21a7 7 0 0 1 14 0M16 11h6" />
+    </>
+  ),
   star: <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z" />,
+  layers: (
+    <>
+      <path d="M12 3l9 5-9 5-9-5z" />
+      <path d="M3 12.5l9 5 9-5M3 17l9 5 9-5" />
+    </>
+  ),
   'user-round-cog': (
     <>
       <circle cx="10" cy="8" r="4" />
@@ -370,9 +436,12 @@ export function NavSvg(props: { icon: NavIcon; size?: number; className?: string
   );
 }
 
-export function BottomNav<T extends string>(props: { value: T; items: { value: T; label: string; icon: NavIcon; ariaLabel?: string }[]; onChange: (v: T) => void; onReselect?: () => void; label: string }) {
+export function BottomNav<T extends string>(props: { value: T; items: { value: T; label: string; icon: NavIcon; ariaLabel?: string }[]; onChange: (v: T) => void; onReselect?: () => void; label: string; typing?: boolean }) {
+  // #1328: пока в поле открыта клавиатура, на телефоне меню прячется (CSS), чтобы не закрывать поле и не ловить касания.
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => nav.current ? keepNavAtBottom(nav.current) : undefined, []); // меню не отстает от нижнего края на iPhone
   return (
-    <nav className="ks-bottomnav" aria-label={props.label}>
+    <nav ref={nav} className={props.typing ? 'ks-bottomnav is-typing' : 'ks-bottomnav'} aria-label={props.label}>
       <div>
         {props.items.map(it => (
           <button key={it.value} type="button" aria-label={it.ariaLabel} aria-current={it.value === props.value ? 'page' : undefined} onClick={() => (it.value === props.value ? (props.onReselect ? props.onReselect() : props.onChange(it.value)) : dirtyGuard.leave(() => props.onChange(it.value)))}>

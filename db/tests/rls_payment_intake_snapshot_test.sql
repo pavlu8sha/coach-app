@@ -7,6 +7,8 @@ insert into users (id, telegram_id, display_name, is_admin) values
   ('00000000-0000-0000-0000-0000000000a1', 8901, 'Админ', true),
   ('00000000-0000-0000-0000-0000000000b1', 8902, 'Гио', false),
   ('00000000-0000-0000-0000-0000000000c2', 8903, 'Тренер', false);
+-- 0363: один аккаунт = один клуб (users.club_id); пользователи фикстуры в клубе c001.
+update users set club_id = '00000000-0000-0000-0000-00000000c001' where club_id is null;
 insert into groups (id, club_id, name, location) values
   ('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-00000000c001', 'U9-A', 'Исани'),
   ('00000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-00000000c001', 'U11', 'Отрачала'),
@@ -21,6 +23,8 @@ insert into location_admins (user_id, location) values
   ('00000000-0000-0000-0000-0000000000b1', 'Отрачала');
 insert into clubs (id,name) values ('00000000-0000-0000-0000-00000000c002','Клуб без филиалов');
 insert into players (id,club_id,full_name,status) values ('00000000-0000-0000-0000-00000000d004','00000000-0000-0000-0000-00000000c002','Игрок без филиала','active');
+-- 0363: игрока клуба без филиалов оплачивает администратор этого клуба (чужому клубу оплата закрыта).
+insert into users (id, telegram_id, display_name, is_admin, club_id) values ('00000000-0000-0000-0000-0000000000a2', 8904, 'Админ клуба без филиалов', true, '00000000-0000-0000-0000-00000000c002');
 create or replace function as_user(uid uuid) returns void language plpgsql as $$
 begin
   perform set_config('role', 'authenticated', true);
@@ -45,9 +49,10 @@ reset role;
 select is((select intake_branch from payments where request_id='00000000-0000-0000-0000-000000000012'),'Исани','Записался единственный филиал');
 update players set group_id='00000000-0000-0000-0000-0000000000e3' where id='00000000-0000-0000-0000-00000000d001';
 select is((select intake_branch from payments where request_id='00000000-0000-0000-0000-000000000011'),'Отрачала','Перевод не трогает ранее записанный филиал');
-select as_user('00000000-0000-0000-0000-0000000000a1');
+select as_user('00000000-0000-0000-0000-0000000000a2');
 select is(payment_add_at_branch('00000000-0000-0000-0000-000000000013','00000000-0000-0000-0000-00000000d004',14,'2026-10-01','Наличные',null,null)->>'duplicate','false','В клубе без филиалов оплата не блокируется');
 select ok((select intake_branch is null from payments where request_id='00000000-0000-0000-0000-000000000013'),'Нет доказанного филиала: NULL');
+select as_user('00000000-0000-0000-0000-0000000000a1');
 insert into payments (player_id,amount,paid_on,method,cancels)
  select player_id,-amount,date '2026-10-02',method,id from payments where request_id='00000000-0000-0000-0000-000000000011';
 select is((select intake_branch from payments where cancels is not null),'Отрачала','Сторно наследует исходный снимок после перевода');

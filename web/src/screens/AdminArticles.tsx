@@ -1,9 +1,10 @@
+import { SectionTabs } from '../ui/SectionTabs';
 import { useEffect, useState } from 'react';
 import { fallbackError } from '../lib/userError';
 import { articleDate, AUDIENCE_LABEL, safeHttpUrl, SECTION_LABEL, STATUS_LABEL, type ArticleSection, type ClubArticle } from '../lib/articles';
 import { supabase } from '../lib/supabase';
 import ArticleEditor, { type ArticleDraft } from '../ui/ArticleEditor';
-import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
+import { EmptyState, ListRow, Pill } from '../ui/components';
 import { useNav, useNavState } from '../nav';
 import { BackNav } from '../ui/nav';
 import { Failure, Loading } from './Message';
@@ -135,40 +136,41 @@ export default function AdminArticles() {
       <h1>{tr('Материалы клуба')}</h1>
       <p className="muted">{tr('Цели, правила и полезная информация. Статью видит выбранная аудитория; черновики — только администратор.')}</p>
       {msg && <p className="ks-ok" role="status">{msg}</p>}
-      <Segmented
+      <SectionTabs
         label={tr('Раздел')}
         value={section}
         onChange={setSection}
         items={(['article', 'news', 'tournaments'] as ArticleSection[]).map(v => ({ value: v, label: SECTION_LABEL[v] }))}
-      />
-      {isAdmin && <button type="button" className="ks-btn" onClick={() => startNew()}>{section === 'news' ? tr('Создать публикацию') : section === 'tournaments' ? tr('Создать текст') : tr('Создать статью')}</button>}
-      {rows && shown.length === 0 ? (
-        <>
-          <EmptyState icon="box" title={tr('Пока нет материалов')} text={isAdmin ? tr('Создайте черновик и заполните текст. Официальные правила и факты публикуйте только после подтверждения владельцем.') : tr('Материалов пока нет.')} />
-          {isAdmin && section === 'article' && (
-            <>
-              <p className="ks-label">{tr('Пустые шаблоны')}</p>
-              {TEMPLATES.map(t => <ListRow key={t} title={t} sub={[tr('Черновик без текста')]} onClick={() => startNew(t)} />)}
-            </>
-          )}
-        </>
-      ) : (
-        shown.map(a => {
-          const editable = isAdmin;
-          return (
-            <ListRow
-              key={a.id}
-              title={a.title}
-              sub={[
-                `${AUDIENCE_LABEL[a.audience]} · ${a.author_name}`,
-                editable ? tr('Обновлено {x}', { x: articleDate(a.updated_at) }) : tr('Изменить может только администратор'),
-              ]}
-              end={<Pill tone={a.status === 'published' ? 'success' : 'neutral'}>{STATUS_LABEL[a.status]}</Pill>}
-              onClick={editable ? () => startEdit(a) : undefined}
-            />
-          );
-        })
-      )}
+      >
+        {isAdmin && <button type="button" className="ks-btn" onClick={() => startNew()}>{section === 'news' ? tr('Создать публикацию') : section === 'tournaments' ? tr('Создать текст') : tr('Создать статью')}</button>}
+        {rows && shown.length === 0 ? (
+          <>
+            <EmptyState icon="box" title={tr('Пока нет материалов')} text={isAdmin ? tr('Создайте черновик и заполните текст. Официальные правила и факты публикуйте только после подтверждения владельцем.') : tr('Материалов пока нет.')} />
+            {isAdmin && section === 'article' && (
+              <>
+                <p className="ks-label">{tr('Пустые шаблоны')}</p>
+                {TEMPLATES.map(t => <ListRow key={t} title={t} sub={[tr('Черновик без текста')]} onClick={() => startNew(t)} />)}
+              </>
+            )}
+          </>
+        ) : (
+          shown.map(a => {
+            const editable = isAdmin;
+            return (
+              <ListRow
+                key={a.id}
+                title={a.title}
+                sub={[
+                  `${AUDIENCE_LABEL[a.audience]} · ${a.author_name}`,
+                  editable ? tr('Обновлено {x}', { x: articleDate(a.updated_at) }) : tr('Изменить может только администратор'),
+                ]}
+                end={<Pill tone={a.status === 'published' ? 'success' : 'neutral'}>{STATUS_LABEL[a.status]}</Pill>}
+                onClick={editable ? () => startEdit(a) : undefined}
+              />
+            );
+          })
+        )}
+      </SectionTabs>
     </main>
   );
 }

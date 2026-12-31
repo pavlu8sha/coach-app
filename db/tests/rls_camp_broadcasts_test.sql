@@ -20,6 +20,8 @@ insert into users (id, telegram_id, display_name, is_admin) values
   ('00000000-0000-0000-0000-0000000000ba', 9962, 'Родитель неактивного игрока', false),
   ('00000000-0000-0000-0000-0000000000c1', 9963, 'Тренер', false),
   ('00000000-0000-0000-0000-0000000000d1', 9964, 'Локальный админ', false);
+-- 0363: один аккаунт = один клуб (users.club_id); пользователи фикстуры в клубе c001.
+update users set club_id = '00000000-0000-0000-0000-00000000c001' where club_id is null;
 update users set notifications_enabled = false where id = '00000000-0000-0000-0000-0000000000b5';
 insert into location_admins (user_id, location) values ('00000000-0000-0000-0000-0000000000d1', 'Исани');
 insert into players (id, club_id, full_name, status) values

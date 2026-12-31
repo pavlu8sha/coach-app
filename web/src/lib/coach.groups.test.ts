@@ -1,7 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { compareGroups, groupByGroupName, setGroupOrder, sortGroups } from './coach';
+import { describe, expect, it } from 'vitest';
+import { compareGroups, groupByGroupName, sortGroups } from './coach';
 
-beforeEach(() => setGroupOrder(''));
 
 describe('единый порядок групп', () => {
   it('возрастные по возрасту и букве, затем Ortachala, Isani, новые группы, weekends, индивидуальные, без группы', () => {

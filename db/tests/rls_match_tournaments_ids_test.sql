@@ -10,6 +10,9 @@ insert into users (id, telegram_id, display_name, is_admin) values
   ('00000000-0000-0000-0000-0000000000c1', 7402, 'Тренер A', false),
   ('00000000-0000-0000-0000-0000000000b1', 7403, 'Родитель A', false),
   ('00000000-0000-0000-0000-0000000000b2', 7404, 'Родитель B', false);
+-- 0363: один аккаунт = один клуб (users.club_id); пользователи фикстуры в клубе c001.
+update users set club_id = '00000000-0000-0000-0000-00000000c001' where club_id is null;
+update users set club_id = '00000000-0000-0000-0000-00000000c002' where id = '00000000-0000-0000-0000-0000000000b2'; -- родитель B в клубе B
 insert into groups (id, club_id, name) values
   ('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-00000000c001', 'U9'),
   ('00000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-00000000c001', 'U11'),
@@ -62,9 +65,10 @@ select is((select count(*)::int from match_tournaments('{00000000-0000-0000-0000
 select lives_ok($$select * from match_stats('2026-10-01', '2026-10-31')$$, 'match_stats продолжает работать');
 
 select as_user('00000000-0000-0000-0000-0000000000a1');
-select is((select count(*)::int from match_tournaments()), 5, 'администратор видит все матчи');
-select is((select count(*)::int from match_tournaments('{00000000-0000-0000-0000-0000000000f5}'::uuid[])), 1, 'администратор выбирает матч другого клуба');
-select is((select tournament_name from match_tournaments('{00000000-0000-0000-0000-0000000000f5}'::uuid[])), 'Кубок B', 'администратор видит турнир другого клуба');
+-- 0363 (#1236 этап 3а): администратор видит только матчи своего клуба; матч и турнир клуба B ему не видны.
+select is((select count(*)::int from match_tournaments()), 4, 'администратор видит все матчи своего клуба');
+select is((select count(*)::int from match_tournaments('{00000000-0000-0000-0000-0000000000f5}'::uuid[])), 0, 'администратор не выбирает матч другого клуба');
+select is((select tournament_name from match_tournaments('{00000000-0000-0000-0000-0000000000f5}'::uuid[])), null, 'администратор не видит турнир другого клуба');
 
 select as_user('00000000-0000-0000-0000-0000000000b2');
 select is((select count(*)::int from match_tournaments()), 1, 'родитель B видит только матч своего клуба');

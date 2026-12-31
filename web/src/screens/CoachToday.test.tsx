@@ -1,4 +1,4 @@
-import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import CoachToday from './CoachToday';
@@ -53,7 +53,7 @@ it('opens the exact journal day and group, retains the filter, and restores keyb
   fake.rpc.coach_today = ({ p_block }) => data(p_block === 'day' ? [row, {...row, name: 'U11', mine:false, gid:null}] : []);
   render(<CoachToday groups={groups} journalGroups={[...groups, {id:'b', name:'U11'}]} />);
   await screen.findByText(/U10/);
-  fireEvent.click(screen.getByRole('tab',{name:'Весь клуб'}));
+  fireEvent.click(screen.getByRole('button', { name: 'Весь клуб' }));
   const origin = screen.getByRole('button', { name: /U10/ });
   origin.focus();
   fireEvent.click(origin);
@@ -120,14 +120,14 @@ it('discards a late club response, never shows a stale actionable match, and ret
   fake.rpc.coach_today_club_match = () => late;
   render(<CoachToday groups={groups} />);
   await screen.findByRole('button', { name: /Test FC/ });
-  fireEvent.click(screen.getByRole('tab', { name: 'Весь клуб' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Весь клуб' }));
   expect(screen.queryByText(/Test FC/)).toBeNull();
-  fireEvent.click(screen.getByRole('tab', { name: 'Мои' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Мои' }));
   await screen.findByRole('button', { name: /Test FC/ });
   await act(async () => release(data([club])));
   expect(screen.queryByText(/Club first/)).toBeNull();
   fake.rpc.coach_today_club_match = () => ({ error: { code: 'PGRST202', message: 'not found' } });
-  fireEvent.click(screen.getByRole('tab', { name: 'Весь клуб' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Весь клуб' }));
   await screen.findByText('Просмотр матчей всего клуба пока недоступен');
   expect(screen.queryByText(/Test FC/)).toBeNull();
   expect(screen.queryByText('Нет предстоящих опубликованных матчей клуба')).toBeNull();
@@ -143,7 +143,7 @@ it('has different truthful empty states in both modes', async () => {
   fake.rpc.coach_today_club_match = () => data([]);
   render(<CoachToday groups={groups} />);
   await screen.findByText('Нет опубликованных матчей ваших групп');
-  fireEvent.click(screen.getByRole('tab', { name: 'Весь клуб' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Весь клуб' }));
   await screen.findByText('Нет предстоящих опубликованных матчей клуба');
   expect(screen.queryByText('Нет опубликованных матчей ваших групп')).toBeNull();
 });
@@ -154,22 +154,62 @@ it('preserves club mode and keyboard focus when the club match is also the actio
   fake.db.matches = [{...match, lifecycle_status:'published', played_on:'2099-03-04', starts_at:'2099-03-04T16:00:00Z'}];
   render(<CoachToday groups={groups} />);
   await screen.findByRole('button',{name:/Test FC/});
-  fireEvent.click(screen.getByRole('tab',{name:'Весь клуб'}));
+  fireEvent.click(screen.getByRole('button', { name: 'Весь клуб' }));
   fireEvent.click(await screen.findByRole('button',{name:/Test FC/}));
   await screen.findByRole('heading',{name:/Test FC/});
   expect(fake.rpcCalls('coach_today').filter(a => a.p_block === 'match')).toHaveLength(2);
   fireEvent.click(screen.getByRole('button',{name:'Назад'}));
-  expect(screen.getByRole('tab',{name:'Весь клуб'})).toHaveAttribute('aria-selected','true');
+  expect(screen.getByRole('button', { name: 'Весь клуб' })).toHaveAttribute('aria-pressed', 'true');
   await waitFor(() => expect(screen.getByRole('button',{name:/Test FC/})).toHaveFocus());
 });
-it('limits Touchline to active assigned slots with a known roster', async () => {
+
+it('#1399: «Мои / Весь клуб» — группа кнопок-фильтров, а не вкладки без панели', async () => {
+  fake.rpc.coach_today = () => data([]);
   fake.rpc.coach_today_club_match = () => data([]);
-  fake.rpc.coach_today = ({ p_block }) => data(p_block === 'day' ? [
-    row, { ...row, original:'10:00', total:null }, { ...row, original:'11:00', cancelled:true },
-    { ...row, original:'12:00', ambiguous:true }, { ...row, original:'13:00', gid:'b', mine:false },
-  ] : []);
   render(<CoachToday groups={groups} />);
-  await screen.findByText('Touchline');
-  fireEvent.click(screen.getByText('Весь клуб'));
-  expect(screen.getAllByText('Touchline')).toHaveLength(1);
+  const group = await screen.findByRole('group', { name: 'Тренировки и матчи' });
+  const pressed = () => within(group).getAllByRole('button').map(b => b.getAttribute('aria-pressed'));
+  expect(screen.queryByRole('tablist')).toBeNull();
+  expect(pressed()).toEqual(['true', 'false']);
+  fireEvent.click(within(group).getByRole('button', { name: 'Весь клуб' }));
+  await waitFor(() => expect(pressed()).toEqual(['false', 'true']));
+});
+
+// Touchline (#271): docs/COACH_TOUCHLINE_ACCEPTANCE.md
+it('Т1, Т2: «План Touchline» есть только у своих действующих занятий с известным составом', async () => {
+  fake.rpc.coach_today_club_match = () => data([]);
+  fake.rpc.coach_today = ({ p_block }) => data(p_block === 'match' ? [] : p_block === 'pending' ? [row] : [
+    row, { ...row, original: '10:00', total: null }, { ...row, original: '11:00', cancelled: true }, { ...row, original: '11:30', total: 101 },
+    { ...row, original: '12:00', ambiguous: true }, { ...row, original: '13:00', gid: 'b', mine: false },
+    { ...row, original: '13:30', slot_kind: 'moved-source', to_day: '2026-03-04', to_time: '10:00' },
+  ]);
+  render(<CoachToday groups={groups} />);
+  await screen.findByRole('button', { name: 'План Touchline' });
+  fireEvent.click(screen.getByRole('button', { name: 'Весь клуб' }));
+  expect(screen.getAllByRole('button', { name: 'План Touchline' })).toHaveLength(1);
+});
+it('Т1, Т7: экран плана открывается, переживает обновление «Сегодня» и возвращает фокус на свою кнопку', async () => {
+  fake.rpc.coach_today = ({ p_block }) => data(p_block === 'day' ? [row] : []);
+  render(<CoachToday groups={groups} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'План Touchline' }));
+  expect(await screen.findByRole('heading', { name: 'План Touchline' })).toBeInTheDocument();
+  expect(screen.getByText(/U10 · .* · 15:00 · Игроков: 3/)).toBeInTheDocument();
+  const text = JSON.stringify({ format: 'touchline.plan/1', team: 'U10', date: row.day, time: '15:00', players: 3, title: 'Тема', blocks: [{ name: 'Игра', rules: '', min: 5 }] });
+  fireEvent.change(screen.getByLabelText('Файл плана из Touchline'), { target: { files: [Object.assign(new File([text], 'p.json'), { text: async () => text })] } });
+  await screen.findByRole('heading', { name: 'Тема' });
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+  expect(screen.getByRole('heading', { name: 'Тема' })).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Назад'));
+  expect(await screen.findByRole('heading', { name: 'Сегодня' })).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'План Touchline' })).toHaveFocus());
+});
+it('Т4: отмененное к моменту передачи занятие файл не отдает', async () => {
+  let cancelled = false;
+  fake.rpc.coach_today = ({ p_block }) => data(p_block === 'day' ? [{ ...row, cancelled, source_key: null }] : []);
+  render(<CoachToday groups={groups} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'План Touchline' }));
+  const download = await screen.findByRole('button', { name: 'Скачать файл занятия' });
+  cancelled = true;
+  fireEvent.click(download);
+  expect(await screen.findByText('Занятие изменилось или больше недоступно')).toBeInTheDocument();
 });

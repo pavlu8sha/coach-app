@@ -1,3 +1,4 @@
+import { fromClubLocal } from './clubTime';
 import { fmtDate } from './coach';
 import { fmtWhen } from './matchRsvp';
 import { tr } from '../i18n';
@@ -22,10 +23,10 @@ export function firstRegistered(events: RegEvent[]): Map<string, string> {
 
 const isDay = (d: string | null | undefined): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
 
-/** Момент записи в миллисекундах: время из журнала или начало дня registered_on по Тбилиси; null, если даты нет. */
+/** Момент записи в миллисекундах: время из журнала или начало дня registered_on по часам клуба; null, если даты нет. */
 export function registeredMs(at: string | undefined, day: string | null | undefined): number | null {
   if (at && !Number.isNaN(Date.parse(at))) return Date.parse(at);
-  if (isDay(day)) return Date.parse(`${day}T00:00:00+04:00`);
+  if (isDay(day)) return Date.parse(fromClubLocal(`${day}T00:00:00`));
   return null;
 }
 

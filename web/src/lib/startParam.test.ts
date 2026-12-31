@@ -64,6 +64,20 @@ describe('open=booking', () => {
     expect(peekOpenTarget()).toBe('booking');
     expect(peekCampSlug()).toBeNull();
   });
+  it('equipment: ссылка на экипировку (docs/EQUIPMENT_LINK_ACCEPTANCE.md)', () => {
+    expect(openTargetFrom('equipment')).toBe('equipment');
+    setTg('equipment');
+    expect(peekOpenTarget()).toBe('equipment');
+    resetStartParam();
+    delete (window as any).Telegram;
+    window.history.replaceState(null, '', '/?open=equipment');
+    expect(peekOpenTarget()).toBe('equipment');
+  });
+  it('link: кнопка «Привязать ребенка» под напоминанием (docs/LINK_REMINDER_ACCEPTANCE.md)', () => {
+    window.history.replaceState(null, '', '/?open=link#tgWebAppData=abc');
+    expect(takeOpenTarget()).toBe('link');
+    expect(peekOpenTarget()).toBeNull();
+  });
   it('нет параметра: null', () => {
     expect(peekOpenTarget()).toBeNull();
   });

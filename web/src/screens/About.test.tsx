@@ -101,13 +101,18 @@ describe('«О клубе» для гостя', () => {
   });
 
   it('родитель: кнопка «Записаться» в карточке Winter Camp сразу открывает единственный сбор без списка', async () => {
-    fake.db.player_guardians = [{ player_id: 'p1', user_id: 'u', consent_revoked_at: null, players: { id: 'p1', full_name: 'Алексей Петров', club_id: 'club1', status: 'active', groups: { name: 'U10-A' } } }];
+    // my_children is authoritative; a legacy link alone must not expose a child.
+    fake.rpc.my_children = () => [{ player_id: 'p1', full_name: 'Алексей Петров', group_id: null, group_name: 'U10-A', status: 'active' }];
+    fake.db.player_guardians = [{ player_id: 'p9', user_id: 'u', consent_revoked_at: null, players: { id: 'p9', full_name: 'Чужой ребенок', club_id: 'club1', status: 'active' } }];
+    fake.db.players = [{ id: 'p1', club_id: 'club1', status: 'active' }, { id: 'p9', club_id: 'club1', status: 'active' }];
     fake.db.camps = [{ id: 'c1', club_id: 'club1', name: 'Зимний лагерь', location: null, starts_on: '2027-01-02', ends_on: '2027-01-09', booking_fee: 0, booking_deadline: null, full_payment_deadline: null, active: true }];
     render(<About role="parent" cabinet onChangeRole={() => undefined} />);
     open(/Winter Camp 2027/);
     fireEvent.click(screen.getByRole('button', { name: 'Записаться' }));
     // Заголовок есть и во временной загрузке, поэтому ждем устойчивый признак загруженной карточки — имя ребенка.
     await waitFor(() => expect(screen.getByRole('heading', { name: /Алексей Петров/ })).toBeInTheDocument());
+    expect(fake.rpcCalls('my_children').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Чужой ребенок')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Зимний лагерь' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Сборы' })).toBeNull();
   });
@@ -118,18 +123,86 @@ describe('«О клубе» для гостя', () => {
     expect(screen.queryByRole('button', { name: 'Записаться' })).toBeNull();
   });
 
-  it('экипировка: карточки товаров, размерная таблица костюма и возврат к списку', () => {
+  it('экипировка: живые карточки, цены и размеры, возврат к списку', async () => {
+    fake.db.equipment_catalog = [
+      { kit: 'Тренировочная форма', price: 111, valid_from: '2020-01-01' },
+      { kit: 'Тренировочная форма', price: 100, valid_from: '2019-01-01' },
+      { kit: 'Тренировочная форма', price: 999, valid_from: '2999-01-01' },
+      { kit: 'Спортивный костюм', price: 155, valid_from: '2020-01-01' },
+      { kit: 'Термобель\u0451', price: 90, valid_from: '2020-01-01' },
+      { kit: 'Шапка', price: 35, valid_from: '2020-01-01' },
+      { kit: 'Новая позиция', price: 22, valid_from: '2020-01-01' },
+    ];
+    fake.rpc.eq_kit_sizes = () => [
+      { kit: 'Спортивный костюм', size: '128', sort: 1 },
+      { kit: 'Спортивный костюм', size: '134', sort: 2 },
+      { kit: 'Шапка', size: 'Единый', sort: 1 },
+    ];
     render(<About role="parent" onChangeRole={() => undefined} />);
     open(/^Экипировка/);
-    for (const n of ['Тренировочный комплект', 'Игровой комплект', 'Вратарский комплект', 'Спортивный костюм', 'Дождевик']) expect(screen.getByRole('button', { name: new RegExp(n) })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Тренировочная форма.*111 GEL/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Дождевик/ })).toBeNull();
+    expect(screen.queryByText('525 GEL')).toBeNull();
+    expect(screen.queryByText(/620 GEL/)).toBeNull();
+    expect(screen.getByRole('button', { name: /Шапка.*35 GEL/ }).querySelector('img')).toHaveAttribute('src', '/img/kit-beanie.jpg');
+    expect(screen.getByRole('button', { name: /Термобель\u0451.*90 GEL/ }).querySelector('img')).toHaveAttribute('src', '/img/kit-thermal.jpg');
     open(/Спортивный костюм/);
     expect(screen.getByRole('heading', { name: 'Спортивный костюм' })).toBeInTheDocument();
+    expect(await screen.findByText('128 / 134')).toBeInTheDocument();
     expect(screen.getByRole('rowheader', { name: '128' })).toBeInTheDocument();
+    expect(screen.queryByRole('rowheader', { name: '140' })).toBeNull();
     expect(screen.getByText(/Допуск ±1 см/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
-    expect(screen.getByRole('button', { name: /Дождевик/ })).toBeInTheDocument();
+    open(/Шапка.*35 GEL/);
+    expect(await screen.findByText('Один размер для всех')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
+    open(/Новая позиция/);
+    expect(screen.getByRole('heading', { name: 'Новая позиция' })).toBeInTheDocument();
+    expect(screen.getByText('22 GEL')).toBeInTheDocument();
+    expect(await screen.findByText('Размеры не заданы')).toBeInTheDocument();
+    expect(screen.queryByText('Материалы')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
     fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
     expect(screen.getByRole('button', { name: /^Экипировка/ })).toBeInTheDocument();
+    expect(fake.rpcCalls('eq_parent_create_order')).toHaveLength(0);
+  });
+
+  it('экипировка: ошибка каталога не выдает статические цены, повтор загружает актуальный список', async () => {
+    fake.db.equipment_catalog = [{ kit: 'Шапка', price: 35, valid_from: '2020-01-01' }];
+    fake.errorsNext.equipment_catalog = 'network';
+    render(<About role="parent" onChangeRole={() => undefined} />);
+    open(/^Экипировка/);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить каталог экипировки.');
+    expect(screen.queryByRole('button', { name: /Шапка/ })).toBeNull();
+    expect(screen.queryByText(/620 GEL/)).toBeNull();
+    open('Повторить');
+    expect(await screen.findByRole('button', { name: /Шапка.*35 GEL/ })).toBeInTheDocument();
+  });
+
+  it('экипировка: успешно загруженный пустой каталог не показывает старый ассортимент', async () => {
+    fake.db.equipment_catalog = [];
+    render(<About role="parent" onChangeRole={() => undefined} />);
+    open(/^Экипировка/);
+    expect(await screen.findByText('В каталоге пока нет товаров')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Спортивный костюм/ })).toBeNull();
+    expect(screen.queryByText(/525 GEL/)).toBeNull();
+  });
+
+  it('экипировка: не подставляет старые размеры при ошибке, гостю каталог не запрашивается', async () => {
+    const { unmount } = render(<About role="guest" onChangeRole={() => undefined} />);
+    expect(screen.queryByRole('button', { name: /^Экипировка/ })).toBeNull();
+    expect(fake.rpcCalls('eq_kit_sizes')).toHaveLength(0);
+    unmount();
+    fake.db.equipment_catalog = [{ kit: 'Спортивный костюм', price: 155, valid_from: '2020-01-01' }];
+    fake.rpc.eq_kit_sizes = () => ({ error: { message: 'network' } });
+    render(<About role="parent" onChangeRole={() => undefined} />);
+    open(/^Экипировка/);
+    fireEvent.click(await screen.findByRole('button', { name: /Спортивный костюм/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Размеры пока недоступны');
+    expect(screen.queryByRole('rowheader', { name: '128' })).toBeNull();
+    fake.rpc.eq_kit_sizes = () => [{ kit: 'Спортивный костюм', size: '128', sort: 1 }];
+    open('Повторить');
+    expect(await screen.findByRole('rowheader', { name: '128' })).toBeInTheDocument();
   });
 
   it('кнопки «Записаться» ведут в чат администратора', () => {

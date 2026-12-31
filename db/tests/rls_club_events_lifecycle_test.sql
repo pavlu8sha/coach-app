@@ -246,6 +246,8 @@ reset role;
 
 -- ===== ISO. клубная изоляция (P16, RLS и запрет по умолчанию) =====
 insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c002', 'Другой клуб');
+-- 0363: пока клуб был один, триггер users_default_club дал всем пользователям этот клуб; сценарий «без users.club_id» задается явно.
+update users set club_id = null;
 insert into groups (id, club_id, name) values ('00000000-0000-0000-0000-0000000000e9', '00000000-0000-0000-0000-00000000c002', 'U13-A');
 -- ISO5: два клуба, у админов нет users.club_id: раздел закрыт
 select is(club_event_isolation_ok(), false, 'ISO9 сторож: клубов два, у админов нет club_id: красный');
@@ -299,7 +301,7 @@ reset role;
 -- ISO8: тела функций раздела не используют глобальный is_admin() без клуба
 select is((select count(*)::int from pg_proc where proname in ('club_event_create', 'club_event_update', 'club_event_set_status', 'club_event_list', 'club_event_get', 'club_event_history')
              and prosrc not like '%club_event_assert_admin%'), 0, 'ISO8 каждая функция раздела проверяет админа и клуб через club_event_assert_admin');
-select is((select count(*)::int from pg_policies where tablename like 'club\_event%' and qual not like '%club_event_current_club%'), 0, 'ISO8 каждая политика таблиц раздела проверяет клуб');
+select is((select count(*)::int from pg_policies where tablename like 'club\_event%' and qual not like '%club_event_current_club%' and qual not like '%my_club()%'), 0, 'ISO8 каждая политика таблиц раздела проверяет клуб (club_event_current_club или club_isolation 0363)');
 -- clean up second club
 select is(club_event_isolation_ok(), true, 'ISO9 сторож остаётся зелёным');
 

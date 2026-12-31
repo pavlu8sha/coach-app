@@ -12,14 +12,5 @@ export const RESULT_NAME: Record<'w' | 'd' | 'l', string> = { w: tr('Побед�
 /** Баллы за матч: оценка (1-5) и +1 лучшему, не больше 6 (0223). */
 export const matchPoints = (rating: number, best: boolean) => Math.min(rating + (best ? 1 : 0), 6);
 
-/**
- * «Играл» / «Не играл» для своего ребенка. «Не играл» — строка с played = false, либо строки нет, а матч не раньше первой записи
- * ребенка (раньше ребенка в команде не было). Без записей вообще пометки нет.
- */
-export function participation(part: Part | undefined, playedOn: string, firstOn: string | null): Participation {
-  if (part) return part.played ? 'played' : 'not';
-  return firstOn !== null && playedOn >= firstOn ? 'not' : null;
-}
-
-/** Дата первого матча, по которому у ребенка есть запись об участии. */
-export const firstRecordDate = (dates: string[]): string | null => (dates.length ? dates.reduce((a, b) => (a < b ? a : b)) : null);
+/** «Играл» / «Не играл» для своего ребенка: только по строке заявки (match_players). Нет строки — пометки нет (#940). */
+export const participation = (part: Part | undefined): Participation => (part ? (part.played ? 'played' : 'not') : null);

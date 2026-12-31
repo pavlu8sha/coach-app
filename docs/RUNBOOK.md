@@ -71,7 +71,9 @@ order by 1;
 | `tg-auth` | `npx.cmd supabase@latest functions deploy tg-auth --no-verify-jwt --project-ref ypxbwhjsqkrciozdhajf` |
 | `tg-login` | `npx.cmd supabase@latest functions deploy tg-login --no-verify-jwt --project-ref ypxbwhjsqkrciozdhajf` |
 | `tg-notify` | `npx.cmd supabase@latest functions deploy tg-notify --no-verify-jwt --project-ref ypxbwhjsqkrciozdhajf` |
+| `homework-video` | `npx.cmd supabase@latest functions deploy homework-video --no-verify-jwt --project-ref ypxbwhjsqkrciozdhajf` |
 | `tg-bot` | `npx.cmd supabase@latest functions deploy tg-bot --no-verify-jwt --project-ref ypxbwhjsqkrciozdhajf` |
+| `club-export` | `npx.cmd supabase@latest functions deploy club-export --no-verify-jwt --project-ref ypxbwhjsqkrciozdhajf` (после миграции 0447; затем один раз `db/ops/club_export_cron.sql` в SQL Editor) |
 
 **Проверка входа после любого развёртывания `tg-auth` или `tg-login`, смены токена бота или секретов (обязательно, 2 минуты):** откройте приложение из бота аккаунтом, которого нет в базе (или попросите знакомого, который ещё не заходил), либо удалите сессию в Telegram (закрыть мини-приложение и открыть заново). Должен открыться экран выбора роли, а не «Не получилось войти». В Supabase → Edge Functions → `tg-auth` → Logs должен быть ответ 200. Входящие с живой сессией (вы, тренеры) этот сбой не покажут: они не вызывают `tg-auth`. Функции входа разворачиваются только командой из таблицы выше из ветки `master`, не через панель Supabase и не вставкой текста: 30.11.2026 так получилась версия с `join('\\n')` вместо перевода строки (урок в CLAUDE.md).
 
@@ -82,7 +84,7 @@ order by 1;
 ## 5. Что делать при сбоях
 
 ### 5.1. Никто не может войти («Не получилось войти»)
-1. Текст ошибки на экране: `rate_limited` / «Слишком много попыток» — подождать 10 минут (лимит 10 входов с аккаунта за 10 минут, 30 новых аккаунтов в час на клуб). Если вход закрыт у всех, смотрите шаг 3.
+1. Текст ошибки на экране: `rate_limited` / «Слишком много попыток» — подождать 10 минут (лимит 10 входов с аккаунта за 10 минут, новых аккаунтов в час на каждый клуб: 30 в боте Kickstart, 120 в общем боте). Если вход закрыт у всех, смотрите шаг 3.
 2. Supabase → Edge Functions → `tg-auth` → Logs: ищите `unauthorized`, `rate_limit`, `auth_create`.
 3. Частая причина: токен бота сменили в BotFather, а секрет `TELEGRAM_BOT_TOKEN` не обновили. Обновить секрет и развернуть `tg-auth` и `tg-login`.
 4. Лимитер недоступен → вход закрыт намеренно («закрыто по умолчанию»): проверить, что таблица `rate_limits` и функция `rate_limit_hit` на месте (миграция 0016).

@@ -1,7 +1,10 @@
+import { currencySign } from '../lib/currency';
+import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { useEffect, useRef, useState } from 'react';
-import { feeText, parseFee, rsvpError } from '../lib/matchRsvp';
+import { feeText, moneyTyping, parseFee, rsvpError } from '../lib/matchRsvp';
 import { coachError, fmtDate, today, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
+import { useServerTimeReached } from '../lib/serverClock';
 import { useTodayMutations } from '../lib/todayMutationScope';
 import { RequestKey, duplicateFeePayNote, feePayError, feePaySig, payFee, type FeePayInput } from '../lib/feePay';
 import { ListRow, Pill } from '../ui/components';
@@ -13,9 +16,8 @@ interface FeeRow { player_id: string; full_name: string; group_name: string | nu
 interface DiscRow { player_id: string; old_amount: number; new_amount: number; reason: string; by_name: string | null; at: string }
 interface PayRow { id: string; player_id: string; full_name: string; amount: number; paid_on: string; method: string | null; comment: string | null; cancelled: boolean }
 
-const METHODS = ['Наличные', 'Перевод']; // значения для базы, на экране через tr()
 // неразрывный пробел: знак ₾ не переносится на новую строку отдельно от суммы
-const money = (n: number) => `${Number(n)}\u00A0₾`;
+const money = (n: number) => `${Number(n)}\u00A0${currencySign()}`;
 
 const API = {
   event: { key: 't', fees: 'event_fees', pays: 'event_payments', discount: 'event_discount', cancel: 'event_cancel_payment', setFee: 'event_set_fee', add: null },
@@ -53,7 +55,10 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
   // сумма матча с подтверждением (matches.fee): undefined — не прочитана (тогда блок работает как раньше), null — не задана
   const [matchFee, setMatchFee] = useState<number | null | undefined>(undefined);
   // матч с подтверждением уже начался: сумму после начала задает только администратор через match_fee_set_started (0234)
-  const [started, setStarted] = useState(false);
+  // «матч начался» по часам сервера, как в match_fee_set_started (#887, 0358): экран не ждет часы сервера,
+  // пересчитывает, когда разница часов придет, в момент начала и при возврате в приложение
+  const [pubStartsAt, setPubStartsAt] = useState<string | null>(null);
+  const started = useServerTimeReached(pubStartsAt);
   const [lateFee, setLateFee] = useState('');
   // чтение matches не удалось (или строки нет): статус «начался» неизвестен, это не «матч еще не начался»
   const [readFailed, setReadFailed] = useState(false);
@@ -84,7 +89,7 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
         const row = mf.data as { fee?: number | string | null; starts_at?: string | null; lifecycle_status?: string | null } | null;
         setMatchFee(mf.error || !row ? undefined : row.fee == null ? null : Number(row.fee));
         setReadFailed(Boolean(mf.error || !row));
-        setStarted(Boolean(row && !mf.error && row.lifecycle_status === 'published' && row.starts_at && new Date(row.starts_at).getTime() <= Date.now()));
+        setPubStartsAt(row && !mf.error && row.lifecycle_status === 'published' && row.starts_at ? row.starts_at : null);
       }
       setFees(((f.data ?? []) as FeeRow[]).map(x => ({ ...x, due: Number(x.due), paid: Number(x.paid) })));
       if (unverifiedRef.current) { unverifiedRef.current = false; setUnverified(false); setMsg(null); }
@@ -325,7 +330,7 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
         <>
           <label className="ks-label" htmlFor="ef-fee">{tr('Взнос с игрока, ₾')}</label>
           <div className="ks-line">
-            <input id="ef-fee" className="ks-input" inputMode="decimal" value={feeInput} onChange={e => setFeeInput(e.target.value.replace(/[^\d.]/g, '').slice(0, 7))} placeholder={tr('Сумма')} />
+            <input id="ef-fee" className="ks-input" inputMode="decimal" value={feeInput} onChange={e => setFeeInput(moneyTyping(e.target.value))} placeholder={tr('Сумма')} />
             <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} disabled={busy || unverified || feeInput === ''} onClick={saveFee}>{tr('Сохранить')}</button>
           </div>
         </>
@@ -370,7 +375,7 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
             </div>}
             {!coach && discountFor === f.player_id && (
               <div className="ks-line" style={{ marginBottom: 8 }}>
-                <input className="ks-input" inputMode="decimal" aria-label={tr('Сумма к оплате')} value={discount} onChange={e => setDiscount(e.target.value.replace(/[^\d.]/g, '').slice(0, 7))} />
+                <input className="ks-input" inputMode="decimal" aria-label={tr('Сумма к оплате')} value={discount} onChange={e => setDiscount(moneyTyping(e.target.value))} />
                 <button type="button" className="ks-btn" style={{ width: 'auto' }} disabled={busy || discount === ''} onClick={() => void applyDiscount(f)}>{tr('Применить')}</button>
               </div>
             )}
@@ -384,11 +389,11 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
       </div>
       <p className="muted" style={{ fontSize: 13, marginBottom: 8 }}>{tr('Отметьте «Платит» у нужных игроков. Если сумму не указать, запишется остаток каждого.')}</p>
       <label className="ks-label" htmlFor="ef-amt">{tr('Сумма с каждого, ₾ (необязательно)')}</label>
-      <input id="ef-amt" className="ks-input" inputMode="decimal" value={amt} onChange={e => setAmt(e.target.value.replace(/[^\d.]/g, '').slice(0, 7))} placeholder={tr('Остаток')} />
+      <input id="ef-amt" className="ks-input" inputMode="decimal" value={amt} onChange={e => setAmt(moneyTyping(e.target.value))} placeholder={tr('Остаток')} />
       <label className="ks-label" htmlFor="ef-method">{tr('Способ')}</label>
       <select id="ef-method" className="ks-select" value={method} onChange={e => setMethod(e.target.value)}>
         <option value="">{tr('Выберите способ')}</option>
-        {METHODS.map(m => <option key={m} value={m}>{tr(m)}</option>)}
+        <PaymentMethodOptions />
       </select>
       <label className="ks-label" htmlFor="ef-date">{tr('Дата')}</label>
       <input id="ef-date" className="ks-input" type="date" value={date} onChange={e => setDate(e.target.value)} />

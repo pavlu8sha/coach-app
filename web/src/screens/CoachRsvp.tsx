@@ -1,7 +1,10 @@
+import { clubCity } from '../lib/clubTime';
 import { useEffect, useRef, useState } from 'react';
-import { compareGroups, matchTeam, playsMatches, type CoachGroup, errMsg } from '../lib/coach';
+import { useGroupOrder } from '../lib/groupOrder';
+import { matchTeam, playsMatches, type CoachGroup, errMsg } from '../lib/coach';
 import { FILTER_LABEL, LIFECYCLE_LABEL, activityLine, feeAllowed, feeText, fmtWhen, parseFee, matchesFilter, fromTbilisiLocal, responseText, rsvpError, toTbilisiLocal, type Lifecycle, type RsvpResponse, type SummaryFilter } from '../lib/matchRsvp';
 import { supabase } from '../lib/supabase';
+import { useServerTimeReached } from '../lib/serverClock';
 import { useTodayMutations } from '../lib/todayMutationScope';
 import { Avatar, Pill } from '../ui/components';
 import { PlayerSearch } from '../ui/PlayerSearch';
@@ -68,6 +71,7 @@ function BlockError({ title, text, onRetry, label = tr('Повторить') }: 
  * Все правила (кто может, сроки, лимит напоминаний) проверяет база; здесь только вызовы.
  */
 export function RsvpCreate({ groups, all, preset, onBack, onCreated }: { groups: CoachGroup[]; all: boolean; preset?: string; onBack: () => void; onCreated: (id: string, note: Note) => void }) {
+  const { compareGroups } = useGroupOrder();
   // команда матча: «U13» (все группы возраста) или группа «U13-A», «U13-B» (как в «Добавить матч», миграция 0193)
   const names = groups.map(g => g.name).filter(playsMatches);
   const teams = [...new Set([...names.map(matchTeam), ...names.filter(n => /-[A-Z]$/.test(n))])].sort(compareGroups);
@@ -167,7 +171,7 @@ export function RsvpCreate({ groups, all, preset, onBack, onCreated }: { groups:
       )}
       <label className="ks-label" htmlFor="rs-opp">{tr('Соперник')}</label>
       <input id="rs-opp" className="ks-input" value={opp} onChange={e => setOpp(e.target.value)} />
-      <label className="ks-label" htmlFor="rs-when">{tr('Дата и время (Тбилиси)')}</label>
+      <label className="ks-label" htmlFor="rs-when">{tr('Дата и время ({city})', { city: clubCity() })}</label>
       <input id="rs-when" className="ks-input" type="datetime-local" value={when} onChange={e => setWhen(e.target.value)} />
       <label className="ks-label" htmlFor="rs-venue">{tr('Место')}</label>
       <input id="rs-venue" className="ks-input" value={venue} onChange={e => setVenue(e.target.value)} />
@@ -278,6 +282,8 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
     setReload(n => n + 1);
   };
 
+  // «Матч начался» по часам сервера, как в match_rsvp_update (#887, 0358): без ожидания, с пересчетом в момент начала
+  const started = useServerTimeReached(m?.starts_at);
   if (error) return <Failure title={tr('Не удалось загрузить матч')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={embedded ? undefined : <BackNav onBack={onBack} managed />} />;
   if (!m) return <Loading />;
   const Wrap = embedded ? 'div' : 'main';
@@ -285,7 +291,6 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
   const feeEditable = m.kind === 'friendly' || !m.tournament_id || tourKind === 'cup'; // у матча чемпионата и фестиваля взнос на событие; у кубка задается в матче
   const invited = roster.filter(p => p.status === 'invited'); // исключенные остаются в базе, в списке их нет
   const shown = invited.filter(p => matchesFilter(p.response, filter));
-  const started = m.starts_at ? new Date(m.starts_at).getTime() <= Date.now() : false;
   const live = st === 'published' && !started;
 
   const remind = async () => {
@@ -432,7 +437,7 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
       )}
       {st === 'published' && admin && (
         <>
-          <label className="ks-label" htmlFor="rs-new">{tr('Новая дата и время (Тбилиси)')}</label>
+          <label className="ks-label" htmlFor="rs-new">{tr('Новая дата и время ({city})', { city: clubCity() })}</label>
           <input id="rs-new" className="ks-input" type="datetime-local" value={newWhen} onChange={e => setNewWhen(e.target.value)} placeholder={m.starts_at ? toTbilisiLocal(m.starts_at) : ''} />
           <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void reschedule()}>{tr('Перенести матч')}</button>
           <label className="ks-label" htmlFor="rs-reason">{tr('Причина отмены')}</label>
@@ -448,7 +453,7 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
             <input id="ed-opp" className="ks-input" value={edit.opponent} onChange={e => setEdit({ ...edit, opponent: e.target.value })} />
             {(st !== 'published' || admin) && (
               <>
-                <label className="ks-label" htmlFor="ed-when">{tr('Дата и время (Тбилиси)')}{st === 'published' ? tr(': только время того же дня, дату меняет перенос') : ''}</label>
+                <label className="ks-label" htmlFor="ed-when">{tr('Дата и время ({city})', { city: clubCity() })}{st === 'published' ? tr(': только время того же дня, дату меняет перенос') : ''}</label>
                 <input id="ed-when" className="ks-input" type="datetime-local" value={edit.when} onChange={e => setEdit({ ...edit, when: e.target.value })} />
               </>
             )}
@@ -623,7 +628,7 @@ export function SeriesCreate({ event, onBack, onDone }: { event: EventRow; onBac
       <p className="muted" style={{ marginBottom: 8 }}>{tr('{x} · {team}. Состав каждого матча берется из заявки события. Родителям уйдет одно сообщение со всеми днями.', { x: eventTitle(event), team: event.team })}</p>
       {days.map((d, i) => (
         <div key={i} style={{ marginBottom: 8 }}>
-          <label className="ks-label" htmlFor={`sr-when-${i}`}>{tr('Матч {n}: дата и время (Тбилиси)', { n: i + 1 })}</label>
+          <label className="ks-label" htmlFor={`sr-when-${i}`}>{tr('Матч {n}: дата и время ({city})', { n: i + 1, city: clubCity() })}</label>
           <input id={`sr-when-${i}`} className="ks-input" type="datetime-local" value={d.when} onChange={e => setDay(i, { when: e.target.value })} />
           <label className="ks-label" htmlFor={`sr-opp-${i}`}>{tr('Матч {x}: соперник', { x: i + 1 })}</label>
           <input id={`sr-opp-${i}`} className="ks-input" value={d.opp} onChange={e => setDay(i, { opp: e.target.value })} />

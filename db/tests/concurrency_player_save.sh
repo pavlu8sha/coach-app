@@ -17,6 +17,8 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 q <<SQL
 insert into clubs (id, name) values ('$CL', 'Конкурентность player_save');
 insert into users (id, telegram_id, display_name, is_admin) values ('$AD', 990601, 'Админ', true);
+-- 0363: пользователи этого клуба (в общей проверочной базе клубов много, клуб по умолчанию не определяется).
+update users set club_id = '$CL' where id in ('$AD');
 insert into groups (id, club_id, name) values ('$GR', '$CL', 'U11-A');
 insert into players (id, club_id, group_id, full_name, status)
   select ('00000000-0000-0000-0000-0000dd00d' || lpad(g::text, 3, '0'))::uuid, '$CL', '$GR', 'Игрок ' || g, 'active' from generate_series(1, $((N * 2))) g;

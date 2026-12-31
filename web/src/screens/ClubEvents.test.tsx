@@ -1,7 +1,7 @@
 // «Мероприятия», этап 4 (Issue #677): тесты от условий UI1–UI19 из docs/CLUB_EVENTS_ACCEPTANCE.md.
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fake } from '../test/fakeSupabase';
+import { fake, supabase } from '../test/fakeSupabase';
 import { DEFAULT_BAR, SECTIONS, parseBar } from '../lib/adminMenu';
 import { restorableEntry } from '../nav/restore';
 import ClubEvents from './ClubEvents';
@@ -16,10 +16,11 @@ const part = (o: Record<string, unknown>) => ({
   price: 100, counted: 0, debt: 100, overpay: 0, pay_state: 'debt', not_in_group: false, ...o,
 });
 
+const noReceipts = () => ({price:100, gross:0, refunded:0, counted:0, debt:100, participant_status:'active', payments:[]});
 function seed(event = ev({}), parts: unknown[] = []) {
   fake.db.groups = [{ id: 'g1', name: 'U9-A' }, { id: 'g2', name: 'U11' }];
   fake.db.players = [{ id: 'p9', full_name: 'Новиков Ян', status: 'active', group_id: 'g2' }];
-  fake.db.service_payments = [];
+  fake.rpc.club_event_refund_sources = noReceipts;
   fake.rpc.club_event_list = () => [event];
   fake.rpc.club_event_get = () => event;
   fake.rpc.club_event_participants_list = () => parts;
@@ -163,7 +164,7 @@ describe('UI17: действия по статусам', () => {
     await open();
     menu('Отменить мероприятие');
     const dlg = within(await screen.findByRole('dialog'));
-    expect(dlg.getByText('Записи и платежи сохранятся. Возвраты в приложении недоступны.')).toBeInTheDocument();
+    expect(dlg.getByText('При отмене долги участников исчезнут. Записи и платежи сохранятся, деньги не вернутся автоматически.')).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/Возврат автоматически|вернуть/i);
     fireEvent.click(dlg.getByRole('button', { name: 'Отменить мероприятие' }));
     await waitFor(() => expect(fake.rpcCalls('club_event_set_status')).toEqual([{ p_id: 'e1', p_to: 'cancelled' }]));
@@ -176,7 +177,7 @@ describe('участники: UI5/UI14', () => {
     await open();
     expect(screen.getByText('Долг 100 ₾')).toBeInTheDocument();
     expect(screen.getByText('Переплата 50 ₾')).toBeInTheDocument();
-    expect(screen.getByText('Не из группы мероприятия')).toBeInTheDocument();
+    expect(screen.getByText('Другая группа')).toBeInTheDocument();
     expect(screen.queryByText('Отмененный Олег')).not.toBeInTheDocument();
     expect(screen.queryByText(/-\d+ ₾/)).not.toBeInTheDocument(); // отрицательного остатка нет
     expect(screen.queryByText('Активна')).not.toBeInTheDocument();
@@ -185,7 +186,7 @@ describe('участники: UI5/UI14', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Отмененные записи \(\d+\)$/ }));
     expect(screen.getByText('Отмененный Олег')).toBeInTheDocument();
     expect(screen.getAllByText('Отмена').length).toBeGreaterThan(0);
-    expect(screen.getByText('Долг 60 ₾')).toBeInTheDocument();
+    expect(screen.queryByText('Долг 60 ₾')).not.toBeInTheDocument();
   });
 
   it('вкладка «Финансы»: принято, долг и переплата отдельными суммами; без кнопок правки платежей (UI12)', async () => {
@@ -193,7 +194,8 @@ describe('участники: UI5/UI14', () => {
     await open();
     fireEvent.click(screen.getByRole('tab', { name: 'Финансы' }));
     expect(await screen.findByText('Принято: 290 ₾')).toBeInTheDocument();
-    expect(screen.getByText('Долг: 160 ₾')).toBeInTheDocument();
+    expect(screen.getByText('Долг: 100 ₾')).toBeInTheDocument();
+    expect(screen.queryByText('Отмененный Олег')).not.toBeInTheDocument();
     expect(screen.getByText('Переплата: 50 ₾')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Изменить|Удалить|Отменить платеж|Вернуть|Перенести/ })).toBeNull();
   });
@@ -338,7 +340,10 @@ describe('карточка участника', () => {
 
   it('UI14: после платежа с переплатой показана строка «Переплата X ₾»', async () => {
     seed(ev({}), PARTS);
-    fake.rpc.club_event_pay = () => ({ applied: true, payment_id: 'x', price: 100, counted: 130, debt: 0, overpay: 30, overpay_added: 30 });
+    fake.rpc.club_event_pay = () => {
+      fake.rpc.club_event_participants_list = () => [part({ counted: 130, debt: 0, overpay: 30, pay_state: 'overpaid' }), ...PARTS.slice(1)];
+      return { applied: true, payment_id: 'x', price: 100, counted: 130, debt: 0, overpay: 30, overpay_added: 30 };
+    };
     await openPerson('Иванов Петр');
     fireEvent.change(screen.getByLabelText('Сумма, ₾'), { target: { value: '130' } });
     fireEvent.change(screen.getByLabelText('Способ'), { target: { value: 'Наличные' } });
@@ -362,10 +367,12 @@ describe('карточка участника', () => {
 
   it('UI12: история платежей без кнопок правки; показывает дату, способ и сумму', async () => {
     seed(ev({}), PARTS);
-    fake.db.service_payments = [
-      { id: 's1', kind: 'event', ref_id: 'e1', player_id: 'p2', amount: 150, paid_on: '2026-11-18', method: 'Перевод', op: 'payment', recorded_at: '2026-11-18T10:00:00Z' },
-      { id: 's2', kind: 'event', ref_id: 'e2', player_id: 'p2', amount: 7, paid_on: '2026-11-18', method: 'Наличные', op: 'payment', recorded_at: '2026-11-18T10:00:00Z' },
-    ];
+    fake.rpc.club_event_refund_sources = ({p_event,p_player}) => {
+      expect([p_event,p_player]).toEqual(['e1','p2']);
+      return {...noReceipts(), gross:150, counted:150, debt:0, payments:[{
+        payment_id:'s1',amount:150,paid_on:'2026-11-18',method:'Перевод',refunded:0,remaining:150,available:150,blocked:null,refunds:[]
+      }]};
+    };
     await openPerson('Петров Сергей');
     expect(await screen.findByText('18.11.2026 · Перевод · 150 ₾')).toBeInTheDocument();
     expect(screen.queryByText(/7 ₾/)).toBeNull();
@@ -412,11 +419,11 @@ describe('замечания ревью #742', () => {
 
   it('ошибка чтения журнала платежей не выдается за «Платежей пока нет»; есть повтор', async () => {
     seed(ev({}), PARTS);
-    fake.errors.service_payments = 'permission denied';
+    fake.rpc.club_event_refund_sources = () => ({error:{message:'permission denied'}});
     await openPerson('Иванов Петр');
     expect(await screen.findByText(/Не удалось загрузить платежи/)).toBeInTheDocument();
     expect(screen.queryByText('Платежей пока нет.')).toBeNull();
-    delete fake.errors.service_payments;
+    fake.rpc.club_event_refund_sources = noReceipts;
     fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
     expect(await screen.findByText('Платежей пока нет.')).toBeInTheDocument();
   });
@@ -537,7 +544,7 @@ describe('редизайн экранов (docs/CLUB_EVENTS_UI_REDESIGN_ACCEPTAN
     const tiles = document.querySelector('.ks-ce-tiles')!;
     expect(tiles.textContent).toContain('Записано3');
     expect(tiles.textContent).toContain('Принято290 ₾');
-    expect(tiles.textContent).toContain('Долг160 ₾');
+    expect(tiles.textContent).toContain('Долг100 ₾');
   });
   it('C2: длинное описание свернуто и раскрывается; короткое без ссылки', async () => {
     seed(ev({ description: 'Лазертаг для всех участников. Настольный футбол, настольный теннис, PlayStation-зона. Дед Мороз и подарки.' }), []);
@@ -669,7 +676,7 @@ describe('L1–L7: копирование списка записавшихся'
   it('L1–L4: вкладка «Список», группы объединены, отмененные и суммы не выводятся', async () => {
     clip();
     await openList(LIST);
-    const text = (screen.getByLabelText('Список') as HTMLTextAreaElement).value;
+    const text = (screen.getByRole('textbox', { name: 'Список' }) as HTMLTextAreaElement).value;
     expect(text).toBe('Без группы\n1 — Без Группы Игорь\n\nU9\n1 — Абрамов Иван\n2 — Петров Сергей\n3 — Яковлев Артем');
     expect(text).not.toMatch(/Отмененный|₾/);
     expect(screen.getByRole('tab', { name: 'Участники' })).toBeInTheDocument();
@@ -680,7 +687,7 @@ describe('L1–L7: копирование списка записавшихся'
     await openList(LIST);
     fireEvent.click(screen.getByRole('button', { name: 'Скопировать' }));
     expect(await screen.findByRole('button', { name: 'Скопировано' })).toBeInTheDocument();
-    expect(writes).toEqual([(screen.getByLabelText('Список') as HTMLTextAreaElement).value]);
+    expect(writes).toEqual([(screen.getByRole('textbox', { name: 'Список' }) as HTMLTextAreaElement).value]);
   });
   it('L6: буфер отклонил запись — надпись прежняя и сообщение', async () => {
     clip(() => Promise.reject(new Error('denied')));
@@ -698,7 +705,7 @@ describe('L1–L7: копирование списка записавшихся'
   it('L5: нет активных записей — «Пока никого», кнопка неактивна', async () => {
     clip();
     await openList([LIST[4]]);
-    expect((screen.getByLabelText('Список') as HTMLTextAreaElement).value).toBe('Пока никого');
+    expect((screen.getByRole('textbox', { name: 'Список' }) as HTMLTextAreaElement).value).toBe('Пока никого');
     expect(screen.getByRole('button', { name: 'Скопировать' })).toBeDisabled();
   });
   it('L7: «Участники» по-прежнему показывает подписи оплаты', async () => {
@@ -708,4 +715,316 @@ describe('L1–L7: копирование списка записавшихся'
     expect(await screen.findByText('Оплачен')).toBeInTheDocument();
     expect(screen.getAllByText('0 ₾ из 100 ₾').length).toBe(3);
   });
+});
+
+describe('отмена обычного мероприятия: старый и новый RPC', () => {
+  it.each([['active', 'cancelled', false], ['cancelled', 'active', false], ['active', 'cancelled', true], ['cancelled', 'active', true]])('мероприятие %s, запись %s, новая БД %s', async (eventStatus, status, newDb) => {
+    seed(ev({ status: eventStatus, finance: { counted: 30, debt: newDb ? 0 : 70, overpay: 0 } }),
+      [part({ status, counted: 30, debt: newDb ? 0 : 70, pay_state: 'debt', ...(newDb ? { obligation_cancelled: true } : {}) })]);
+    await openPerson('Иванов Петр', status === 'cancelled');
+    expect(await screen.findByText('Долга нет из-за отмены.')).toBeInTheDocument();
+    expect(screen.queryByText('Оплачено')).not.toBeInTheDocument();
+    expect(screen.queryByText('Оплачен')).not.toBeInTheDocument();
+    expect(screen.queryByText('30 ₾ из 100 ₾')).not.toBeInTheDocument();
+    expect(screen.getByText(status === 'cancelled' ? 'Отмена' : 'Без долга')).toBeInTheDocument();
+    expect(screen.queryByText('Долг 70 ₾')).not.toBeInTheDocument();
+    expect(screen.getByText('Засчитано: 30 ₾')).toBeInTheDocument();
+  });
+  it('старый RPC: неоплаченные записи отмененного мероприятия не входят в итоги', async () => {
+    seed(ev({ status: 'cancelled', finance: { counted: 290, debt: 160, overpay: 50 } }), PARTS);
+    await open();
+    expect(screen.getAllByText('Без долга').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Долг 100 ₾')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Финансы' }));
+    expect(await screen.findByText('Долг: 0 ₾')).toBeInTheDocument();
+    expect(screen.getByText('Принято: 290 ₾')).toBeInTheDocument();
+    expect(screen.getByText('Переплата: 50 ₾')).toBeInTheDocument();
+    expect(screen.queryByText('Долги по игрокам')).not.toBeInTheDocument();
+  });
+});
+
+describe('финансовый снимок и смена аккаунта', () => {
+  it('финансовые итоги используют один полный список, не смешивая разные снимки get/participants', async () => {
+    // get отражал предыдущее состояние, но список уже содержит фактические платежи,
+    // в том числе взнос отмененного участника и историческую переплату.
+    seed(ev({ status: 'active', finance: { counted: 0, debt: 400, overpay: 0 } }), PARTS);
+    await open();
+    fireEvent.click(screen.getByRole('tab', { name: 'Финансы' }));
+    expect(await screen.findByText('Принято: 290 ₾')).toBeVisible();
+    expect(screen.getByText('Долг: 100 ₾')).toBeVisible();
+    expect(screen.getByText('Переплата: 50 ₾')).toBeVisible();
+  });
+  it.each([{payload:[part({}), part({})]}, {payload:[part({}), part({id:'pt2'})]}])('duplicate participant identity is not an aggregate', async ({payload}) => {
+    seed(ev({}), payload);
+    render(<ClubEvents />);
+    fireEvent.click(await screen.findByText('Турнир Осень'));
+    expect(await screen.findByText('Не удалось загрузить мероприятие')).toBeVisible();
+    expect(screen.queryByText('Долг: 0 ₾')).toBeNull();
+    expect(screen.queryByText('Принято: 290 ₾')).toBeNull();
+  });
+  it('новый RPC: исторический paid не превращает отмененную запись в оплаченную', async () => {
+    seed(ev({ status: 'cancelled', finance: { counted: 30, debt: 0, overpay: 0 } }),
+      [part({ counted: 30, debt: 0, pay_state: 'paid', obligation_cancelled: true })]);
+    await openPerson('Иванов Петр');
+    expect(await screen.findByText('Долга нет из-за отмены.')).toBeVisible();
+    expect(screen.getByText('Без долга')).toBeVisible();
+    expect(screen.queryByText('Оплачен')).toBeNull();
+    expect(screen.getByRole('button',{name:'Проверить и записать'})).toBeDisabled();
+  });
+  it.each([{payload:null},{payload:[part({debt: undefined})]},{payload:[part({counted:'not money'})]}])('malformed participant snapshot never shows zero or paid', async ({payload}) => {
+    seed();
+    fake.rpc.club_event_participants_list=()=>payload;
+    render(<ClubEvents />);
+    fireEvent.click(await screen.findByText('Турнир Осень'));
+    expect(await screen.findByText('Не удалось загрузить мероприятие')).toBeVisible();
+    expect(screen.queryByText('Оплачен')).toBeNull();
+    expect(screen.queryByText('Долг: 0 ₾')).toBeNull();
+  });
+  it('new actor cannot see cached data or late previous account list', async () => {
+    seed(ev({name:'Private old club'}));
+    const a = new AbortController(), b = new AbortController();
+    fake.user = {id:'A'};
+    const view = render(<ClubEvents actor={{id:'A',current:()=>!a.signal.aborted,signal:a.signal}} />);
+    await screen.findByText('Private old club');
+    // Same-identity remount gets same cache while old refresh is pending.
+    view.unmount();
+    let release!: (v: unknown)=>void;
+    fake.rpc.club_event_list = ()=>new Promise(r=>{release=r;});
+    const second = render(<ClubEvents actor={{id:'A',current:()=>!a.signal.aborted,signal:a.signal}} />);
+    expect(screen.getByText('Private old club')).toBeVisible();
+    await waitFor(()=>expect(release).toBeDefined());
+    a.abort(); fake.user={id:'B'};
+    fake.rpc.club_event_list=()=>[ev({id:'e2',name:'New club'})];
+    second.rerender(<ClubEvents actor={{id:'B',current:()=>!b.signal.aborted,signal:b.signal}} />);
+    expect(screen.queryByText('Private old club')).toBeNull();
+    await screen.findByText('New club');
+    await act(async()=>release([ev({name:'Late old club'})]));
+    expect(screen.queryByText('Late old club')).toBeNull();
+    expect(screen.getByText('New club')).toBeVisible();
+  });
+  it('late old session confirmation never starts a payment under incoming credentials', async () => {
+    seed(ev({}), PARTS);
+    const a = new AbortController(), b = new AbortController();
+    fake.user={id:'A'};
+    const view=render(<ClubEvents actor={{id:'A',current:()=>!a.signal.aborted,signal:a.signal}} />);
+    fireEvent.click(await screen.findByText('Турнир Осень'));
+    fireEvent.click(await screen.findByText('Иванов Петр'));
+    fireEvent.change(screen.getByLabelText('Сумма, ₾'),{target:{value:'40'}});
+    fireEvent.change(screen.getByLabelText('Способ'),{target:{value:'Наличные'}});
+    fireEvent.click(screen.getByRole('button',{name:'Проверить и записать'}));
+    const confirm=within(await screen.findByRole('dialog')).getByRole('button',{name:'Записать'});
+    a.abort(); fake.user={id:'B'};
+    fake.rpc.club_event_get=()=>({error:{message:'forbidden'}});
+    fake.rpc.club_event_participants_list=()=>({error:{message:'forbidden'}});
+    view.rerender(<ClubEvents actor={{id:'B',current:()=>!b.signal.aborted,signal:b.signal}} />);
+    fireEvent.click(confirm);
+    expect(fake.rpcCalls('club_event_pay')).toEqual([]);
+    expect(screen.queryByText('Иванов Петр')).toBeNull();
+  });
+});
+
+it('actor changes while payment token is loading: no RPC under the incoming account', async () => {
+  seed(ev({}), PARTS);
+  const a = new AbortController(), b = new AbortController();
+  fake.user = {id:'A'};
+  const view = render(<ClubEvents actor={{id:'A',current:()=>!a.signal.aborted,signal:a.signal}} />);
+  fireEvent.click(await screen.findByText('Турнир Осень'));
+  fireEvent.click(await screen.findByText('Иванов Петр'));
+  fireEvent.change(screen.getByLabelText('Сумма, ₾'),{target:{value:'40'}});
+  fireEvent.change(screen.getByLabelText('Способ'),{target:{value:'Наличные'}});
+  fireEvent.click(screen.getByRole('button',{name:'Проверить и записать'}));
+  const confirm = within(await screen.findByRole('dialog')).getByRole('button',{name:'Записать'});
+  let release!: (v: any)=>void;
+  const auth = vi.spyOn(supabase.auth,'getSession').mockImplementationOnce(()=>new Promise(r=>{release=r;}));
+  try {
+    fireEvent.click(confirm);
+    await waitFor(()=>expect(release).toBeDefined());
+    a.abort(); fake.user = {id:'B'};
+    fake.rpc.club_event_get=()=>({error:{message:'forbidden'}});
+    fake.rpc.club_event_participants_list=()=>({error:{message:'forbidden'}});
+    view.rerender(<ClubEvents actor={{id:'B',current:()=>!b.signal.aborted,signal:b.signal}} />);
+    await act(async()=>release({data:{session:{user:{id:'B'},access_token:'incoming-token'}},error:null}));
+    expect(fake.rpcCalls('club_event_pay')).toEqual([]);
+    expect(screen.queryByText('Иванов Петр')).toBeNull();
+  } finally { auth.mockRestore(); }
+});
+
+describe('0479: возврат за мероприятие через карточку участника', () => {
+  const receipt = {payment_id:'r-test',paid_on:'2026-11-18',method:'Перевод',amount:150,refunded:0,remaining:150,available:150,blocked:null,refunds:[]};
+  const snap = (pay:object) => ({...noReceipts(),gross:150,counted:150,debt:0,payments:[pay]});
+  let prev:PropertyDescriptor|undefined;
+  const start = async (sources:()=>unknown) => {
+    prev=Object.getOwnPropertyDescriptor(navigator,'locks');
+    Object.defineProperty(navigator,'locks',{configurable:true,value:{request:async(_key:string, fn:()=>unknown)=>fn()}});
+    seed(ev({}),PARTS); fake.rpc.club_event_refund_sources=sources;
+    await openPerson('Петров Сергей');
+  };
+  afterEach(()=>{ if(prev) Object.defineProperty(navigator,'locks',prev); else Reflect.deleteProperty(navigator,'locks'); localStorage.clear(); });
+  const fill = async () => {
+    const open = await screen.findByRole('button',{name:'Оформить возврат'});
+    await waitFor(()=>expect(open).toBeEnabled());
+    fireEvent.click(open);
+    fireEvent.change(screen.getByLabelText('Сумма возврата'),{target:{value:'25'}});
+    fireEvent.change(screen.getByLabelText('Причина возврата'),{target:{value:'Тестовый возврат'}});
+    fireEvent.click(screen.getByRole('button',{name:'Проверить возврат'}));
+  };
+  it('сумма 0 и причина от сервера не превращаются в ошибку и не дают начать возврат',async()=>{
+    await start(()=>snap({...receipt,method:'Наличные',blocked:'cash_not_yours',available:0}));
+    expect(await screen.findByText(/Доступно к возврату: 0 ₾ · Наличные числятся/)).toBeVisible();
+    expect(screen.queryByRole('button',{name:'Оформить возврат'})).toBeNull();
+  });
+  it('пустое доступное значение не считается нулем',async()=>{
+    await start(()=>snap({...receipt,available:null}));
+    expect(await screen.findByText(/Не удалось загрузить платежи/)).toBeVisible();
+    expect(screen.queryByText(/Доступно к возврату: 0/)).toBeNull();
+  });
+  it('перевод: изменение остатка до подтверждения не дает записать операцию',async()=>{
+    let n=0; await start(()=>snap({...receipt,available:++n===1?150:80}));
+    await fill(); expect(await screen.findByText('Не удалось подтвердить доступный остаток. Обновите журнал.')).toBeVisible();
+    expect(screen.queryByRole('dialog')).toBeNull();expect(fake.rpcCalls('club_event_record_refund')).toHaveLength(0);
+  });
+  it('успех возвращает один UUID, а журнал перечитывается; валюта и данные берутся с сервера', async()=>{
+    let saved=false;
+    await start(()=>snap(saved?{...receipt,available:125,remaining:125,refunded:25,refunds:[{refund_id:'r',reason:'Тестовый возврат',paid_on:'2026-12-15',method:'Перевод',amount:25,recorded_by_name:'Test'}]}:receipt));
+    fake.rpc.club_event_record_refund = () => {saved=true;return '16161616-1616-4161-8161-161616161616';};
+    await fill(); const dialog=await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button',{name:'Записать возврат'}));
+    expect(await screen.findByText(/Возврат · .*Тестовый возврат · Test/)).toBeVisible();
+    const calls=fake.rpcCalls('club_event_record_refund');expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({p_event:'e1',p_player:'p2',p_payment:'r-test',p_method:'Перевод',p_amount:25,p_cash_issued_by_me:false});
+    expect(fake.rpcCalls('club_event_refund_sources').length).toBeGreaterThanOrEqual(4);
+  });
+  it('неопределенный ответ: даже при нулевом остатке повтор проходит лишь с прежним ключом и полями',async()=>{
+    let lost=false;
+    await start(()=>snap(lost?{...receipt,refunded:150,remaining:0,available:0,blocked:'refunded'}:receipt));
+    fake.rpc.club_event_record_refund=()=>{lost=true;return {error:{message:'network timeout'}};};
+    await fill();fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button',{name:'Записать возврат'}));
+    expect(await screen.findByText('Не удалось подтвердить результат. Проверьте журнал перед повтором.')).toBeVisible();
+    fireEvent.click(screen.getByRole('button',{name:/^Обновить$/}));
+    const resume=await screen.findByRole('button',{name:'Повторить незавершенный возврат'});
+    fireEvent.click(resume);
+    fireEvent.change(screen.getByLabelText('Сумма возврата'),{target:{value:'25'}});
+    fireEvent.change(screen.getByLabelText('Причина возврата'),{target:{value:'Тестовый возврат'}});
+    fireEvent.click(screen.getByRole('button',{name:'Проверить возврат'}));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button',{name:'Повторить прежнюю запись'}));
+    await waitFor(()=>expect(fake.rpcCalls('club_event_record_refund')).toHaveLength(2));
+    expect(fake.rpcCalls('club_event_record_refund')[0]).toEqual(fake.rpcCalls('club_event_record_refund')[1]);
+  });
+  it.each([['22023','refund exceeds remainder'],['55000','cash issuer unavailable']])('0479: отклоненный повтор %s не отменяет старый ключ',async(code,message)=>{
+    let attempts=0;
+    const cash=code==='55000';
+    const initial={...receipt,method:cash?'Наличные':'Перевод'};
+    await start(()=>snap(attempts?{...initial,refunded:150,remaining:0,available:0,blocked:'refunded'}:initial));
+    fake.rpc.club_event_record_refund=()=>({error:++attempts===1?{message:'network timeout'}:{code,message}});
+    await fill();
+    if(cash){fireEvent.click(screen.getByRole('checkbox',{name:/Я лично выдал/}));fireEvent.click(screen.getByRole('button',{name:'Проверить возврат'}));}
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button',{name:'Записать возврат'}));
+    expect(await screen.findByText('Не удалось подтвердить результат. Проверьте журнал перед повтором.')).toBeVisible();
+    const key=fake.rpcCalls('club_event_record_refund')[0].p_request;
+    const ticket=Object.values(localStorage).find(v=>typeof v==='string' && v.startsWith(key+':'));
+    expect(ticket).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:/^Обновить$/}));
+    fireEvent.click(await screen.findByRole('button',{name:'Повторить незавершенный возврат'}));
+    fireEvent.change(screen.getByLabelText('Сумма возврата'),{target:{value:'25'}});
+    fireEvent.change(screen.getByLabelText('Причина возврата'),{target:{value:'Тестовый возврат'}});
+    if(cash)fireEvent.click(screen.getByRole('checkbox',{name:/Я лично выдал/}));
+    fireEvent.click(screen.getByRole('button',{name:'Проверить возврат'}));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button',{name:'Повторить прежнюю запись'}));
+    expect(await screen.findByText(/Повтор отклонен. Прежняя попытка не отменена/)).toBeVisible();
+    expect(fake.rpcCalls('club_event_record_refund')[0]).toEqual(fake.rpcCalls('club_event_record_refund')[1]);
+    expect(Object.values(localStorage)).toContain(ticket);
+    fireEvent.click(screen.getByRole('button',{name:/^Обновить$/}));
+    expect(await screen.findByRole('button',{name:'Повторить незавершенный возврат'})).toBeEnabled();
+    expect(screen.queryByRole('button',{name:'Оформить возврат'})).toBeNull();
+    expect(fake.rpcCalls('club_event_record_refund')).toHaveLength(2);
+  });
+  it('наличные: нельзя подтвердить без личного свидетельства, при изменении после диалога запись не отправляется',async()=>{
+    let n=0;
+    await start(()=>snap({...receipt,method:'Наличные',available:++n<3?150:0,blocked:n<3?null:'cash_disputed'}));
+    await fill();
+    const check=screen.getByRole('button',{name:'Проверить возврат'});
+    expect(check).toBeDisabled();fireEvent.click(screen.getByRole('checkbox',{name:/Я лично выдал/}));fireEvent.click(check);
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button',{name:'Записать возврат'}));
+    expect(await screen.findByText('Не удалось подтвердить доступный остаток. Обновите журнал.')).toBeVisible();
+    expect(fake.rpcCalls('club_event_record_refund')).toHaveLength(0);
+  });
+  const attemptRecovery = async()=>{
+    const recover=await screen.findByRole('button',{name:'Проверить и завершить прежнюю попытку'});
+    fireEvent.click(recover);
+    const confirm=within(await screen.findByRole('dialog')).getByRole('button',{name:'Завершить попытку'});
+    fireEvent.click(confirm);
+  };
+  it('0484: cancelled only releases key after fresh ledger; new amount uses new key and new explicit confirmation',async()=>{
+    let finalized=false,failedRead=false;
+    await start(()=>failedRead?{error:{message:'network timeout'}}:snap({...receipt,available:finalized?80:150}));
+    fake.rpc.club_event_record_refund=()=>({error:{message:'network timeout'}});
+    await fill();fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button',{name:'Записать возврат'}));
+    expect(await screen.findByText('Не удалось подтвердить результат. Проверьте журнал перед повтором.')).toBeVisible();
+    const old=fake.rpcCalls('club_event_record_refund')[0];
+    expect(fake.rpcCalls('club_event_refund_finalize')).toHaveLength(0);
+    fake.rpc.club_event_refund_finalize=()=>{finalized=true;failedRead=true;return {state:'cancelled',refund_id:null,cancelled_at:'2026-12-30T07:15:00+00:00'};};
+    await attemptRecovery();await waitFor(()=>expect(fake.rpcCalls('club_event_refund_finalize')).toHaveLength(1));
+    await screen.findByText('Не удалось подтвердить результат. Проверьте журнал перед повтором.');
+    expect(Object.values(localStorage).some(v=>typeof v==='string'&&v.startsWith(old.p_request+':'))).toBe(true);
+    failedRead=false;fake.rpc.club_event_refund_finalize=()=>({state:'cancelled',refund_id:null,cancelled_at:'2026-12-30T07:15:00+00:00'});
+    await attemptRecovery();
+    expect(await screen.findByText(/Прежний ключ закрыт. Журнал обновляется/)).toBeVisible();
+    expect(fake.rpcCalls('club_event_refund_finalize')).toEqual([{p_event:'e1',p_player:'p2',p_request:old.p_request},{p_event:'e1',p_player:'p2',p_request:old.p_request}]);
+    expect(fake.rpcCalls('club_event_record_refund')).toHaveLength(1);
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Оформить возврат'})).toBeEnabled());fireEvent.click(screen.getByRole('button',{name:'Оформить возврат'}));
+    expect(screen.getByLabelText('Сумма возврата')).toHaveValue('80');
+    fireEvent.change(screen.getByLabelText('Сумма возврата'),{target:{value:'15'}});
+    fireEvent.change(screen.getByLabelText('Причина возврата'),{target:{value:'Тестовая новая запись'}});
+    fireEvent.click(screen.getByRole('button',{name:'Проверить возврат'}));
+    const confirm=within(await screen.findByRole('dialog')).getByRole('button',{name:'Записать возврат'});
+    expect(fake.rpcCalls('club_event_record_refund')).toHaveLength(1);fireEvent.click(confirm);
+    await waitFor(()=>expect(fake.rpcCalls('club_event_record_refund')).toHaveLength(2));
+    expect(fake.rpcCalls('club_event_record_refund')[1].p_request).not.toBe(old.p_request);
+  });
+  it('0484: recorded exact original fields recovered even when available is zero; no new write',async()=>{
+    let old:any,recorded=false;
+    const refund_id='16161616-1616-4161-8161-161616161616';
+    await start(()=>snap(recorded?{...receipt,refunded:150,remaining:0,available:0,blocked:'refunded',refunds:[{refund_id,amount:old.p_amount,paid_on:old.p_date,method:old.p_method,reason:old.p_reason,recorded_by_name:'Synthetic operator'}]}:receipt));
+    fake.rpc.club_event_record_refund=(args)=>{old=args;return {error:{message:'network timeout'}};};
+    await fill();fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button',{name:'Записать возврат'}));
+    await screen.findByText('Не удалось подтвердить результат. Проверьте журнал перед повтором.');
+    fake.rpc.club_event_refund_finalize=()=>{recorded=true;return {state:'recorded',refund_id,payment_id:old.p_payment,amount:old.p_amount,method:old.p_method,paid_on:old.p_date,reason:old.p_reason};};
+    await attemptRecovery();expect(await screen.findByText('Возврат уже записан. Не выдавайте деньги повторно.')).toBeVisible();
+    expect(fake.rpcCalls('club_event_record_refund')).toHaveLength(1);
+    await waitFor(()=>expect(screen.queryByRole('button',{name:'Оформить возврат'})).toBeNull());
+    expect(Object.values(localStorage).some(v=>typeof v==='string'&&v.startsWith(old.p_request+':'))).toBe(false);
+  });
+  it.each([{error:{code:'42501',message:'forbidden'}},{state:'cancelled',refund_id:null,cancelled_at:'invalid'},{state:'unknown'}])('0484: unknown/error/malformed result retains immutable key %j',async(response)=>{
+    await start(()=>snap(receipt));fake.rpc.club_event_record_refund=()=>({error:{message:'network timeout'}});
+    await fill();fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button',{name:'Записать возврат'}));
+    await screen.findByText('Не удалось подтвердить результат. Проверьте журнал перед повтором.');
+    const old=fake.rpcCalls('club_event_record_refund')[0];
+    fake.rpc.club_event_refund_finalize=()=>response;await attemptRecovery();
+    await waitFor(()=>expect(fake.rpcCalls('club_event_refund_finalize')).toHaveLength(1));
+    expect(Object.values(localStorage).some(v=>typeof v==='string'&&v.startsWith(old.p_request+':'))).toBe(true);
+    expect(fake.rpcCalls('club_event_record_refund')).toHaveLength(1);
+  });
+
+  it.each([{amount:15},{method:'Наличные'},{paid_on:'2026-11-19'},{reason:'Другая причина'}])('0484: contradictory journal row with matching refund ID retains original ticket %j',async(mismatch)=>{
+    let old:any,recorded=false;
+    const refund_id='16161616-1616-4161-8161-161616161616';
+    await start(()=>{
+      if(!recorded)return snap(receipt);
+      const amount=mismatch.amount??old.p_amount;
+      return {...snap({...receipt,refunded:amount,remaining:150-amount,available:150-amount,refunds:[{refund_id,amount,paid_on:old.p_date,method:old.p_method,reason:old.p_reason,recorded_by_name:'Synthetic operator',...mismatch}]}),refunded:amount,counted:150-amount,debt:0};
+    });
+    fake.rpc.club_event_record_refund=(args)=>{old=args;return {error:{message:'network timeout'}};};
+    await fill();fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button',{name:'Записать возврат'}));
+    await screen.findByText('Не удалось подтвердить результат. Проверьте журнал перед повтором.');
+    fake.rpc.club_event_refund_finalize=()=>{recorded=true;return {state:'recorded',refund_id,payment_id:old.p_payment,amount:old.p_amount,method:old.p_method,paid_on:old.p_date,reason:old.p_reason};};
+    await attemptRecovery();
+    await waitFor(()=>expect(fake.rpcCalls('club_event_refund_finalize')).toHaveLength(1));
+    // Wait for the fresh journal read to settle, not merely for the RPC to start.
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Проверить и завершить прежнюю попытку'})).toBeEnabled());
+    expect(await screen.findByText('Не удалось подтвердить результат. Проверьте журнал перед повтором.')).toBeVisible();
+    expect(screen.queryByText('Возврат уже записан. Не выдавайте деньги повторно.')).toBeNull();
+    expect(Object.values(localStorage).some(v=>typeof v==='string'&&v.startsWith(old.p_request+':'))).toBe(true);
+    expect(fake.rpcCalls('club_event_record_refund')).toHaveLength(1);
+  });
+
 });

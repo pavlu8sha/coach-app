@@ -11,6 +11,7 @@ function seed() {
   fake.db.player_guardians = [kid('p1', 'Иванов Петр'), kid('p2', 'Иванова Аня'), kid('p9', 'Чужой Ребенок', 'club1', 'active', 'other'),
     // связь есть, но база не отдает ребенка (нет доступа по согласию): players пустой
     { user_id: 'u', player_id: 'p5', consent_revoked_at: '2026-11-01T00:00:00Z', players: null }];
+  fake.db.players = fake.db.player_guardians.flatMap(g => g.players ? [g.players] : []);
   fake.db.camps = [
     { id: 'c1', club_id: 'club1', name: 'Зимний лагерь', location: 'Бакуриани', starts_on: '2027-01-02', ends_on: '2027-01-09', booking_fee: 100, booking_deadline: '2026-12-01', full_payment_deadline: '2026-12-20', active: true },
     { id: 'c2', club_id: 'club2', name: 'Чужой сбор', location: 'Батуми', starts_on: '2027-02-01', ends_on: '2027-02-05', booking_fee: 0, booking_deadline: null, full_payment_deadline: null, active: true },
@@ -313,6 +314,23 @@ describe('Родитель: документы (условие 55)', () => {
   });
 });
 
+describe('Родитель: чат сбора (#989, Ч3 и Ч5)', () => {
+  it('записанный видит кнопку', async () => {
+    seed();
+    fake.rpc.camp_chat_get = () => 'https://t.me/+abc';
+    await openCamp();
+    expect(await screen.findByRole('link', { name: 'Перейти в чат сбора' })).toHaveAttribute('href', 'https://t.me/+abc');
+    expect(fake.rpcCalls('camp_chat_get')).toEqual([{ cid: 'c1' }]);
+  });
+  it('без записи ссылка даже не запрашивается', async () => {
+    seed();
+    await openCamp('Летний лагерь 2026');
+    await section('Иванов Петр');
+    expect(fake.rpcCalls('camp_chat_get')).toHaveLength(0);
+    expect(screen.queryByRole('link', { name: 'Перейти в чат сбора' })).toBeNull();
+  });
+});
+
 describe('Родитель: ошибки загрузки (условие 56)', () => {
   it('ошибка списка: текст и «Повторить»', async () => {
     seed();
@@ -494,5 +512,86 @@ describe('Родитель: страница записи, оформление 
     const terms = await section('Условия отмены');
     expect(within(terms).getByText('Условия отмены', { selector: 'summary' })).toBeInTheDocument();
     expect(within(terms).getByText(/Возврат полный/)).toBeInTheDocument();
+  });
+});
+
+describe('#788: состав семьи на экране сборов', () => {
+  it('берет детей только из my_children, даже если старая выборка связей даст другие данные', async () => {
+    seed();
+    fake.errors.player_guardians = 'старая выборка больше не используется';
+    fake.rpc.my_children = () => [{ player_id: 'p2', full_name: 'Иванова Аня' }];
+    await openCamp();
+    expect(await screen.findByText('Иванова Аня')).toBeInTheDocument();
+    expect(await screen.findByText('Гость Маша')).toBeInTheDocument();
+    expect(screen.queryByText('Иванов Петр')).toBeNull();
+    expect(screen.queryByText('Чужой Ребенок')).toBeNull();
+    expect(fake.rpcCalls('my_children').length).toBeGreaterThan(0);
+  });
+
+  it('не добавляет детей без метаданных, сохраняет старую запись неактивного и не предлагает чужой клуб', async () => {
+    seed();
+    const p1 = fake.db.players.find(p => p.id === 'p1')!;
+    p1.status = 'inactive';
+    fake.db.players.push({ id: 'p7', club_id: 'club2', status: 'active' });
+    fake.rpc.my_children = () => [
+      { player_id: 'p1', full_name: 'Иванов Петр', status: 'inactive' },
+      { player_id: 'p7', full_name: 'Свой ребенок другого клуба', status: 'active' },
+      { player_id: 'p8', full_name: 'Связь обновилась', status: 'active' },
+    ];
+    await openCamp();
+    const existing = await section('Иванов Петр');
+    expect(within(existing).getByText('Записан')).toBeInTheDocument();
+    expect(screen.queryByText('Свой ребенок другого клуба')).toBeNull();
+    expect(screen.queryByText('Связь обновилась')).toBeNull();
+  });
+
+  it('корректный пустой список детей не падает и сохраняет свою гостевую запись', async () => {
+    seed();
+    fake.errors.players = 'метаданные не нужны, когда детей нет';
+    fake.rpc.my_children = () => [];
+    render(<ParentCamps />);
+    expect(await screen.findByText('Гость Маша')).toBeInTheDocument();
+    expect(screen.queryByText('Иванов Петр')).toBeNull();
+  });
+
+  it.each(['rpc-error', 'rpc-reject', 'players-error', 'players-reject'])('сбой %s показан как ошибка, повтор восстанавливает данные', async failure => {
+    seed();
+    const healthy = () => [{ player_id: 'p1', full_name: 'Иванов Петр' }, { player_id: 'p2', full_name: 'Иванова Аня' }];
+    fake.rpc.my_children = healthy;
+    if (failure === 'rpc-error') fake.rpc.my_children = () => ({ error: { code: '42501', message: 'private test error' } });
+    if (failure === 'rpc-reject') fake.rpc.my_children = () => Promise.reject(new Error('private test error'));
+    if (failure === 'players-error') fake.errors.players = 'private test error';
+    if (failure === 'players-reject') fake.rejects.players = 'private test error';
+    render(<ParentCamps />);
+    expect(await screen.findByText('Не удалось загрузить сборы')).toBeInTheDocument();
+    expect(screen.queryByText('Сборов пока нет')).toBeNull();
+    expect(screen.queryByText('private test error')).toBeNull();
+    delete fake.errors.players;
+    delete fake.rejects.players;
+    fake.rpc.my_children = healthy;
+    fireEvent.click(screen.getByRole('button', { name: /Повторить/ }));
+    expect(await screen.findByText('Зимний лагерь')).toBeInTheDocument();
+  });
+});
+
+describe('Родитель: первоначальная дата записи (#989)', () => {
+  it('показывает только сохраненную дату своей записи, не выводит дату оплаты как дату записи', async () => {
+    seed();
+    fake.db.camp_participants[0].registered_on = '2026-10-25';
+    fake.db.camp_participants[1].registered_on = '2026-09-01';
+    fake.db.camp_participants[2].registered_on = '2026-11-15';
+    await openCamp();
+    expect(within(await section('Иванов Петр')).getByText('запись 25.10.2026')).toBeInTheDocument();
+    expect(within(await section('Гость Маша')).getByText('запись 15.11.2026')).toBeInTheDocument();
+    expect(within(await section('Иванов Петр')).queryByText('запись 01.11.2026')).toBeNull();
+    expect(screen.queryByText('запись 01.09.2026')).toBeNull();
+    expect(within(await section('Иванова Аня')).queryByText(/^запись /)).toBeNull();
+  });
+
+  it('отсутствующая историческая дата не подменяется датой платежа', async () => {
+    seed();
+    fake.db.camp_participants[0].registered_on = null;
+    await openCamp();
+    expect(within(await section('Иванов Петр')).queryByText(/^запись /)).toBeNull();
   });
 });

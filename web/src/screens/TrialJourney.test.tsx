@@ -54,7 +54,7 @@ describe('Пробная тренировка', () => {
     click('Пригласить на пробную');
     await screen.findByText('Team');
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'g' } });
-    fireEvent.change(screen.getByLabelText('Дата и время в Тбилиси'), { target: { value: '2099-01-02T10:00' } });
+    fireEvent.change(screen.getByLabelText('Дата и время (Тбилиси)'), { target: { value: '2099-01-02T10:00' } });
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Stadium' } });
     click('Отправить приглашение');
     await waitFor(() => expect(fake.rpcCalls('trial_move')).toEqual([

@@ -21,7 +21,7 @@ function safeEqual(a, b) {
  * @param {string} initData  сырая строка initData из Telegram.WebApp.initData
  * @param {string} botToken  токен бота (хранится только в секретах функции)
  * @param {{maxAgeSec?: number, now?: number}} [opts]  срок жизни подписи (по умолчанию 1 час) и «сейчас» для тестов
- * @returns {Promise<{ok: true, user: {id: number, first_name?: string, last_name?: string, username?: string}, authDate: number} | {ok: false, reason: string}>}
+ * @returns {Promise<{ok: true, user: {id: number, first_name?: string, last_name?: string, username?: string}, authDate: number, startParam: string | null} | {ok: false, reason: string}>}
  */
 export async function validateInitData(initData, botToken, { maxAgeSec = 3600, now = Math.floor(Date.now() / 1000) } = {}) {
   if (typeof initData !== 'string' || !initData || !botToken) return { ok: false, reason: 'empty' };
@@ -39,7 +39,8 @@ export async function validateInitData(initData, botToken, { maxAgeSec = 3600, n
   let user = null;
   try { user = JSON.parse(params.get('user') || 'null'); } catch { /* ниже отказ */ }
   if (!user || !Number.isSafeInteger(user.id) || user.id <= 0) return { ok: false, reason: 'no_user' };
-  return { ok: true, user, authDate };
+  // start_param (ссылка t.me/<бот>?startapp=…) входит в подписанную строку: подменить его нельзя (#1236, Л3)
+  return { ok: true, user, authDate, startParam: params.get('start_param') || null };
 }
 
 /** Для тестов: собирает правильно подписанную строку initData. */

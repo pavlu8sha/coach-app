@@ -1,10 +1,13 @@
+import { clubDay, intlZone } from '../lib/clubTime';
+import { PAYMENT_METHODS, UNSPECIFIED_METHOD } from '../lib/paymentMethods';
 import { useEffect, useState } from 'react';
 import { coachError, fmtDate, today } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
-import { canonicalLocation, locationOptions } from '../lib/branches';
+import { canonicalLocation, locationOptions, useBranchNames } from '../lib/branches';
 import { Loading } from './Message';
-import { gel, monthIso, monthName } from './MonthPayments';
+import { formatGroupedClubAmount as gel } from '../lib/currency';
+import { monthIso, monthName } from '../lib/monthFormat';
 import { DEBT_START } from '../lib/debtSeason';
 import { useNavState } from '../nav';
 import { tr } from '../i18n';
@@ -16,7 +19,7 @@ interface Report { total: number; by_method: MethodSum[]; by_staff: StaffSum[]; 
 
 type Preset = 'today' | 'day' | 'month' | 'custom';
 const CAMP_KIND = tr('Сбор'); // вид операции из cash_report (0210)
-const METHOD_FILTERS = [{ value: '', label: tr('Все') }, { value: tr('Наличные'), label: tr('Наличные') }, { value: tr('Перевод'), label: tr('Перевод') }, { value: tr('не указан'), label: tr('Не указан') }];
+const methodFilters = () => [{ value: '', label: tr('Все') }, ...PAYMENT_METHODS.map(value => ({ value, label: tr(value) })), { value: UNSPECIFIED_METHOD, label: tr('Не указан') }];
 
 /** Оставляет операции, подходящие под условие: итоги, суммы по способам и по сотрудникам пересчитываются из показанных операций и сходятся с ними. */
 function subset(r: Report, keep: (x: Row) => boolean): Report {
@@ -37,8 +40,8 @@ function subset(r: Report, keep: (x: Row) => boolean): Report {
 /** Порядок внесения (14.12): последние внесенные сверху, как в «Приеме оплат»; записи без времени (импорт) в конце. */
 const entered = (x: Row) => { const t = x.recorded_at ? Date.parse(x.recorded_at) : NaN; return Number.isFinite(t) ? t : -Infinity; };
 export const byEntry = (rows: Row[]): Row[] => [...rows].sort((a, b) => entered(b) - entered(a) || (a.paid_on < b.paid_on ? 1 : a.paid_on > b.paid_on ? -1 : 0) || String(a.id).localeCompare(String(b.id)));
-const timeOf = (iso: string) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tbilisi' }).format(new Date(iso));
-const dayOf = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tbilisi' }).format(new Date(iso)); // YYYY-MM-DD по Тбилиси
+const timeOf = (iso: string) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: intlZone() }).format(new Date(iso));
+const dayOf = (iso: string) => clubDay(iso); // YYYY-MM-DD по часам клуба
 /** Когда внесли: в день оплаты только время, иначе «внесено 14.12.2026 18:40», чтобы запись задним числом было видно. */
 const whenOf = (x: Row) => (!x.recorded_at || !Number.isFinite(Date.parse(x.recorded_at)) ? null : dayOf(x.recorded_at) === x.paid_on ? timeOf(x.recorded_at) : tr('внесено {x} {x2}', { x: fmtDate(dayOf(x.recorded_at)), x2: timeOf(x.recorded_at) }));
 
@@ -58,6 +61,7 @@ const reportMonths = () => {
 // Кассовый отчет (#264): поступления за день, месяц или период. Суммы считает сервер (0078): по сотрудникам и способам они сходятся с итогом.
 // Отмена — строка с минусом. Способ вне «Наличные»/«Перевод» показан как «не указан».
 export default function CashReport() {
+  const branchNames = useBranchNames();
   const [preset, setPreset] = useNavState<Preset>('cr.preset', 'today');
   const [from, setFrom] = useNavState('cr.from', today());
   const [to, setTo] = useNavState('cr.to', today());
@@ -98,7 +102,7 @@ export default function CashReport() {
   return (
     <main style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px calc(88px + var(--ks-safe-b))' }}>
       <h1>{tr('Кассовый отчет')}</h1>
-      <Segmented label={tr('Период отчета')} value={preset} onChange={choose} items={[{ value: 'today', label: tr('Сегодня') }, { value: 'day', label: tr('День') }, { value: 'month', label: tr('Месяц') }, { value: 'custom', label: tr('Период') }]} />
+      <Segmented mode="filter" label={tr('Период отчета')} value={preset} onChange={choose} items={[{ value: 'today', label: tr('Сегодня') }, { value: 'day', label: tr('День') }, { value: 'month', label: tr('Месяц') }, { value: 'custom', label: tr('Период') }]} />
       {preset === 'day' && (
         <div style={{ marginTop: 8 }}>
           <label className="field">{tr('Дата')}<input type="date" value={from} onChange={e => { setFrom(e.target.value); setTo(e.target.value); }} /></label>
@@ -123,7 +127,7 @@ export default function CashReport() {
         <label className="field">{tr('Локация')}
           <select value={canonicalLocation(location)} onChange={e => setLocation(e.target.value)}>
             <option value="">{tr('Все локации')}</option>
-            {locationOptions(location).map(l => <option key={l} value={l}>{l}</option>)}
+            {locationOptions(location, branchNames).map(l => <option key={l} value={l}>{l}</option>)}
           </select>
         </label>
         <label className="field">{tr('Вид оплаты')}
@@ -136,7 +140,7 @@ export default function CashReport() {
       </div>
       {ambiguousStaff && <p role="status" className="ks-muted" style={{ margin: '0 0 8px' }}>{tr('Фильтр по виду недоступен: в отчете есть сотрудники с одинаковым именем, суммы по ним нельзя разделить.')}</p>}
       <div style={{ marginTop: 8 }}>
-        <Segmented label={tr('Способ оплаты')} value={method} onChange={setMethod} items={METHOD_FILTERS} />
+        <Segmented mode="filter" label={tr('Способ оплаты')} value={method} onChange={setMethod} items={methodFilters()} />
       </div>
 
       {to < from && <p role="alert" className="ks-muted">{tr('Конец периода раньше начала.')}</p>}
@@ -158,7 +162,7 @@ export default function CashReport() {
           {shown.rows.length === 0 && <EmptyState icon="box" title={tr('За период платежей нет')} />}
           {shown.rows.map(x => (
             <ListRow key={x.id} title={x.player}
-              sub={[[from !== to ? fmtDate(x.paid_on) : null, whenOf(x), x.kind, x.method, x.staff, x.location].filter(Boolean).join(' · ')]}
+              sub={[[from !== to ? fmtDate(x.paid_on) : null, whenOf(x), x.kind, x.method && tr(x.method), x.staff, x.location].filter(Boolean).join(' · ')]}
               end={<Pill tone={x.amount < 0 ? 'danger' : 'success'}>{gel(x.amount)}</Pill>} />
           ))}
         </>
