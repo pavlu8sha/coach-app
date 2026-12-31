@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, coachError, fmtDate, groupHasSubscription, groupPlaysMatches, hm, isoDow, plural, playerTeam, teamPlaysMatches } from './coach';
+import { addDays, coachError, fmtDate, groupHasSubscription, groupPlaysMatches, hm, isoDow, matchGroupOf, plural, playerTeam, rosterGroups, teamPlaysMatches } from './coach';
 
 describe('coachError', () => {
   it('переводит ошибки функций базы в понятный текст', () => {
@@ -101,6 +101,31 @@ describe('groupPlaysMatches и teamPlaysMatches: признак участия �
     expect(teamPlaysMatches('U10-A', groups)).toBe(true);
     expect(teamPlaysMatches('U10-B', groups)).toBe(false);
     expect(teamPlaysMatches('U7', groups)).toBe(false);
+  });
+  // #1656: у клуба есть и группа «U10», и «U10-A» с «U10-B». Признаки групп, состав U10, играет ли U10, от какой группы открыт сохраненный матч U10
+  it.each<[boolean | null, boolean | null, boolean | null, string[], boolean, string]>([
+    [false, true, null, ['U10-A', 'U10-B'], true, 'U10-A'],
+    [false, false, true, ['U10-B'], true, 'U10-B'],
+    [true, false, false, ['U10'], true, 'U10'],
+    [true, true, false, ['U10', 'U10-A'], true, 'U10'],
+    [null, null, null, ['U10', 'U10-A', 'U10-B'], true, 'U10'],
+    [null, false, false, ['U10'], true, 'U10'],
+    [false, false, false, [], false, 'U10'],
+  ])('U10=%s, U10-A=%s, U10-B=%s: список команд, состав и результат выбирают одни и те же группы', (u10, a, b, roster, plays, opened) => {
+    const all = [{ name: 'U10-A', plays_matches: a }, { name: 'U10', plays_matches: u10 }, { name: 'U10-B', plays_matches: b }, { name: 'U9', plays_matches: true }];
+    expect(rosterGroups('U10', all).map(g => g.name).sort()).toEqual(roster);
+    expect(teamPlaysMatches('U10', all)).toBe(plays);
+    expect(matchGroupOf('U10', all)?.name).toBe(opened);
+    // матч конкретной группы решает только ее признак
+    expect(teamPlaysMatches('U10-A', all)).toBe(a !== false);
+    expect(rosterGroups('U10-A', all).map(g => g.name)).toEqual(a === false ? [] : ['U10-A']);
+    expect(matchGroupOf('U10-A', all)?.name).toBe('U10-A');
+  });
+  it('обычные U10-A и U10-B без группы «U10»; команда без группы не получает чужую', () => {
+    const usual = [{ name: 'U10-A', plays_matches: false }, { name: 'U10-B', plays_matches: true }];
+    expect(matchGroupOf('U10', usual)?.name).toBe('U10-B');
+    expect(matchGroupOf('U12', usual)).toBeUndefined();
+    expect(rosterGroups('U10/U11', usual)).toEqual([]);
   });
   it('команда без группы (турнир, объединенный состав): прежнее правило по названию', () => {
     expect(teamPlaysMatches('U10/U11', [{ name: 'U10', plays_matches: false }])).toBe(true);

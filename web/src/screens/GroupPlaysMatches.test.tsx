@@ -160,6 +160,36 @@ describe('«Заполнить состав команды» и сохранен
 });
 
 // подмена Supabase в тестах отдает все поля строки, поэтому сам запрос признака проверяется по исходнику
+// #1656: группа «U10» отключена, играет «U10-A»
+describe('группа с именем команды и группы с буквой', () => {
+  const mixed = [{ id: 'x', name: 'U10', plays_matches: false }, { id: 'xa', name: 'U10-A', plays_matches: true }];
+  const saved = (team: string) => {
+    fake.db.groups = mixed;
+    fake.db.players = [{ id: 'p1', full_name: 'Из отключенной', group_id: 'x', status: 'active' }, { id: 'p2', full_name: 'Из играющей', group_id: 'xa', status: 'active' }];
+    fake.db.matches = [{ id: 'm1', club_id: 'c1', team, played_on: '2026-10-10', opponent: 'Олимп', goals_for: 1, goals_against: 0 }];
+    fake.db.match_players = [];
+  };
+  it('команда U10 есть в списке нового события', async () => {
+    render(<CoachMatches groups={mixed} admin />);
+    await openEventForm();
+    expect(options('Команда')).toEqual(['U10']);
+  });
+  it('сохраненный матч U10: состав из играющей группы, отключенная не подставлена', async () => {
+    saved('U10');
+    render(<CoachMatches groups={mixed} admin />);
+    fireEvent.click(await screen.findByText('Олимп'));
+    expect(await screen.findByText('Из играющей')).toBeInTheDocument();
+    expect(screen.queryByText('Из отключенной')).toBeNull();
+  });
+  it('сохраненный матч U10: ребенок отключенной группы, который уже записан, остается', async () => {
+    saved('U10');
+    fake.db.match_players = [{ match_id: 'm1', player_id: 'p1', played: true, goals: 2, best: false, performance_rating: null }];
+    render(<CoachMatches groups={mixed} admin />);
+    fireEvent.click(await screen.findByText('Олимп'));
+    expect(await screen.findByText('Из отключенной')).toBeInTheDocument();
+  });
+});
+
 it('списки групп для этих экранов запрашивают признак', () => {
   const picks = (s: string) => [...s.matchAll(/from\('groups'\)\.select\('([^']*)'\)|from\('coach_groups'\)\.select\('groups\(([^)]*)\)'\)/g)].map(m => m[1] ?? m[2]);
   expect(picks(appSource)).toHaveLength(3);
