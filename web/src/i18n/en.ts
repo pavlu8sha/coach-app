@@ -6008,6 +6008,8 @@ export const EN: Record<string, string> = {
   'Проверьте данные в форме.': 'Check the details in the form.',
   'Прием заявок на этот сбор закрыт.': 'Applications for this camp are closed.',
   'Тариф изменился. Обновите страницу.': 'The tariff has changed. Refresh the page.',
+  'Клуб обновил настройки. Проверьте данные и нажмите «Продолжить» еще раз.': 'The club updated its settings. Check the details and press “Continue” again.',
+  'Не удалось проверить ссылку подтверждения. Нажмите «Продолжить» еще раз или обновите страницу.': 'Could not verify the confirmation link. Press “Continue” again or refresh the page.',
   'Не получилось отправить. Нажмите кнопку еще раз.': 'Could not send. Press the button again.',
   'Слишком много заявок. Попробуйте позже.': 'Too many applications. Try again later.',
   'Шаг {n} из 2': 'Step {n} of 2',
