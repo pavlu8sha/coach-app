@@ -6,8 +6,11 @@ import { genericKnown, userError } from '../lib/userError';
 import { EmptyState, Segmented } from '../ui/components';
 import { Failure, Loading } from './Message';
 import NewClubs from './NewClubs';
-import PlatformClubColor, { PlatformColorEntry, type PlatformColorClub } from '../ui/PlatformClubColor';
-import { platformClubColorPort, platformColorFault, validatePlatformSnapshot, type PlatformColorFault, type PlatformColorPort, type PlatformColorSnapshot } from '../lib/platformClubColor';
+import CabinetColor from '../ui/CabinetColor';
+import { readCabinetColor, saveCabinetColor } from '../lib/theme';
+import { cabinetStyle } from '../ui/CabinetColor';
+import { ConfirmPortalHost } from '../ui/ConfirmSheet';
+import { themeScheme, useThemeVersion } from '../ui/telegram-theme';
 
 // Админка владельца приложения в общем боте (0450). Условия: docs/APP_OWNER_ADMIN_ACCEPTANCE.md. Право проверяет сервер.
 export interface AppClub {
@@ -16,22 +19,9 @@ export interface AppClub {
 }
 const day = (d: string) => d.split('-').reverse().join('.');
 
-function Clubs({ colorPort, onColor }: { colorPort?: PlatformColorPort | null; onColor: (club: PlatformColorClub) => void }) {
+function Clubs() {
   const [list, setList] = useState<AppClub[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const [colors, setColors] = useState<PlatformColorSnapshot[] | null>(null);
-  const [colorError, setColorError] = useState<PlatformColorFault | null>(null);
-  const [colorRetry, setColorRetry] = useState(0);
-  useEffect(() => {
-    if (!colorPort) return;
-    let live = true;
-    setColors(null); setColorError(null);
-    void colorPort.list().then(rows => {
-      const verified = rows.map(row => validatePlatformSnapshot(row.clubId, row));
-      if (live) setColors(verified);
-    }).catch(error => { if (live) setColorError(platformColorFault(error)); });
-    return () => { live = false; };
-  }, [colorPort, colorRetry]);
   const load = useCallback(async () => {
     setFailed(null);
     try {
@@ -49,8 +39,6 @@ function Clubs({ colorPort, onColor }: { colorPort?: PlatformColorPort | null; o
   return (
     <main className="page">
       <h1>{tr('Клубы')}</h1>
-      {colorPort && colorError === 'forbidden' && <p role="alert">{tr('Нет права изменять цвет клуба.')}</p>}
-      {colorPort && colorError && colorError !== 'forbidden' && colorError !== 'unavailable' && <div className="ks-card"><p role="alert">{tr('Не удалось получить текущий цвет.')}</p><button className="ks-btn secondary" onClick={() => setColorRetry(n => n + 1)}>{tr('Повторить')}</button></div>}
       {list.length === 0 && <EmptyState icon="users" title={tr('Клубов пока нет')} text={tr('Создайте ссылку на вкладке «Приглашения».')} />}
       {list.map(c => (
         <article className="ks-card" key={c.id}>
@@ -72,34 +60,44 @@ function Clubs({ colorPort, onColor }: { colorPort?: PlatformColorPort | null; o
               </div>
             );
           })}
-          {colorPort && colorError !== 'unavailable' && colorError !== 'forbidden' && <PlatformColorEntry snapshot={colors?.find(row => row.clubId === c.id)} loading={!colors && !colorError} onOpen={() => onColor(c)} />}
         </article>
       ))}
     </main>
   );
 }
 
-export default function AppOwner({ colorPort = platformClubColorPort }: { /** Override for synthetic tests; PGRST202 hides the feature until 0485. */ colorPort?: PlatformColorPort | null } = {}) {
+export default function AppOwner({ accountId, current = () => true }: { accountId: string; current?: () => boolean }) {
+  return <OwnerCabinet key={accountId} accountId={accountId} current={current} />;
+}
+
+function OwnerCabinet({ accountId, current }: { accountId: string; current: () => boolean }) {
   const [tab, setTab] = useState<'clubs' | 'invites'>('clubs');
-  const [colorClub, setColorClub] = useState<PlatformColorClub | null>(null);
-  const [invites, setInvites] = useState(false); // вкладка остается в памяти: созданная ссылка показывается один раз
-  const [colorEpoch, setColorEpoch] = useState(0);
-  const [colorNotice, setColorNotice] = useState<PlatformColorFault | null>(null);
-  const editing = Boolean(colorClub && colorPort);
-  const closeColor = () => { setColorClub(null); setColorEpoch(n => n + 1); };
-  const unavailable = (kind: PlatformColorFault) => { setColorNotice(kind); closeColor(); };
+  const [invites, setInvites] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [portalHost, setPortalHost] = useState<HTMLDivElement | null>(null);
+  const [color, setColor] = useState(() => readCabinetColor(accountId));
+  useThemeVersion();
+  const save = (next: string | null) => {
+    if (!current() || !saveCabinetColor(accountId, next)) return false;
+    setColor(next);
+    return true;
+  };
+  // All cabinet tokens are scoped to this mounted account subtree. Root/Telegram
+  // club branding remains untouched, including when auth or app route changes.
   return (
-    <>
-      {/* Keep NewClubs mounted: the one-time token cannot be recovered after unmount. */}
+    <div data-owner-cabinet ref={setPortalHost} style={cabinetStyle(color, themeScheme())}>
+      <ConfirmPortalHost.Provider value={portalHost}>
       <div hidden={editing}>
-      <div style={{ padding: '12px 16px 0' }}>
-        <Segmented mode="filter" label={tr('Разделы')} value={tab} onChange={v => { setTab(v); if (v === 'invites') setInvites(true); }} items={[{ value: 'clubs', label: tr('Клубы') }, { value: 'invites', label: tr('Приглашения') }]} />
+        <div style={{ padding: '12px 16px 0' }}>
+          <Segmented mode="filter" label={tr('Разделы')} value={tab} onChange={v => { setTab(v); if (v === 'invites') setInvites(true); }} items={[{ value: 'clubs', label: tr('Клубы') }, { value: 'invites', label: tr('Приглашения') }]} />
+          <button type="button" className="ks-btn secondary" style={{ marginTop: 12 }} onClick={() => setEditing(true)}>{tr('Цвет кабинета')}</button>
+        </div>
+        {tab === 'clubs' && <Clubs />}
+        {/* Keep one-time invitation links and drafts mounted through local settings. */}
+        {invites && <div hidden={tab !== 'invites'}><NewClubs /></div>}
       </div>
-      {tab === 'clubs' && colorNotice && colorNotice !== 'unavailable' && <p className="page error" role="alert">{tr(colorNotice === 'forbidden' ? 'Нет права изменять цвет клуба.' : 'Клуб не найден. Обновите список клубов.')}</p>}
-      {tab === 'clubs' && <Clubs key={colorEpoch} colorPort={colorNotice === 'unavailable' || colorNotice === 'forbidden' ? null : colorPort} onColor={c => { setColorNotice(null); setColorClub(c); }} />}
-      {invites && <div hidden={tab !== 'invites'}><NewClubs /></div>}
-      </div>
-      {colorClub && colorPort && <PlatformClubColor key={colorClub.id} club={colorClub} port={colorPort} onBack={closeColor} onUnavailable={unavailable} />}
-    </>
+      {editing && <CabinetColor initial={color} onSave={save} onBack={() => setEditing(false)} />}
+      </ConfirmPortalHost.Provider>
+    </div>
   );
 }
