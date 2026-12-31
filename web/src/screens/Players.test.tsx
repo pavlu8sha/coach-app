@@ -77,6 +77,14 @@ describe('«Игроки»', () => {
     expect(screen.queryByText('Оплачено')).toBeNull();
   });
 
+  it('#1008: карточка из списка получает признак группы, а не судит по названию', async () => {
+    seed();
+    fake.db.groups = [{ id: 'g1', name: 'U10-B', club_id: 'c1', has_subscription: false }, { id: 'g2', name: 'U7-A', club_id: 'c1', has_subscription: true }];
+    render(<Players />);
+    fireEvent.click(await screen.findByText('Amodeo Nolan'));
+    expect(await screen.findByText(/У этой группы нет абонемента/)).toBeInTheDocument();
+  });
+
   it('ищет по ID и фильтрует по году рождения', async () => {
     seed();
     render(<Players />);

@@ -1,6 +1,6 @@
 import { SectionTabs } from '../ui/SectionTabs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { errMsg, fmtDate, hasSubscription, playerTeam, today } from '../lib/coach';
+import { errMsg, fmtDate, groupHasSubscription, playerTeam, today } from '../lib/coach';
 import { seasonStart } from '../lib/seasonStats';
 import { afterLeftMonthTest, importedStartDay, pausedMonthTest, playerAddedDay, type PlayerStatus, type StatusLogPoint } from '../lib/playerStatus';
 import { supabase } from '../lib/supabase';
@@ -47,7 +47,7 @@ export function lastMonth(subMonths: string[], pays: { month: string }[], fallba
   return [...subMonths, ...pays.map(x => x.month), fallback].sort().slice(-1)[0];
 }
 
-export interface CardPlayer extends PlayerForm { id: string; external_id: string | null; group_name: string | null }
+export interface CardPlayer extends PlayerForm { id: string; external_id: string | null; group_name: string | null; group_has_subscription?: boolean | null }
 
 // Запомненные данные карточки (запись 18.12.2026): возврат из «Изменить данные» рисует карточку сразу полной высоты,
 // без заглушки вместо месяцев, а свежие данные подтягиваются тихо. docs/UI_PLAYER_CARD_BLINK_2026-12-18_ACCEPTANCE.md
@@ -172,6 +172,8 @@ function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope,
 
   if (memoScope && !memoScope.active()) return null;
   if (error) return <Failure title={tr('Не удалось загрузить игрока')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={<BackNav onBack={onBack} managed={managed} />} />;
+  // признак группы сильнее ее названия (#1008); пока он не задан, действует правило по названию
+  const hasSub = groupHasSubscription({ name: player.group_name, has_subscription: player.group_has_subscription });
   const payMonths = (pays ?? []).map(x => ({ amount: x.amount, month: x.pay_month ?? x.paid_on.slice(0, 7) + '-01' }));
   const isPausedMonth = pausedMonthTest(statusLog);
   const afterLeft = afterLeftMonthTest(status, statusLog, endsOn);
@@ -209,7 +211,7 @@ function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope,
       {tab === 'matches' && <MatchesTab playerId={player.id} />}
       {tab === 'points' && <PointsTab playerId={player.id} />}
       {tab === 'progress' && <PlayerProgress playerId={player.id} />}
-      {tab === 'sub' && !hasSubscription(player.group_name) && (
+      {tab === 'sub' && !hasSub && (
         <div className="ks-card">
           <p>{tr('У этой группы нет абонемента: оплата идет за занятия.')}</p>
           <button type="button" className="ks-btn secondary" onClick={() => setTab('dues')}>{tr('Открыть «К оплате»')}</button>
@@ -222,7 +224,7 @@ function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope,
       {tab === 'sub' && payMode?.pay_mode === 'subscription' && payMode.pay_mode_from && payMode.pay_mode_until && (
         <p className="muted" style={{ margin: '0 0 8px' }}>{tr('С {from} по {until} (не включая) игрок платил за визит: абонемент за эти месяцы не начисляется. С {until} снова абонемент.', { from: fmtDate(payMode.pay_mode_from), until: fmtDate(payMode.pay_mode_until) })}</p>
       )}
-      {tab === 'sub' && hasSubscription(player.group_name) && (pays === null ? <Loading /> : visibleMonths(months, firstMonth(addedLimited ? [] : [...subs.keys()], payMonths, created, DEBT_START), status !== 'active' ? lastMonth([...subs.keys()], payMonths, firstMonth(addedLimited ? [] : [...subs.keys()], payMonths, created, DEBT_START)) : null).filter(m => !((isPausedMonth(m) || afterLeft(m)) && gotIn(m) <= 0) && !perVisitMonth(payMode, m)).map(m => {
+      {tab === 'sub' && hasSub && (pays === null ? <Loading /> : visibleMonths(months, firstMonth(addedLimited ? [] : [...subs.keys()], payMonths, created, DEBT_START), status !== 'active' ? lastMonth([...subs.keys()], payMonths, firstMonth(addedLimited ? [] : [...subs.keys()], payMonths, created, DEBT_START)) : null).filter(m => !((isPausedMonth(m) || afterLeft(m)) && gotIn(m) <= 0) && !perVisitMonth(payMode, m)).map(m => {
         const tariff = player.group_id ? tariffFor(prices, player.group_id, m) : null;
         const got = gotIn(m);
         const sub = subs.get(m);
