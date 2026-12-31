@@ -486,7 +486,7 @@ describe('тренер и администратор', () => {
     fake.rpc.homework_show = () => { s.chosen = null; return { error: { message: 'audience changed' } }; };
     fireEvent.click(await screen.findByRole('switch', { name: 'Показывать семьям' }));
     fireEvent.click(await screen.findByText('Показать'));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Другой администратор только что изменил показ раздела');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Настройки клуба только что изменились');
     await waitFor(async () => expect(await chip('Весь клуб')).toHaveAttribute('aria-pressed', 'true'));
     expect(screen.getByRole('switch', { name: 'Показывать семьям' })).not.toBeChecked();
     expect(screen.getByRole('alert')).toBeInTheDocument();

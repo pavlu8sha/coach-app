@@ -23,13 +23,15 @@ language sql stable security definer set search_path = '' as $$
                     where pl.id = p), false)
 $$;
 
--- Что сейчас сохранено: «on» или «off», «all» или список групп и время последнего изменения любой из двух настроек (club_setting_stamp).
--- Экран показывает это администратору и возвращает при включении. Время отличает прежнее состояние от такого же после чужих изменений.
+-- Что сейчас сохранено: «on» или «off», «all» или список групп и номер версии. Экран возвращает это при включении.
+-- Версия: ID последней записи журнала (0321) о настройках клуба. Он только растёт и не зависит от часов, поэтому прежнее состояние отличается
+-- от такого же после чужих изменений. Настройки раздела журнал пишет без имени (__restricted__), как и другие служебные: изменение любой из них
+-- тоже требует нового подтверждения. Лишний отказ безопасен, пропущенное изменение нет.
 create or replace function public.homework_audience(c uuid) returns text
 language sql stable security definer set search_path = '' as $$
   select case when public.homework_enabled(c) then 'on' else 'off' end || '|' || coalesce(array_to_string(public.homework_pilot_groups(c), ','), 'all') || '|'
-    || coalesce((select to_char(max(s.changed_at) at time zone 'UTC', 'YYYYMMDDHH24MISSUS') from public.club_settings s
-                  where s.club_id = c and s.key in ('homework.enabled', 'homework.groups') and s.scope = ''), '0')
+    || (select coalesce(max(a.id), 0) from public.audit_log a where a.entity = 'club_settings' and a.entity_id = c
+          and coalesce(a.after, a.before) ->> 'key' in ('homework.enabled', 'homework.groups', '__restricted__'))
 $$;
 
 -- Пока операция ждала блокировку, администратора могли лишить прав или перевести в другой клуб: проверяем заново.
