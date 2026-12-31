@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, coachError, fmtDate, groupHasSubscription, hm, isoDow, plural, playerTeam } from './coach';
+import { addDays, coachError, fmtDate, groupHasSubscription, groupPlaysMatches, hm, isoDow, plural, playerTeam, teamPlaysMatches } from './coach';
 
 describe('coachError', () => {
   it('переводит ошибки функций базы в понятный текст', () => {
@@ -79,5 +79,31 @@ describe('groupHasSubscription: признак абонемента у груп�
   it('без группы: абонемент есть, как раньше у hasSubscription без названия', () => {
     expect(groupHasSubscription(null)).toBe(true);
     expect(groupHasSubscription(undefined)).toBe(true);
+  });
+});
+
+describe('groupPlaysMatches и teamPlaysMatches: признак участия в матчах (#1008, этап 3)', () => {
+  it('признак не задан: правило по названию, как раньше', () => {
+    expect(groupPlaysMatches({ name: 'U9-A', plays_matches: null })).toBe(true);
+    expect(groupPlaysMatches({ name: 'Isani', plays_matches: null })).toBe(false);
+    expect(groupPlaysMatches({ name: 'U9-A' })).toBe(true);
+    expect(groupPlaysMatches({ name: 'weekends' })).toBe(false);
+  });
+  it('признак сильнее названия в обе стороны, переименование ничего не меняет', () => {
+    for (const name of ['U9-A', 'Isani', 'weekends', 'Индивидуальные / Вратарские']) {
+      expect(groupPlaysMatches({ name, plays_matches: true })).toBe(true);
+      expect(groupPlaysMatches({ name, plays_matches: false })).toBe(false);
+    }
+  });
+  it('команда без буквы играет, если играет хоть одна ее группа; с буквой решает сама группа', () => {
+    const groups = [{ name: 'U10-A', plays_matches: true }, { name: 'U10-B', plays_matches: false }, { name: 'U7-A', plays_matches: false }];
+    expect(teamPlaysMatches('U10', groups)).toBe(true);
+    expect(teamPlaysMatches('U10-A', groups)).toBe(true);
+    expect(teamPlaysMatches('U10-B', groups)).toBe(false);
+    expect(teamPlaysMatches('U7', groups)).toBe(false);
+  });
+  it('команда без группы (турнир, объединенный состав): прежнее правило по названию', () => {
+    expect(teamPlaysMatches('U10/U11', [{ name: 'U10', plays_matches: false }])).toBe(true);
+    expect(teamPlaysMatches('Isani', [])).toBe(false);
   });
 });

@@ -199,7 +199,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
 
   // «Группы» (0421): новая или измененная группа сразу видна в остальных разделах; сбой оставляет прежний список
   const reloadGroups = useCallback(() => {
-    void Promise.resolve(supabase.from('groups').select('id, name').order('name')).then(r => {
+    void Promise.resolve(supabase.from('groups').select('id, name, plays_matches').order('name')).then(r => {
       if (actor.isCurrent(epoch) && !r.error) setAllGroups((r.data ?? []) as CoachGroup[]);
     }, () => undefined);
   }, [actor, epoch]);
@@ -328,14 +328,14 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
       const kidsCount = mine.kids?.length ?? 0;
       setHasKids(kidsCount > 0);
       // тренер — тот, кому администратор назначил группы (coach_groups); каждый видит только свои строки
-      const cg = await supabase.from('coach_groups').select('groups(id, name)').eq('user_id', userId);
+      const cg = await supabase.from('coach_groups').select('groups(id, name, plays_matches)').eq('user_id', userId);
       if (!current()) return;
       if (cg.error) return failSections('группы тренера', cg.error);
       const mineGroups = ((cg.data ?? []) as unknown as { groups: CoachGroup | null }[]).map(x => x.groups).filter((g): g is CoachGroup => Boolean(g));
       setCoachGroups(mineGroups);
       if (isAdm || mineGroups.length) {
         // тренеры видят и ведут все группы (миграция 0042): свои идут первыми
-        const ag = await supabase.from('groups').select('id, name').order('name');
+        const ag = await supabase.from('groups').select('id, name, plays_matches').order('name');
         if (!current()) return;
         setAllGroups((ag.data ?? []) as CoachGroup[]);
       } else setAllGroups([]);
