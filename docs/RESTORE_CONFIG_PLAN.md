@@ -18,6 +18,7 @@
 | `tg-bot` | ответы бота |
 | `club-export` | выгрузка данных клуба |
 | `camp-docs` | PDF документов сборов, команда в `supabase/functions/camp-docs/README.md` |
+| `homework-video` | видео домашних заданий, команда в `supabase/functions/homework-video/README.md` |
 
 ## 2. Секреты и переменные функций
 
@@ -45,12 +46,13 @@
 
 ## 4. Расписания (`pg_cron`)
 
-Включить расширения `pg_cron` и `pg_net`. При восстановлении копии Supabase в новый проект задания уже будут, но два из них обращаются к старому проекту: их снять и создать заново с новым адресом.
+Включить расширения `pg_cron` и `pg_net`. При восстановлении копии Supabase в новый проект задания уже будут, но три из них обращаются к старому проекту: их снять и создать заново с новым адресом.
 
 | Задание | Откуда |
 |---|---|
 | `tg-notify` | `docs/NOTIFICATIONS.md`; **заменить адрес проекта** и подставить `NOTIFY_SECRET` |
 | `club-export-cleanup` | `db/ops/club_export_cron.sql`; **заменить адрес проекта** |
+| `homework-purge` | `db/ops/homework_purge_cron.sql`; **заменить адрес проекта** и подставить `NOTIFY_SECRET` |
 | `eq-digest` | `db/ops/equipment_digest_cron.sql` |
 | `ind-autocreate` | `db/ops/ind_autocreate_cron.sql` |
 | `match-rsvp-auto-reminders` | `db/ops/match_rsvp_cron.sql` |
