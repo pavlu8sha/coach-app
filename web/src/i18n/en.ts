@@ -1428,6 +1428,7 @@ export const EN: Record<string, string> = {
   'Сохранено. Родителям отправлено сообщение об изменении': 'Saved. Parents were sent a message about the change',
   'Сохранено': 'Saved',
   'Группы этой команды не найдены. Добавьте игроков поиском ниже.': 'This team\'s groups weren\'t found. Add players by searching below.',
+  'У команды нет групп, которые играют матчи. Добавьте игроков поиском ниже.': 'This team has no groups that play matches. Add players by searching below.',
   'Добавлено игроков: {added}': 'Players added: {added}',
   '{full_name} приглашен, родителям отправлено сообщение': '{full_name} invited, parents were sent a message',
   '{full_name} добавлен в состав': '{full_name} added to the squad',

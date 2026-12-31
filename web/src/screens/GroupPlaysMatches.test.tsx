@@ -5,6 +5,7 @@ import matchesSource from './CoachMatches.tsx?raw';
 import { fake } from '../test/fakeSupabase';
 import { CreateFlow } from '../test/rsvpHarness';
 import CoachMatches from './CoachMatches';
+import { RsvpDetail } from './CoachRsvp';
 
 // Условия: docs/acceptance/group-flags-1008.md, «экраны»
 const names = ['Isani', 'U10-A', 'U10-B', 'U11'];
@@ -95,6 +96,66 @@ describe('«Ответы на матчи» читают признак груп�
     fireEvent.change(screen.getByLabelText('Дата и время (Тбилиси)'), { target: { value: '2026-11-20T11:00' } });
     fireEvent.click(screen.getByRole('button', { name: 'Создать черновик' }));
     await waitFor(() => expect(fake.rpcCalls('match_rsvp_seed')).toEqual([{ m: 'n1', p_group: 'g1' }]));
+  });
+});
+
+describe('«Заполнить состав команды» и сохраненный матч читают тот же признак', () => {
+  const NONE = 'У команды нет групп, которые играют матчи. Добавьте игроков поиском ниже.';
+  const draft = { id: 'n1', club_id: 'c1', team: 'U10', played_on: '2026-11-20', opponent: null, starts_at: new Date(Date.now() + 5 * 86400000).toISOString(), lifecycle_status: 'draft', kind: 'friendly', tournament_id: null };
+  const fill = async () => fireEvent.click(await screen.findByRole('button', { name: 'Заполнить состав команды' }));
+  beforeEach(() => {
+    fake.db.clubs = [{ id: 'c1' }];
+    fake.db.matches = [draft];
+    fake.rpc.match_rsvp_summary = () => [{ invited: 0, yes: 0, no: 0, unanswered: 0, reminders: 0, last_reminder_at: null }];
+    fake.rpc.match_rsvp_roster = () => [];
+    fake.rpc.match_rsvp_seed = () => 3;
+  });
+
+  it.each([
+    ['признак пуст: обе группы, как раньше', [null, null], ['g1', 'g2']],
+    ['U10-B не играет: только U10-A', [true, false], ['g1']],
+    ['U10-B отключена, у U10-A признак пуст', [null, false], ['g1']],
+  ] as const)('%s', async (_name, [a, b], ids) => {
+    render(<RsvpDetail id="n1" groups={list([null, a, b, null])} onBack={() => {}} />);
+    await fill();
+    expect(await screen.findByText(`Добавлено игроков: ${ids.length * 3}`)).toBeInTheDocument();
+    expect(fake.rpcCalls('match_rsvp_seed')).toEqual(ids.map(g => ({ m: 'n1', p_group: g })));
+  });
+
+  it('играющих групп нет: подсказка, запрос не уходит', async () => {
+    render(<RsvpDetail id="n1" groups={list([null, false, false, null])} onBack={() => {}} />);
+    await fill();
+    expect(await screen.findByText(NONE)).toBeInTheDocument();
+    expect(fake.rpcCalls('match_rsvp_seed')).toHaveLength(0);
+  });
+
+  it('повтор после сбоя первого заполнения не добавляет отключенную группу', async () => {
+    fake.rpc.match_rsvp_create_draft = () => 'n1';
+    let calls = 0;
+    fake.rpc.match_rsvp_seed = () => (++calls === 1 ? { data: null, error: { message: 'boom' } } : 3);
+    render(<CreateFlow groups={FLIPPED} all />);
+    fireEvent.change(screen.getByLabelText('Команда'), { target: { value: 'U10' } });
+    fireEvent.change(screen.getByLabelText('Дата и время (Тбилиси)'), { target: { value: '2026-11-20T11:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Создать черновик' }));
+    expect(await screen.findByText(/состав не добавлен/)).toBeInTheDocument();
+    await fill();
+    expect(await screen.findByText('Добавлено игроков: 3')).toBeInTheDocument();
+    expect(fake.rpcCalls('match_rsvp_seed')).toEqual([{ m: 'n1', p_group: 'g1' }, { m: 'n1', p_group: 'g1' }]);
+  });
+
+  it('сохраненный матч U10: в составе для выбора нет детей отключенной первой группы', async () => {
+    const groups = list([null, false, true, null]);
+    fake.db.groups = groups;
+    fake.db.matches = [{ id: 'm1', club_id: 'c1', team: 'U10', played_on: '2026-10-10', opponent: 'Олимп', goals_for: 1, goals_against: 0, tournament_id: null }];
+    fake.db.match_players = [];
+    fake.db.players = [
+      { id: 'pa', full_name: 'Алиев Анар', group_id: 'g1', status: 'active' },
+      { id: 'pb', full_name: 'Беридзе Бека', group_id: 'g2', status: 'active' },
+    ];
+    render(<CoachMatches groups={groups} allTeams />);
+    fireEvent.click(await screen.findByText('Олимп'));
+    expect(await screen.findByText('Беридзе Бека')).toBeInTheDocument();
+    expect(screen.queryByText('Алиев Анар')).toBeNull();
   });
 });
 

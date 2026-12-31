@@ -31,6 +31,10 @@ export const teamPlaysMatches = (team: string, groups: readonly MatchGroup[]) =>
   return own.length ? own.some(groupPlaysMatches) : playsMatches(team);
 };
 
+/** Группы команды матча, чьих детей берем в состав: «U10-B» — сама группа, «U10» — все ее группы, которые играют матчи. Один отбор для первого и повторного заполнения. */
+export const rosterGroups = <G extends MatchGroup>(team: string, groups: readonly G[]) =>
+  groups.filter(g => groupPlaysMatches(g) && (g.name === team || matchTeam(g.name) === team));
+
 /** Есть ли у группы абонемент. У «Индивидуальные / Вратарские» его нет: платят за занятия. Регистр, пробелы и опечатка во второй половине названия не важны. */
 export const hasSubscription = (groupName: string | null | undefined) => !/^индивидуальн/i.test((groupName ?? '').trim());
 
