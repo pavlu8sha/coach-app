@@ -228,7 +228,7 @@ export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope
   const topId = nav.top.params.id;
   const found = topId ? players.find(p => p.id === topId) : undefined;
   const profileOf = (p: Row): ProfileRow => (Array.isArray(p.player_profiles) ? p.player_profiles[0] : p.player_profiles) ?? { first_name: null, last_name: null, primary_position: null, jersey_number: null, jersey_team: null, jersey_season_start: null };
-  const asCard = (p: Row): CardPlayer => ({ ...profileOf(p), id: p.id, full_name: p.full_name, birth_date: p.birth_date, group_id: p.group_id, status: p.status, external_id: p.external_id, group_name: groupName.get(p.group_id ?? '') ?? null });
+  const asCard = (p: Row): CardPlayer => ({ ...profileOf(p), id: p.id, full_name: p.full_name, birth_date: p.birth_date, group_id: p.group_id, status: p.status, external_id: p.external_id, group_name: groupName.get(p.group_id ?? '') ?? null, group_has_subscription: groupById.get(p.group_id ?? '')?.has_subscription ?? null });
   const openCard = (p: Row) => nav.push('card', { id: p.id });
   if (nav.top.screen === 'edit') {
     if (topId && !found) return <Loading title={tr('Игроки')} />; // игрока уже нет в списке: вернемся к списку

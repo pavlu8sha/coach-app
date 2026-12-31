@@ -165,6 +165,22 @@ describe('правка 7: группа без абонемента', () => {
     expect(screen.queryByRole('button', { name: 'Внести платеж' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Закрыть без оплаты' })).toBeNull();
   });
+  it.each([
+    ['признак «нет» при обычном названии', 'U9-A', false, false],
+    ['признак «есть» при индивидуальном названии', 'Индивидуальные / Вратарские', true, true],
+    ['признак пуст, обычное название', 'U9-A', null, true],
+    ['признак пуст, индивидуальное название', 'Индивидуальные / Вратарские', null, false],
+  ])('#1008: %s', async (_name, group_name, group_has_subscription, months) => {
+    seed();
+    render(<PlayerCard player={{ ...player, group_name, group_has_subscription }} onBack={() => {}} onEdit={() => {}} />);
+    if (months) {
+      expect(await screen.findByText(/Сентябрь 2026/)).toBeInTheDocument();
+      expect(screen.queryByText(/У этой группы нет абонемента/)).toBeNull();
+    } else {
+      expect(await screen.findByText(/У этой группы нет абонемента/)).toBeInTheDocument();
+      expect(screen.queryByText(/Сентябрь 2026/)).toBeNull();
+    }
+  });
   it('обычная группа: абонемент как раньше', async () => {
     seed();
     render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
