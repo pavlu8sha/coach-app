@@ -50,6 +50,21 @@ describe('передача занятия', () => {
     expect(click).not.toHaveBeenCalled();
   });
 
+  it.each([['changed', 'Занятие изменилось или больше недоступно'], ['failed', 'Не удалось сверить занятие. Проверьте связь и выберите файл еще раз.']] as const)('Т4: план открыт, новая сверка ответила %s: план убран, причина на экране, файл не отдан', async (error, text) => {
+    let answer: SlotCheck = { slot };
+    show(async () => answer);
+    pick(planFile());
+    await screen.findByText('Тема: пас');
+    answer = { error };
+    fireEvent.click(screen.getByRole('button', { name: 'Скачать файл занятия' }));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByText('Тема: пас')).toBeNull();
+    expect(click).not.toHaveBeenCalled();
+    answer = { slot };
+    pick(planFile());
+    expect(await screen.findByText('Тема: пас')).toBeInTheDocument();
+  });
+
   it('Т4: ответ сверки после ухода с экрана файл не отдает', async () => {
     let release!: (v: SlotCheck) => void;
     const { unmount } = show(() => new Promise(done => { release = done; }));

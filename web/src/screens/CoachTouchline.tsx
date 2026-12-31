@@ -60,6 +60,8 @@ export default function CoachTouchline({ initial, check, onBack }: { initial: Se
         if (!live.current || !answer) return;
         if ('error' in answer) {
           setMsg({ ok: false, text: answer.error === 'changed' ? tr('Занятие изменилось или больше недоступно') : tr('Не удалось загрузить этот раздел') });
+          // Открытый план больше не подтвержден: убираем его, после сбоя связи просим выбрать файл еще раз (#1660)
+          if (plan) { setPlan(null); setProblem(answer.error === 'failed' ? 'failed' : null); }
           return;
         }
         if (!sameSlot(answer.slot, slot)) { setSlot(answer.slot); setPlan(null); setProblem(null); }
