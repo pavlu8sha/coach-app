@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import App from '../App';
 import { fake, supabase } from '../test/fakeSupabase';
 import { mockShellAuth } from '../test/shellAuth';
+import { backStack } from '../nav';
 
 const coach = 'coach-a';
 const club = 'club-a';
@@ -377,4 +378,35 @@ it('drops a selected special journal when the coach signs out while the existing
   await act(async () => check.release());
   expect(fake.rpcCalls('mark_attendance')).toEqual([]);
   expect(fake.rpcCalls('session_special_open')).toEqual([]);
+});
+
+// Touchline (#271): docs/COACH_TOUCHLINE_ACCEPTANCE.md
+const openTouchline = async () => {
+  fake.rpc.coach_today = ({ p_block }) => report(p_block === 'day' ? [lesson] : []);
+  render(<App />);
+  await openToday();
+  fireEvent.click(await screen.findByRole('button', { name: 'План Touchline' }));
+  return screen.findByRole('button', { name: 'Скачать файл занятия' });
+};
+it('Т7: план Touchline закрывается системной «Назад»', async () => {
+  const send = await openTouchline();
+  act(() => { expect(backStack().invoke()).toBe(true); });
+  expect(await screen.findByRole('button', { name: 'Все отметки' })).toBeInTheDocument();
+  expect(send.isConnected).toBe(false);
+});
+it('Т7: смена аккаунта во время сверки убирает экран Touchline и не отдает файл', async () => {
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  try {
+    const send = await openTouchline();
+    const late = deferred<ReturnType<typeof report>>();
+    fake.rpc.coach_today = () => late.promise;
+    const before = fake.rpcCalls('coach_today_club').length;
+    fireEvent.click(send);
+    await waitFor(() => expect(fake.rpcCalls('coach_today_club').length).toBeGreaterThan(before));
+    await auth.change('SIGNED_IN', parent);
+    await parentScreen();
+    await act(async () => late.release(report([lesson])));
+    expect(send.isConnected).toBe(false);
+    expect(click).not.toHaveBeenCalled();
+  } finally { click.mockRestore(); }
 });

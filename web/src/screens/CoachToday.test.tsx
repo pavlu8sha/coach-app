@@ -174,3 +174,42 @@ it('#1399: «Мои / Весь клуб» — группа кнопок-филь
   fireEvent.click(within(group).getByRole('button', { name: 'Весь клуб' }));
   await waitFor(() => expect(pressed()).toEqual(['false', 'true']));
 });
+
+// Touchline (#271): docs/COACH_TOUCHLINE_ACCEPTANCE.md
+it('Т1, Т2: «План Touchline» есть только у своих действующих занятий с известным составом', async () => {
+  fake.rpc.coach_today_club_match = () => data([]);
+  fake.rpc.coach_today = ({ p_block }) => data(p_block === 'match' ? [] : p_block === 'pending' ? [row] : [
+    row, { ...row, original: '10:00', total: null }, { ...row, original: '11:00', cancelled: true }, { ...row, original: '11:30', total: 101 },
+    { ...row, original: '12:00', ambiguous: true }, { ...row, original: '13:00', gid: 'b', mine: false },
+    { ...row, original: '13:30', slot_kind: 'moved-source', to_day: '2026-03-04', to_time: '10:00' },
+  ]);
+  render(<CoachToday groups={groups} />);
+  await screen.findByRole('button', { name: 'План Touchline' });
+  fireEvent.click(screen.getByRole('button', { name: 'Весь клуб' }));
+  expect(screen.getAllByRole('button', { name: 'План Touchline' })).toHaveLength(1);
+});
+it('Т1, Т7: экран плана открывается, переживает обновление «Сегодня» и возвращает фокус на свою кнопку', async () => {
+  fake.rpc.coach_today = ({ p_block }) => data(p_block === 'day' ? [row] : []);
+  render(<CoachToday groups={groups} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'План Touchline' }));
+  expect(await screen.findByRole('heading', { name: 'План Touchline' })).toBeInTheDocument();
+  expect(screen.getByText(/U10 · .* · 15:00 · Игроков: 3/)).toBeInTheDocument();
+  const text = JSON.stringify({ format: 'touchline.plan/1', team: 'U10', date: row.day, time: '15:00', players: 3, title: 'Тема', blocks: [{ name: 'Игра', rules: '', min: 5 }] });
+  fireEvent.change(screen.getByLabelText('Файл плана из Touchline'), { target: { files: [Object.assign(new File([text], 'p.json'), { text: async () => text })] } });
+  await screen.findByRole('heading', { name: 'Тема' });
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+  expect(screen.getByRole('heading', { name: 'Тема' })).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Назад'));
+  expect(await screen.findByRole('heading', { name: 'Сегодня' })).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'План Touchline' })).toHaveFocus());
+});
+it('Т4: отмененное к моменту передачи занятие файл не отдает', async () => {
+  let cancelled = false;
+  fake.rpc.coach_today = ({ p_block }) => data(p_block === 'day' ? [{ ...row, cancelled, source_key: null }] : []);
+  render(<CoachToday groups={groups} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'План Touchline' }));
+  const download = await screen.findByRole('button', { name: 'Скачать файл занятия' });
+  cancelled = true;
+  fireEvent.click(download);
+  expect(await screen.findByText('Занятие изменилось или больше недоступно')).toBeInTheDocument();
+});

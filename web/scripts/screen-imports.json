@@ -193,6 +193,7 @@
   ],
   "screens/CoachToday.tsx": [
     "screens/CoachMatches.tsx",
+    "screens/CoachTouchline.tsx",
     "screens/HomeworkStaff.tsx",
     "screens/Sessions.tsx"
   ],
