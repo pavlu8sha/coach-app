@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NavProvider, NavRoot, useActiveRoot, useNav, useNavScope, useNavState, useResetNav, useRestoreScroll } from '.';
 import { BackNav } from '../ui/nav';
+import { dirtyGuard } from './dirtyGuard';
 
 function Counter({ label }: { label: string }) {
   const [n, setN] = useNavState('n', 0);
@@ -178,4 +179,20 @@ describe('«Еще» у администратора в приложении', (
     fireEvent.click(document.querySelector('.ks-back')!);
     expect(await screen.findByRole('heading', { name: 'Еще' })).toBeInTheDocument();
   });
+});
+
+it('BackNav keeps default global confirmation; opt-in local confirmation preserves mounted dirty drafts', async () => {
+  const token = Symbol('hidden draft');
+  const ask = vi.fn(async () => false); const onBack = vi.fn();
+  dirtyGuard.set(token, true); dirtyGuard.setAsker(ask);
+  try {
+    const original = render(<BackNav onBack={onBack} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    expect(onBack).not.toHaveBeenCalled(); original.unmount();
+    const local = render(<BackNav onBack={onBack} localConfirmation />);
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
+    expect(onBack).toHaveBeenCalledTimes(1); expect(ask).toHaveBeenCalledTimes(1);
+    expect(dirtyGuard.isDirty()).toBe(true); local.unmount();
+  } finally { dirtyGuard.set(token, false); dirtyGuard.setAsker(null); }
 });
