@@ -23,6 +23,29 @@
       .pill.ok { color: var(--ok); }
       .pill.no { color: var(--no); }
       .btn { display: block; width: 100%; padding: 14px 16px; margin: 8px 0 12px; border: 0; border-radius: 12px; background: var(--primary); color: var(--on-primary); font: inherit; font-weight: 600; text-align: center; text-decoration: none; cursor: pointer; }
+      .guest { padding: 18px; }
+      .guest h2 { font-size: 21px; line-height: 1.25; margin: 0 0 8px; outline: none; }
+      .guest p { font-size: 14px; color: var(--muted); margin: 0 0 10px; }
+      .guest-step { font-size: 13px; font-weight: 600; color: var(--muted); padding-bottom: 8px; margin-bottom: 14px; border-bottom: 4px solid var(--line); border-image: linear-gradient(to right, var(--ok) 50%, var(--line) 50%) 1; }
+      .guest-step[data-step="2"] { border-image: none; border-color: var(--ok); }
+      .guest .field { margin: 14px 0 0; }
+      .guest label { display: block; font-size: 14px; font-weight: 600; margin: 0 0 5px; }
+      .guest input:not([type=checkbox]), .guest select { display: block; width: 100%; min-width: 0; max-width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid var(--muted); border-radius: 10px; background: var(--bg); color: inherit; font: inherit; }
+      .guest input[type=date] { -webkit-appearance: none; appearance: none; }
+      .guest [aria-invalid] { border-color: var(--no) !important; outline-color: var(--no); }
+      .guest .check { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 0 10px; align-items: start; }
+      .guest .check input { width: 22px; height: 22px; margin: 0; accent-color: var(--ok); }
+      .guest .check label { font-weight: 400; margin: 0; }
+      .guest .check .field-error { grid-column: 2; }
+      .guest .field-error, .guest .form-error { display: block; color: var(--no); font-size: 14px; }
+      .guest .field-error { margin-top: 4px; }
+      .guest .form-error { margin: 12px 0 0; }
+      .guest .field-error:empty, .guest .form-error:empty { display: none; }
+      .guest .btn { margin: 14px 0 0; }
+      .guest .btn + p { margin-top: 14px; }
+      .guest .btn:disabled { opacity: .6; }
+      .guest .plain { background: none; color: inherit; border: 1px solid var(--muted); }
+      .guest .telegram { background: #106ea9; color: #fff; }
     </style>
   </head>
   <body>
