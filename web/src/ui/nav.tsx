@@ -26,13 +26,18 @@ import { useThemeVersion } from './telegram-theme';
 
 /** «Назад»: оболочка над общим стеком (nav/backStack). Обработчик попадает в единый стек: его вызывают нативная кнопка Telegram,
  *  системная «Назад» браузера/PWA и кнопка на экране. В Telegram своей кнопки на экране нет, в браузере она рисуется здесь. */
-export function BackNav({ onBack, managed }: { onBack: () => void; managed?: boolean }) {
+export function BackNav({ onBack, managed, localConfirmation = false }: { onBack: () => void; managed?: boolean; /** Only when the callback owns its own confirmation and preserves other mounted drafts. */ localConfirmation?: boolean }) {
   const native = inTelegram() && Boolean(tgApp()?.BackButton);
   const cb = useRef(onBack);
   cb.current = onBack;
   // managed: экран открыт через стек навигации, его «Назад» уже зарегистрирован слоем (NavRoot): второй обработчик не нужен
-  useEffect(() => (managed ? undefined : backStack().register(() => dirtyGuard.leave(() => cb.current()))), [managed]);
-  return native ? null : <BackButton onClick={() => dirtyGuard.leave(onBack)} />;
+  // localConfirmation is opt-in for internal navigation which preserves other mounted drafts.
+  // Standard close/reload protection stays active; the caller handles confirmation of its own draft.
+  useEffect(() => (managed ? undefined : backStack().register(() => {
+    if (localConfirmation) cb.current();
+    else dirtyGuard.leave(() => cb.current());
+  })), [managed, localConfirmation]);
+  return native ? null : <BackButton onClick={() => localConfirmation ? onBack() : dirtyGuard.leave(onBack)} />;
 }
 
 // Сколько экранов сейчас держат главную кнопку и таймер отложенного возврата цветов Telegram.
