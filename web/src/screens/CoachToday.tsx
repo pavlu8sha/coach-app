@@ -189,6 +189,8 @@ function Dashboard({ groups, anchor, isActorCurrent, clubId, onClubChanged, read
     return () => cancelAnimationFrame(frame);
   }, [anchor, ready, pending.data, schedule.data, match.data, isActorCurrent]);
   const slots = schedule.data?.items.filter(s => filter === 'club' || s.mine) ?? [];
+  // Остальные матчи недели показывает «Неделя». Старый ответ без клуба отдает один ближайший матч любого дня.
+  const matches = match.data?.items.filter(m => match.legacy || m.day === match.data?.day) ?? [];
   useEffect(() => {
     const update = () => { if (isActorCurrent() && !document.hidden) refresh(n => n + 1); };
     document.addEventListener('visibilitychange', update);
@@ -264,7 +266,7 @@ function Dashboard({ groups, anchor, isActorCurrent, clubId, onClubChanged, read
     </section>
     {homework !== null && <div data-today-anchor="homework" style={{ marginTop: 12 }}><ListRow title={tr('Домашние задания')} sub={[homework ? tr('Видео на проверке: {n}', { n: homework }) : tr('Задания и проверка видео')]}
       end={homework ? <Pill tone="warning">{homework}</Pill> : undefined} onClick={() => { if (!isActorCurrent()) return; anchor.current = 'homework'; nav.push('today.homework'); }} /></div>}
-    <Segmented mode="filter" label={tr(clubId === undefined ? 'Тренировки и матчи' : 'Тренировки и матчи недели')} value={filter} onChange={value => { if (isActorCurrent()) setFilter(value); }}
+    <Segmented mode="filter" label={tr(clubId === undefined ? 'Тренировки и матчи' : 'Тренировки и матчи сегодня')} value={filter} onChange={value => { if (isActorCurrent()) setFilter(value); }}
       items={[{ value: 'mine', label: tr('Мои') }, { value: 'club', label: tr('Весь клуб') }]} />
     <section>
       <h2>{tr('Расписание дня')}</h2>
@@ -272,14 +274,14 @@ function Dashboard({ groups, anchor, isActorCurrent, clubId, onClubChanged, read
         : <p className="muted">{tr('Сегодня нет групповых занятий')}</p>)}
     </section>
     <section>
-      <h2>{match.legacy ? tr('Ближайший матч') : tr('Ближайшие матчи недели')}</h2>
-      {match.status ?? (match.data?.items.length ? match.data.items.map((m, i) => {
+      <h2>{match.legacy ? tr('Ближайший матч') : tr('Матчи сегодня')}</h2>
+      {match.status ?? (matches.length ? matches.map((m, i) => {
         // У матча чужой группы нет id: это сводка без перехода.
         const opener = m.id ? 'match:' + m.id : undefined;
-        return <div key={opener ?? [m.day, m.time, m.team, i].join(':')} data-today-anchor={opener}><ListRow title={[m.team, m.opponent].filter(Boolean).join(' — ')}
-          sub={[fmtDate(m.day) + ' · ' + m.time, ...(m.venue ? [m.venue] : [])]}
+        return <div key={opener ?? [m.day, m.time, m.team, i].join(':')} data-today-anchor={opener}><ListRow title={(match.legacy ? '' : m.time + ' · ') + [m.team, m.opponent].filter(Boolean).join(' — ')}
+          sub={[...(match.legacy ? [fmtDate(m.day) + ' · ' + m.time] : []), ...(m.venue ? [m.venue] : [])]}
           onClick={opener ? () => { if (!isActorCurrent()) return; opening.current++; anchor.current = opener; nav.push('today.match', { id: m.id ?? '' }); } : undefined} /></div>;
-      }) : <p className="muted">{!match.legacy ? tr('До конца недели матчей нет')
+      }) : <p className="muted">{!match.legacy ? tr('Предстоящих матчей сегодня нет')
         : filter === 'club' ? tr('Нет предстоящих опубликованных матчей клуба') : tr('Нет опубликованных матчей ваших групп')}</p>)}
     </section>
   </main>;

@@ -136,7 +136,7 @@ export default function PlayersImport({ groups, onBack, onChanged, onDone }: { g
   const [version, setVersion] = useState(0);
 
   const labels = fieldLabels();
-  const built = useMemo(() => (found ? buildRows(found.rows, fields, groups, Object.fromEntries(Object.entries(choice).map(([k, v]) => [k, v === NONE ? '' : v]))) : []), [found, fields, groups, choice]);
+  const built = useMemo(() => (found ? buildRows(found.rows, fields, groups, Object.fromEntries(Object.entries(choice).map(([k, v]) => [k, v === NONE ? '' : v])), found.titles) : []), [found, fields, groups, choice]);
   const strange = useMemo(() => (found ? unknownGroups(found.rows, fields, groups) : []), [found, fields, groups]);
   const byRow = useMemo(() => new Map(built.map(b => [b.n, b])), [built]);
 
@@ -334,7 +334,7 @@ export default function PlayersImport({ groups, onBack, onChanged, onDone }: { g
           <b>{tr('Добавлено игроков: {n}', { n: answer.add })}</b>
           {answer.skip > 0 && <div className="ks-muted">{tr('Пропущено, уже были: {n}', { n: answer.skip })}</div>}
         </div>
-        <p style={{ marginBottom: 12 }}>{tr('Абонементы не созданы. Когда будете готовы, нажмите «Создать абонементы на месяц» в разделе «Оплаты → Должники».')}</p>
+        <p style={{ marginBottom: 12 }}>{tr('Если у группы есть цена и абонемент, игроки уже видны в разделе «Оплаты → Должники». Проверьте цены и список.')}</p>
         <button type="button" className="ks-btn" onClick={onDone}>{tr('К списку игроков')}</button>
         <Batches version={version} onUndone={onChanged} />
       </>}

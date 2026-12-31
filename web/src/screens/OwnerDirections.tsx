@@ -4,7 +4,8 @@ import { supabase } from '../lib/supabase';
 import { useNavState } from '../nav';
 import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
 import { Loading } from './Message';
-import { gel, monthIso, monthName } from './MonthPayments';
+import { formatGroupedClubAmount as gel } from '../lib/currency';
+import { monthIso, monthName } from '../lib/monthFormat';
 import { tbilisiToday } from './OwnerExpenses';
 import { lastDay } from './OwnerIncome';
 import { tr } from '../i18n';
@@ -129,7 +130,7 @@ export default function OwnerDirections() {
 
           <h2 className="ks-list-head"><span>{tr('Филиалы: получено')}</span></h2>
           {branchIn.map(([n, v]) => <ListRow key={n} title={n} end={<Pill tone="neutral">{gel(v)}</Pill>} />)}
-          {branchIn.some(([n]) => n === tr('Филиал не определен')) && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Взносы за матчи и турниры, индивидуальные занятия и мероприятия филиала не имеют.')}</p>}
+          {branchIn.some(([n]) => n === tr('Филиал не определен')) && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Филиала нет у старых записей на матчи, турниры, мероприятия и индивидуальные занятия и у записей ребенка без группы.')}</p>}
           <h2 className="ks-list-head"><span>{tr('Филиалы: расходы клуба')}</span></h2>
           {branchOut.map(([n, v]) => <ListRow key={n} title={n} end={<Pill tone="neutral">{gel(v)}</Pill>} />)}
           <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>{tr('Прибыль филиала не считаем: часть платежей филиала не имеет.')}</p>

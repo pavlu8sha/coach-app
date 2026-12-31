@@ -4,7 +4,7 @@ import { fmtDate } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { ListRow, Pill } from '../ui/components';
 import { Loading } from './Message';
-import { gel } from './MonthPayments';
+import { formatGroupedClubAmount as gel } from '../lib/currency';
 import { tr } from '../i18n';
 
 /** Ставка на отдельное событие (0290, Р5–Р7): сумма одному человеку на один матч или тренировку месяца, с причиной. */

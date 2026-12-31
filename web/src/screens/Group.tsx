@@ -1,5 +1,3 @@
-import { CampDiary, DiaryLinks } from './CampDiary';
-import CoachWorkspace from './CoachWorkspace';
 import CoachSquadRead from './CoachSquadRead';
 import ParentContacts from './ParentContacts';
 import { useEffect, useRef, useState } from 'react';
@@ -10,15 +8,12 @@ import { tgApp } from '../lib/telegram';
 import { useNav, useNavState } from '../nav';
 import { EmptyState, ListRow, Pill, Segmented, SkeletonRows } from '../ui/components';
 import { GroupPicker } from '../ui/coach';
-import NotifyToggle from '../ui/NotifyToggle';
 import { BackNav } from '../ui/nav';
 import { Failure } from './Message';
 import QuarterNotes from './QuarterNotes';
 import { noteQuarters, todayTbilisi } from '../lib/quarter';
 import PlayerProgress from './PlayerProgress';
 import PointsLedger from './PointsLedger';
-import LangSwitch from '../ui/LangSwitch';
-import ThemePreference from '../ui/ThemePreference';
 import { tr } from '../i18n';
 
 interface Player { id: string; full_name: string }
@@ -27,20 +22,18 @@ interface ManualStatus { active: boolean; remaining?: Record<string, number>; mo
 interface Parent { player_id: string; parent_name: string | null; telegram_id: number }
 
 // «Группа»: игроки группы; карточка игрока с ручными баллами и контактами родителей.
-type GroupProps = { groups: CoachGroup[]; notify?: boolean };
+type GroupProps = { groups: CoachGroup[]; coach?: boolean };
 
 export default function Group(props: GroupProps) {
   const nav = useNav();
-  if (props.notify && nav.top.screen === 'diary.staff' && nav.top.params.id) return <CampDiary key={nav.top.params.id} cid={nav.top.params.id} />;
-  if (props.notify && nav.top.screen === 'myGroups') return <CoachWorkspace back={() => nav.back()} />;
-  const squad = props.notify && nav.top.screen === 'coachSquad' ? props.groups.find(g => g.id === nav.top.params.gid) : undefined;
+  const squad = props.coach && nav.top.screen === 'coachSquad' ? props.groups.find(g => g.id === nav.top.params.gid) : undefined;
   if (squad) return <CoachSquadRead key={squad.id} gid={squad.id} groupName={squad.name} back={() => nav.back()} />;
   const noted = nav.top.screen === 'quarterNotes' ? props.groups.find(g => g.id === nav.top.params.gid) : undefined;
   if (noted) return <QuarterNotes gid={noted.id} groupName={noted.name} onBack={() => nav.back()} />;
   return <GroupRoster {...props} />;
 }
 
-function GroupRoster({ groups, notify = false }: GroupProps) {
+function GroupRoster({ groups, coach = false }: GroupProps) {
   // Выбранная группа возвращается при «Назад» из карточки игрока; карточка — запись стека раздела
   const nav = useNav();
   const [gidPick, setGid] = useNavState('gid', groups[0]?.id ?? '', { entry: 0, persist: { kind: 'uuid' } });
@@ -75,9 +68,7 @@ function GroupRoster({ groups, notify = false }: GroupProps) {
     return () => { current = false; };
   }, [gid, reload, inPlayer]);
 
-  const assignments = notify && <button type="button" className="ks-btn secondary" style={{ marginBottom: 12 }}
-    onClick={() => nav.push('myGroups')}>{tr('Мои группы')}</button>;
-  if (error?.gid === gid) return <Failure back={assignments} title={tr('Не удалось загрузить группу')} text={error.text} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
+  if (error?.gid === gid) return <Failure title={tr('Не удалось загрузить группу')} text={error.text} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   const current = roster?.gid === gid ? roster : null;
   const players = current?.players;
   const totals = current?.totals;
@@ -88,11 +79,8 @@ function GroupRoster({ groups, notify = false }: GroupProps) {
   return (
     <main className="page ks-group-roster">
       <h1>{tr('Группа')}</h1>
-      {notify && <ThemePreference />}
-      {assignments}
-      {notify && <DiaryLinks />}
       <GroupPicker groups={groups} value={gid} onChange={setGid} />
-      {notify && gid && <div><ListRow title={tr('Состав и посещаемость')} sub={[tr('Посещаемость за 30 дней')]} onClick={() => nav.push('coachSquad', { gid })} /></div>}
+      {coach && gid && <div><ListRow title={tr('Состав и посещаемость')} sub={[tr('Посещаемость за 30 дней')]} onClick={() => nav.push('coachSquad', { gid })} /></div>}
       {noteQuarters(todayTbilisi()).length > 0 && (!players || players.length > 0) && <div className="ks-roster-note">
         {!players ? <div className="ks-roster-note-loading" aria-hidden="true">
           <ListRow title={tr('Слово за 3 месяца')} sub={[tr('Пара фраз родителю о каждом ребенке')]} end={<span className="ks-chev" aria-hidden="true" />} />
@@ -122,8 +110,6 @@ function GroupRoster({ groups, notify = false }: GroupProps) {
           ));
         })()
       )}
-      {notify && <NotifyToggle hint={tr('Бот пришлет сообщение, когда вам назначат группу. Чтобы сообщения приходили, один раз нажмите «Старт» в чате с ботом клуба.')} />}
-      {notify && <LangSwitch />}
     </main>
   );
 }

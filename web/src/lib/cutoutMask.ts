@@ -8,6 +8,8 @@ export type CutFail = 'net' | 'run' | 'empty';
 export class CutError extends Error {
   constructor(public kind: CutFail) { super(kind); }
 }
+/** Родитель отменил или ушел с экрана: это не сбой, сообщение не нужно. */
+export class CutCancelled extends Error {}
 export const cutFailText: Record<CutFail, string> = {
   net: tr('Не удалось загрузить файлы для вырезания фона. Проверьте связь и попробуйте еще раз.'),
   run: tr('На этом устройстве не получилось убрать фон. Фото осталось прежним.'),
@@ -45,28 +47,31 @@ export function maskPixels(raw: Float32Array): Uint8ClampedArray {
   return out;
 }
 
-const run = (input: Float32Array) => new Promise<Float32Array>((resolve, reject) => {
+const run = (input: Float32Array, signal?: AbortSignal) => new Promise<Float32Array>((resolve, reject) => {
   const worker = new Worker(new URL('./cutout.worker.ts', import.meta.url), { type: 'module' });
-  const end = (f: () => void) => { clearTimeout(timer); worker.terminate(); f(); };
+  const cancel = () => end(() => reject(new CutCancelled()));
+  const end = (f: () => void) => { clearTimeout(timer); signal?.removeEventListener('abort', cancel); worker.terminate(); f(); };
   const timer = setTimeout(() => end(() => reject(new CutError('net'))), WAIT_MS);
   worker.onmessage = (e: MessageEvent<CutReply>) => end(() => ('mask' in e.data ? resolve(e.data.mask) : reject(new CutError(e.data.fail))));
   worker.onerror = () => end(() => reject(new CutError('run')));
+  signal?.addEventListener('abort', cancel);
   worker.postMessage(input);
 });
 
-/** Контур для сохраненного фото (base64 JPEG) → base64 JPEG без служебных блоков. Бросает CutError. */
-export async function buildMask(photo: string): Promise<string> {
+/** Контур для сохраненного фото (base64 JPEG) → base64 JPEG без служебных блоков. Бросает CutError, после отмены (signal) — CutCancelled. */
+export async function buildMask(photo: string, signal?: AbortSignal): Promise<string> {
   const img = await loadImage(`data:image/jpeg;base64,${photo}`);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = MODEL_SIDE;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (signal?.aborted) throw new CutCancelled();
   if (!img || !ctx) throw new CutError('run');
   ctx.drawImage(img, 0, 0, MODEL_SIDE, MODEL_SIDE);
   let raw: Float32Array;
   try {
-    raw = await run(modelInput(ctx.getImageData(0, 0, MODEL_SIDE, MODEL_SIDE).data));
+    raw = await run(modelInput(ctx.getImageData(0, 0, MODEL_SIDE, MODEL_SIDE).data), signal);
   } catch (e) {
-    throw e instanceof CutError ? e : new CutError('run');
+    throw e instanceof CutError || e instanceof CutCancelled ? e : new CutError('run');
   }
   const mask = ctx.createImageData(MODEL_SIDE, MODEL_SIDE);
   mask.data.set(maskPixels(raw));

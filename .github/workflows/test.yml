@@ -16,7 +16,7 @@ jobs:
         with:
           node-version: 24
       - name: node --test (приложение, импорт, вход через Telegram)
-        run: node --test tests/db-contracts.test.mjs tests/preflight-coverage.test.mjs tests/migration-bundle.test.mjs tests/consent-legacy-guard.test.mjs tests/eq471-pr0.test.mjs tests/eq-bundle-settings-parity.test.mjs tests/import/*.test.mjs tests/edge/*.test.mjs tests/ops/backup-scripts.test.mjs
+        run: node --test tests/db-contracts.test.mjs tests/preflight-coverage.test.mjs tests/migration-bundle.test.mjs tests/consent-legacy-guard.test.mjs tests/eq471-pr0.test.mjs tests/eq-bundle-settings-parity.test.mjs tests/import/*.test.mjs tests/edge/*.test.mjs tests/ops/backup-scripts.test.mjs tests/review/*.test.mjs
 
   edge:
     runs-on: ubuntu-latest
@@ -71,5 +71,7 @@ jobs:
         env:
           VITE_SUPABASE_URL: https://example.supabase.co
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_placeholder
+      - name: Проверка зависимостей экранов
+        run: node --test scripts/screen-imports.test.mjs && node scripts/screen-imports.mjs
       - name: Тесты экранов (Vitest, заглушка вместо Supabase)
         run: npm test

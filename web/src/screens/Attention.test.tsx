@@ -1,4 +1,5 @@
 // «Требует внимания» вверху «Еще» (#1004, первая версия): заявки, отмены без решения, долги.
+import { failNth } from '../test/failNth';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fake } from '../test/fakeSupabase';
@@ -165,13 +166,15 @@ describe('блок в «Еще»', () => {
     expect(within(b).getByText('Ждут первого контакта')).toBeInTheDocument();
   });
 
-  it('«Уведомления не дошли»: число видно, экрана журнала пока нет, нажатие никуда не ведет', async () => {
+  it('«Уведомления не дошли»: число видно, нажатие открывает журнал failed', async () => {
     more();
     const b = await block();
     const row = await within(b).findByText('Уведомления не дошли');
     expect(within(b).getByText('3')).toBeInTheDocument();
+    fake.rpc.notification_journal_page = () => ({ updated: '2026-12-25T12:00Z', summary: { total: 3, failed: 3, pending: 0, sent: 0, skipped: 0, old: 0, stalled: 0 }, rows: [], kinds: [], people: [], next_cursor: null });
     fireEvent.click(row);
-    expect(screen.getByRole('heading', { name: 'Еще' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Журнал уведомлений' })).toBeInTheDocument();
+    await waitFor(() => expect(fake.rpcCalls('notification_journal_page').at(-1)).toMatchObject({ from_day: null, to_day: null, p_state: 'failed' }));
   });
 
   it('ДН-08: «Давно не были» считает только непредупредивших и открывает раздел', async () => {
@@ -213,9 +216,21 @@ describe('блок в «Еще»', () => {
     expect(await screen.findByText('Гоша Отмена', { exact: false })).toBeInTheDocument();
   });
 
+  it('из счетчика открывается именно failed за последние 7 суток, из меню — сегодня и все', async () => {
+    fake.rpc.notification_journal_page = () => ({ updated: '2026-12-25T12:00Z', summary: { total: 3, failed: 3, pending: 0, sent: 0, skipped: 0, old: 0, stalled: 0 }, rows: [], kinds: [], people: [], next_cursor: null });
+    more();
+    fireEvent.click(await within(await block()).findByText('Уведомления не дошли'));
+    expect(await screen.findByRole('heading', { name: 'Журнал уведомлений' })).toBeInTheDocument();
+    await waitFor(() => expect(fake.rpcCalls('notification_journal_page').at(-1)).toMatchObject({ from_day: null, to_day: null, p_state: 'failed', p_cursor: null }));
+    expect(screen.getByText(/Последние 7 дней/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Еще' }));
+    fireEvent.click(await screen.findByText('Журнал уведомлений'));
+    await waitFor(() => expect(fake.rpcCalls('notification_journal_page').at(-1)).toMatchObject({ from_day: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), to_day: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), p_state: null, p_cursor: null }));
+  });
+
   it('уведомления: переход в журнал появляется, только когда раздел «Журнал уведомлений» есть в меню', () => {
     expect(notifyTarget(() => false)).toBeUndefined();
-    expect(notifyTarget(id => id === 'journal')).toEqual({ section: 'journal', ui: [] });
+    expect(notifyTarget(id => id === 'journal')).toEqual({ section: 'journal', ui: [{ key: 'journal.origin', value: 'failed7', entry: 'section' }] });
     expect(TARGETS.notify).toEqual(notifyTarget());
   });
 });
@@ -272,4 +287,33 @@ describe('без прыжка при загрузке (18.12.2026)', () => {
     expect(status()).toBeInTheDocument();
     expect(screen.queryByText('Новые заявки')).not.toBeInTheDocument();
   });
+});
+
+it('отделяет старые новые заявки от обработанных и считает детей, а не родителей', async () => {
+  fake.db.trials = [
+    { status: 'new', created_at: '2020-01-01T00:00:00Z' },
+    { status: 'new', created_at: new Date().toISOString() },
+    { status: 'contacted', created_at: '2020-01-01T00:00:00Z' },
+  ];
+  fake.rpc.missed_trainings_list = () => [missed('a', null), missed('b', '2027-01-01'),
+    { ...missed('c', null), parents: [{ username: 'test1', name: null }, { username: 'test2', name: null }] }];
+  const signals = await loadSignals();
+  expect(signals[0]).toMatchObject({ count: 2, overdue: 1 });
+  expect(signals[4]).toMatchObject({ count: 2, unreachable: 1 });
+});
+
+it('при сбое детализации сохраняет число заявок и позволяет обновить сводку', async () => {
+  fake.db.trials = [{ id: 't1', status: 'new', created_at: '2020-01-01T00:00:00Z' }];
+  const failure = failNth('trials', 2);
+  try {
+    more();
+    const b = within(await block());
+    const hint = await b.findByText('Срок ожидания неизвестен. Обновите сводку.');
+    expect(hint.closest('button')).toHaveTextContent('1');
+    fireEvent.click(b.getByRole('button', { name: 'Обновить сводку' }));
+    expect(await b.findByText('Ждут первого контакта более суток: 1')).toBeVisible();
+    expect(fake.rpcCalls('attention_debt_summary')).toHaveLength(2);
+  } finally {
+    failure.restore();
+  }
 });

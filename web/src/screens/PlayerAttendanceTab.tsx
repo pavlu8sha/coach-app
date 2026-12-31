@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { errMsg, fmtDate } from '../lib/coach';
 import { tbilisiToday } from '../lib/campAttention';
+import { trainingTitle } from '../lib/trainingTitle';
 import { supabase } from '../lib/supabase';
 import { EmptyState, Pill, Segmented } from '../ui/components';
 import { Loading } from './Message';
@@ -225,7 +226,7 @@ function Attendance({ playerId }: { playerId: string }) {
             {(filter ? rows.filter(r => r.status === filter) : rows).map((r, i) => (
               <li key={`${r.day}|${r.starts_at ?? ''}|${r.kind}|${i}`} className="ks-slot">
                 <span className="ks-slot-main">
-                  {r.title}
+                  {trainingTitle(r.title)}
                   <span className="ks-muted">{[fmtDate(r.day), ...(r.starts_at ? [r.starts_at.slice(0, 5)] : []), ...(r.group_name && r.kind === 'group' ? [r.group_name] : [])].join(' · ')}</span>
                 </span>
                 <Pill tone={TONE[r.status]}>{STATUS_LABEL[r.status]}</Pill>

@@ -168,6 +168,8 @@ export const isOwnContentBot = (bot: string | null | undefined): boolean => safe
 export type ClubContent = 'own' | 'other' | 'unknown';
 const contentOf = (s: ClubProfileState | undefined): ClubContent =>
   s?.status === 'ready' ? (isOwnContentBot(s.profile.botUsername) ? 'own' : 'other') : s?.status === 'empty' ? 'other' : 'unknown';
+/** То же вне React: для подписей, которые читаются при показе. */
+export const currentClubContent = (): ClubContent => contentOf(cache);
 export function useClubContent(): ClubContent {
   return contentOf(useClubProfile());
 }

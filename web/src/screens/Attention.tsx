@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 import { errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { isSection, type SectionId } from '../lib/adminMenu';
-import { loadMissed } from './MissedTrainings';
+import { hasContact, loadMissed } from './MissedTrainings';
 import { ListRow, Pill } from '../ui/components';
-import { gel } from './MonthPayments';
+import { formatGroupedClubAmount as gel } from '../lib/currency';
 import { tr } from '../i18n';
 
 // «Требует внимания» (#1004, первая версия): дела администратора из уже хранимых данных, без своих статусов и реестров.
@@ -20,11 +20,11 @@ import { tr } from '../i18n';
 export type SignalId = 'leads' | 'cancel' | 'debts' | 'notify' | 'missed';
 /** Куда ведет строка: раздел и состояние его экрана (вкладка), как если бы администратор открыл его сам. */
 export interface SignalTarget { section: SectionId; ui: { key: string; value: string; entry: 'list' | 'section' }[] }
-interface Signal { id: SignalId; title: string; count: number | null; sum?: number; error: string | null }
+interface Signal { id: SignalId; title: string; count: number | null; sum?: number; overdue?: number; unreachable?: number; error: string | null }
 
 /** Переход для недошедших уведомлений: журнал (#712), если его раздел уже есть в меню. */
 export const notifyTarget = (has: (id: string) => boolean = isSection): SignalTarget | undefined =>
-  has('journal') ? { section: 'journal' as SectionId, ui: [] } : undefined;
+  has('journal') ? { section: 'journal' as SectionId, ui: [{ key: 'journal.origin', value: 'failed7', entry: 'section' }] } : undefined;
 
 /** Куда ведет строка. */
 export const TARGETS: Partial<Record<SignalId, SignalTarget>> = {
@@ -84,15 +84,33 @@ async function loadNotify(): Promise<{ count: number | null; error: string | nul
   return Number.isFinite(n) ? { count: n, error: null } : { count: null, error: tr('Нет данных') };
 }
 
-async function loadMissedCount(): Promise<{ count: number | null; error: string | null }> {
+async function loadMissedCount() {
   const { rows, error } = await loadMissed();
-  return { count: rows ? rows.filter(p => !p.away_until).length : null, error };
+  if (!rows) return { count: null, error };
+  const pending = rows.filter(p => !p.away_until);
+  return { count: pending.length, unreachable: pending.filter(p => !hasContact(p)).length, error: null };
+}
+
+async function loadLeads() {
+  const total = await countWhere('trials', 'status', 'new');
+  if (!total.count) return total;
+  const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  // Два отдельных запроса могут увидеть разные состояния очереди.
+  // Если детализация недоступна, сохраняем проверенное общее число и переход.
+  try {
+    const r = await supabase.from('trials').select('id', { count: 'exact', head: true })
+      .eq('status', 'new').lt('created_at', cutoff);
+    if (!r.error && r.count != null && Number.isInteger(r.count) && r.count >= 0 && r.count <= total.count) {
+      return { ...total, overdue: r.count };
+    }
+  } catch { /* Повтор доступен через обновление сводки. */ }
+  return total;
 }
 
 /** Загрузка всех сигналов: каждый источник независим, ошибка одного не скрывает остальные. */
 export async function loadSignals(force = false): Promise<Signal[]> {
   const [leads, cancel, debts, notify, missed] = await Promise.all([
-    countWhere('trials', 'status', 'new').catch(() => ({ count: null, error: tr('Не удалось загрузить') })),
+    loadLeads().catch(() => ({ count: null, error: tr('Не удалось загрузить') })),
     countWhere('booking_cancellations', 'status', 'awaiting').catch(() => ({ count: null, error: tr('Не удалось загрузить') })),
     loadDebts(force).catch(() => ({ count: null, error: tr('Не удалось загрузить') })),
     loadNotify().catch(() => ({ count: null, error: tr('Не удалось загрузить') })),
@@ -109,8 +127,11 @@ export async function loadSignals(force = false): Promise<Signal[]> {
 
 const subOf = (s: Signal): string => {
   if (s.error) return tr('Не удалось проверить: {x}. Нажмите, чтобы повторить', { x: s.error });
+  if (s.id === 'leads' && s.overdue === undefined) return tr('Срок ожидания неизвестен. Обновите сводку.');
+  if (s.id === 'leads' && s.overdue) return tr('Ждут первого контакта более суток: {n}', { n: s.overdue });
   if (s.id === 'leads') return tr('Ждут первого контакта');
   if (s.id === 'notify') return tr('За последние 7 дней: получатель не получил сообщение от бота');
+  if (s.id === 'missed' && s.unreachable) return tr('От трех пропусков подряд · без контакта в Telegram: {n}', { n: s.unreachable });
   if (s.id === 'missed') return tr('Три пропуска подряд или больше, родитель не предупредил');
   if (s.id === 'cancel') return tr('Решить, что делать с оплатой: перенести, вернуть или оставить');
   return tr('Игроков с долгом: {x}, всего {x2}', { x: String(s.count), x2: gel(s.sum ?? 0) });
@@ -152,6 +173,7 @@ export default function Attention({ onOpen }: { onOpen: (t: SignalTarget) => voi
     return () => { live = false; };
   }, [reload]);
 
+  const refresh = () => { setSignals(null); setReload(n => n + 1); };
   const shown = (signals ?? []).filter(s => s.error || (s.count ?? 0) > 0);
   return (
     <div className="ks-attention">
@@ -164,9 +186,10 @@ export default function Attention({ onOpen }: { onOpen: (t: SignalTarget) => voi
             title={s.title}
             sub={[subOf(s)]}
             end={s.error ? <Pill tone="danger">{tr('Ошибка')}</Pill> : <Pill tone="warning">{String(s.count)}</Pill>}
-            onClick={s.error ? () => { setSignals(null); setReload(n => n + 1); } : TARGETS[s.id] ? () => onOpen(TARGETS[s.id]!) : undefined}
+            onClick={s.error ? refresh : TARGETS[s.id] ? () => onOpen(TARGETS[s.id]!) : undefined}
           />
         ))}
+      {signals && <button type="button" className="ks-btn secondary" onClick={refresh}>{tr('Обновить сводку')}</button>}
     </div>
   );
 }

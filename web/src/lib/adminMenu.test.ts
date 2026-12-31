@@ -20,11 +20,11 @@ describe('нижняя панель администратора', () => {
   // #718, N1: утвержденная таблица подписей панели (https://github.com/pavlu8sha/coach-app/issues/718#issuecomment-7372817488)
   const SHORT: Record<string, string> = {
     clubevents: 'События', ind: 'Индивид.', extra: 'Доп. занятия', content: 'Статьи', tlog: 'Учет трен.', points: 'Баллы', missed: 'Не были',
-    payinfo: 'Реквизиты', club: 'Настройки', pstart: 'Старт баллов', pcheck: 'Сверка',
+    payinfo: 'Реквизиты', club: 'Настройки', pstart: 'Старт баллов', pcheck: 'Сверка', journal: 'Журнал',
     homework: 'Задания', // #265
   };
   it('короткие подписи: утвержденные 10, «Не были» (0391) и «Задания» (#265), у остальных 15 разделов подписи нет', () => {
-    expect(SECTIONS).toHaveLength(27);
+    expect(SECTIONS).toHaveLength(28);
     for (const s of SECTIONS) expect(s.shortLabel, s.id).toBe(SHORT[s.id]);
     expect(SECTIONS.filter(s => s.shortLabel)).toHaveLength(12);
   });

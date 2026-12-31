@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import { EmptyState, Pill } from '../ui/components';
 import { Loading } from './Message';
 import PointsLedger from './PointsLedger';
-import { gel } from './MonthPayments';
+import { formatGroupedClubAmount as gel } from '../lib/currency';
 import { isCancelled, issueUnits, lastStatusDate, orderDue, orderStatusLabel, useEquipmentRequirement, type StatusEvent } from '../lib/equipment';
 import { tr } from '../i18n';
 
@@ -39,7 +39,7 @@ export function SessionsTab({ playerId }: { playerId: string }) {
       <p className="muted" style={{ marginBottom: 8 }}>{tr('Всего: {n} · не оплачено: {unpaid}', { n: items.length, unpaid: items.filter(i => !i.paid && i.due > 0).length })}</p>
       {items.map(i => (
         <div className="ks-card" key={i.key}>
-          <div className="ks-line"><b>{fmtDate(i.date)} · {i.title}</b><Pill tone={i.paid ? 'success' : i.due > 0 ? 'danger' : 'neutral'} dot>{i.paid ? tr('Оплачено') : i.due > 0 ? gel(i.due) : tr('Без оплаты')}</Pill></div>
+          <div className="ks-line pin-end ks-player-payment"><b>{fmtDate(i.date)} · {i.title}</b><Pill tone={i.paid ? 'success' : i.due > 0 ? 'danger' : 'neutral'} dot>{i.paid ? tr('Оплачено') : i.due > 0 ? gel(i.due) : tr('Без оплаты')}</Pill></div>
           <div className="ks-muted" style={{ fontSize: 13 }}>{[i.sub, i.attended === true ? tr('был') : i.attended === false ? tr('не был') : null].filter(Boolean).join(' · ')}</div>
         </div>
       ))}
@@ -71,7 +71,7 @@ export function EquipmentTab({ playerId, staff = false }: { playerId: string; st
           : <Pill tone={left <= 0 ? 'success' : 'danger'} dot>{left <= 0 ? tr('Оплачен') : tr('{x} из {x2}', { x: gel(Number(o.paid)), x2: gel(Number(o.total)) })}</Pill>;
         return (
           <div className="ks-card" key={o.id}>
-            <div className="ks-line"><b style={{ overflowWrap: 'anywhere' }}>{kits.join(' + ') || tr('Заказ')}</b>{pill}</div>
+            <div className="ks-line pin-end ks-player-payment"><b>{kits.join(' + ') || tr('Заказ')}</b>{pill}</div>
             <div className="ks-muted" style={{ fontSize: 13 }}>{[o.ordered_on ? fmtDate(o.ordered_on) : tr('без даты'), o.number ? `№ ${o.number}` : null, o.installment ? tr('рассрочка') : null].filter(Boolean).join(' · ')}</div>
             <div className="ks-muted" style={{ fontSize: 13 }}>{tr('Статус:')} <b>{orderStatusLabel(o.status)}</b>{lastStatusDate(o.equipment_order_status_history) ? tr(' · с {x}', { x: fmtDate(lastStatusDate(o.equipment_order_status_history) as string) }) : ''}</div>
             <div className="ks-muted" style={{ fontSize: 13 }}>{tr('Выдано: {issued} из {units}', { issued, units })}{full ? tr(' (все)') : ''}</div>

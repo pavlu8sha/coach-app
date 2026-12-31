@@ -2,13 +2,14 @@
 // Секреты функции: TELEGRAM_BOT_TOKEN (уже задан для tg-auth), TELEGRAM_WEBHOOK_SECRET (случайная строка; та же передаётся
 // в setWebhook как secret_token — Telegram шлёт её в заголовке X-Telegram-Bot-Api-Secret-Token). Необязательно: MINI_APP_URL.
 // Деплой с --no-verify-jwt: Telegram не присылает ключ Supabase. См. README.md.
-import { route, beforeStartText, clubFromRow, startPayload } from './bot-logic.js';
+import { route, beforeStartText, clubFromRow, clubsAppUrl, startPayload } from './bot-logic.js';
 import { createClubCache } from './club-profile.js';
 import { leadStep, withLeadButton } from './lead-logic.js';
 import { parseRsvp, rsvpCalls } from './rsvp-logic.js';
 import { parseWaitlist, waitlistCalls } from './waitlist-logic.js';
 import { parseBookingData, bookingFlow, bookingCommand } from './booking-logic.js';
 import { shortcut } from './shortcuts.js';
+import { parseGuestStart, parseGuestButton, guestOpenCalls, guestAnswerCalls } from './camp-guest-logic.js';
 
 const APP_URL = Deno.env.get('MINI_APP_URL') ?? 'https://coach-app-84b.pages.dev/';
 // Заявки на пробную тренировку (lead-logic.js): включаются LEADS_ENABLED=1 и требуют миграцию 0039 и ключ службы Supabase
@@ -51,6 +52,30 @@ const bookingRpc = async (fn: string, args: object) => {
   return await r.json();
 };
 
+// ID аккаунта входа для нового человека: создается так же, как в tg-auth, иначе его первый вход дал бы identity_mismatch.
+const authId = async (tg: number, name: string | null): Promise<string | null> => {
+  const email = `tg${tg}@telegram.invalid`;
+  const call = async (path: string, body: object) => {
+    const r = await fetch(`${SB_URL}/auth/v1/admin/${path}`, { method: 'POST', headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok) { console.error('auth', path, r.status, (await r.text()).slice(0, 200)); return null; }
+    const d = await r.json();
+    const id = d?.user?.id ?? d?.id;
+    return typeof id === 'string' ? id : null;
+  };
+  return await call('users', { email, email_confirm: true, user_metadata: { telegram_id: tg, name } })
+    ?? await call('generate_link', { type: 'magiclink', email }); // аккаунт уже есть: ссылка не отправляется, нужен только ID
+};
+
+// Гостевая заявка на сбор (0480, #1223): черновик, права и заявку ведет база, здесь только доставка.
+const guestConfirm = async (bot: string, from: { id: number; first_name?: string; last_name?: string; username?: string }, code: string) => {
+  const args = { p_bot: bot, p_telegram_id: from.id, p_code: code };
+  const r = await bookingRpc('camp_guest_confirm_by_telegram', args);
+  if (r?.code !== 'need_user') return r;
+  const name = [from.first_name, from.last_name].filter(Boolean).join(' ') || from.username || null;
+  const id = await authId(from.id, name);
+  return id ? await bookingRpc('camp_guest_confirm_by_telegram', { ...args, p_auth: id, p_name: name }) : null;
+};
+
 // Сравнение за время, не зависящее от места первого расхождения
 const same = (a: string, b: string) => {
   if (a.length !== b.length) return false;
@@ -77,11 +102,30 @@ Deno.serve(async (req: Request) => {
     const club = isShared ? await sharedClub(typeof from === 'number' ? from : undefined, start) : await loadClub();
     // приглашение работает, только если по нему нашёлся клуб (код этого бота)
     const invite = isShared && club && start ? { bot: SHARED_NAME, code: start.slice('club_'.length) } : null;
-    let calls = route(update, APP_URL, club, { invite });
+    let calls = route(update, isShared ? clubsAppUrl(APP_URL) : APP_URL, club, { invite });
     // Нажатие «Будет» / «Не будет» в уведомлении о матче: ответ записывает база (rsvp_answer_by_telegram), включено при ключе службы
     const rsvp = parseRsvp(update?.callback_query?.data);
     const rsvpFrom = update?.callback_query?.from?.id;
-    if (rsvp && typeof rsvpFrom === 'number' && SB_URL && SB_KEY) {
+    const guestCode = parseGuestStart(update);
+    const guestButton = parseGuestButton(update);
+    if ((guestCode || guestButton) && typeof from === 'number') {
+      const bot = isShared ? SHARED_NAME : BOT_NAME;
+      const app = isShared ? clubsAppUrl(APP_URL) : APP_URL;
+      const args = { p_bot: bot, p_telegram_id: from };
+      const ready = SB_URL && SB_KEY && bot;
+      if (guestCode) {
+        calls = guestOpenCalls(update.message.chat.id, guestCode, ready ? await bookingRpc('camp_guest_open_by_telegram', { ...args, p_code: guestCode }) : null, app);
+      } else if (guestButton) {
+        let r = null;
+        if (ready && guestButton.send) r = await guestConfirm(bot, update.callback_query.from, guestButton.code);
+        else if (ready) {
+          const gone = await bookingRpc('camp_guest_discard_by_telegram', { p_bot: bot, p_code: guestButton.code });
+          // false: черновика уже нет или заявка отправлена раньше, показываем ее состояние
+          r = gone === true ? { ok: true, state: 'discarded' } : gone === false ? await bookingRpc('camp_guest_open_by_telegram', { ...args, p_code: guestButton.code }) : null;
+        }
+        calls = guestAnswerCalls(update.callback_query, r, app);
+      }
+    } else if (rsvp && typeof rsvpFrom === 'number' && SB_URL && SB_KEY) {
       let result: { ok: boolean; code?: string; player?: string } = { ok: false, code: 'error' };
       try {
         const r = await sb('rpc/rsvp_answer_by_telegram', { method: 'POST', body: JSON.stringify({ p_telegram_id: rsvpFrom, p_invitation: rsvp.invitation, p_response: rsvp.response }) });

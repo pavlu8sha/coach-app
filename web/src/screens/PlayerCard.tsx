@@ -15,17 +15,19 @@ import { Failure, Loading } from './Message';
 import { EquipmentTab, MatchesTab, PointsTab, SessionsTab } from './PlayerCardTabs';
 import PlayerAttendanceTab from './PlayerAttendanceTab';
 import PlayerProgress from './PlayerProgress';
+import PlayerParentTelegram from './PlayerParentTelegram';
 import { prefetchPoints } from './PointsLedger';
 import { DEBT_START } from '../lib/debtSeason';
 import { isMissingColumn, loadPayMode, perVisitMonth, type PayMode } from '../lib/payMode';
 import { useClubSettings } from '../lib/clubSettings';
 import { nextMonthDueFor } from '../lib/nextMonth';
-import { monthIso, monthName, nextMonth, Row, tariffFor, type Sub } from './MonthPayments';
+import { monthIso, monthName, nextMonth } from '../lib/monthFormat';
+import { tariffFor, type MonthlyPrice as Price, type MonthlySubscription as Sub } from '../lib/monthlyFinance';
+import { Row } from './MonthPayments';
 import type { PlayerForm } from './PlayerEdit';
 import { tr } from '../i18n';
 import './PlayerCard.css';
 
-interface Price { group_id: string | null; amount: number; valid_from: string; valid_to: string | null }
 interface Pay { amount: number; paid_on: string; pay_month?: string | null }
 
 /** История платежей начинается с первого месяца игрока: самый ранний из месяца создания, абонемента и платежа. Месяцы до него не показываем (пришел в декабре, значит история с декабря). */
@@ -51,14 +53,14 @@ export interface CardPlayer extends PlayerForm { id: string; external_id: string
 // без заглушки вместо месяцев, а свежие данные подтягиваются тихо. docs/UI_PLAYER_CARD_BLINK_2026-12-18_ACCEPTANCE.md
 interface CardMemo { prices: Price[]; pays: Pay[]; subs: Map<string, Sub>; created: string | null; addedLimited: boolean; endsOn: string | null; payMode: PayMode | null; payModeFailed: boolean; shirt: string | null; statusLog: StatusLogPoint[]; photo: string | null }
 const cardMemo = playerMemoSlot<Partial<CardMemo>>();
-type Props = { player: CardPlayer; onBack: () => void; onEdit: () => void; onStatus?: (s: PlayerStatus) => void; managed?: boolean; memoScope?: PlayerCardMemoScope; playerClubId?: string | null };
+type Props = { player: CardPlayer; onBack: () => void; onEdit: () => void; onStatus?: (s: PlayerStatus) => void; managed?: boolean; memoScope?: PlayerCardMemoScope; playerClubId?: string | null; manualContactOpen?: (username: string) => void };
 
 // managed: карточка открыта через стек навигации (Players), ее «Назад» зарегистрирован слоем навигации
 export default function PlayerCard(props: Props) {
   return <PlayerCardInner key={`${props.memoScope?.epoch ?? 0}:${props.player.id}:${props.playerClubId ?? ''}`} {...props} />;
 }
 
-function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope, playerClubId }: Props) {
+function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope, playerClubId, manualContactOpen }: Props) {
   const activeView = usePlayerMemoViewActive(memoScope);
   const canMemo = memoScope?.allows(playerClubId) ?? false;
   const [memo] = useState(() => canMemo ? memoScope?.read(cardMemo, player.id) : undefined);
@@ -191,6 +193,7 @@ function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope,
       </div>
       <PlayerStatusPanel playerId={player.id} status={status} externalId={player.external_id} onChanged={st => { if (activeView()) { setStatus(st); onStatus?.(st); } }} />
       <PlayerPayMode playerId={player.id} memoScope={memoScope} playerClubId={playerClubId} />
+      <PlayerParentTelegram key={`${player.id}:${player.group_id ?? ''}:${status}`} playerId={player.id} withdrawOnly={!player.group_id || status !== 'active'} openContact={manualContactOpen} />
       <button type="button" className="ks-btn secondary" onClick={onEdit}>{tr('Изменить данные')}</button>
 
       <SectionTabs label={tr('Раздел карточки')} value={tab} onChange={setTab}

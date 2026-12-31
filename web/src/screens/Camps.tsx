@@ -328,12 +328,13 @@ function AddPart({ camp, tariffs, taken, onBack, onDone }: { camp: Camp; tariffs
   useDirtyGuard(player !== null || guestName.trim() !== '' || guestContact.trim() !== '' || amount.trim() !== '' || size.trim() !== '' || cmt.trim() !== '');
   useEffect(() => {
     if (q.trim().length < 2) return setFound([]);
+    let live = true; // ответ на прежний запрос не показываем
     const t = setTimeout(() => {
       void supabase.from('players').select('id, full_name').ilike('full_name', `%${q.trim()}%`).order('full_name').limit(8).then(r => {
-        if (!r.error) setFound(((r.data ?? []) as { id: string; full_name: string }[]).filter(p => !taken.has(p.id)));
+        if (live && !r.error) setFound(((r.data ?? []) as { id: string; full_name: string }[]).filter(p => !taken.has(p.id)));
       });
     }, 250);
-    return () => clearTimeout(t);
+    return () => { live = false; clearTimeout(t); };
   }, [q, taken]);
   const save = async () => {
     if (who === 'player' && !player) return;

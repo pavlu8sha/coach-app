@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { fmtDate, today, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { Pill, SwitchRow } from '../ui/components';
@@ -67,7 +67,8 @@ export function OrderView({ order, knownNumber, onBack, onChanged }: { order: Or
   const available = (catalog ?? []).filter(k => !issued.has(k.kit));
   const validAddKit = !!addKit && available.some(k => k.kit === addKit);
   const invalidAddKit = !!catalog && !!addKit && !validAddKit;
-  useEffect(() => {
+  // Именно useLayoutEffect: сброс до показа экрана. Отложенный useEffect мог выполниться уже после нового выбора и стереть его.
+  useLayoutEffect(() => {
     if (!invalidAddKit) return;
     setAddSelectionChanged(true);
     setAddKit('');

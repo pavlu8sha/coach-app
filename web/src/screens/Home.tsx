@@ -17,6 +17,7 @@ import ChildQuarter, { loadChildQuarter } from './ChildQuarter';
 import { endedQuarters, quarterLabel, todayTbilisi } from '../lib/quarter';
 import { hasQuarterData } from '../lib/quarterCard';
 import ParentCamps from './ParentCamps';
+import ParentEvents from './ParentEvents';
 import PlayerProfile from './PlayerProfile';
 import HomeworkFamily, { useHomeworkForFamily } from './HomeworkFamily';
 import PlayerCardImage from './PlayerCardImage';
@@ -61,7 +62,7 @@ function ChildCard({ c, data, loading, onCard, onProfile, onQuarter, onHomework 
   );
 }
 
-export default function Home({ isAdmin = false, onKids, onGuest, onChangeRole }: { isAdmin?: boolean; onKids?: () => void; onGuest?: () => void; onChangeRole?: () => void }) {
+export default function Home({ isAdmin = false, competitionInvitesEnabled = false, onKids, onGuest, onChangeRole }: { isAdmin?: boolean; competitionInvitesEnabled?: boolean; onKids?: () => void; onGuest?: () => void; onChangeRole?: () => void }) {
   const [children, setChildren] = useState<Child[] | null>(null);
   const [reqs, setReqs] = useState<Req[]>([]);
   const [pendingConsents, setPendingConsents] = useState<PendingConsent[]>([]); // подтверждено, но не принято согласие (0217)
@@ -77,6 +78,7 @@ export default function Home({ isAdmin = false, onKids, onGuest, onChangeRole }:
   const statusOpen = Boolean(useSubEntry('hm.status')); // статусы запросов — запись стека
   const campsEntry = useSubEntry('hm.camps'); // сборы родителя (#470, условие 49)
   const campsOpen = Boolean(campsEntry);
+  const eventsOpen = Boolean(useSubEntry('hm.events')); // мероприятия клуба с записью (#1353)
   const profileEntry = useSubEntry('hm.profile'); // профиль выбранного ребенка (#266, П1.1)
   const cardEntry = useSubEntry('hm.card');
   const { cards, isLoading, updatePhoto } = useHomeCards((children ?? []).map(c => c.id), reload);
@@ -181,7 +183,8 @@ export default function Home({ isAdmin = false, onKids, onGuest, onChangeRole }:
   if (profileEntry?.params.pid) return <PlayerProfile key={profileEntry.params.pid} playerId={profileEntry.params.pid} onBack={() => nav.back()} onPhotoChange={(photo, cut) => updatePhoto(profileEntry.params.pid!, photo, cut)} />;
   if (quarterEntry?.params.pid) return <ChildQuarter key={quarterEntry.params.pid} playerId={quarterEntry.params.pid} onBack={() => nav.back()} />;
   if (homeworkEntry?.params.pid) return <HomeworkFamily key={homeworkEntry.params.pid} playerId={homeworkEntry.params.pid} onBack={() => nav.back()} />;
-  if (campsOpen) return <ParentCamps onBack={() => nav.back()} openSlug={campsEntry?.params.open ?? null} />;
+  if (eventsOpen) return <ParentEvents onBack={() => nav.back()} />;
+  if (campsOpen) return <ParentCamps onBack={() => nav.back()} openSlug={campsEntry?.params.open ?? null} linkCta />;
 
   const waiting = reqs.filter(r => r.status === 'pending').length;
   const rejected = reqs.filter(r => r.status === 'rejected').length;
@@ -221,7 +224,7 @@ export default function Home({ isAdmin = false, onKids, onGuest, onChangeRole }:
           <ChildCard c={c} key={c.id} data={cards[c.id]} loading={isLoading(c.id)} onCard={() => nav.push(cards[c.id] ? 'hm.card' : 'hm.profile', { pid: c.id })} onProfile={() => nav.push('hm.profile', { pid: c.id })} onQuarter={() => nav.push('hm.quarter', { pid: c.id })}
             onHomework={homework ? () => nav.push('hm.homework', { pid: c.id }) : undefined} />
         ))}
-        {!isAdmin && !addMore && <FamilyUpcoming kids={children} />}
+        {!isAdmin && !addMore && <FamilyUpcoming kids={children} competitionInvitesEnabled={competitionInvitesEnabled} />}
       </HideWhen>
       {addMore ? (
         <>
@@ -239,6 +242,7 @@ export default function Home({ isAdmin = false, onKids, onGuest, onChangeRole }:
           )}
           {statusRow}
           <ListRow title={tr('Сборы')} sub={[tr('Лагеря и сборы клуба')]} onClick={() => nav.push('hm.camps')} />
+          <ListRow title={tr('Мероприятия')} sub={[tr('Праздники, занятия и выезды клуба')]} onClick={() => nav.push('hm.events')} />
           <button className="ks-btn secondary" onClick={() => nav.push('hm.link')}>
             {tr('+ Добавить еще одного ребенка')}
           </button>

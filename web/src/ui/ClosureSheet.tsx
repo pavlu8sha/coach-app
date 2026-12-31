@@ -4,7 +4,8 @@ import { sheetCardStyle, sheetOverlayStyle, useBodyScrollLock } from './ConfirmS
 import { tr } from '../i18n';
 
 // Закрытие долга без поступления денег (#260): вид и причина обязательны, пишутся в абонемент вместе с автором и датой (миграция 0100).
-export type ClosureKind = 'discount' | 'forgiven' | 'paid_elsewhere';
+import type { ClosureKind } from '../lib/monthlyFinance';
+export type { ClosureKind } from '../lib/monthlyFinance';
 export const CLOSURE_LABELS: Record<ClosureKind, string> = { discount: tr('Скидка'), forgiven: tr('Долг прощен'), paid_elsewhere: tr('Оплачено вне приложения') };
 export const CLOSURE_HINTS: Record<ClosureKind, string> = {
   discount: tr('Платит меньше или не платит по договоренности.'),

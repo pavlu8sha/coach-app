@@ -1,6 +1,5 @@
 import { SUPABASE_URL, supabase } from './supabase';
-import { initData } from './telegram';
-import { ERR_NETWORK } from './userError';
+import { ERR_GENERIC, ERR_NETWORK } from './userError';
 import { tr } from '../i18n';
 
 export class AuthError extends Error {
@@ -20,7 +19,7 @@ async function signInVia(fn: 'tg-auth' | 'tg-login', body: object): Promise<void
     headers: { 'Content-Type': 'application/json', apikey: key },
     body: JSON.stringify(body),
   });
-  const out = (await res.json().catch(() => ({}))) as { token_hash?: string; error?: string; reason?: string };
+  const out = (await res.json().catch(() => ({}))) as { token_hash?: string; error?: string; reason?: string; move?: boolean };
   if (res.status === 429) throw new AuthError(tr('Слишком много попыток входа. Подождите несколько минут и откройте приложение снова.'), 'rate_limited');
   // Общий бот клубов: отказ из-за клуба объясняется отдельным экраном (Э1/Э2, docs/SECOND_CLUB_BOTS_ACCEPTANCE.md).
   if (res.status === 403 && out.error === 'no_club_invite') {
@@ -30,7 +29,8 @@ async function signInVia(fn: 'tg-auth' | 'tg-login', body: object): Promise<void
     throw new AuthError(tr('Этот аккаунт Telegram уже подключен к другому клубу. Напишите администратору своего клуба.'), 'other_club', 'other_club', tr('Аккаунт уже в другом клубе'));
   }
   // Одноразовая ссылка на создание клуба (0446, docs/CLUB_SELF_CREATE_ACCEPTANCE.md)
-  if (res.status === 403 && out.error === 'create_club') throw new AuthError(tr('Создайте свой клуб'), 'create_club');
+  // move: это гость Kickstart, он переходит в свой клуб только с подтверждением (0457)
+  if (res.status === 403 && out.error === 'create_club') throw new AuthError(tr('Создайте свой клуб'), 'create_club', out.move === true ? 'move' : '');
   if (res.status === 403 && out.error === 'club_link_inactive') {
     throw new AuthError(tr('Клуб по этой ссылке уже создан, либо ее срок вышел. Попросите новую ссылку у того, кто ее прислал.'), 'club_link_inactive', 'club_link_inactive', tr('Ссылка больше не действует'));
   }
@@ -46,7 +46,7 @@ async function signInVia(fn: 'tg-auth' | 'tg-login', body: object): Promise<void
 /** Вход через Telegram Mini App: initData → Edge Function tg-auth → token_hash → сессия Supabase. */
 export const signInWithTelegram = (initData: string): Promise<void> => signInVia('tg-auth', { initData });
 
-export interface NewClub { title: string; short_title: string | null; currency: string; time_zone: string }
+export interface NewClub { title: string; short_title: string | null; currency: string; time_zone: string; move?: true }
 /** Создание клуба по одноразовой ссылке и вход его владельцем: клуб создает tg-auth после проверки подписи (0446). */
 export const createClubWithTelegram = (initData: string, club: NewClub): Promise<void> => signInVia('tg-auth', { initData, create_club: club });
 
@@ -62,49 +62,37 @@ export async function hasSession(): Promise<boolean> {
 /** Текст, когда сессии нет и войти заново не получилось. */
 export const ERR_SESSION = (): string => tr('Сессия закончилась. Закройте приложение и откройте снова.');
 
-let relogin: Promise<boolean> | null = null;
+let dropping: Promise<void> | null = null;
 
 /**
- * Тихий повторный вход по initData Telegram, если приложение потеряло сессию (13.12.2026: сессия пропала из хранилища
- * WebView через 2 секунды после входа, сервер ее не отзывал). Одновременные вызовы ждут один общий вход.
+ * Сессия точно потеряна: снимаем ее на этом устройстве. SIGNED_OUT убирает старый экран, оболочка показывает «Войти снова».
+ * Скрытого входа в открытом приложении нет (решение Павла 18.12.2026, #1286). Одновременные вызовы снимают ее один раз.
  */
-export function reloginWithTelegram(): Promise<boolean> {
-  const data = initData();
-  if (!data) return Promise.resolve(false);
-  if (!relogin) {
-    relogin = signInWithTelegram(data).then(
-      () => true,
-      e => {
-        console.error('повторный вход', e instanceof AuthError ? `${e.code} ${e.detail}` : e);
-        return false;
-      },
-    ).finally(() => { relogin = null; });
-  }
-  return relogin;
+function dropSession(): Promise<void> {
+  dropping ??= supabase.auth.signOut({ scope: 'local' })
+    .then(r => { if (r.error) console.error('сессия: снять на устройстве', r.error); }, e => { console.error('сессия: снять на устройстве', e); })
+    .finally(() => { dropping = null; });
+  return dropping;
 }
 
-const isNetworkError = (e: unknown): boolean => {
-  if (!e || typeof e !== 'object') return false;
-  const { name, status, message: text } = e as { name?: string; status?: number; message?: string };
-  return name === 'AuthRetryableFetchError' || (status ?? 0) >= 500 || text === ERR_NETWORK;
-};
+type AuthFailure = { name?: string; status?: number; message?: string };
+const isNetworkError = ({ name, status, message: text }: AuthFailure): boolean =>
+  name === 'AuthRetryableFetchError' || (status ?? 0) >= 500 || text === ERR_NETWORK;
+const isSessionGone = ({ name, status }: AuthFailure): boolean => name === 'AuthSessionMissingError' || status === 401 || status === 403;
 
 /**
- * id текущего пользователя для экранов. Сессии нет — один повторный вход через Telegram; сетевой сбой — «Нет связи»,
- * а не «нет сессии». Вместо прежнего getUser + «Нет сессии», после которого «Повторить» не помогало.
+ * id текущего пользователя для экранов. Сессии нет — ERR_SESSION и «Войти снова» от оболочки; сетевой сбой — «Нет связи»,
+ * прочий ответ без подтверждения потери — «Попробуйте еще раз»: в обоих случаях сессия остается.
  */
 export async function currentUserId(): Promise<{ id: string; error?: undefined } | { id?: undefined; error: string }> {
-  const first = await supabase.auth.getUser();
-  const id = first.data.user?.id;
+  const { data, error } = await supabase.auth.getUser();
+  const id = data.user?.id;
   if (id) return { id };
-  if (isNetworkError(first.error)) return { error: ERR_NETWORK };
-  if (first.error) console.error('сессия: getUser', first.error);
-  if (await reloginWithTelegram()) {
-    const again = await supabase.auth.getUser();
-    const id2 = again.data.user?.id;
-    if (id2) return { id: id2 };
-    if (isNetworkError(again.error)) return { error: ERR_NETWORK };
-    console.error('сессия: getUser после повторного входа', again.error);
+  if (error) {
+    console.error('сессия: getUser', error);
+    if (isNetworkError(error)) return { error: ERR_NETWORK };
+    if (!isSessionGone(error)) return { error: ERR_GENERIC };
   }
+  await dropSession();
   return { error: ERR_SESSION() };
 }

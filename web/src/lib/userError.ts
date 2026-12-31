@@ -40,3 +40,12 @@ export function userError(err: unknown, known: (m: string) => string | null): st
   }
   return fallbackError(m);
 }
+
+
+// 0478 competition_save: SQLSTATE 55000 is shared by several terminal errors.
+// Only the exact server reconfirm response authorizes displaying the explicit second confirmation.
+export function competitionSaveErrorKind(error: unknown): 'reconfirm' | 'validation' | 'unknown' {
+  const err = error as { code?: unknown; message?: unknown } | null;
+  if (err?.code === '55000' && err.message === 'reconfirm required') return 'reconfirm';
+  return err?.code === '22023' ? 'validation' : 'unknown';
+}

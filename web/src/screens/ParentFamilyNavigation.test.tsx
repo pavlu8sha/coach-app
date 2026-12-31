@@ -75,3 +75,44 @@ describe('#1265: профиль родителя → Мои дети → про�
     expect(screen.queryByRole('button', { name: /Карточка игрока/ })).toBeNull();
   });
 });
+
+describe('#1265: переход к привязке из разделов профиля', () => {
+  function section(name: string) {
+    seed();
+    fake.db.camps = [];
+    fake.rpc.eq_parent_orders = () => ({ enabled: true, orders: [] });
+    render(<NavProvider initial="profile"><NavRoot root="profile"><Profile /></NavRoot></NavProvider>);
+    fireEvent.click(screen.getByRole('button', { name: new RegExp('^' + name) }));
+  }
+
+  it('Мои дети → статус → назад сохраняет имя только до выхода из раздела', async () => {
+    fake.rpc.my_children = () => [];
+    fake.db.link_requests = [{ id: 'r', user_id: 'u', status: 'pending', players: family[0] }];
+    await enter();
+    const field = await screen.findByLabelText('Фамилия или имя ребенка');
+    fireEvent.change(field, { target: { value: 'Иванов' } });
+    fireEvent.click(await screen.findByRole('button', { name: /Статус запросов/ }));
+    expect(await screen.findByText('Статус привязки')).toBeInTheDocument();
+    back();
+    expect(await screen.findByLabelText('Фамилия или имя ребенка')).toHaveValue('Иванов');
+    back();
+    expect(await screen.findByRole('heading', { name: 'Профиль' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Мои дети' }));
+    expect(await screen.findByLabelText('Фамилия или имя ребенка')).toHaveValue('');
+  });
+
+  it.each(['Сборы', 'Экипировка'])('%s: ошибка не означает отсутствие детей, повтор проверяет связь', async name => {
+    fake.rpc.my_children = () => ({ error: { message: 'network failure' } });
+    section(name);
+    const retry = await screen.findByRole('button', { name: 'Повторить' });
+    expect(screen.queryByText('Найти ребенка')).toBeNull();
+    fake.rpc.my_children = () => [{ player_id: 'p1', full_name: 'Первый игрок', status: 'inactive' }];
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.queryByText('Повторить')).toBeNull());
+    await screen.findByText(name === 'Сборы' ? 'Сборов пока нет' : 'Заказов пока нет');
+    expect(screen.queryByText('Найти ребенка')).toBeNull();
+    expect(screen.queryByText('Заказать экипировку')).toBeNull();
+    back();
+    expect(await screen.findByRole('heading', { name: 'Профиль' })).toBeInTheDocument();
+  });
+});

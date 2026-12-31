@@ -767,3 +767,81 @@ it('сохраняет очередь после смены группы выб�
   expect(fake.rpcCalls('booking_signup')).toEqual([]);
   expect(fake.rpcCalls('waitlist_join')).toEqual([]);
 });
+
+describe('#1516: параллельная начальная загрузка без частичного состояния', () => {
+  const reads = ['my_children', 'booking_board', 'booking_info_pending', 'waitlist_board'];
+  const kids = [{ player_id: 'p1', full_name: 'Аня Первая' }];
+
+  it('четыре чтения начинаются вместе после получения пользователя, позиция очереди появляется без ложных действий', async () => {
+    const me = deferred<{ data: { user: { id: string } } }>();
+    vi.spyOn(auth, 'getUser').mockReturnValueOnce(me.promise);
+    const children = deferred<unknown>();
+    const slots = deferred<unknown>();
+    const banner = deferred<unknown>();
+    const waitlist = deferred<unknown>();
+    fake.rpc.my_children = () => children.promise;
+    fake.rpc.booking_board = () => slots.promise;
+    fake.rpc.booking_info_pending = () => banner.promise;
+    fake.rpc.waitlist_board = () => waitlist.promise;
+    render(<Booking />);
+    expect(fake.calls).toEqual([]);
+    await act(async () => me.ok({ data: { user: { id: 'u' } } }));
+    await waitFor(() => { for (const name of reads) expect(fake.rpcCalls(name)).toHaveLength(1); });
+    await act(async () => {
+      children.ok(kids);
+      slots.ok(board([], ['А', 'Б', 'В']));
+      banner.ok(true);
+    });
+    expect(screen.getByRole('status', { name: 'Загрузка' })).toBeInTheDocument();
+    noActions();
+    expect(screen.queryByText('Занятий для записи пока нет')).toBeNull();
+    await act(async () => waitlist.ok([{ kind: 'individual', session_id: 's1', player_id: 'p1', pos: 2, total: 3, offer: false }]));
+    expect(screen.getByText('В очереди: 2 из 3')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Выйти из очереди: Аня Первая' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Встать в очередь: Аня Первая' })).toBeNull();
+    expect(screen.getByText('Запись на тренировки теперь здесь')).toBeInTheDocument();
+  });
+
+  it('ошибка доски показана даже если другие чтения еще ожидаются; их поздние ответы не меняют результат повтора', async () => {
+    const children = deferred<unknown>();
+    const banner = deferred<unknown>();
+    const waitlist = deferred<unknown>();
+    fake.rpc.my_children = () => children.promise;
+    fake.rpc.booking_board = () => ({ error: { message: 'boom' } });
+    fake.rpc.booking_info_pending = () => banner.promise;
+    fake.rpc.waitlist_board = () => waitlist.promise;
+    render(<Booking />);
+    expect(await screen.findByText('Не удалось загрузить занятия')).toBeInTheDocument();
+    fake.rpc.my_children = () => kids;
+    fake.rpc.booking_board = () => board();
+    fake.rpc.booking_info_pending = () => false;
+    fake.rpc.waitlist_board = () => [];
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByRole('button', { name: signupBtn })).toBeEnabled();
+    await act(async () => {
+      children.ok([]);
+      banner.ok(true);
+      waitlist.ok([{ kind: 'individual', session_id: 's1', player_id: 'p1', pos: 2, total: 3, offer: false }]);
+    });
+    expect(screen.getByRole('button', { name: signupBtn })).toBeEnabled();
+    expect(screen.queryByText('В очереди: 2 из 3')).toBeNull();
+    expect(screen.queryByText('Запись на тренировки теперь здесь')).toBeNull();
+    expect(fake.rpcCalls('booking_info_seen')).toEqual([]);
+  });
+
+  it.each(['error', 'reject'] as const)('ошибка баннера (%s) не мешает записи; пустая доска не показана до окончания остальных чтений', async fail => {
+    const waitlist = deferred<unknown>();
+    fake.rpc.my_children = () => kids;
+    fake.rpc.booking_board = () => [];
+    fake.rpc.booking_info_pending = () => fail === 'error' ? { error: { message: 'boom' } } : Promise.reject(new Error('Failed to fetch'));
+    fake.rpc.waitlist_board = () => waitlist.promise;
+    render(<Booking />);
+    await waitFor(() => expect(fake.rpcCalls('waitlist_board')).toHaveLength(1));
+    expect(screen.getByRole('status', { name: 'Загрузка' })).toBeInTheDocument();
+    expect(screen.queryByText('Занятий для записи пока нет')).toBeNull();
+    await act(async () => waitlist.ok([]));
+    expect(screen.getByText('Занятий для записи пока нет')).toBeInTheDocument();
+    expect(screen.queryByText('Запись на тренировки теперь здесь')).toBeNull();
+    expect(fake.rpcCalls('booking_info_seen')).toEqual([]);
+  });
+});

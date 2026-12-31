@@ -1,3 +1,4 @@
+import { failNth } from '../test/failNth';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
@@ -145,5 +146,54 @@ describe('«Заявки»', () => {
     fake.errors.trials = 'column trials.birth_year does not exist';
     render(<Leads />);
     expect(await screen.findByText(/миграция 0039/)).toBeInTheDocument();
+  });
+});
+
+describe('#1617 · очередь по текущему этапу', () => {
+  const many = () => Array.from({ length: 301 }, (_, i) => lead(String(1000+i), 'Тест ' + i, 'new'));
+  it('поиск охватывает все страницы, карточки добавляются порциями', async () => {
+    fake.db.trials = many();
+    render(<Leads />);
+    await screen.findByText('Найдено заявок: 301', {}, { timeout: 5000 });
+    expect(screen.queryByText('Тест 30, 2017 г.р.')).toBeNull();
+    fireEvent.click(screen.getByText('Показать еще заявки'));
+    expect(screen.getByText('Тест 30, 2017 г.р.')).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Найти заявку'), { target: { value: 'Тест 300' } });
+    expect(screen.getByText('Тест 300, 2017 г.р.')).toBeVisible();
+    expect(screen.getByText('Найдено заявок: 1')).toBeVisible();
+  });
+  it('при сбое второй страницы не показывает неполный список', async () => {
+    fake.db.trials = many();
+    const failure = failNth('trials', 2);
+    try {
+      render(<Leads />);
+      const retry = await screen.findByRole('button', { name: 'Повторить' });
+      expect(screen.queryByText(/Найдено заявок/)).toBeNull();
+      fake.db.trials = [lead('1','Повтор','new')];
+      fireEvent.click(retry);
+      expect(await screen.findByText('Повтор, 2017 г.р.')).toBeVisible();
+    } finally { failure.restore(); }
+  });
+  it('отбирает после пробной по источнику и группе, сброс возвращает все активные', async () => {
+    fake.db.trials = [
+      lead('a','Первый','trial',{stage:'present',groups:{name:'U9',location:'Isani'}}),
+      lead('b','Второй','trial',{stage:'present',source:'web'}),
+      lead('c','Третий','new',{created_at:'2020-01-01T00:00:00Z'}),
+    ];
+    render(<Leads />);
+    await screen.findByText('После пробной ждут решения · 2');
+    const select = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
+    select('Этап заявки','present');
+    select('Источник заявки','bot');
+    select('Филиал предложенной группы','Isani');
+    expect(screen.getByText('Первый, 2017 г.р.')).toBeVisible();
+    expect(screen.getByText('Найдено заявок: 1')).toBeVisible();
+    select('Источник заявки','web');
+    expect(screen.getByText('Ничего не найдено')).toBeVisible();
+    fireEvent.click(screen.getByText('Сбросить отбор заявок'));
+    expect(screen.getByText('Найдено заявок: 3')).toBeVisible();
+    select('Этап заявки','overdue');
+    expect(screen.getByText('Третий, 2017 г.р.')).toBeVisible();
+    expect(screen.getByText('Найдено заявок: 1')).toBeVisible();
   });
 });

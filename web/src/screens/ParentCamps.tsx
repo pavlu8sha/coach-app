@@ -1,3 +1,4 @@
+import { CampChatButton } from './CampChat';
 import { clubDay } from '../lib/clubTime';
 import { currencySign } from '../lib/currency';
 import { DiaryFamily } from './CampDiary';
@@ -18,6 +19,7 @@ import { EmptyState, ListRow, Pill } from '../ui/components';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { campErr } from './CampSelfSignup';
 import { Failure, Loading } from './Message';
+import NoChildEmpty, { loadNoChildLink, type NoChildLink } from './NoChildEmpty';
 import { tr } from '../i18n';
 
 // Сборы родителя (Issue #470, docs/CAMP_SELF_SIGNUP_ACCEPTANCE.md, условия 49-56).
@@ -76,7 +78,7 @@ const periodText = (p: Period) => {
 // Состав семьи определяет только my_children(). Поля клуба и статуса читаем
 // под прежней RLS только для этих ID: в текущем контракте RPC нет club_id.
 // Если запись перестала быть доступна после RPC, не восстанавливаем ее из связей.
-async function loadMine(campId?: string, onlyPlayer?: string): Promise<{ me: string; kids: Kid[]; parts: Part[] } | { error: string }> {
+async function loadMine(campId?: string, onlyPlayer?: string): Promise<{ me: string; kids: Kid[]; parts: Part[]; linked: boolean } | { error: string }> {
   try {
     const who = await currentUserId();
     if (who.error !== undefined) return { error: who.error };
@@ -104,16 +106,17 @@ async function loadMine(campId?: string, onlyPlayer?: string): Promise<{ me: str
     if (b.error) return { error: errMsg(b.error) };
     const seen = new Set<string>();
     const parts = ([...(a.data ?? []), ...(b.data ?? [])] as unknown as Part[]).filter(p => (seen.has(p.id) ? false : (seen.add(p.id), true)));
-    return { me, kids, parts };
+    return { me, kids, parts, linked: linked.length > 0 };
   } catch {
     return { error: tr('Нет связи с сервером. Попробуйте еще раз.') };
   }
 }
 
-export default function ParentCamps({ onBack, openSlug, calendarTarget }: { onBack?: () => void; openSlug?: string | null; calendarTarget?: CalendarTarget } = {}) {
+/** linkCta — экран открыт в кабинете родителя (#1265): без привязанного ребенка вместо «Сборов пока нет» показываем, как его подключить. */
+export default function ParentCamps({ onBack, openSlug, calendarTarget, linkCta }: { onBack?: () => void; openSlug?: string | null; calendarTarget?: CalendarTarget; linkCta?: boolean } = {}) {
   const nav = useNav();
   const open = useSubEntry('pc.camp');
-  const [data, setData] = useState<{ camps: Camp[]; kids: Kid[] } | null>(null);
+  const [data, setData] = useState<{ camps: Camp[]; kids: Kid[]; link?: NoChildLink } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const deepLinkDone = useRef(false);
@@ -150,10 +153,14 @@ export default function ParentCamps({ onBack, openSlug, calendarTarget }: { onBa
       const clubs = new Set(mine.kids.filter(k => k.active && k.club).map(k => k.club as string));
       const withMine = new Set(mine.parts.map(p => p.camp_id));
       const camps = ((c.data ?? []) as Camp[]).filter(x => (x.active && clubs.has(x.club_id)) || withMine.has(x.id));
-      setData({ camps, kids: mine.kids });
-    })();
+      const link = linkCta && !mine.linked && !camps.length ? await loadNoChildLink() : undefined;
+      if (!live) return;
+      setData({ camps, kids: mine.kids, link });
+    })().catch(() => {
+      if (live) setError(tr('Нет связи с сервером. Попробуйте еще раз.'));
+    });
     return () => { live = false; };
-  }, [reload, targetCamp, targetPlayer, targetDay]);
+  }, [reload, targetCamp, targetPlayer, targetDay, linkCta]);
 
   // Вход по ссылке (условие 62): один раз открываем карточку сбора с этим именем среди видимых родителю; иначе остается список
   useEffect(() => {
@@ -164,13 +171,12 @@ export default function ParentCamps({ onBack, openSlug, calendarTarget }: { onBa
     if (c) nav.push('pc.camp', { id: c.id });
   }, [data, openSlug, nav, calendarTarget]);
 
-  const calendarBack = calendarTarget && onBack ? <BackNav managed onBack={onBack} /> : undefined;
-  if (error && calendarTarget) return <Failure title={tr('Не удалось загрузить сборы')} text={error} back={calendarBack} onRetry={() => { setError(null); setData(null); setReload(n => n + 1); }} />;
-  if (error) return <Failure title={tr('Не удалось загрузить сборы')} text={error} onRetry={() => { setError(null); setData(null); setReload(n => n + 1); }} />;
-  if (!data) return <>{calendarBack}<Loading card rows={2} /></>;
+  const listBack = onBack ? <BackNav managed onBack={onBack} /> : undefined;
+  if (error) return <Failure title={tr('Не удалось загрузить сборы')} text={error} back={listBack} onRetry={() => { setError(null); setData(null); setReload(n => n + 1); }} />;
+  if (!data) return <>{listBack}<Loading card rows={2} /></>;
   if (calendarTarget) {
     const exact = data.camps[0];
-    if (!exact) return <main className="page">{calendarBack}<h1>{tr('Сбор не найден')}</h1></main>;
+    if (!exact) return <main className="page">{listBack}<h1>{tr('Сбор не найден')}</h1></main>;
     return <CampCard camp={exact} calendarTarget={calendarTarget} onBack={onBack ?? nav.back} />;
   }
   // Единственный сбор открывается сразу, без промежуточного списка (условие 109); «Назад» ведет туда, откуда пришли
@@ -181,7 +187,7 @@ export default function ParentCamps({ onBack, openSlug, calendarTarget }: { onBa
     <main className="page">
       {onBack && <BackNav onBack={onBack} managed />}
       <h1>{tr('Сборы')}</h1>
-      {data.camps.length === 0 ? (
+      {data.link ? <NoChildEmpty state={data.link} scope="camps" /> : data.camps.length === 0 ? (
         <EmptyState icon="calendar" title={tr('Сборов пока нет')} text={tr('Когда клуб объявит сбор, он появится здесь.')} />
       ) : (
         data.camps.map(c => (
@@ -371,6 +377,7 @@ function CampCard({ camp: sourceCamp, onBack, calendarTarget }: { camp: Camp; on
         </section>
       )}
       {!docsFailed && docs && docs.length > 0 && <Docs docs={docs} />}
+      {registered.length > 0 && <CampChatButton key={camp.id} campId={camp.id} />}
     </main></>
   );
 }

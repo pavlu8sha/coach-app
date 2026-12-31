@@ -6,6 +6,7 @@ import { BackNav } from '../ui/nav';
 import { EmptyState, ListRow } from '../ui/components';
 import { Failure, Loading } from './Message';
 import ParentContacts from './ParentContacts';
+import PlayerNotes from './PlayerNotes';
 
 type Mark = { day: string; status: 'present' | 'absent' };
 type Player = { id: string; full_name: string; number: number | null; present: number; absent: number; history: Mark[] | null };
@@ -56,6 +57,7 @@ export default function CoachSquadRead({ gid, groupName, back }: { gid: string; 
         <p>{tr('Посещаемость за 30 дней')} · {summary(result.rows[0])}</p>
       </section>
       <ParentContacts gid={gid} playerId={selected} />
+      <PlayerNotes key={selected} gid={gid} playerId={selected} />
       <h2 className="ks-sub">{tr('История отметок')}</h2>
       <section className="ks-card">
         {result.rows[0].history?.length ? result.rows[0].history.map((mark, i) =>
