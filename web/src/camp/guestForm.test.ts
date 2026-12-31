@@ -77,9 +77,11 @@ describe('когда форма видна (Э1, Э2)', () => {
     expect(screen.getByRole('button', { name: 'Обновить страницу' })).toBeInTheDocument();
   });
   it('ответ неожиданной формы не роняет страницу', async () => {
-    form = () => ({ body: { consent_version: 'camp-guest-1', tariffs: [] } });
-    await mount();
-    expect(screen.getByRole('alert')).toHaveTextContent('Не удалось загрузить форму заявки.');
+    for (const body of [{ ...FORM, tariffs: [] }, { ...FORM, bot: undefined }, { ...FORM, bot: 'evil.example/x' }]) {
+      form = () => ({ body });
+      await mount();
+      expect(screen.getByRole('alert')).toHaveTextContent('Не удалось загрузить форму заявки.');
+    }
     expect(isGuestForm(null)).toBe(false);
   });
 });
@@ -188,13 +190,75 @@ describe('отправка и подтверждение (Э4–Э6)', () => {
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1].p_code).not.toBe(sent[0].p_code);
   });
-  it('чужая ссылка в ответе не показывается', async () => {
-    submit = () => ({ body: { link: 'https://evil.example/?start=cg_1', expires_at: new Date(Date.now() + 1e6).toISOString() } });
+  // #1654: ссылка сверяется с ботом сбора и кодом именно этой заявки
+  const UNCHECKED = 'Не удалось проверить ссылку подтверждения. Нажмите «Продолжить» еще раз или обновите страницу.';
+  const linkTo = (link: unknown, expires_at: unknown = new Date(Date.now() + 1e6).toISOString()): Res => ({ body: { link, expires_at } });
+  it.each<[string, (code: string) => Res]>([
+    ['чужой сайт', c => linkTo(`https://evil.example/club_b_bot?start=cg_${c}`)],
+    ['другой бот', c => linkTo(`https://t.me/evil_bot?start=cg_${c}`)],
+    ['код другой заявки', () => linkTo('https://t.me/club_b_bot?start=cg_11111111-1111-4111-8111-111111111111')],
+    ['лишнее в конце ссылки', c => linkTo(`https://t.me/club_b_bot?start=cg_${c}&x=1`)],
+    ['ссылки нет', () => linkTo(undefined)],
+    ['срока нет', c => linkTo(`https://t.me/club_b_bot?start=cg_${c}`, 'нет')],
+    ['пустой ответ', () => ({ body: null })],
+  ])('неверный ответ (%s): кнопки подтверждения нет, данные остаются, повтор с тем же кодом', async (_, answer) => {
+    submit = a => answer(a.p_code);
     await mount();
     fill();
     press();
-    expect(await screen.findByText('Ответ сервера не распознан. Попробуйте позже.')).toBeInTheDocument();
-    for (const x of ['javascript:alert(1)', 'http://t.me/bot?start=cg_11111111-1111-4111-8111-111111111111', 'https://t.me/bot?start=x', null]) expect(confirmLink(x)).toBeNull();
+    expect(await screen.findByText(UNCHECKED)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Подтвердить в Telegram' })).toBeNull();
+    expect(document.body.innerHTML).not.toMatch(/evil|start=cg_/);
+    expect(screen.getByLabelText('Имя и фамилия родителя')).toHaveValue('Мама Гостя');
+    submit = a => good(a.p_code);
+    press();
+    expect(await screen.findByRole('link', { name: 'Подтвердить в Telegram' })).toBeInTheDocument();
+    expect(sent[1]).toEqual(sent[0]);
+  });
+  it('клуб сменил бота: форма перечитана, новая ссылка только после повторного нажатия', async () => {
+    await mount();
+    fill();
+    form = () => ({ body: { ...FORM, bot: 'club_new_bot' } });
+    submit = a => linkTo(`https://t.me/club_new_bot?start=cg_${a.p_code}`);
+    press();
+    expect(await screen.findByText('Клуб обновил настройки. Проверьте данные и нажмите «Продолжить» еще раз.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Подтвердить в Telegram' })).toBeNull();
+    expect(sent).toHaveLength(1);
+    press();
+    expect(await screen.findByRole('link', { name: 'Подтвердить в Telegram' })).toHaveAttribute('href', `https://t.me/club_new_bot?start=cg_${sent[0].p_code}`);
+    expect(sent[1]).toEqual(sent[0]);
+  });
+  it.each<[string, () => Res, string]>([
+    ['прием закрыли', () => ({ body: null }), 'Прием заявок на этот сбор закрыт.'],
+    ['сменился текст согласия', () => ({ body: { ...FORM, bot: 'club_new_bot', consent_version: 'camp-guest-2' } }), 'Форма обновилась. Обновите страницу, чтобы отправить заявку.'],
+    ['нет связи', () => 'offline', UNCHECKED],
+    ['ответ без бота', () => ({ body: { ...FORM, bot: null } }), UNCHECKED],
+  ])('при перечитывании %s: понятный текст, ссылки нет', async (_, next, text) => {
+    await mount();
+    fill();
+    form = next;
+    submit = a => linkTo(`https://t.me/club_new_bot?start=cg_${a.p_code}`);
+    press();
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Подтвердить в Telegram' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Продолжить' })).toBeEnabled();
+  });
+  it('пока форма перечитывается, вторая отправка невозможна', async () => {
+    await mount();
+    fill();
+    submit = () => linkTo('https://t.me/evil_bot?start=cg_x');
+    press();
+    fireEvent.submit(document.querySelector('form')!);
+    await screen.findByText(UNCHECKED);
+    expect(sent).toHaveLength(1);
+  });
+  it('сверка ссылки: регистр имени бота не важен, остальное точно', () => {
+    expect(confirmLink(`https://t.me/Club_B_bot?start=cg_${T1}`, 'club_b_bot', T1)).toBe(`https://t.me/Club_B_bot?start=cg_${T1}`);
+    for (const x of ['javascript:alert(1)', `http://t.me/club_b_bot?start=cg_${T1}`, `https://t.me/club_b_bot?start=cg_${T2}`, `https://t.me/club_b_bot2?start=cg_${T1}`, 'https://t.me/club_b_bot?start=cg_', null]) expect(confirmLink(x, 'club_b_bot', T1)).toBeNull();
+    const code = 'abcdef11-1111-4111-8111-111111111111';
+    expect(confirmLink(`https://t.me/CLUB_B_BOT?start=cg_${code}`, 'club_b_bot', code)).toBe(`https://t.me/CLUB_B_BOT?start=cg_${code}`);
+    for (const x of [`https://t.me/club_b_bot?start=CG_${code}`, `https://t.me/club_b_bot?START=cg_${code}`, `https://t.me/club_b_bot?start=cg_${code.toUpperCase()}`, `HTTPS://T.ME/club_b_bot?start=cg_${code}`]) expect(confirmLink(x, 'club_b_bot', code)).toBeNull();
+    expect(confirmLink('https://t.me/club_b_bot?start=cg_', 'club_b_bot', '')).toBeNull();
   });
   it('срок вышел: ссылка пропадает, форма возвращается с данными и новым кодом', async () => {
     await mount();

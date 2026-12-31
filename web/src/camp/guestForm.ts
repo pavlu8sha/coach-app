@@ -7,19 +7,20 @@ export const CONSENT_VERSION = 'camp-guest-1';
 export const consentText = () => tr('Я родитель или законный представитель ребенка и даю согласие на обработку указанных данных клубом для рассмотрения заявки на сбор и связи со мной. Неподтвержденная заявка удаляется.');
 
 export interface GuestTariff { id: string; name: string; price: number }
-export interface GuestFormData { consent_version: string; tariffs: GuestTariff[] }
+export interface GuestFormData { /** Официальный бот клуба сбора: ссылка подтверждения может вести только в него. */ bot: string; consent_version: string; tariffs: GuestTariff[] }
 export type RpcReply = { ok: true; data: unknown } | { ok: false; code?: string; /** Ответ базы для выбора нашего текста, сам он не показывается. */ reason?: string };
 export type Rpc = (name: string, args: Record<string, unknown>) => Promise<RpcReply>;
 
 export function isGuestForm(v: unknown): v is GuestFormData {
   const f = v as GuestFormData | null;
-  return Boolean(f && typeof f === 'object' && typeof f.consent_version === 'string' && Array.isArray(f.tariffs) && f.tariffs.length > 0
+  return Boolean(f && typeof f === 'object' && typeof f.bot === 'string' && /^[A-Za-z0-9_]{3,64}$/.test(f.bot) && typeof f.consent_version === 'string' && Array.isArray(f.tariffs) && f.tariffs.length > 0
     && f.tariffs.every(t => t && typeof t.id === 'string' && typeof t.name === 'string'));
 }
 
-/** Ссылка подтверждения только в официальный Telegram и только с кодом заявки. */
-export function confirmLink(v: unknown): string | null {
-  return typeof v === 'string' && /^https:\/\/t\.me\/[A-Za-z0-9_]{3,64}\?start=cg_[0-9a-f-]{36}$/i.test(v) ? v : null;
+/** Ссылка подтверждения только в официальный бот этого сбора и только с кодом этой заявки (#1654). Регистр Telegram не различает только в имени бота. */
+export function confirmLink(v: unknown, bot: string, code: string): string | null {
+  const m = typeof v === 'string' ? /^https:\/\/t\.me\/([A-Za-z0-9_]{3,64})\?start=cg_([0-9a-f-]{36})$/.exec(v) : null;
+  return m && m[1].toLowerCase() === bot.toLowerCase() && m[2] === code ? m[0] : null;
 }
 
 // Проверки те же, что на сервере (camp_guest_name_ok и camp_guest_submit): сервер решает, экран подсказывает
@@ -67,6 +68,7 @@ export function guestForm(slug: string, data: GuestFormData, money: (n: number) 
     el('p', tr('Заявка не бронирует место: решение принимает администратор клуба. Отправить ее нужно через Telegram.')));
 
   let code = '';
+  let bot = data.bot;
   const checks: { input: HTMLInputElement | HTMLSelectElement; valid: () => boolean; error: HTMLElement; text: string }[] = [];
   let seq = 0;
   const field = <T extends HTMLInputElement | HTMLSelectElement>(label: string, input: T, valid: () => boolean, text: string): T => {
@@ -174,6 +176,21 @@ export function guestForm(slug: string, data: GuestFormData, money: (n: number) 
     tick();
   };
 
+  // Ссылка не совпала с ботом или кодом. Клуб мог сменить бота, пока форма была открыта: перечитываем форму, а отправляет человек сам.
+  // Код и данные прежние, поэтому повтор вернет ту же заявку, а не создаст вторую.
+  const recheck = async (): Promise<string> => {
+    const r = await rpc('camp_guest_form', { p_slug: slug });
+    if (r.ok && r.data === null) return tr('Прием заявок на этот сбор закрыт.');
+    if (r.ok && isGuestForm(r.data)) {
+      if (r.data.consent_version !== data.consent_version) return tr('Форма обновилась. Обновите страницу, чтобы отправить заявку.');
+      if (r.data.bot.toLowerCase() !== bot.toLowerCase()) {
+        bot = r.data.bot;
+        return tr('Клуб обновил настройки. Проверьте данные и нажмите «Продолжить» еще раз.');
+      }
+    }
+    return tr('Не удалось проверить ссылку подтверждения. Нажмите «Продолжить» еще раз или обновите страницу.');
+  };
+
   form.addEventListener('submit', event => {
     event.preventDefault();
     if (busy) return;
@@ -184,16 +201,18 @@ export function guestForm(slug: string, data: GuestFormData, money: (n: number) 
     code ||= crypto.randomUUID();
     const args = { p_slug: slug, p_code: code, p_child: clean(child.value), p_birth: birth.value, p_parent: clean(parent.value), p_phone: phone.value.trim(), p_tariff: tariff.value, p_consent: consent.checked ? data.consent_version : null };
     lock(true);
-    void rpc('camp_guest_submit', args).then(r => {
-      lock(false);
+    void rpc('camp_guest_submit', args).then(async r => {
       if (r.ok) {
         const d = r.data as { link?: unknown; expires_at?: unknown } | null;
-        const link = confirmLink(d?.link);
+        const link = confirmLink(d?.link, bot, code);
         const expires = new Date(String(d?.expires_at ?? ''));
-        if (link && !Number.isNaN(expires.getTime())) return confirm(link, deadline(expires));
-        message.textContent = tr('Ответ сервера не распознан. Попробуйте позже.');
+        const text = link && !Number.isNaN(expires.getTime()) ? null : await recheck();
+        lock(false);
+        if (link && text === null) return confirm(link, deadline(expires));
+        message.textContent = text;
         return;
       }
+      lock(false);
       if (r.reason === 'code used') code = '';
       message.textContent = REFUSALS[r.reason ?? ''] ?? tr('Не удалось отправить. Проверьте связь и нажмите еще раз: вторая заявка не появится.');
     });
