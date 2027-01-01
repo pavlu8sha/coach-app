@@ -255,7 +255,7 @@ export function Row({ player, title, month, tariff, got, sub, paidUp, uncalc = f
     const r = await addPayment({ player_id: player.id, amount: num, paid_on: date, for_month: month, method }, { branch: selected.branch });
     setBusy(false);
     if (r.error) return setErr(paymentError(r.error));
-    onSaved(r.warning ?? (r.duplicate ? DUPLICATE_PAYMENT_NOTE : undefined));
+    onSaved(r.warning ?? (r.duplicate ? tr(DUPLICATE_PAYMENT_NOTE) : undefined));
   };
   // Скидку оформили по прежней цене, а цена месяца снизилась до внесенного: месяц оплачен полностью, скидки нет (Б9)
   const staleDiscount = !uncalc && !!sub?.discount && !sub.written_off && (sub.closed_kind ?? 'discount') === 'discount' && paidInFull(got, tariff);
