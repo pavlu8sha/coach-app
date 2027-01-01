@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0487 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0488 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1966,6 +1966,9 @@ with m(migration, applied) as (values
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
   )),
+  -- 0488: функции цвета чужих клубов закрыты для вызова (#1647)
+  ('0488_app_club_color_off', coalesce(((select count(*) from pg_proc p where p.oid in (to_regprocedure('public.app_club_colors(uuid)'), to_regprocedure('public.app_club_color_set(uuid,text,bigint)'))
+        and not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r where has_function_privilege(r, p.oid, 'execute'))) = 2), false)),
   -- 0487: срок ответа на матч и время напоминаний у каждого клуба (#1108)
   ('0487_match_answer_hours', coalesce((
     (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.match_rsvp_publish(uuid)'), to_regprocedure('public.match_rsvp_invite(uuid,uuid[])'), to_regprocedure('public.match_rsvp_update(uuid,jsonb)'),
@@ -2448,6 +2451,7 @@ overrides(migration, status) as (
     else 'NOT_APPLIED' end
   union all select '0485_app_club_color', case
     when coalesce((select applied from m where migration = '0485_app_club_color'), false) then 'APPLIED'
+    when coalesce((select applied from m where migration = '0488_app_club_color_off'), false) then 'SUPERSEDED'
     when to_regprocedure('public.app_club_colors(uuid)') is not null or to_regprocedure('public.app_club_color_set(uuid,text,bigint)') is not null
       or to_regprocedure('public.club_color_revision(uuid)') is not null then 'UNKNOWN'
     else 'NOT_APPLIED' end

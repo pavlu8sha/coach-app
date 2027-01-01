@@ -40,7 +40,7 @@ if ! pf=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/preflight.sql 2>&1)
 else
   bad=$(printf '%s\n' "$pf" | awk -F'|' '$1 ~ /^[0-9]{4}_/ && $3 != "APPLIED" && $3 != "SUPERSEDED" && $1 != "0224_points_rules_match_rating" {print}')
   if [ -n "$bad" ]; then echo "$bad"; echo "not ok - preflight.sql: NOT_APPLIED/UNKNOWN на полной базе"; fail=1; fi
-  for m in 0047_ind_no_autobook 0052_ind_change_type 0081_match_stats_drop_old_overload 0091_event_list_players_count 0392_child_month; do
+  for m in 0485_app_club_color 0047_ind_no_autobook 0052_ind_change_type 0081_match_stats_drop_old_overload 0091_event_list_players_count 0392_child_month; do
     st=$(printf '%s\n' "$pf" | awk -F'|' -v m="$m" '$1 == m {print $3}')
     [ "$st" = "SUPERSEDED" ] || { echo "$pf" | grep "^$m|"; echo "not ok - $m: ожидался SUPERSEDED, получено '$st'"; fail=1; }
   done
@@ -85,7 +85,7 @@ $PSQL -q -d postgres -c "drop database if exists $db429"
 # Пакет второго клуба (#1236: 0359-0363, 0367, 0368, 0376-0384, 0387) пересоздаёт функции многих старых миграций.
 # Откат идёт от новых миграций к старым, поэтому откат старой миграции проверяется на базе без этого пакета;
 # откаты самого пакета проверяются ниже своими блоками.
-club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421|0423|0429|0425|0430|0431|0432|0426|0439|0440|0446|0447|0450|0451|0452|0454|0455|0457|0461|0462|0463|0470|0479|0483|0484|0485|0486|0487)_ ]]; }
+club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421|0423|0429|0425|0430|0431|0432|0426|0439|0440|0446|0447|0450|0451|0452|0454|0455|0457|0461|0462|0463|0470|0479|0483|0484|0485|0486|0487|0488)_ ]]; }
 preflight_partial() {  # $1 метка, $2 шаблон пропускаемых файлов (egrep), остальные аргументы: ожидаемые NOT_APPLIED строки
   local label=$1 skip=$2; shift 2
   local pdb="${DB}_pre"
@@ -125,6 +125,8 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     # 0479 правит функции мероприятий, долгов и способа оплаты и вызывает кассу 0284, 0325 и 0326; без них отказывает.
     # 0484 дополняет функции 0479 и без нее отказывает.
     if [ "$f" = db/migrations/0484_club_event_refund_key.sql ] && [[ "$skip" =~ 0479_club_event_refunds ]]; then continue; fi
+    # 0488 закрывает функции 0485 и без них отказывает.
+    if [ "$f" = db/migrations/0488_app_club_color_off.sql ] && [[ "$skip" =~ 0485_app_club_color ]]; then continue; fi
     # 0487 правит сообщение о серии матчей 0274 и список ключей настроек 0321 и без них отказывает.
     if [ "$f" = db/migrations/0487_match_answer_hours.sql ] && [[ "$skip" =~ (0274_|0321_club_settings_audit) ]]; then continue; fi
     # 0486 хранит месяц начала долгов в паспорте клуба 0359 и без него отказывает.
@@ -628,6 +630,8 @@ preflight_partial "без 0470" '0470_event_create_copy_roster' 0470_event_creat
 preflight_partial "без 0471" '0471_manual_parent_telegram' 0471_manual_parent_telegram
 # 0472 (#1329, фото товара экипировки по ID из 0405): без нее строка NOT_APPLIED, preflight не падает.
 preflight_partial "без 0479 и 0484" '0479_club_event_refunds|0484_club_event_refund_key' 0479_club_event_refunds 0484_club_event_refund_key
+# 0488 (#1647, цвет чужих клубов закрыт): без нее строка NOT_APPLIED, 0485 остается APPLIED.
+preflight_partial "без 0488" '0488_app_club_color_off' 0488_app_club_color_off
 # 0487 (#1108, срок ответа на матч): без нее строка NOT_APPLIED.
 preflight_partial "без 0487" '0487_match_answer_hours' 0487_match_answer_hours
 # 0486 (#1107, месяц начала долгов): без нее строка NOT_APPLIED.
@@ -1752,6 +1756,9 @@ echo "== db/tests/concurrency_app_club_color.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_app_club_color.sh || fail=1
 echo "== db/tests/migration_0485_app_club_color.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0485_app_club_color.sh || fail=1
+# 0488 (#1647, цвет чужих клубов закрыт): на своей копии.
+echo "== db/tests/migration_0488_app_club_color_off.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0488_app_club_color_off.sh || fail=1
 # 0487 (#1108, срок ответа на матч): на своей копии.
 echo "== db/tests/concurrency_match_answer_hours.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_match_answer_hours.sh || fail=1
@@ -1837,7 +1844,9 @@ echo "== rollback 0359 (db/ops/rollback-0359-club-profile.sql)"
 st359() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0359_club_profile" {print $3}'; }
 st360() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0360_club_profile_short_logo" {print $3}'; }
 st362() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0362_club_invite_login" {print $3}'; }
-# 0487 (#1108) правит функции матчей и настроек и снимается первой. Сам откат проверен в migration_0487_match_answer_hours.sh.
+# 0488 (#1647) снимается первой: вызов функций 0485 снова открыт.
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0488-app-club-color-off.sql >/dev/null 2>&1 || { echo "not ok - rollback 0488 перед остальными"; fail=1; }
+# 0487 (#1108) правит функции матчей и настроек и снимается следом. Сам откат проверен в migration_0487_match_answer_hours.sh.
 $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0487-match-answer-hours.sql >/dev/null 2>&1 || { echo "not ok - rollback 0487 перед остальными"; fail=1; }
 # 0486 (#1107) правит функции долгов и снимается следом. Сам откат проверен в migration_0486_club_debt_start.sh.
 $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0486-club-debt-start.sql >/dev/null 2>&1 || { echo "not ok - rollback 0486 перед остальными"; fail=1; }

@@ -9,6 +9,7 @@ DB="${SRC}_c485"
 $PSQL -q -v ON_ERROR_STOP=1 -d postgres -c "drop database if exists \"$DB\"" -c "create database \"$DB\" template \"$SRC\"" 2>/dev/null
 T=$(mktemp -d); trap 'rm -rf "${T:?}"; $PSQL -q -d postgres -c "drop database if exists \"$DB\"" >/dev/null 2>&1' EXIT
 q() { $PSQL -X -q -At -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -d "$DB" "$@"; }
+q -f db/ops/rollback-0488-app-club-color-off.sql >/dev/null # 0488 (#1647) закрыла вызов: на копии проверяется 0485 до нее
 fail=0; ok() { echo "ok - $1"; }; bad() { echo "not ok - $1"; tail -n +1 "$T"/* 2>/dev/null || true; fail=1; }
 id() { printf '04850000-0000-0000-0001-0000000000%s' "$1"; }
 CL=$(id 01); CB=$(id 02); OWN=$(id 11); OWN2=$(id 12); AD=$(id 13)
