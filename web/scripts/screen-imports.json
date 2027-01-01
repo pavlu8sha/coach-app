@@ -148,6 +148,7 @@
     "screens/ClubColor.tsx",
     "screens/ClubCurrency.tsx",
     "screens/ClubPassportEditor.tsx",
+    "screens/ClubDebtStart.tsx",
     "screens/ClubTimeZone.tsx",
     "screens/Message.tsx",
     "screens/SettingHistory.tsx"

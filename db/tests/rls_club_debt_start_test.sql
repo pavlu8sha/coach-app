@@ -90,6 +90,7 @@ select pg_temp.login(14);
 select is((select min(month) from parent_debts()), pg_temp.mon(-1), 'Д5: родитель видит долги с нового месяца');
 reset role; select pg_temp.login(21);
 select is((select sum(debt) from club_dues() where kind='sub'), 500::numeric, 'Д8: у другого клуба долги прежние');
+select is(club_debt_start()->>'debt_start', pg_temp.mon(-4)::text, '[public.club_debt_start()] cross-club');
 
 -- Д9: месяц можно вернуть, долги возвращаются
 reset role; select pg_temp.login(11);
