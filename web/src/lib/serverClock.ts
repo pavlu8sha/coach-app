@@ -59,6 +59,7 @@ const MAX_TIMER_MS = 6 * 3600_000;
 
 export function useServerTimeReached(at: string | null | undefined): boolean {
   const target = at ? new Date(at).getTime() : NaN;
+  const reached = Number.isFinite(target) && target <= serverNowSync();
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
     if (!Number.isFinite(target)) return;
@@ -67,6 +68,7 @@ export function useServerTimeReached(at: string | null | undefined): boolean {
       clearTimeout(timer);
       const left = target - serverNowSync();
       if (left > 0) timer = setTimeout(refresh, Math.min(left + 50, MAX_TIMER_MS));
+      return left <= 0;
     };
     const update = () => { rerender(); schedule(); };
     const refresh = () => { update(); void syncServerClock(true); };
@@ -74,7 +76,8 @@ export function useServerTimeReached(at: string | null | undefined): boolean {
     listeners.add(update);
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', refresh);
-    schedule();
+    // Время могло наступить между рендером и подпиской: не оставляем старую отметку без таймера.
+    if (schedule() !== reached) rerender();
     void syncServerClock();
     return () => {
       clearTimeout(timer);
@@ -83,5 +86,5 @@ export function useServerTimeReached(at: string | null | undefined): boolean {
       window.removeEventListener('focus', refresh);
     };
   }, [target]);
-  return Number.isFinite(target) && target <= serverNowSync();
+  return reached;
 }

@@ -1,10 +1,13 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import appSource from '../App.tsx?raw';
 import matchesSource from './CoachMatches.tsx?raw';
 import { fake } from '../test/fakeSupabase';
+import { mockShellAuth } from '../test/shellAuth';
 import { CreateFlow } from '../test/rsvpHarness';
 import CoachMatches from './CoachMatches';
+import App from '../App';
+import { tr, setLangForTests, type Lang } from '../i18n';
 import { RsvpDetail } from './CoachRsvp';
 
 // Условия: docs/acceptance/group-flags-1008.md, «экраны»
@@ -243,13 +246,276 @@ describe('состав нового матча при смене охвата', 
     await scope('g:g1');
     expect(await screen.findByText(/Выбранная группа больше не играет матчи или удалена/)).toBeInTheDocument();
     expect(screen.queryByText('Алиев Анар')).toBeNull();
-    const save = screen.queryByRole('button', { name: 'Сохранить матч' });
-    if (save) fireEvent.click(save);
-    expect(fake.calls.filter(c => c.kind === 'rpc' && /^save_match|^set_match_team/.test(c.name))).toEqual([]);
+    const save = screen.getByRole('button', { name: 'Сохранить матч' });
+    expect(save).toBeDisabled();
+    expect(screen.queryByLabelText('Найти игрока')).toBeNull();
+    expect(screen.queryByText('Найдите игрока ниже, чтобы добавить его в состав.')).toBeNull();
+    fireEvent.click(save);
+    expect(fake.calls.filter(c => c.kind === 'rpc' && /^(save_match|set_match_team)/.test(c.name))).toEqual([]);
     fake.db.groups = both;
     fireEvent.click(screen.getByRole('button', { name: 'Проверить еще раз' }));
     expect(await screen.findByText('Алиев Анар')).toBeInTheDocument();
     expect(screen.queryByText(/Выбранная группа больше не играет/)).toBeNull();
+    expect(screen.getByLabelText('Найти игрока')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Сохранить матч' })).toBeEnabled();
+  });
+});
+
+
+// #1672: the same invalid-scope guard must be visible in ordinary WEB and native Telegram.
+describe('недоступная группа в реальном разделе Матчи', () => {
+  const groups = [
+    { id: 'gx', name: 'U10-A', plays_matches: true, club_id: 'c1' },
+    { id: 'gy', name: 'U10-B', plays_matches: true, club_id: 'c1' },
+  ];
+  const notice = 'Выбранная группа больше не играет матчи или удалена. Выберите другую группу или вернитесь назад и выберите команду заново.';
+  const noWrites = () => expect(fake.calls.filter(c => c.kind === 'rpc' && /^(save_match|set_match_team|remove_match_player)/.test(c.name))).toEqual([]);
+  const openApp = async (entry: 'pinned' | 'more' | 'coach' = 'pinned') => {
+    fake.db.users = [{ id: 'u', is_admin: entry !== 'coach', chosen_role: entry === 'coach' ? 'coach' : null, club_id: 'c1' }];
+    if (entry === 'coach') fake.db.coach_groups = groups.map(g => ({ user_id: 'u', groups: g }));
+    fake.db.groups = groups;
+    fake.db.club_settings = [{ club_id: 'c1', key: 'admin_menu', scope: '', value: JSON.stringify({ bar: ['sessions', 'players', 'money', ...(entry === 'more' ? [] : ['cmatches'])] }) }];
+    fake.db.players = [{ id: 'px', full_name: 'Synthetic A', group_id: 'gx', status: 'active' }, { id: 'py', full_name: 'Synthetic B', group_id: 'gy', status: 'active' }];
+    render(<App />);
+    const bar = within(await screen.findByRole('navigation', { name: tr('Разделы') }));
+    // SECTIONS are translated at module load; this test changes the language without a real page reload.
+    if (entry === 'more') {
+      fireEvent.click(await bar.findByRole('button', { name: 'Еще' }));
+      fireEvent.click(await screen.findByRole('button', { name: /Матчи.*События, матчи, составы и взносы/ }));
+    } else fireEvent.click(await bar.findByRole('button', { name: 'Матчи' }));
+  };
+  const openResult = async (entry: 'pinned' | 'more' | 'coach' = 'pinned') => {
+    await openApp(entry);
+    fireEvent.click(await screen.findByRole('button', { name: tr('+ Матч') }));
+    fireEvent.click(screen.getByRole('checkbox', { name: tr('Матч уже сыгран, ввести результат') }));
+    fireEvent.click(within(screen.getByLabelText(tr('Добавить матч'))).getByText('U10'));
+    await screen.findByText('Synthetic B');
+    await act(async () => {}); // native button registration is a passive effect
+  };
+  const changeScope = async (value: string) => fireEvent.change(await screen.findByLabelText(tr('Группа')), { target: { value } });
+  const absentScope = () => {
+    expect(screen.queryByLabelText(tr('Найти игрока'))).toBeNull();
+    expect(screen.queryByText(tr('Найдите игрока ниже, чтобы добавить его в состав.'))).toBeNull();
+    expect(screen.getByRole('button', { name: tr('Проверить еще раз') })).toBeEnabled();
+  };
+
+  it.each(['ru', 'en', 'ka'] as Lang[])('WEB (%s): нельзя сохранить/искать при недоступной группе; можно сменить группу', async lang => {
+    setLangForTests(lang);
+    try {
+      await openResult();
+      fake.db.groups = groups.filter(g => g.id !== 'gx');
+      await changeScope('g:gx');
+      expect(await screen.findByText(tr(notice))).toBeInTheDocument();
+      absentScope();
+      const save = screen.getByRole('button', { name: tr('Сохранить матч') });
+      expect(save).toBeDisabled();
+      fireEvent.click(save);
+      noWrites();
+      await changeScope('g:gy');
+      expect(await screen.findByText('Synthetic B')).toBeInTheDocument();
+      expect(screen.queryByText(tr(notice))).toBeNull();
+      expect(screen.getByLabelText(tr('Найти игрока'))).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: tr('Сохранить матч') })).toBeEnabled();
+      noWrites();
+    } finally { setLangForTests(null); }
+  });
+
+  it('Telegram: недоступная группа отключает MainButton, повтор возвращает поиск и кнопку', async () => {
+    let mainClick: (() => void) | undefined;
+    const main = {
+      setText: vi.fn(), show: vi.fn(), hide: vi.fn(), enable: vi.fn(), disable: vi.fn(),
+      showProgress: vi.fn(), hideProgress: vi.fn(), onClick: vi.fn((f: () => void) => { mainClick = f; }), offClick: vi.fn(),
+    };
+    const back = { show: vi.fn(), hide: vi.fn(), onClick: vi.fn(), offClick: vi.fn() };
+    vi.stubGlobal('Telegram', { WebApp: { initData: 'synthetic', ready() {}, expand() {}, themeParams: {}, BackButton: back, MainButton: main } });
+    await openResult();
+    await waitFor(() => expect(main.enable).toHaveBeenCalled());
+    main.disable.mockClear(); main.enable.mockClear();
+    fake.db.groups = groups.map(g => ({ ...g, plays_matches: false }));
+    await changeScope('g:gx');
+    expect(await screen.findByText(notice)).toBeInTheDocument();
+    absentScope();
+    expect(screen.queryByRole('button', { name: 'Сохранить матч' })).toBeNull();
+    expect(main.disable).toHaveBeenCalled();
+    await act(async () => mainClick?.()); // even if a native client fires the disabled callback, scopeGone prevents writing
+    noWrites();
+    fake.db.groups = groups;
+    fireEvent.click(screen.getByRole('button', { name: 'Проверить еще раз' }));
+    expect(await screen.findByText('Synthetic A')).toBeInTheDocument();
+    expect(screen.getByLabelText('Найти игрока')).toBeInTheDocument();
+    await waitFor(() => expect(main.enable).toHaveBeenCalled());
+    noWrites();
+  });
+
+  // #1674: hold precisely one read, retain the retired native callbacks, and fire them deliberately.
+  const nativeButtons = () => {
+    const callbacks: (() => void)[] = [];
+    const main = {
+      setText: vi.fn(), show: vi.fn(), hide: vi.fn(), enable: vi.fn(), disable: vi.fn(),
+      showProgress: vi.fn(), hideProgress: vi.fn(), onClick: vi.fn((f: () => void) => { callbacks.push(f); }), offClick: vi.fn(),
+    };
+    const back = { show: vi.fn(), hide: vi.fn(), onClick: vi.fn(), offClick: vi.fn() };
+    vi.stubGlobal('Telegram', { WebApp: { initData: 'synthetic', ready() {}, expand() {}, themeParams: {}, BackButton: back, MainButton: main } });
+    return { main, latest: () => callbacks.at(-1)!, click: async (f: () => void) => { await act(async () => f()); } };
+  };
+  const refuseSave = () => { fake.rpc.save_match = () => ({ error: { message: 'synthetic refusal' } }); };
+  const heldPlayers = async () => { await waitFor(() => expect(fake.holds.players).toHaveLength(0)); };
+  const savedRoster = () => fake.rpcCalls('save_match').map((a: { roster: { player_id: string }[] }) => a.roster.map(p => p.player_id));
+
+  it.each(['pinned', 'more', 'coach'] as const)('Telegram (%s): callback прежнего охвата и callback загрузки не сохраняют после чтения той же группы', async entry => {
+    const tg = nativeButtons();
+    refuseSave();
+    await openResult(entry);
+    const old = tg.latest();
+    const held = fake.hold('players');
+    await changeScope('g:gx'); // same gid as the whole-team option, different scope
+    await heldPlayers();
+    expect(tg.main.disable).toHaveBeenCalled();
+    const loading = tg.latest();
+    await tg.click(old);
+    await tg.click(loading);
+    noWrites();
+    await act(async () => held.release());
+    await screen.findByText('Synthetic A');
+    expect(screen.queryByText('Synthetic B')).toBeNull();
+    // Even after a successful new read, an old native callback cannot save the new scope.
+    await tg.click(old);
+    await tg.click(loading);
+    noWrites();
+    await act(async () => {});
+    await tg.click(tg.latest());
+    expect(savedRoster()).toEqual([['px']]);
+  });
+
+  it('Telegram: ошибка состава и повтор не оставляют старое разрешение; новый callback сохраняет новый состав', async () => {
+    const tg = nativeButtons();
+    refuseSave();
+    await openResult();
+    const old = tg.latest();
+    const first = fake.hold('players');
+    await changeScope('g:gy');
+    await heldPlayers();
+    await act(async () => first.release({ error: { message: 'synthetic read failure' } }));
+    await screen.findByText('Не удалось загрузить состав');
+    const failed = tg.latest();
+    await tg.click(old);
+    await tg.click(failed);
+    noWrites();
+    const retry = fake.hold('players');
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    await heldPlayers();
+    const retryClick = tg.latest();
+    await tg.click(failed);
+    await tg.click(retryClick);
+    noWrites();
+    await act(async () => retry.release());
+    await screen.findByText('Synthetic B');
+    expect(screen.queryByText('Synthetic A')).toBeNull();
+    await tg.click(old);
+    await tg.click(failed);
+    await tg.click(retryClick);
+    noWrites();
+    await act(async () => {});
+    await tg.click(tg.latest());
+    expect(savedRoster()).toEqual([['py']]);
+  });
+
+  it.each(['ru', 'en', 'ka'] as Lang[])('WEB (%s): незавершенное и ошибочное чтение не сохраняет, повтор возвращает правильный состав', async lang => {
+    setLangForTests(lang);
+    try {
+      refuseSave();
+      await openResult();
+      const save = screen.getByRole('button', { name: tr('Сохранить матч') });
+      const held = fake.hold('players');
+      await changeScope('g:gx');
+      await heldPlayers();
+      expect(screen.queryByRole('button', { name: tr('Сохранить матч') })).toBeNull();
+      fireEvent.click(save);
+      noWrites();
+      await act(async () => held.release({ error: { message: 'synthetic read failure' } }));
+      await screen.findByText(tr('Не удалось загрузить состав'));
+      expect(screen.queryByRole('button', { name: tr('Сохранить матч') })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: tr('Повторить') }));
+      await screen.findByText('Synthetic A');
+      expect(screen.queryByText('Synthetic B')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: tr('Сохранить матч') }));
+      await waitFor(() => expect(savedRoster()).toEqual([['px']]));
+    } finally { setLangForTests(null); }
+  });
+
+  it('Telegram: старый callback и поздний ответ не действуют после смены аккаунта', async () => {
+    const auth = mockShellAuth();
+    try {
+      const tg = nativeButtons();
+      refuseSave();
+      await openResult();
+      const old = tg.latest();
+      const held = fake.hold('players');
+      await changeScope('g:gx');
+      await heldPlayers();
+      const loading = tg.latest();
+      fake.db.users.push({ id: 'parent', is_admin: false, chosen_role: 'parent', club_id: 'c2' });
+      await auth.change('SIGNED_IN', 'parent');
+      await within(await screen.findByRole('navigation', { name: 'Разделы' })).findByRole('button', { name: 'Оплата' });
+      await act(async () => held.release());
+      await tg.click(old);
+      await tg.click(loading);
+      noWrites();
+      expect(screen.queryByText('Synthetic A')).toBeNull();
+      expect(screen.queryByText('Synthetic B')).toBeNull();
+    } finally { auth.restore(); }
+  });
+
+  it('Telegram: старый сохраненный матч ждет фактические строки состава и не теряет игрока', async () => {
+    const tg = nativeButtons();
+    refuseSave();
+    fake.db.matches = [{ id: 'old-match', club_id: 'c1', team: 'U10', played_on: '2026-10-10', opponent: 'Synthetic old match', goals_for: 2, goals_against: 1, tournament_id: null }];
+    fake.db.match_players = [{ match_id: 'old-match', player_id: 'px', played: true, goals: 1, best: false, performance_rating: null }];
+    await openApp();
+    await screen.findByText('Synthetic old match');
+    fake.db.groups = groups.map(g => ({ ...g, plays_matches: false }));
+    const held = fake.hold('match_players');
+    fireEvent.click(screen.getByText('Synthetic old match'));
+    await waitFor(() => expect(fake.holds.match_players).toHaveLength(0));
+    const loading = tg.latest();
+    await tg.click(loading);
+    noWrites();
+    await act(async () => held.release());
+    expect(await screen.findByLabelText('Synthetic A')).toBeChecked();
+    await tg.click(loading);
+    noWrites();
+    await act(async () => {});
+    await tg.click(tg.latest());
+    expect(fake.rpcCalls('save_match')).toHaveLength(1);
+    expect(fake.rpcCalls('save_match')[0]).toMatchObject({ m: 'old-match', roster: expect.arrayContaining([expect.objectContaining({ player_id: 'px', played: true, goals: 1 })]) });
+  });
+
+  it('полностью прочитанный пустой состав можно сохранить по прежнему правилу', async () => {
+    refuseSave();
+    await openApp();
+    fake.db.players = [];
+    fireEvent.click(await screen.findByRole('button', { name: '+ Матч' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Матч уже сыгран, ввести результат' }));
+    fireEvent.click(within(screen.getByLabelText('Добавить матч')).getByText('U10'));
+    await screen.findByText('В составе пока никого');
+    const save = screen.getByRole('button', { name: 'Сохранить матч' });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    await waitFor(() => expect(savedRoster()).toEqual([[]]));
+  });
+
+  it('сохраненный матч отключенной группы сохраняет игрока и обычный поиск/кнопку', async () => {
+    fake.db.matches = [{ id: 'old-match', club_id: 'c1', team: 'U10', played_on: '2026-10-10', opponent: 'Synthetic old match', goals_for: 2, goals_against: 1, tournament_id: null }];
+    fake.db.match_players = [{ match_id: 'old-match', player_id: 'px', played: true, goals: 1, best: false, performance_rating: null }];
+    await openApp();
+    await screen.findByText('Synthetic old match');
+    fake.db.groups = groups.map(g => ({ ...g, plays_matches: false }));
+    fireEvent.click(screen.getByText('Synthetic old match'));
+    expect(await screen.findByLabelText('Synthetic A')).toBeChecked();
+    expect(screen.queryByText(notice)).toBeNull();
+    expect(screen.getByLabelText('Найти игрока')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Сохранить матч' })).toBeEnabled();
+    noWrites();
   });
 });
 

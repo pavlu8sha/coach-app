@@ -806,6 +806,8 @@ describe('«Новое событие»', () => {
       fake.db.matches = [{ id: 'm1', team: 'U9', played_on: '2026-12-25', starts_at: '2026-12-25T13:30:00Z', opponent: 'Олимп', goals_for: null, goals_against: null, lifecycle_status: 'published' }];
       render(<CoachMatches groups={groups} />);
       expect(await screen.findByRole('button', { name: /Олимп.*Предстоит/ })).toBeInTheDocument();
+      // Запрос часов начинается после подписки на focus; моделируем возвращение к уже открытому экрану.
+      await waitFor(() => expect(fake.rpcCalls('server_now')).toHaveLength(1));
       vi.setSystemTime(new Date('2026-12-25T13:31:00Z'));
       fireEvent.focus(window);
       expect(await screen.findByRole('button', { name: /Олимп.*Без счета/ })).toBeInTheDocument();
