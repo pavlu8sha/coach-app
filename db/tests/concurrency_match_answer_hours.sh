@@ -31,4 +31,15 @@ q -c "select rsvp_auto_reminders()" >/dev/null & b=$!
 wait $a; wait $b
 got=$(q -c "select count(*) from match_reminder_log where match_id = '$M'")
 if [ "$got" = 1 ]; then echo "ok - два запуска напоминаний: одно сообщение"; else echo "not ok - напоминаний: $got"; exit 1; fi
-q -c "delete from club_settings where club_id = '$C'" -c "alter table matches disable trigger match_rsvp_hours_snap" -c "update matches set rsvp_hours = 24 where id = '$M'" -c "alter table matches enable trigger match_rsvp_hours_snap" # rollback 0487 отказывает, пока впереди матч с другим сроком
+# Настройку сменили, пока матч публикуется (пауза внутри записи матча): срок матча, срок ответа семьи и журнал одинаковы
+M2=$({ as; echo "select match_rsvp_create_draft('$C', 'friendly', 'U9', 'Соперник 2', now() + interval '100 hours', 'Стадион', null, null);"; } | q | tail -1)
+{ as; echo "select match_rsvp_invite('$M2', array['$P']::uuid[]);"; } | q >/dev/null
+q -c "create function conc_0487_pause() returns trigger language plpgsql as 'begin perform pg_sleep(1); return new; end'" -c "create trigger aaa_conc_0487 before update on matches for each row when (old.id = '$M2') execute function conc_0487_pause()"
+{ as; echo "select match_rsvp_publish('$M2');"; } | q >/dev/null & a=$!
+sleep 0.4
+q -c "update club_settings set value = '6' where club_id = '$C' and key = 'matches.rsvpHours'"
+wait $a
+q -c "drop trigger aaa_conc_0487 on matches" -c "drop function conc_0487_pause()"
+got=$(q -c "select m.rsvp_hours || ':' || round(extract(epoch from m.starts_at - i.answer_until) / 3600) from matches m join match_invitations i on i.match_id = m.id where m.id = '$M2'")
+if [ "$got" = 6:6 ]; then echo "ok - настройку сменили во время публикации: срок матча и срок ответа одинаковы"; else echo "not ok - публикация и настройка: $got"; exit 1; fi
+q -c "delete from club_settings where club_id = '$C'" -c "alter table matches disable trigger match_rsvp_hours_snap" -c "update matches set rsvp_hours = 24 where club_id = '$C'" -c "alter table matches enable trigger match_rsvp_hours_snap" # rollback 0487 отказывает, пока впереди матч с другим сроком
