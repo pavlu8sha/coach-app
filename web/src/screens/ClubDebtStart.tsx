@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDirtyGuard } from '../nav';
-import { clubDebtStartSaved, clubDebtStartScope, readClubDebtStart, type ClubDebtStartState } from '../lib/clubDebtStart';
+import { clubDebtStartLost, clubDebtStartSaved, clubDebtStartScope, readClubDebtStart, type ClubDebtStartState } from '../lib/clubDebtStart';
 import { gel } from '../lib/clubEvents';
 import { clubDay } from '../lib/clubTime';
 import { DEBT_START, isMonthStart } from '../lib/debtSeason';
@@ -20,8 +20,8 @@ export function debtStartMonths(today: string): string[] {
 }
 const sum = (v: unknown): Sum | null => {
   const d = v as { debt?: unknown; players?: unknown } | null;
-  const debt = Number(d?.debt), players = Number(d?.players);
-  return d && d.debt !== null && d.debt !== undefined && Number.isFinite(debt) && debt >= 0 && Number.isInteger(players) && players >= 0 ? { debt, players } : null;
+  return typeof d?.debt === 'number' && Number.isFinite(d.debt) && d.debt >= 0 && typeof d.players === 'number' && Number.isInteger(d.players) && d.players >= 0
+    ? { debt: d.debt, players: d.players } : null;
 };
 
 export default function ClubDebtStart({ clubId, onSaved }: { clubId: string; onSaved: () => void }) {
@@ -34,16 +34,22 @@ export default function ClubDebtStart({ clubId, onSaved }: { clubId: string; onS
   const ask = useRef(0); // ответ на прежний выбор не показываем
   const changed = useRef(onSaved);
   useEffect(() => { changed.current = onSaved; });
-  const load = useCallback(async () => {
+  /** afterSave: сохранение не подтвердилось, и без нового чтения месяц неизвестен всему приложению. */
+  const load = useCallback(async (afterSave = false): Promise<string | null> => {
     setFailed(null);
     const scope = clubDebtStartScope();
     const r = await readClubDebtStart();
-    if (scope !== clubDebtStartScope()) return; // сменился пользователь или клуб
-    if (!r.state) return setFailed(r.missing ? 'missing' : 'error');
+    if (scope !== clubDebtStartScope()) return null; // сменился пользователь или клуб
+    if (!r.state) {
+      setFailed(r.missing ? 'missing' : 'error');
+      if (afterSave) clubDebtStartLost(r.error);
+      return null;
+    }
     setState(r.state);
     setMonth(r.state.month);
     // Месяц сменил другой администратор: остальные экраны долгов тоже переходят на него
     if (r.state.month !== DEBT_START && clubDebtStartSaved(r.state.month, scope)) changed.current();
+    return r.state.month;
   }, []);
   useEffect(() => { void load(); }, [load]);
   useDirtyGuard(!!state && month !== state.month);
@@ -78,14 +84,20 @@ export default function ClubDebtStart({ clubId, onSaved }: { clubId: string; onS
       error = {};
     }
     if (scope !== clubDebtStartScope()) return; // за это время сменился пользователь или клуб: ответ относится не к этому экрану
-    setBusy(false);
-    setPreview(null);
     if (error) {
-      setMsg({ ok: false, text: error.code === '55000' ? tr('Месяц уже изменил другой администратор. Проверьте долги еще раз.') : tr('Не удалось сохранить.') });
-      if (error.code === '55000') void load();
-      return;
+      // Ответ мог потеряться уже после записи: верим только новому чтению
+      const now = await load(true);
+      setBusy(false);
+      setPreview(null);
+      if (now === null) return;
+      if (error.code === '55000' || now !== preview.month) {
+        return setMsg({ ok: false, text: error.code === '55000' ? tr('Месяц уже изменил другой администратор. Проверьте долги еще раз.') : tr('Не удалось сохранить.') });
+      }
+    } else {
+      clubDebtStartSaved(preview.month, scope);
+      setBusy(false);
+      setPreview(null);
     }
-    clubDebtStartSaved(preview.month, scope);
     setState({ month: preview.month, canChange: true });
     setMsg({ ok: true, text: tr('Сохранено. Долги считаются с месяца: {m}.', { m: monthYear(preview.month) }) });
     onSaved();
