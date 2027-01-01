@@ -1,7 +1,7 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
-import { clubDebtStartSaved, loadClubDebtStart } from '../lib/clubDebtStart';
+import { clubDebtStartReset, clubDebtStartSaved, clubDebtStartScope, loadClubDebtStart } from '../lib/clubDebtStart';
 import { DEBT_START, DEBT_START_DEFAULT, ledgerStart, setDebtStart } from '../lib/debtSeason';
 import { subscriptionDueMonths } from '../lib/cashDuesCalculation';
 import ClubDebtStart, { debtStartMonths } from './ClubDebtStart';
@@ -87,26 +87,52 @@ describe('экран', () => {
 });
 
 describe('месяц при входе', () => {
-  it('берется с сервера; без 0486 обычный; при сбое последний известный этому пользователю', async () => {
+  const failing = () => ({ error: { code: '500', message: 'нет связи' } });
+  it('берется с сервера, без 0486 обычный; разовый сбой повторяется', async () => {
     fake.rpc.club_debt_start = () => ({ debt_start: '2026-11-01' });
-    expect(await loadClubDebtStart('u1')).toBeNull();
+    expect(await loadClubDebtStart()).toBeNull();
     expect(DEBT_START).toBe('2026-11-01');
-    fake.rpc.club_debt_start = () => ({ error: { code: '500', message: 'нет связи' } });
-    setDebtStart(DEBT_START_DEFAULT);
-    expect(await loadClubDebtStart('u1')).toBeNull();
-    expect(DEBT_START).toBe('2026-11-01');
-    expect(await loadClubDebtStart('u2')).toBeTruthy(); // чужой сохраненный месяц не подставляется
     fake.rpc.club_debt_start = () => ({ error: { code: 'PGRST202', message: 'no function' } });
-    expect(await loadClubDebtStart('u2')).toBeNull();
+    expect(await loadClubDebtStart()).toBeNull();
     expect(DEBT_START).toBe(DEBT_START_DEFAULT);
+    let n = 0;
+    fake.rpc.club_debt_start = () => (n++ ? { debt_start: '2026-10-01' } : failing());
+    expect(await loadClubDebtStart()).toBeNull();
+    expect(DEBT_START).toBe('2026-10-01');
+  });
+
+  it('тот же человек перешел в другой клуб, чтение упало: месяц прежнего клуба не используется и на устройстве не хранится', async () => {
+    fake.rpc.club_debt_start = () => ({ debt_start: '2026-11-01' });
+    await loadClubDebtStart(); // клуб А
+    fake.rpc.club_debt_start = failing;
+    expect(await loadClubDebtStart()).toBeTruthy(); // клуб Б
+    expect(DEBT_START).toBe(DEBT_START_DEFAULT);
+    expect(localStorage).toHaveLength(0);
+  });
+
+  it('сохранение в клубе А завершилось после перехода в клуб Б: месяц Б не меняется', async () => {
+    let answer: (v: unknown) => void = () => undefined;
+    fake.rpc.club_debt_start_set = (() => new Promise(r => { answer = r; })) as never;
+    const onSaved = vi.fn();
+    render(<ClubDebtStart clubId="c1" onSaved={onSaved} />);
+    await pick('2026-12-01');
+    fireEvent.click(await screen.findByRole('button', { name: /^Считать с месяца/ }));
+    await waitFor(() => expect(calls('club_debt_start_set')).toHaveLength(1));
+    fake.rpc.club_debt_start = () => ({ debt_start: '2026-10-01' });
+    clubDebtStartReset();
+    await loadClubDebtStart();
+    await act(async () => { answer(null); });
+    expect(DEBT_START).toBe('2026-10-01');
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('сохранение во время загрузки не затирается старым ответом', async () => {
     let answer: (v: unknown) => void = () => undefined;
     fake.rpc.club_debt_start = (() => new Promise(r => { answer = r; })) as never;
-    const loading = loadClubDebtStart('u1');
+    const loading = loadClubDebtStart();
     await waitFor(() => expect(calls('club_debt_start')).toHaveLength(1)); // запрос ушел, ответа еще нет
-    clubDebtStartSaved('2026-12-01');
+    expect(clubDebtStartSaved('2026-12-01', clubDebtStartScope())).toBe(true);
     answer({ debt_start: '2026-09-01' });
     await loading;
     expect(DEBT_START).toBe('2026-12-01');

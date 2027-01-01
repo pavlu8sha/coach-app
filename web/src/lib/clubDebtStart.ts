@@ -2,26 +2,8 @@ import { supabase } from './supabase';
 import { DEBT_START_DEFAULT, isMonthStart, setDebtStart } from './debtSeason';
 
 // Месяц начала долгов клуба (club_debt_start, миграция 0486; docs/acceptance/club-debt-start-0486.md).
-// Последнее значение хранится на устройстве вместе с владельцем: при сбое сети чужой месяц не подставляется.
-const STORE = 'ks-club-debt-start';
-let owner: string | null = null;
+// На устройстве не хранится: один человек может перейти в другой клуб, и месяц прежнего клуба показал бы чужие долги.
 let generation = 0;
-
-function saved(uid: string): string | null {
-  try {
-    const v = JSON.parse(localStorage.getItem(STORE) ?? 'null') as { uid?: unknown; month?: unknown } | null;
-    return v?.uid === uid && isMonthStart(v.month) ? v.month : null;
-  } catch {
-    return null;
-  }
-}
-function keep(month: string): void {
-  try {
-    if (owner) localStorage.setItem(STORE, JSON.stringify({ uid: owner, month }));
-  } catch {
-    /* хранилище недоступно: месяц придет с сервера */
-  }
-}
 
 export interface ClubDebtStartState { month: string; canChange: boolean }
 /** Ответ сервера; missing: 0486 еще не применена. */
@@ -37,22 +19,28 @@ export async function readClubDebtStart(): Promise<{ state: ClubDebtStartState |
   }
 }
 
-/** Перед первым экраном. Возвращает ошибку, только если узнать месяц неоткуда: долги от чужого месяца не показываем. */
-export async function loadClubDebtStart(uid: string): Promise<unknown> {
-  owner = uid;
+/** Перед первым экраном и после смены клуба. Сбой повторяется один раз; дальше возвращается ошибка: долги от чужого месяца не показываем. */
+export async function loadClubDebtStart(): Promise<unknown> {
   const g = ++generation;
-  const r = await readClubDebtStart();
-  if (g !== generation) return null; // уже другой пользователь или новое сохранение
-  const month = r.state?.month ?? (r.missing ? DEBT_START_DEFAULT : saved(uid));
-  if (!month) return r.error;
-  if (r.state) keep(month);
-  setDebtStart(month);
-  return null;
+  setDebtStart(DEBT_START_DEFAULT);
+  let r = await readClubDebtStart();
+  if (!r.state && !r.missing && g === generation) r = await readClubDebtStart();
+  if (g !== generation) return null; // уже другой пользователь, другой клуб или новое сохранение
+  if (r.state) setDebtStart(r.state.month);
+  return r.state || r.missing ? null : r.error;
 }
 
-/** После сохранения в «Настройках клуба». */
-export function clubDebtStartSaved(month: string): void {
+/** Взять перед сохранением: результат применится, только если пользователь и клуб за это время не сменились. */
+export const clubDebtStartScope = (): number => generation;
+export function clubDebtStartSaved(month: string, scope: number): boolean {
+  if (scope !== generation) return false;
   generation += 1;
-  keep(month);
   setDebtStart(month);
+  return true;
+}
+
+/** Выход, смена пользователя и смена клуба (App.tsx, resetUserCaches). */
+export function clubDebtStartReset(): void {
+  generation += 1;
+  setDebtStart(DEBT_START_DEFAULT);
 }
