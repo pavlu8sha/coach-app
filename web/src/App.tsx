@@ -1,3 +1,4 @@
+import { useChildLink } from './lib/useChildLink';
 import ClubEntry from './ui/ClubEntry';
 import { sharedBotAddress } from './lib/sharedBotAddress';
 import { settingsClub } from './lib/settingWrite';
@@ -53,7 +54,7 @@ import More from './screens/More';
 import CoachMatches from './screens/CoachMatches';
 import Group from './screens/Group';
 import Sessions from './screens/Sessions';
-import ChildHome, { ChildCode, type ChildPlayer } from './screens/ChildHome';
+import ChildHome, { ChildCode } from './screens/ChildHome';
 import ChildMatches from './screens/ChildMatches';
 import ChildProfile from './screens/ChildProfile';
 import { errMsg, type CoachGroup } from './lib/coach';
@@ -176,9 +177,6 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
   const [changingRole, setChangingRole] = useState(false);
   const [guestError, setGuestError] = useState<string | null>(null); // понятная ошибка перехода в гостя (#705)
   const guestBusy = useRef(false);
-  const [childPlayer, setChildPlayer] = useState<ChildPlayer | null>(null); // игрок, к которому привязан аккаунт ребенка
-  const [childLoaded, setChildLoaded] = useState(false);
-  const [childKey, setChildKey] = useState(0);
   const [tabRaw, setTab] = useActiveRoot<Tab>('home'); // раздел и его стек живут в слое навигации (src/nav)
   const [uid, setUid] = useState<string | null>(null);
   const cashScope = useMemo(() => ({ id: uid, current: () => actor.isCurrent(epoch) && actor.expected() === uid, signal: actor.signal() }), [actor, epoch, uid]);
@@ -372,18 +370,6 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
       if (!st.error) setBar(parseBar((st.data as { value: string } | null)?.value));
     })();
   }, [adminReal, menuKey, actor, epoch]);
-  useEffect(() => {
-    if (role !== 'child') return;
-    void (async () => {
-      const me = (await supabase.auth.getUser()).data.user?.id;
-      if (!actor.isCurrent(epoch)) return;
-      const l = me ? await supabase.from('child_links').select('players(id, full_name, groups(name))').eq('user_id', me).maybeSingle() : null;
-      if (!actor.isCurrent(epoch)) return;
-      const pl = (l?.data as { players: { id: string; full_name: string | null; groups: { name: string } | null } | null } | null)?.players;
-      setChildPlayer(pl ? { id: pl.id, name: pl.full_name ?? '', group: pl.groups?.name ?? null } : null);
-      setChildLoaded(true);
-    })();
-  }, [role, childKey, actor, epoch]);
   // Переключатель «Тренер / Родитель» нужен только тому, у кого есть и группы тренера, и привязанный ребенок
   const canSwitch = !admin && !preview && coachGroups.length > 0 && hasKids;
   const asParent = canSwitch && parentMode;
@@ -399,6 +385,10 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
   // Состояния разных пользователей и режимов (предпросмотр, «Родитель») не смешиваются
   // Разделы, доступные роли сейчас: после перезагрузки сохраненный раздел поднимается, только если он в этом списке (права проверяются заново)
   const guestOnly = !admin && !coach && !locAdmin && !hasKids;
+  const childLink = useChildLink(
+    loaded && !profileError && !appOwner && guestOnly && role === 'child' && !changingRole ? uid : null,
+    actor, epoch,
+  );
   const allowedRoots: string[] =
     guestOnly && role === 'child' ? ['home', 'matches', 'schedule', 'about', 'profile']
     : guestOnly && role !== 'parent' ? ['about', 'schedule']
@@ -525,7 +515,10 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
   }
   // Ребенок: свои баллы и матчи после ввода кода от родителя, плюс расписание клуба
   if (!admin && !coach && !locAdmin && !hasKids && role === 'child') {
-    if (!childLoaded) return <Splash />;
+    if (!childLink.result) return <Splash />;
+    if (childLink.result.status === 'error') return <Failure title={tr('Профиль недоступен')}
+      text={tr('Проверьте соединение и попробуйте еще раз.')} onRetry={childLink.reload} />;
+    const childPlayer = childLink.result.player;
     const ct: 'home' | 'matches' | 'schedule' | 'about' | 'profile' = tab === 'matches' || tab === 'schedule' || tab === 'about' || tab === 'profile' ? tab : 'home';
     const linked = childPlayer !== null;
     const cur = !linked && ct === 'matches' ? 'home' : ct;
@@ -545,7 +538,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
           ]}
         >
           {cur === 'home' ? (
-            childPlayer ? <ChildHome player={childPlayer} /> : <ChildCode onLinked={() => setChildKey(k => k + 1)} />
+            childPlayer ? <ChildHome player={childPlayer} /> : <ChildCode onLinked={childLink.reload} />
           ) : cur === 'matches' && childPlayer ? (
             <ChildMatches player={childPlayer} />
           ) : cur === 'schedule' ? (

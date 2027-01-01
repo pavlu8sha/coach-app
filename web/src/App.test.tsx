@@ -712,6 +712,18 @@ describe('вкладка «Профиль» ребенка (ПР-1, ПР-2, ПР
     expect(await screen.findByRole('button', { name: 'Сменить роль' })).toBeInTheDocument();
   });
 
+  it('ошибка привязки не предлагает ввести код до успешного повтора', async () => {
+    fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'child' }];
+    fake.errors.child_links = 'offline';
+    render(<App />);
+    const retry = await screen.findByRole('button', { name: 'Повторить' });
+    expect(screen.queryByText('Введите код')).toBeNull();
+    delete fake.errors.child_links;
+    fake.db.child_links = [];
+    fireEvent.click(retry);
+    expect(await screen.findByText('Введите код')).toBeInTheDocument();
+  });
+
   it('ребенок без привязки: «Профиль» есть, строк про игрока нет', async () => {
     fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'child' }];
     fake.db.child_links = [];
