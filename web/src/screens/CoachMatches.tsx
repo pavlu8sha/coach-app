@@ -839,7 +839,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
   const save = async () => {
     if (!isCurrent()) return;
     if (blocked) return setMsg({ ok: false, text: blocked });
-    if (scopeGone) return setMsg({ ok: false, text: goneText });
+    if (scopeGone) return; // причина и «Проверить еще раз» уже на экране
     const p = problem();
     if (p) return setMsg({ ok: false, text: p });
     // команда без группы: администратор создает товарищеский матч по названию команды (миграция 0106)
