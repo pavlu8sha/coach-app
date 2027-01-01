@@ -29,7 +29,7 @@ import { attentionAuthEvent } from './screens/Attention';
 import { onCurrency, currency } from './lib/currency';
 import { clubZone, onClubZone } from './lib/clubTime';
 import { clubCurrencyAuthEvent, loadClubCurrency } from './lib/clubCurrency';
-import { clubDebtStartReset, loadClubDebtStart } from './lib/clubDebtStart';
+import { clubDebtStartReset, loadClubDebtStart, onClubDebtStartLost } from './lib/clubDebtStart';
 import { clubColorAuthEvent, restoreClubColor, restoreTelegramColor } from './lib/clubColor';
 import { ownerRequestKeysAuthEvent } from './lib/ownerRequestKey';
 import { clubProfileAuthEvent } from './lib/clubProfile';
@@ -365,6 +365,12 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
     });
     return () => { active = false; };
   }, [reloadKey, recoverProfile, actor, epoch]);
+  useEffect(() => onClubDebtStartLost(e => { // «Повторить» загрузит профиль и месяц заново (0486)
+    if (!actor.isCurrent(epoch)) return;
+    console.error('профиль: начало долгов', e);
+    setProfileError(errMsg(e));
+    setLoaded(true);
+  }), [actor, epoch]);
   useEffect(() => {
     if (!adminReal) return;
     void (async () => {

@@ -1,6 +1,8 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
+import { clubDebtStartLost, clubDebtStartReset } from './lib/clubDebtStart';
+import { DEBT_START } from './lib/debtSeason';
 import { fake } from './test/fakeSupabase';
 
 // #1360 (docs/acceptance/children-load-error-1360-2026-12-21.md): ошибка чтения детей, групп тренера или локаций
@@ -34,6 +36,22 @@ describe('Разделы приложения при ошибке загрузк
     expect(await screen.findByText('Профиль недоступен')).toBeInTheDocument();
     expect(container.textContent).not.toContain('Failed to fetch');
     expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+  });
+
+  it('начало долгов неизвестно после отказа в сохранении (0486): разделы закрыты, «Повторить» читает месяц заново', async () => {
+    fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'parent' }];
+    fake.db.player_guardians = KIDS;
+    fake.rpc.club_debt_start = () => ({ debt_start: '2026-09-01' });
+    render(<App />);
+    await labels();
+    act(() => clubDebtStartLost(new Error('Failed to fetch')));
+    expect(await screen.findByText('Профиль недоступен')).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Разделы' })).toBeNull();
+    fake.rpc.club_debt_start = () => ({ debt_start: '2026-11-01' });
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    await labels();
+    expect(DEBT_START).toBe('2026-11-01');
+    clubDebtStartReset();
   });
 
   it('Р3 успешный пустой ответ остается «детей нет»: родитель без детей видит свои разделы, ошибки нет', async () => {
