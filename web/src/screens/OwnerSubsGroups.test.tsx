@@ -60,3 +60,31 @@ it('сбой — ошибка с повтором, а не пустой спис
   open();
   expect(await screen.findByText('Раздел еще не установлен в базе (миграция 0444).')).toBeInTheDocument();
 });
+
+it('Г9: филиал записан в абонементах: отбор с суммами, одна группа в двух филиалах не смешивается, без группы не определен', async () => {
+  const [a, none] = data.groups;
+  fake.rpc.owner_income_subscription_groups = () => ({ ...data, groups: [{ ...a, branch: 'Филиал Север' }, { ...none, branch: null }, { ...a, branch: 'Филиал Юг', due_sum: 50, paid_sum: 10, left_sum: 40, rows: [] }] });
+  fake.db.groups = [{ id: 'a', location: 'Филиал Запад' }]; // группа переехала позже: прежний месяц остается за своим филиалом
+  render(<OwnerSubsGroups month="2026-11-01" />);
+  open();
+  const cards = await screen.findAllByRole('region', { name: 'U9-A' });
+  expect(cards).toHaveLength(2);
+  expect(cards[0]).toHaveTextContent('Филиал: Филиал Север');
+  expect(screen.queryByText(/Филиал Запад/)).toBeNull();
+  expect(screen.getByText(/Филиал записан в абонементе/)).toBeInTheDocument();
+  expect(screen.getByRole('region', { name: 'Группа не записана' })).toHaveTextContent('Филиал: Не определен');
+  fireEvent.change(screen.getByRole('combobox', { name: 'Филиал' }), { target: { value: 'b:Филиал Юг' } });
+  expect(screen.getByRole('region', { name: 'U9-A' })).toHaveTextContent('Филиал: Филиал Юг');
+  expect(screen.queryByRole('region', { name: 'Группа не записана' })).toBeNull();
+  expect(screen.getAllByText(/Начислено 50.*получено 10/)).toHaveLength(2); // карточка группы и итог филиала
+});
+
+it('Г9: до 0489 сервер филиал не присылает: суммы видны, филиал не выдумывается', async () => {
+  fake.rpc.owner_income_subscription_groups = () => data;
+  fake.db.groups = [{ id: 'a', location: 'Филиал Запад' }];
+  render(<OwnerSubsGroups month="2026-11-01" />);
+  open();
+  expect(await screen.findByRole('region', { name: 'U9-A' })).not.toHaveTextContent('Филиал:');
+  expect(screen.queryByRole('combobox', { name: 'Филиал' })).toBeNull();
+  expect(screen.queryByText(/Филиал записан в абонементе/)).toBeNull();
+});
