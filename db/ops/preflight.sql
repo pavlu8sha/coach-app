@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0486 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0487 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -187,7 +187,7 @@ with m(migration, applied) as (values
   ('0137_match_rsvp_notifications', coalesce((to_regproc('public.rsvp_auto_reminders') is not null and to_regproc('public.rsvp_answer_by_telegram') is not null), false)),
   ('0138_extra_cap_validation', coalesce((pg_get_functiondef(to_regprocedure('public.extra_cap(uuid)')) like '%invalid setting extra.cap%'), false)),
   ('0139_match_rsvp_change_notices', coalesce((to_regproc('public.rsvp_notify_players') is not null), false)),
-  ('0140_match_rsvp_reminder_window', coalesce((select position('25 hours' in prosrc) > 0 from pg_proc where oid = to_regprocedure('public.rsvp_auto_reminders()')), false)),
+  ('0140_match_rsvp_reminder_window', coalesce((select prosrc ~ '25 hours|r\.last_h' from pg_proc where oid = to_regprocedure('public.rsvp_auto_reminders()')), false)),
   ('0141_booking_integrity', coalesce((to_regproc('public.ind_regulars_overflow') is not null), false)),
   ('0142_extra_sessions_model', coalesce((to_regproc('public.extra_cancel_session') is not null), false)),
   ('0143_regulars_overflow_active_only', coalesce((select position('p.status' in prosrc) > 0 from pg_proc where oid = to_regprocedure('public.ind_regulars_overflow(date)')), false)),
@@ -1966,6 +1966,17 @@ with m(migration, applied) as (values
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
   )),
+  -- 0487: срок ответа на матч и время напоминаний у каждого клуба (#1108)
+  ('0487_match_answer_hours', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.match_rsvp_publish(uuid)'), to_regprocedure('public.match_rsvp_invite(uuid,uuid[])'), to_regprocedure('public.match_rsvp_update(uuid,jsonb)'),
+        to_regprocedure('public.match_rsvp_reschedule(uuid,timestamptz,text,text)'), to_regprocedure('public.rsvp_notify_parent(uuid,uuid,text,uuid[],text)'), to_regprocedure('public.rsvp_notify_series(uuid[])'))
+        and p.prosrc like '%, mt.rsvp_hours)%') = 6
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.match_hours_setting(uuid,text)'), to_regprocedure('public.match_rsvp_answer_until(timestamptz,int)'))
+        and p.proconfig = array['search_path=""'] and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('authenticated', p.oid, 'execute')) = 2
+    and (select p.prosrc like '%match_hours_setting(mt.club_id, ''matches.remindPauseHours'')%' and p.prosrc like '%r.last_h%' from pg_proc p where p.oid = to_regprocedure('public.rsvp_auto_reminders()'))
+    and (select p.prosrc like '%''matches.rsvpHours''%' from pg_proc p where p.oid = to_regprocedure('public.club_setting_history_key(text)'))
+    and (select count(*) from pg_constraint k where k.conname in ('matches_rsvp_hours_range', 'club_settings_match_hours') and k.convalidated) = 2
+  ), false)),
   -- 0486: месяц начала долгов по абонементам у каждого клуба (#1107)
   ('0486_club_debt_start', coalesce((
     (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.club_debt_start()'), to_regprocedure('public.club_debt_start_preview(uuid,date)'), to_regprocedure('public.club_debt_start_set(uuid,date,date)'))
@@ -2425,6 +2436,10 @@ overrides(migration, status) as (
   union all select '0365_guardian_coverage', case
     when coalesce((select applied from m where migration = '0365_guardian_coverage'), false) then 'APPLIED'
     when exists (select from pg_catalog.pg_proc where pronamespace = 'public'::pg_catalog.regnamespace and proname = 'guardian_coverage') then 'UNKNOWN'
+    else 'NOT_APPLIED' end
+  union all select '0487_match_answer_hours', case
+    when coalesce((select applied from m where migration = '0487_match_answer_hours'), false) then 'APPLIED'
+    when to_regprocedure('public.match_hours_setting(uuid,text)') is not null or to_regprocedure('public.match_rsvp_answer_until(timestamptz,int)') is not null then 'UNKNOWN'
     else 'NOT_APPLIED' end
   union all select '0486_club_debt_start', case
     when coalesce((select applied from m where migration = '0486_club_debt_start'), false) then 'APPLIED'
