@@ -29,6 +29,7 @@ import { tr } from '../i18n';
 import './PlayerCard.css';
 
 interface Pay { amount: number; paid_on: string; pay_month?: string | null }
+const payMonthOf = (p: Pay) => p.pay_month ?? `${p.paid_on.slice(0, 7)}-01`;
 
 /** История платежей начинается с первого месяца игрока: самый ранний из месяца создания, абонемента и платежа. Месяцы до него не показываем (пришел в декабре, значит история с декабря). */
 export function firstMonth(subMonths: string[], pays: { amount: number; month: string }[], created: string | null, fallback: string): string {
@@ -74,15 +75,17 @@ function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope,
   }, [activeView, canMemo, player.id, memoScope]);
   const [status, setStatus] = useState<PlayerStatus>(player.status);
   const nextDue = nextMonthDueFor(useClubSettings().values); // следующий месяц красный только с N-го числа (по умолчанию 22), раньше это оплата вперед (0230)
+  const [pays, setPays] = useState<Pay[] | null>(memo?.pays ?? null);
   const months = useMemo(() => {
     const out: string[] = [];
+    // оплаченный месяц виден при любом начале долгов (0486, Д7); неоплаченные раньше начала отсеиваются ниже
+    const from = (pays ?? []).reduce((a, p) => { const m = payMonthOf(p); return m < a ? m : a; }, ledgerStart());
     const now = new Date();
     // следующий месяц тоже в списке: родители платят вперед, и экран «Оплаты за месяц» его показывает
-    for (let d = new Date(now.getFullYear(), now.getMonth() + 1, 1); monthIso(d) >= ledgerStart(); d.setMonth(d.getMonth() - 1)) out.push(monthIso(d));
+    for (let d = new Date(now.getFullYear(), now.getMonth() + 1, 1); monthIso(d) >= from; d.setMonth(d.getMonth() - 1)) out.push(monthIso(d));
     return out;
-  }, []);
+  }, [pays]);
   const [prices, setPrices] = useState<Price[]>(memo?.prices ?? []);
-  const [pays, setPays] = useState<Pay[] | null>(memo?.pays ?? null);
   const [subs, setSubs] = useState<Map<string, Sub>>(memo?.subs ?? new Map());
   const [created, setCreated] = useState<string | null>(memo?.created ?? null); // месяц добавления игрока; у импорта — месяц начала занятий из старого приложения
   const [addedLimited, setAddedLimited] = useState(memo?.addedLimited ?? false); // игрок добавлен в приложении: абонементы до месяца добавления не считаем началом истории (0248)
@@ -109,7 +112,7 @@ function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope,
     if (active()) void (async () => {
       const pr = await supabase.from('prices').select('group_id, amount, valid_from, valid_to').eq('kind', 'subscription');
       if (!active()) return;
-      const pay = await supabase.from('payments').select('amount, paid_on, pay_month').eq('player_id', player.id).gte('pay_month', ledgerStart()).limit(1000);
+      const pay = await supabase.from('payments').select('amount, paid_on, pay_month').eq('player_id', player.id).order('pay_month', { ascending: false }).limit(1000);
       if (!active()) return;
       const sb = await supabase.from('subscriptions').select('player_id, month, discount, written_off, closed_kind, closed_reason').eq('player_id', player.id);
       if (!active()) return;
@@ -174,10 +177,10 @@ function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope,
   if (error) return <Failure title={tr('Не удалось загрузить игрока')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={<BackNav onBack={onBack} managed={managed} />} />;
   // признак группы сильнее ее названия (#1008); пока он не задан, действует правило по названию
   const hasSub = groupHasSubscription({ name: player.group_name, has_subscription: player.group_has_subscription });
-  const payMonths = (pays ?? []).map(x => ({ amount: x.amount, month: x.pay_month ?? x.paid_on.slice(0, 7) + '-01' }));
+  const payMonths = (pays ?? []).map(x => ({ amount: x.amount, month: payMonthOf(x) }));
   const isPausedMonth = pausedMonthTest(statusLog);
   const afterLeft = afterLeftMonthTest(status, statusLog, endsOn);
-  const gotIn = (m: string) => (pays ?? []).filter(p => (p.pay_month ?? p.paid_on.slice(0, 7) + '-01') === m).reduce((s, p) => s + p.amount, 0);
+  const gotIn = (m: string) => (pays ?? []).filter(p => payMonthOf(p) === m).reduce((s, p) => s + p.amount, 0);
   const currentJersey = player.jersey_number !== null && player.jersey_team === playerTeam(player.group_name) && player.jersey_season_start === seasonStart(today()) ? player.jersey_number : null;
 
   return (
