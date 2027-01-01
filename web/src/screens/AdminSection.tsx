@@ -1,4 +1,4 @@
-import { deferredSection } from './deferredSection';
+import { deferredSection } from '../ui/deferredSection';
 import type { CoachGroup } from '../lib/coach';
 import type { TodayMutationActor } from '../lib/todayMutationScope';
 import type { SectionId } from '../lib/adminMenu';

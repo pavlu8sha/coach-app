@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, type ComponentType } from 'react';
 import { tr } from '../i18n';
-import { Failure, Loading } from './Message';
+import { Failure, Loading } from './LoadState';
 
 // Only defer code. React mounts a fresh screen with its usual access checks.
 // A failed import needs a new lazy instance on retry.
