@@ -7,6 +7,7 @@ import { supabase } from './lib/supabase';
 import { loadMyChildren } from './lib/myChildren';
 import { createShellActor, type ShellActor, type ShellSession } from './lib/shellActor';
 import { CashMutationScope } from './lib/cashMutationScope';
+import { OwnerAccessContext, type OwnerAccessScope } from './lib/ownerAccess';
 import { DiaryActorScope } from './lib/diaryAuthorization';
 import { saveMyRole } from './lib/role';
 import CreateClub from './screens/CreateClub';
@@ -408,6 +409,9 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
   // Состояния разных пользователей и режимов (предпросмотр, «Родитель») не смешиваются
   // Разделы, доступные роли сейчас: после перезагрузки сохраненный раздел поднимается, только если он в этом списке (права проверяются заново)
   const guestOnly = !admin && !coach && !locAdmin && !hasKids;
+  const ownerAccessScope = useMemo<OwnerAccessScope>(() => ({
+    current: () => Boolean(uid && loaded && !profileError && !preview && actor.isCurrent(epoch) && actor.expected() === uid),
+  }), [uid, clubId, role, preview, admin, coach, locAdmin, loaded, profileError, actor, epoch]);
   const allowedRoots: string[] =
     guestOnly && role === 'child' ? ['home', 'matches', 'schedule', 'about', 'profile']
     : guestOnly && role !== 'parent' ? ['about', 'schedule']
@@ -633,7 +637,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
                   { value: 'profile', label: tr('Профиль'), icon: 'user' },
                 ]
         }
-      ><CashMutationScope.Provider value={cashScope}><GroupOrderContext.Provider value={source}>{screen}</GroupOrderContext.Provider></CashMutationScope.Provider></MobileTabs>
+      ><OwnerAccessContext.Provider value={ownerAccessScope}><CashMutationScope.Provider value={cashScope}><GroupOrderContext.Provider value={source}>{screen}</GroupOrderContext.Provider></CashMutationScope.Provider></OwnerAccessContext.Provider></MobileTabs>
     </>
   );
 }
