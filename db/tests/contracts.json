@@ -46,7 +46,7 @@
     {
       "id": "public.match_rsvp_publish(uuid)",
       "rule": "search-path",
-      "sha256": "af425eb0a561ab7f1d4ef1d4bd4311f8558e58e9472246692a307fbf2cfa4151",
+      "sha256": "90a18b21cbaf705c955d945bd542bc19cbc1b4b567dd2ab685909a3ac6cb7f05",
       "issue": "#951",
       "reason": "Прежний search_path из действующего определения: 0487 меняет места в теле и не копирует его. Компенсация: rls_match_answer_hours_test.sql. Срок: вместе с переводом старых функций в #951."
     },

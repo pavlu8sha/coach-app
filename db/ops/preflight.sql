@@ -1975,6 +1975,7 @@ with m(migration, applied) as (values
         and p.proconfig = array['search_path=""'] and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('authenticated', p.oid, 'execute')) = 2
     and (select p.prosrc like '%match_hours_setting(mt.club_id, ''matches.remindPauseHours'')%' and p.prosrc like '%r.last_h%' from pg_proc p where p.oid = to_regprocedure('public.rsvp_auto_reminders()'))
     and (select p.prosrc like '%''matches.rsvpHours''%' from pg_proc p where p.oid = to_regprocedure('public.club_setting_history_key(text)'))
+    and exists (select 1 from pg_trigger g where g.tgname = 'match_rsvp_hours_snap' and g.tgrelid = to_regclass('public.matches') and g.tgenabled = 'O' and g.tgfoid = to_regprocedure('public.match_rsvp_hours_snap()'))
     and (select count(*) from pg_constraint k where k.conname in ('matches_rsvp_hours_range', 'club_settings_match_hours') and k.convalidated) = 2
   ), false)),
   -- 0486: месяц начала долгов по абонементам у каждого клуба (#1107)
