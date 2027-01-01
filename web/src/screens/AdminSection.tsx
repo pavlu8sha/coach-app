@@ -1,8 +1,7 @@
+import { deferredSection } from './deferredSection';
 import type { CoachGroup } from '../lib/coach';
 import type { TodayMutationActor } from '../lib/todayMutationScope';
 import type { SectionId } from '../lib/adminMenu';
-import AdminPhotos from './AdminPhotos';
-import AdminArticles from './AdminArticles';
 import AdminPrices from './AdminPrices';
 import Admin from './Admin';
 import Camps from './Camps';
@@ -24,16 +23,7 @@ import MenuSettings from './MenuSettings';
 import MissedTrainings from './MissedTrainings';
 import Money from './Money';
 import NotificationJournal from './NotificationJournal';
-import OwnerAccess from './OwnerAccess';
-import OwnerExpenses from './OwnerExpenses';
-import OwnerPayRates from './OwnerPayRates';
-import OwnerDirections from './OwnerDirections';
 import CashHandover from './CashHandover';
-import OwnerOtherIncome from './OwnerOtherIncome';
-import OwnerReport from './OwnerReport';
-import OwnerSalaries from './OwnerSalaries';
-import ClubExport from './ClubExport';
-import OwnerIncome from './OwnerIncome';
 import PaymentInfoEditor from './PaymentInfoEditor';
 import { VerifiedPlayers } from './Players';
 import PointsCheck from './PointsCheck';
@@ -42,6 +32,18 @@ import Schedule from './Schedule';
 import Sessions from './Sessions';
 import Stats from './Stats';
 import TrainerLog from './TrainerLog';
+
+const OwnerAccess = deferredSection(() => import('./OwnerAccess'));
+const OwnerExpenses = deferredSection(() => import('./OwnerExpenses'));
+const OwnerPayRates = deferredSection(() => import('./OwnerPayRates'));
+const OwnerDirections = deferredSection(() => import('./OwnerDirections'));
+const OwnerOtherIncome = deferredSection(() => import('./OwnerOtherIncome'));
+const OwnerReport = deferredSection(() => import('./OwnerReport'));
+const OwnerSalaries = deferredSection(() => import('./OwnerSalaries'));
+const ClubExport = deferredSection(() => import('./ClubExport'));
+const OwnerIncome = deferredSection(() => import('./OwnerIncome'));
+const AdminPhotos = deferredSection(() => import('./AdminPhotos'));
+const AdminArticles = deferredSection(() => import('./AdminArticles'));
 
 // Экран раздела администратора: одинаков, лежит ли раздел на нижней панели или в «Еще»
 export default function AdminSection({ id, groups, mine, onMenuChanged, onGroupsChanged, canOpenGuardianCoverage = false, previewClubId = null, clubEventActor }: { id: SectionId | 'owner' | 'owner-access' | 'owner-export' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | 'owner-directions' | 'owner-other-income' | 'cash-handover'; groups: CoachGroup[]; mine?: CoachGroup[]; onMenuChanged: () => void; onGroupsChanged?: () => void; canOpenGuardianCoverage?: boolean; previewClubId?: string | null; clubEventActor?: TodayMutationActor }) {
