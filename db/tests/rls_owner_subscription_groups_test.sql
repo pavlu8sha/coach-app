@@ -8,7 +8,7 @@ create function pg_temp.actor(k text) returns void language plpgsql as $$ begin
   perform set_config('request.jwt.claims', json_build_object('sub', pg_temp.id(k), 'role', 'authenticated')::text, true);
 end $$;
 create function pg_temp.g(k text) returns jsonb language sql stable as $$
-  select x - 'rows' from jsonb_array_elements(public.owner_income_subscription_groups('2026-11-01')->'groups') x where x->>'group_id' is not distinct from pg_temp.id(k)::text $$;
+  select x - 'rows' - 'branch' from jsonb_array_elements(public.owner_income_subscription_groups('2026-11-01')->'groups') x where x->>'group_id' is not distinct from pg_temp.id(k)::text $$;
 create function pg_temp.p(k text) returns jsonb language sql stable as $$
   select r from jsonb_array_elements(public.owner_income_subscription_groups('2026-11-01')->'groups') x, jsonb_array_elements(x->'rows') r where r->>'player_name' = k $$;
 
@@ -37,7 +37,7 @@ set local session_replication_role = origin;
 select pg_temp.actor('owner');
 select is(pg_temp.g('A') - 'group_id', '{"group_name": "Группа А", "count": 2, "due_sum": 300.00, "paid_sum": 250.00, "left_sum": 70.00, "over_sum": 20.00, "closed_count": 1}'::jsonb, '[public.owner_income_subscription_groups(date)] direct');
 select is(pg_temp.g('B') - 'group_id', '{"group_name": "Группа Б", "count": 1, "due_sum": 200.00, "paid_sum": 0, "left_sum": 200.00, "over_sum": 0, "closed_count": 1}'::jsonb, 'Г1, Г6. группа Б: закрытый скидкой в суммы не входит');
-select is((select x - 'rows' from jsonb_array_elements(owner_income_subscription_groups('2026-11-01')->'groups') x where x->>'group_id' is null),
+select is((select x - 'rows' - 'branch' from jsonb_array_elements(owner_income_subscription_groups('2026-11-01')->'groups') x where x->>'group_id' is null),
   '{"group_id": null, "group_name": null, "count": 1, "due_sum": 100.00, "paid_sum": 0, "left_sum": 100.00, "over_sum": 0, "closed_count": 0}'::jsonb, 'Г2. без записанной группы отдельная строка, текущая группа не подставлена');
 select is((select count(*)::int from jsonb_array_elements(owner_income_subscription_groups('2026-12-01')->'groups') x where x->>'group_name' = 'Группа Б'), 1, 'Г2. в декабре тот же игрок уже в новой группе');
 select is((select jsonb_build_array(a->'count', a->'due_sum', a->'paid_sum', a->'closed_count') from owner_income_subscription_groups('2026-11-01') a),

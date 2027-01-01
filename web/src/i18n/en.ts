@@ -3020,6 +3020,7 @@ export const EN: Record<string, string> = {
   'Если ответы закрываются раньше, напоминание уйдет за час до закрытия.': 'If answers close earlier, the reminder is sent an hour before they close.',
   'Сколько часов после публикации или переноса не напоминать': 'Hours without reminders after publishing or rescheduling',
   'Чтобы напоминание не пришло сразу за приглашением.': 'So that a reminder does not come right after the invitation.',
+  'Доход филиала': 'Income goes to branch',
   'Часовой пояс': 'Time zone',
   'Не удалось загрузить часовой пояс.': 'Could not load the time zone.',
   'Время клуба по городу': 'Club time follows this city',
