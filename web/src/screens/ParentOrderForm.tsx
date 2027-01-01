@@ -1,10 +1,11 @@
 import { currencySign } from '../lib/currency';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useOrderCatalog } from './useOrderCatalog';
 import { tr } from '../i18n';
 import { ParentEquipmentCatalog } from './ParentEquipmentCatalog';
 import ParentOrderReview from './ParentOrderReview';
+import ParentProductDetail, { type ProductSelection } from './ParentProductDetail';
 
 // Форма заказа экипировки родителем (#652, этап 7б; docs/acceptance/eq-652-stage7b-parent-order-forms-2026-12-05.md).
 // Цену, итог, скидку за комплект, площадку и статус считает сервер (eq_parent_create_order, eq_parent_edit_order); здесь только выбор позиций, размеров и количества.
@@ -15,6 +16,7 @@ export const isOneSize = (list: string[] | undefined) => !!list && list.length =
 
 export interface ExtraKid { player: string; lines: FormLine[]; insc: string; num: string }
 export interface FormLine { kit: string; size: string; quantity: number }
+type Preview = { owner: string; index: number; original: FormLine; kit: string };
 export interface FormOrder { id: string; player_id: string; inscription: string | null; number: string | null; lines: { kit: string; size: string | null; quantity: number; unit_price: number }[] }
 const NBSP = ' ';
 const money = (n: number) => `${Math.round(n * 100) / 100}${NBSP}${currencySign()}`;
@@ -54,6 +56,55 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
   const [extra, setExtra] = useState<ExtraKid[]>([]); // дополнительные дети в одном заказе (только при создании)
   const [busy, setBusy] = useState(false);
   const [reviewing, setReviewing] = useState(false);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const previewRef = useRef<Preview | null>(null);
+  const detailTrigger = useRef<{ target: Preview; button: HTMLButtonElement } | null>(null);
+  const restoreDetailFocus = useRef<{ target: Preview; button: HTMLButtonElement } | null>(null);
+  const formHeading = useRef<HTMLElement>(null);
+  const retryFocus = useRef<HTMLButtonElement>(null);
+  const lastChoices = useRef<{ kit: string; priceText: string }[]>([]);
+  const [refreshingDetail, setRefreshingDetail] = useState(false);
+  const reloadObserved = useRef(false);
+  useEffect(() => {
+    if (!refreshingDetail) return;
+    if (sizesLoading || !catalog) reloadObserved.current = true;
+    if (loadError || (reloadObserved.current && !sizesLoading && catalog)) {
+      reloadObserved.current = false;
+      setRefreshingDetail(false);
+    }
+  }, [refreshingDetail, sizesLoading, catalog, loadError]);
+  const refreshDetail = () => {
+    if (refreshingDetail || sizesLoading) return;
+    reloadObserved.current = false;
+    setRefreshingDetail(true);
+    refresh();
+  };
+  const closeDetail = (target: Preview, restore = true) => {
+    if (previewRef.current !== target) return;
+    previewRef.current = null;
+    const trigger = detailTrigger.current;
+    detailTrigger.current = null;
+    // Only an explicit close/apply issues a focus ticket. A stale passive effect
+    // after opening cannot consume the trigger, and invalidation never restores focus.
+    restoreDetailFocus.current = restore && trigger?.target === target ? trigger : null;
+    setPreview(null);
+  };
+  useLayoutEffect(() => {
+    if (preview || previewRef.current || !restoreDetailFocus.current) return;
+    const { target, button } = restoreDetailFocus.current;
+    const ls = target.owner === player ? lines : extra.find(x => x.player === target.owner)?.lines;
+    if (!(order ? order.player_id === target.owner : kids.some(k => k.id === target.owner)) || !ls?.[target.index]) {
+      restoreDetailFocus.current = null;
+      return;
+    }
+    // Layout effects run after React has removed inert from the form. Consume the
+    // ticket before focus to avoid a re-entrant focus event accidentally replaying it.
+    const fallback = formHeading.current ?? retryFocus.current;
+    const destination = button.isConnected && !button.disabled ? button : fallback;
+    if (!destination) return; // loading may temporarily replace the form
+    restoreDetailFocus.current = null;
+    destination.focus({ preventScroll: true });
+  }, [preview, catalog, sizesLoading, loadError, kids, order, player, lines, extra]);
   const reviewTrigger = useRef<HTMLButtonElement>(null);
   const restoreReviewFocus = useRef(false);
   useEffect(() => {
@@ -66,13 +117,13 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
   const busyRef = useRef(false);
   const req = useRef(newReq()); // ключ запроса: прежний до успеха или закрытия формы (повтор после сбоя не создает второй заказ)
   const alive = useRef(true);
-  useEffect(() => () => { alive.current = false; }, []);
+  useEffect(() => () => { alive.current = false; previewRef.current = null; detailTrigger.current = null; restoreDetailFocus.current = null; }, []);
 
 
   const price = (kit: string) => order?.lines.find(l => l.kit === kit)?.unit_price ?? kits?.find(k => k.kit === kit)?.price ?? 0;
   const sumLines = (ls: FormLine[]) => ls.reduce((s, l) => s + (l.kit ? price(l.kit) * l.quantity : 0), 0);
   const total = sumLines(lines) + extra.reduce((s, x) => s + sumLines(x.lines), 0);
-  const doneLines = (ls: FormLine[]) => ls.length > 0 && ls.every(l => l.kit && l.size);
+  const doneLines = (ls: FormLine[]) => ls.length > 0 && ls.every(l => l.kit && l.size && (order || (kits?.some(k => k.kit === l.kit) && sizes[l.kit]?.includes(l.size))));
   const complete = doneLines(lines) && extra.every(x => doneLines(x.lines));
   const used = [player, ...extra.map(x => x.player)];
   const nameOf = (id: string) => kids.find(k => k.id === id)?.name ?? '';
@@ -136,34 +187,64 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
     onDone(order ? tr('Заказ изменен') : extra.length ? tr('Заказы оформлены') : tr('Заказ оформлен'));
   };
 
-  if (loadError || (!order && kits?.length === 0)) {
+  const activeLines = (owner: string) => owner === player ? lines : extra.find(x => x.player === owner)?.lines;
+  const currentPreview = preview && (order ? order.player_id === preview.owner : kids.some(k => k.id === preview.owner)) &&
+    activeLines(preview.owner)?.[preview.index] === preview.original ? preview : null;
+  useEffect(() => {
+    if (preview && !currentPreview) closeDetail(preview, false);
+  }, [preview, currentPreview]);
+  const applyDetail = (target: Preview, selection: ProductSelection) => {
+    if (previewRef.current !== target || currentPreview !== target || busyRef.current || refreshingDetail || loadError || !kits ||
+      target.kit !== selection.kit || !kits.some(k => k.kit === selection.kit) || !sizes[selection.kit]?.includes(selection.size) ||
+      !Number.isInteger(selection.quantity) || selection.quantity < 1 || selection.quantity > 10) return;
+    const patch = (ls: FormLine[]) => ls[target.index] === target.original
+      ? ls.map((l, i) => i === target.index ? selection : l) : ls;
+    if (target.owner === player) setLines(patch);
+    else setExtra(xs => xs.map(x => x.player === target.owner ? { ...x, lines: patch(x.lines) } : x));
+    closeDetail(target);
+  };
+
+  if (!currentPreview && (loadError || (!order && kits?.length === 0))) {
     return (
       <section className="ks-card" style={{ padding: 14, display: 'grid', gap: 8 }}>
         {loadError
           ? <div role="alert">{tr('Не удалось загрузить каталог экипировки.')}</div>
           : <b role="status">{tr('В каталоге экипировки пока нет товаров.')}</b>}
         <div className="ks-shop-actions">
-          <button type="button" className="ks-btn" onClick={refresh}>{tr('Повторить')}</button>
+          <button ref={retryFocus} type="button" className="ks-btn" onClick={refresh}>{tr('Повторить')}</button>
           <button type="button" className="ks-btn secondary" onClick={onClose}>{tr('Закрыть')}</button>
         </div>
       </section>
     );
   }
-  if (!kits) return <section className="ks-card" role="status" aria-label={tr('Загрузка')} style={{ padding: 14, minHeight: 220 }}><span className="ks-muted">{tr('Загрузка…')}</span></section>;
+  if (!currentPreview && !kits) return <section className="ks-card" role="status" aria-label={tr('Загрузка')} style={{ padding: 14, minHeight: 220 }}><span className="ks-muted">{tr('Загрузка…')}</span></section>;
 
   const kidName = kids.find(k => k.id === player)?.name ?? '';
   // Same current/snapshot price as the line total; server still owns all financial calculations.
-  const choices = kits.map(k => ({ kit: k.kit, priceText: money(price(k.kit)) }));
+  const choices = kits ? kits.map(k => ({ kit: k.kit, priceText: money(price(k.kit)) })) : lastChoices.current;
+  if (kits) lastChoices.current = choices; // preserve the inert trigger while the catalog is refreshing
   const renderLines = (owner: string, ls: FormLine[], upd: (f: (cur: FormLine[]) => FormLine[]) => void, pre: string) => ls.map((l, i) => {
     const list = sizes[l.kit] ?? [];
+    // A newly refreshed catalog can invalidate an already drafted line: keep the user's
+    // input visible, but never let an unavailable product or size reach review/submission.
+    const invalidKit = !order && !!l.kit && !!kits && !kits.some(k => k.kit === l.kit);
+    const invalidSize = !order && !invalidKit && !!l.kit && !!l.size && !!kits && !list.includes(l.size);
     const opts = l.size && !list.includes(l.size) ? [l.size, ...list] : list;
     const setL = (patch: Partial<FormLine>) => upd(cur => cur.map((x, j) => (j === i ? { ...x, ...patch } : x)));
     const pick = (kit: string) => {
       if (kit !== l.kit) setL({ kit, size: isOneSize(sizes[kit]) ? ONE_SIZE : '' });
     };
+    const openDetail = (kit: string, trigger: HTMLButtonElement) => {
+      if (busyRef.current || reviewing || previewRef.current || !kits?.some(k => k.kit === kit)) return;
+      const next: Preview = { owner, index: i, original: l, kit };
+      detailTrigger.current = { target: next, button: trigger };
+      restoreDetailFocus.current = null;
+      previewRef.current = next;
+      setPreview(next);
+    };
     return (
       <div key={owner + ':' + i} style={{ display: 'grid', gap: 6, minWidth: 0 }}>
-        <ParentEquipmentCatalog productPhotos={productPhotos} kits={choices} sizes={sizes} value={l.kit} onPick={pick} label={tr('{pre}Позиция {x}', { pre, x: i + 1 })} initiallyOpen={!l.kit} />
+        <ParentEquipmentCatalog productPhotos={productPhotos} kits={choices} sizes={sizes} value={l.kit} onPick={pick} onPreview={openDetail} label={tr('{pre}Позиция {x}', { pre, x: i + 1 })} initiallyOpen={!l.kit} />
         <label className="field">{tr('{pre}Позиция {x}', { pre, x: i + 1 })}
           <select aria-label={tr('{pre}Позиция {x}', { pre, x: i + 1 })} value={l.kit} onChange={e => pick(e.target.value)}>
             <option value="">{tr('Выберите')}</option>
@@ -185,6 +266,8 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
             </select>
           </label>
         </div>
+        {invalidKit && <div role="alert">{tr('Этой вещи нет в каталоге.')}</div>}
+        {invalidSize && <div role="alert">{tr('Размер указан неверно: выберите размер из списка.')}</div>}
         <button type="button" className="ks-btn secondary" aria-label={tr('{pre}Убрать вещь {x}', { pre, x: i + 1 })} disabled={ls.length <= 1} onClick={() => upd(cur => cur.filter((_, j) => j !== i))}>{tr('Убрать')}</button>
       </div>
     );
@@ -192,13 +275,13 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
 
   return (
     <>
-    <form className="ks-card" inert={reviewing || busy} aria-label={order ? tr('Изменить заказ') : tr('Новый заказ')} style={{ padding: 14, display: 'grid', gap: 10 }} onSubmit={e => {
+    <form className="ks-card" inert={reviewing || busy || !!currentPreview} aria-hidden={currentPreview ? true : undefined} aria-label={order ? tr('Изменить заказ') : tr('Новый заказ')} style={{ padding: 14, display: 'grid', gap: 10 }} onSubmit={e => {
       e.preventDefault();
-      if (busyRef.current || !complete || reviewing) return;
+      if (busyRef.current || !complete || reviewing || previewRef.current) return;
       if (order) void submit();
       else setReviewing(true);
     }}>
-      <b>{order ? tr('Изменить заказ') : tr('Новый заказ')}</b>
+      <b ref={formHeading} tabIndex={-1}>{order ? tr('Изменить заказ') : tr('Новый заказ')}</b>
       {order ? <div className="ks-muted">{kidName}</div> : kids.length > 1
         ? <label className="field">{tr('Ребенок')}<select aria-label={tr('Ребенок')} value={player} onChange={e => selectKid(e.target.value)}>{kids.map(k => <option key={k.id} value={k.id} disabled={extra.some(x => x.player === k.id)}>{k.name}</option>)}</select></label>
         : <div className="ks-muted">{kidName}</div>}
@@ -235,6 +318,22 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
         <button type="button" className="ks-btn secondary" disabled={busy} onClick={onClose}>{tr('Закрыть')}</button>
       </div>
     </form>
+    {currentPreview && <ParentProductDetail
+      key={currentPreview.owner + ':' + currentPreview.index + ':' + currentPreview.kit}
+      kit={currentPreview.kit} childName={kids.filter(k => k.name === nameOf(currentPreview.owner)).length > 1
+        ? nameOf(currentPreview.owner) + ' · ' + tr('Ребенок {x}', { x: used.indexOf(currentPreview.owner) + 1 })
+        : nameOf(currentPreview.owner)}
+      lineLabel={tr('Позиция {x}', { x: currentPreview.index + 1 })}
+      unitPrice={kits && kits.some(k => k.kit === currentPreview.kit) ? money(price(currentPreview.kit)) : '—'}
+      totalPrice={quantity => money(price(currentPreview.kit) * quantity)}
+      available={!!kits?.some(k => k.kit === currentPreview.kit)}
+      sizes={sizes[currentPreview.kit] ?? []} loading={refreshingDetail || !kits && !loadError} failed={loadError}
+      photo={productPhotos?.get(currentPreview.kit)} photoFailed={photoError}
+      initial={currentPreview.original}
+      onRefresh={refreshDetail} onRefreshPhotos={refreshPhotos}
+      onBack={() => closeDetail(currentPreview)}
+      onPick={selection => applyDetail(currentPreview, selection)}
+    />}
     {reviewing && (
       <ParentOrderReview
         productPhotos={productPhotos}

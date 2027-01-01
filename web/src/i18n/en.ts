@@ -3,6 +3,11 @@
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
  */
 export const EN: Record<string, string> = {
+  'Цена за единицу': 'Unit price',
+  'Уменьшить количество': 'Decrease quantity',
+  'Увеличить количество': 'Increase quantity',
+  'Обновить каталог': 'Refresh catalogue',
+  'Позиция {x}': 'Item {x}',
   'Завершить прежнюю попытку возврата?': "Finalize the previous refund attempt?",
   'Сервер проверит прежний ключ. Если возврат не записан, ключ будет закрыт навсегда. Это не выдача денег.': "The server checks the previous key. If the refund was not recorded, the key will be permanently closed. This does not pay out money.",
   'Завершить попытку': "Finalize attempt",
