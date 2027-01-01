@@ -107,7 +107,7 @@ describe('Карточка «Бюджет» мероприятия (владел
   });
 
   it('Б9: у сбора вкладка «Бюджет» есть только у владельца', async () => {
-    fake.db.camps = [{ id: 'c1', name: 'Зимний лагерь', location: null, starts_on: '2027-01-02', ends_on: '2027-01-09', booking_fee: 0, booking_deadline: null }];
+    fake.db.camps = [{ id: 'c1', club_id: '11111111-1111-4111-8111-111111111111', name: 'Зимний лагерь', location: null, starts_on: '2027-01-02', ends_on: '2027-01-09', booking_fee: 0, booking_deadline: null }];
     fake.db.camp_tariffs = []; fake.db.camp_participants = [];
     fake.rpc.owner_me = () => ({ is_owner: false, club_ids: [] });
     const { unmount } = render(<Camps />);
@@ -116,7 +116,7 @@ describe('Карточка «Бюджет» мероприятия (владел
     await waitFor(() => expect(fake.rpcCalls('owner_me').length).toBeGreaterThan(0));
     expect(screen.queryByRole('tab', { name: 'Бюджет' })).toBeNull();
     unmount();
-    fake.rpc.owner_me = () => ({ is_owner: true, club_ids: ['c1'] });
+    fake.rpc.owner_me = () => ({ is_owner: true, club_ids: ['11111111-1111-4111-8111-111111111111'] });
     fake.rpc.owner_event_budget = () => card();
     render(<Camps />);
     fireEvent.click(await screen.findByText('Зимний лагерь'));

@@ -10,7 +10,7 @@ import { useDirtyGuard } from '../nav';
 import { useEffect, useRef, useState } from 'react';
 import { useApplyGroupOrder, useRefreshGroupOrder } from '../lib/groupOrder';
 import { CAMPS_SIGNUP_NOTIFY_KEY, CHAMP_FEE_KEY, MATCH_DURATION_KEY, SETTINGS, campSignupNotifyOn, settingError, settingToSave, settingFlagOn, settingText, useClubSettings, type SettingDef, type SettingValues } from '../lib/clubSettings';
-import { useIsOwner } from '../lib/ownerAccess';
+import { useOwnsClub } from '../lib/ownerAccess';
 import { writeSetting } from '../lib/settingWrite';
 import { Pill, SwitchRow } from '../ui/components';
 import { Loading } from './Message';
@@ -183,7 +183,7 @@ function TeamValues({ settingKey, labels, clubId, teams, onSaved }: { settingKey
 
 export default function ClubSettings() {
   const s = useClubSettings(undefined, true);
-  const isOwner = useIsOwner();
+  const isOwner = useOwnsClub(s.clubId);
   const [historyVersion, setHistoryVersion] = useState(0);
   const saved = () => {
     setHistoryVersion(v => v + 1);

@@ -19,7 +19,7 @@ import { useConfirm } from '../ui/ConfirmSheet';
 import { BackNav } from '../ui/nav';
 import { useNav, useNavState } from '../nav';
 import { CampApplications, CampBroadcasts, CampDocuments, CampSettings, campErr } from './CampSelfSignup';
-import { useIsOwner } from '../lib/ownerAccess';
+import { useOwnsClub } from '../lib/ownerAccess';
 import { Failure, Loading } from './Message';
 import OwnerBudget from './OwnerBudget';
 import { tr } from '../i18n';
@@ -140,7 +140,7 @@ type Tab = 'people' | 'apps' | 'tariffs' | 'settings' | 'docs' | 'broadcasts' | 
 function CampView({ camp, campIndex, onBack, onEdit, onPatched }: { camp: Camp; campIndex: number; onBack: () => void; onEdit: () => void; onPatched: (p: Partial<Camp>) => void }) {
   const { groupByGroupName } = useGroupOrder();
   const nav = useNav();
-  const owner = useIsOwner(); // вкладка «Бюджет» (#269, шаг 4а): только если сервер подтвердил роль владельца
+  const owner = useOwnsClub(camp.club_id); // бюджет только собственного сбора (#269)
   const [tab, setTab] = useNavState<Tab>('camp.tab', 'people', { entry: campIndex, persist: { kind: 'enum', values: ['people', 'apps', 'tariffs', 'settings', 'docs', 'broadcasts', 'list', 'budget'] } });
   const [parts, setParts] = useState<Part[] | null>(null);
   const [order, setOrder] = useState<RegOrder>('group');
