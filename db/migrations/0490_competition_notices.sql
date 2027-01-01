@@ -15,6 +15,10 @@ begin
   if position('''competitions.notify''' in def) = 0 then execute replace(def, anchor, anchor || ',''competitions.notify'''); end if;
 end $m$;
 
+-- О каком соревновании сообщение: по нему снимаются устаревшие неотправленные
+alter table public.notifications add column if not exists competition_id uuid;
+comment on column public.notifications.competition_id is 'Соревнование, о котором сообщение (0490). Пусто у остальных видов.';
+
 create or replace function public.competition_notify_enabled(c uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
   select coalesce((select lower(btrim(s.value)) in ('on', 'true', '1', 'да') from public.club_settings s where s.club_id = c and s.key = 'competitions.notify' and s.scope = ''), false)
@@ -55,8 +59,14 @@ begin
       when 'cancel' then 'Соревнование отменено: ' || f.name || E'\nКто был приглашен: ' || r.names || E'\nБыло назначено: ' || days || coalesce(E'\nПричина: ' || nullif(btrim(f.cancel_reason), ''), '')
       when 'restore' then 'Соревнование снова состоится: ' || f.name || E'\nКто приглашен: ' || r.names || facts || E'\n\nПроверьте свой ответ в приложении: «Матчи», затем «Приглашения на соревнования».'
     end;
-    perform public.enqueue_notification(r.user_id, case p_what when 'removed' then 'competition_removed' when 'cancel' then 'competition_cancel' when 'invite' then 'competition_invite' else 'competition_update' end,
-      left(t, 4000), r.pids);
+    -- отозвали или отменили до отправки: прежние сообщения об этих детях уже неверны (выданные отправителю не отзываем)
+    if p_what in ('removed', 'cancel') then
+      update public.notifications n set state = 'skipped', last_error = 'superseded'
+       where n.user_id = r.user_id and n.competition_id = p_id and n.player_ids <@ r.pids and n.state = 'pending' and (n.claimed_at is null or n.claimed_at < now() - interval '2 minutes');
+    end if;
+    insert into public.notifications (user_id, kind, text, player_ids, competition_id)
+      select r.user_id, case p_what when 'removed' then 'competition_removed' when 'cancel' then 'competition_cancel' when 'invite' then 'competition_invite' else 'competition_update' end, left(t, 4000), r.pids, p_id
+       where exists (select 1 from public.users u where u.id = r.user_id and u.notifications_enabled);
   end loop;
 end $$;
 
@@ -96,6 +106,25 @@ begin
   return null;
 end $$;
 
+-- Выключили: неотправленные сообщения о соревнованиях не уходят и не возвращаются при включении (как 0437)
+create or replace function public.competition_notify_off() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare c uuid := case when tg_op = 'DELETE' then old.club_id else new.club_id end;
+begin
+  if not public.competition_notify_enabled(c) then
+    update public.notifications n set state = 'skipped', last_error = 'competitions_off'
+     where n.state = 'pending' and (n.claimed_at is null or n.claimed_at < now() - interval '2 minutes')
+       and exists (select 1 from public.competitions x where x.id = n.competition_id and x.club_id = c);
+  end if;
+  return null;
+end $$;
+drop trigger if exists competition_notify_off_set on public.club_settings;
+create trigger competition_notify_off_set after insert or update on public.club_settings
+  for each row when (new.key = 'competitions.notify') execute function public.competition_notify_off();
+drop trigger if exists competition_notify_off_del on public.club_settings;
+create trigger competition_notify_off_del after delete on public.club_settings
+  for each row when (old.key = 'competitions.notify') execute function public.competition_notify_off();
+
 -- Отложены до конца операции: к этому времени записаны все дети и новые условия
 drop trigger if exists competition_notice_log on public.competition_log;
 create constraint trigger competition_notice_log after insert on public.competition_log deferrable initially deferred
@@ -104,6 +133,6 @@ drop trigger if exists competition_notice_tournament on public.tournaments;
 create constraint trigger competition_notice_tournament after update on public.tournaments deferrable initially deferred
   for each row when (old.status is distinct from new.status and 'cancelled' in (old.status, new.status)) execute function public.competition_notice_tournament();
 
-revoke all on function public.competition_notify_enabled(uuid), public.competition_notice(uuid, text, uuid, text[]), public.competition_notice_log(), public.competition_notice_tournament()
-  from public, anon, authenticated, service_role;
+revoke all on function public.competition_notify_enabled(uuid), public.competition_notice(uuid, text, uuid, text[]), public.competition_notice_log(), public.competition_notice_tournament(),
+  public.competition_notify_off() from public, anon, authenticated, service_role;
 commit;

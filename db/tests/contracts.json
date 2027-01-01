@@ -5,6 +5,12 @@
     },
     "public.tournaments": {
       "test": "rls_competition_notices_test.sql"
+    },
+    "public.club_settings": {
+      "test": "rls_competition_notices_test.sql"
+    },
+    "public.notifications": {
+      "test": "rls_competition_notices_test.sql"
     }
   },
   "exceptions": []

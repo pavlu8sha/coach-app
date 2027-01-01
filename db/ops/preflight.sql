@@ -1969,8 +1969,10 @@ with m(migration, applied) as (values
   -- 0490: сообщения о приглашениях на соревнования (#987)
   ('0490_competition_notices', coalesce((
     (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.competition_notify_enabled(uuid)'), to_regprocedure('public.competition_notice(uuid,text,uuid,text[])'),
-        to_regprocedure('public.competition_notice_log()'), to_regprocedure('public.competition_notice_tournament()')) and p.prosecdef and p.proconfig = array['search_path=""']
-        and not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r where has_function_privilege(r, p.oid, 'execute'))) = 4
+        to_regprocedure('public.competition_notice_log()'), to_regprocedure('public.competition_notice_tournament()'), to_regprocedure('public.competition_notify_off()')) and p.prosecdef and p.proconfig = array['search_path=""']
+        and not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r where has_function_privilege(r, p.oid, 'execute'))) = 5
+    and (select count(*) from pg_trigger t where t.tgname in ('competition_notify_off_set', 'competition_notify_off_del') and t.tgrelid = to_regclass('public.club_settings') and t.tgenabled = 'O') = 2
+    and exists (select 1 from pg_attribute a where a.attrelid = to_regclass('public.notifications') and a.attname = 'competition_id' and not a.attisdropped)
     and (select count(*) from pg_trigger t where t.tgenabled = 'O' and t.tginitdeferred and (t.tgname, t.tgrelid, t.tgfoid) in (
         ('competition_notice_log', to_regclass('public.competition_log'), to_regprocedure('public.competition_notice_log()')),
         ('competition_notice_tournament', to_regclass('public.tournaments'), to_regprocedure('public.competition_notice_tournament()')))) = 2

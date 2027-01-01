@@ -36,7 +36,7 @@ insert into tournaments (id, club_id, team, kind, name, fee, starts_on) values (
 
 -- ===== У1: права =====
 select is((select count(*)::int from pg_proc p, unnest(array['anon', 'authenticated', 'service_role']) ro where p.pronamespace = 'public'::regnamespace and p.proname ~ '^competition_not' and has_function_privilege(ro, p.oid, 'execute')), 0, 'У1: функции закрыты');
-select is((select count(*)::int from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname ~ '^competition_not' and p.prosecdef and p.proconfig = array['search_path=""']), 4, 'У1: search_path пустой');
+select is((select count(*)::int from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname ~ '^competition_not' and p.prosecdef and p.proconfig = array['search_path=""']), 5, 'У1: search_path пустой');
 
 -- ===== У2: выключено по умолчанию =====
 select pg_temp.as_user(11);
@@ -131,6 +131,42 @@ select ok(pg_temp.seen() = '13:competition_update:1 14:competition_update:1' and
 update tournaments set name = 'Фестиваль весны' where id = pg_temp.k(41);
 select pg_temp.flush();
 select is(pg_temp.seen(), '', 'У7: прочие правки турнира молчат');
+
+-- ===== У10: неотправленное снимается =====
+create function pg_temp.end_op() returns void language plpgsql as $$ begin execute 'reset role'; set constraints all immediate; set constraints all deferred; update public.competition_invites set invited_at = invited_at - interval '1 hour', revoked_at = revoked_at - interval '1 hour'; end $$;
+create function pg_temp.queue(c int) returns text language sql as $$ select string_agg(right(x.user_id::text, 2) || ':' || x.kind || ':' || x.state || coalesce(':' || x.last_error, ''), ' ' order by x.user_id, x.kind, x.state) from public.notifications x where x.competition_id = pg_temp.k(c) $$;
+select pg_temp.as_user(11);
+select competition_save(pg_temp.k(54), null, pg_temp.det('{"name":"Очередь"}'));
+select competition_invites_set(pg_temp.k(54), 1, array[pg_temp.k(31), pg_temp.k(32), pg_temp.k(34)]);
+select competition_publish(pg_temp.k(54), 2, pg_temp.tk(54));
+select pg_temp.end_op();
+update notifications set claimed_at = now() where competition_id = pg_temp.k(54) and user_id = pg_temp.k(17);
+select pg_temp.as_user(11);
+select competition_invites_set(pg_temp.k(54), pg_temp.rv(54), array[pg_temp.k(31), pg_temp.k(34)]);
+select pg_temp.end_op();
+select is(pg_temp.queue(54), '13:competition_invite:pending 13:competition_removed:pending 14:competition_invite:pending 17:competition_invite:pending', 'У10: отзыв одного ребенка не снимает приглашение брата');
+select pg_temp.as_user(11);
+select competition_invites_set(pg_temp.k(54), pg_temp.rv(54), array[pg_temp.k(34)]);
+select pg_temp.end_op();
+select is(pg_temp.queue(54), '13:competition_invite:pending 13:competition_removed:pending 13:competition_removed:pending 14:competition_invite:skipped:superseded 14:competition_removed:pending 17:competition_invite:pending', 'У10: отозвали до отправки, приглашение снято');
+select pg_temp.as_user(11);
+select competition_cancel(pg_temp.k(54), pg_temp.rv(54), 'Дождь');
+select pg_temp.end_op();
+select ok(pg_temp.queue(54) like '%17:competition_cancel:pending 17:competition_invite:pending', 'У10: выданное отправителю не отзывается');
+select pg_temp.as_user(11);
+select club_setting_write(pg_temp.k(1), 'competitions.notify', '', 'off');
+select pg_temp.end_op();
+select is((select count(*)::int from notifications where competition_id = pg_temp.k(54) and state = 'pending'), 1, 'У10: переключатель выключили, осталось только уже выданное');
+select pg_temp.as_user(11);
+select club_setting_write(pg_temp.k(1), 'competitions.notify', '', 'on');
+select pg_temp.flush();
+select throws_ok($$ insert into public.club_settings (club_id, key, value) values (pg_temp.k(1), 'matches.rsvpHours', '999') $$, '23514', null, '[public.club_settings] constraint');
+select throws_ok($$ insert into public.notifications (user_id, kind, text, state) values (pg_temp.k(13), 'x', 'x', 'other') $$, '23514', null, '[public.notifications] constraint');
+insert into notifications (user_id, kind, text) values (pg_temp.k(13), 'x', 'x');
+select pg_temp.as_user(13);
+select is((select count(*)::int from club_settings), 0, '[public.club_settings] rls');
+select throws_ok('select count(*) from public.notifications', '42501', null, '[public.notifications] rls');
+select pg_temp.flush();
 
 -- ===== У8: прошедшее соревнование =====
 insert into competitions (id, club_id, tournament_id, status, kind, name, place, published_at) values (pg_temp.k(53), pg_temp.k(1), pg_temp.k(42), 'published', 'cup', 'Прошедший', 'Парк', now());
