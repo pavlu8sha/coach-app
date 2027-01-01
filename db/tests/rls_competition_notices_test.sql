@@ -52,6 +52,16 @@ select throws_ok($$ select public.club_setting_write(pg_temp.k(1), 'competitions
 select pg_temp.flush();
 select is(pg_temp.seen(), '', 'У2: включение не рассылает прежние приглашения');
 
+-- Таблицы, к которым добавлены триггеры: доступ и ограничения прежние
+select pg_temp.as_user(11);
+select throws_ok('select count(*) from public.competition_log', '42501', null, '[public.competition_log] rls');
+select pg_temp.as_user(13);
+update public.tournaments set status = 'cancelled' where id = pg_temp.k(41);
+select pg_temp.flush();
+select is((select status from tournaments where id = pg_temp.k(41)), 'active', '[public.tournaments] rls');
+select throws_ok($$ insert into public.competition_log (competition_id, action) values (pg_temp.k(50), 'other') $$, '23514', null, '[public.competition_log] constraint');
+select throws_ok($$ update public.tournaments set status = 'other' where id = pg_temp.k(41) $$, '23514', null, '[public.tournaments] constraint');
+
 -- ===== У3: приглашение =====
 select pg_temp.as_user(11);
 select competition_save(pg_temp.k(51), null, pg_temp.det());
