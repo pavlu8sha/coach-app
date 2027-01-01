@@ -2,6 +2,7 @@
 begin;
 create extension if not exists pgtap;
 select no_plan();
+set constraints all immediate; -- без отложенных событий можно выключать триггер внутри теста
 create function pg_temp.uid(n int) returns uuid language sql as $$ select ('04870000-0000-0000-0000-'||lpad(n::text,12,'0'))::uuid $$;
 create function pg_temp.login(n int) returns void language plpgsql as $$
 begin
@@ -67,7 +68,19 @@ select throws_ok($$select match_rsvp_reschedule(pg_temp.id('new'), now() + inter
 update matches set rsvp_hours = 1 where id = pg_temp.id('new');
 reset role;
 select is((select rsvp_hours from matches where id = pg_temp.id('new'))::int, 12, '[public.matches] rls');
+alter table matches disable trigger match_rsvp_hours_snap;
 select throws_ok($$update matches set rsvp_hours = 169 where id = pg_temp.id('new')$$, '23514', null, '[public.matches] constraint');
+alter table matches enable trigger match_rsvp_hours_snap;
+-- С9: срок опубликованного матча не меняет даже администратор своего клуба прямой записью; в черновик его тоже не подставить
+select pg_temp.login(11);
+update matches set rsvp_hours = 1 where id in (pg_temp.id('new'), pg_temp.id('old'));
+select is((select array_agg(rsvp_hours::int order by rsvp_hours) from matches where id in (pg_temp.id('new'), pg_temp.id('old'))), array[12,24], 'С9: срок опубликованных матчей неизменяем');
+select pg_temp.draft('hand', 130); update matches set rsvp_hours = 1 where id = pg_temp.id('hand');
+select is((select rsvp_hours from matches where id = pg_temp.id('hand')), null, 'С9: у черновика срока нет');
+select match_rsvp_publish(pg_temp.id('hand'));
+select is(pg_temp.hours('hand'), 12::numeric, 'С9: при публикации срок из настройки клуба');
+select is((select rsvp_hours::int from matches where id = pg_temp.id('hand')), 12, 'С9: и он же записан в матч');
+reset role;
 select throws_ok($$insert into club_settings(club_id,key,value) values (pg_temp.uid(2),'matches.remindPauseHours','49')$$, '23514', null, '[public.club_settings] constraint');
 select pg_temp.login(14);
 select is((select count(*)::int from club_settings where key = 'matches.rsvpHours'), 0, '[public.club_settings] rls');
@@ -81,7 +94,7 @@ select pg_temp.draft('zero', 120); select match_rsvp_publish(pg_temp.id('zero'))
 select is(pg_temp.hours('zero'), 0::numeric, 'С4: ноль часов');
 
 -- С5: матч, опубликованный до 0487 (срок в нем не записан), считает 24 часа
-reset role; update matches set rsvp_hours = null where id = pg_temp.id('zero');
+reset role; alter table matches disable trigger match_rsvp_hours_snap; update matches set rsvp_hours = null where id = pg_temp.id('zero'); alter table matches enable trigger match_rsvp_hours_snap;
 select pg_temp.login(11); select match_rsvp_reschedule(pg_temp.id('zero'), now() + interval '130 hours');
 select is(pg_temp.hours('zero'), 24::numeric, 'С5: прежний матч без записанного срока');
 
@@ -110,7 +123,7 @@ select is(pg_temp.remind(36.5, '1 day'), 'auto_24h', 'С6: последнее з
 select is(pg_temp.remind(40, '2 hours'), 'auto_48h', 'С6: пауза один час');
 -- Ответы закрываются раньше обоих напоминаний: семья все равно получает одно, за час до конца ответов
 update club_settings set value = '10' where club_id = pg_temp.uid(1) and key in ('matches.remindFirstHours','matches.remindLastHours');
-update matches set rsvp_hours = 60 where id = pg_temp.id('zero');
+alter table matches disable trigger match_rsvp_hours_snap; update matches set rsvp_hours = 60 where id = pg_temp.id('zero'); alter table matches enable trigger match_rsvp_hours_snap;
 select is(pg_temp.remind(60.5, '1 day'), 'auto_24h', 'С7: напоминание успевает до конца ответов');
 select is(pg_temp.remind(62, '1 day'), 'нет', 'С7: но не раньше');
 -- Повторный запуск не дублирует

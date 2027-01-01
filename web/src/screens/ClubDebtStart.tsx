@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDirtyGuard } from '../nav';
-import { clubDebtStartSaved, readClubDebtStart, type ClubDebtStartState } from '../lib/clubDebtStart';
+import { clubDebtStartSaved, clubDebtStartScope, readClubDebtStart, type ClubDebtStartState } from '../lib/clubDebtStart';
 import { gel } from '../lib/clubEvents';
 import { clubDay } from '../lib/clubTime';
 import { DEBT_START_DEFAULT } from '../lib/debtSeason';
@@ -62,6 +62,7 @@ export default function ClubDebtStart({ clubId, onSaved }: { clubId: string; onS
   };
   const save = async () => {
     if (busy || !preview) return;
+    const scope = clubDebtStartScope();
     setBusy(true);
     setMsg(null);
     let error: { code?: string } | null;
@@ -70,6 +71,7 @@ export default function ClubDebtStart({ clubId, onSaved }: { clubId: string; onS
     } catch {
       error = {};
     }
+    if (scope !== clubDebtStartScope()) return; // за это время сменился пользователь или клуб: ответ относится не к этому экрану
     setBusy(false);
     setPreview(null);
     if (error) {
@@ -77,7 +79,7 @@ export default function ClubDebtStart({ clubId, onSaved }: { clubId: string; onS
       if (error.code === '55000') void load();
       return;
     }
-    clubDebtStartSaved(preview.month);
+    clubDebtStartSaved(preview.month, scope);
     setState({ month: preview.month, canChange: true });
     setMsg({ ok: true, text: tr('Сохранено. Долги считаются с месяца: {m}.', { m: monthYear(preview.month) }) });
     onSaved();
