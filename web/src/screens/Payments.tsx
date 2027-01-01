@@ -1,6 +1,7 @@
+import { familyPayments, confirmedPaid, historicalPaid, waivedSum, type Debt, type Due } from '../lib/familyPayments';
 import { currencySign } from '../lib/currency';
 import { watchLandscapePaymentSwipes } from '../lib/paymentLandscape';
-import { useEffect, useRef, useState } from 'react';
+import { useMemo, useEffect, useRef, useState } from 'react';
 import { loadMyChildren } from '../lib/myChildren';
 import { loadPayMode, type PayMode } from '../lib/payMode';
 import { supabase } from '../lib/supabase';
@@ -15,9 +16,6 @@ import ParentPaymentHistory from './ParentPaymentHistory';
 import { monthYear } from '../lib/monthYear';
 
 interface Kid { id: string; name: string; months: { month: string; sum: number }[]; pay?: PayMode | null }
-interface Debt { player_id: string; month: string; tariff: number; paid: number; debt: number }
-// match, event, club_event: с 0292 (взносы матчей и событий, мероприятия клуба), подписи как в «Все долги»
-interface Due { player_id: string; kind: 'eq' | 'ind' | 'extra' | 'visit' | 'own_visit' | 'camp' | 'match' | 'event' | 'club_event'; title: string; on_date: string | null; due: number; paid: number; debt: number; confirmed_paid?: number | null; historical_paid?: number | null; waived?: number | null }
 interface PaymentSnapshot { userId: string; kids: Kid[]; debts: Debt[]; dues: Due[]; debtError: boolean; noDebt: Set<string> }
 // 0451 подтверждает ноль независимо от наличия строк. Не принимаем null, обрезанный
 // список или некорректный остаток как полный ответ. 1000 — текущий предел списков.
@@ -38,11 +36,6 @@ function confirmedClear(value: unknown, me: string, ids: Set<string>): Set<strin
   return clear;
 }
 const KIND_NAME: Record<Due['kind'], string> = { eq: tr('Экипировка'), ind: tr('Индивидуальные и вратарские'), extra: tr('Дополнительные тренировки'), visit: tr('Доп. посещения'), own_visit: tr('Оплата за визит'), camp: tr('Сборы'), match: tr('Взносы матчей'), event: tr('Взносы событий'), club_event: tr('Мероприятия') };
-const TYPES_WITH_PAYMENT_STATUS = new Set<Due['kind']>(['ind', 'extra', 'visit', 'own_visit', 'match', 'event']);
-const confirmedPaid = (d: Due) => TYPES_WITH_PAYMENT_STATUS.has(d.kind) ? Number(d.confirmed_paid ?? 0) : d.paid;
-const historicalPaid = (d: Due) => Number(d.historical_paid ?? 0);
-/** Закрыто без оплаты (#723, 0351): не деньги и не долг; до миграции колонки нет. */
-const waivedSum = (d: Due) => Number(d.waived ?? 0);
 const fmt = (iso: string | null) => (iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4) : '');
 
 /** 1 визит, 2–4 визита, 5+ визитов. */
@@ -65,6 +58,7 @@ export default function Payments() {
   useEffect(watchLandscapePaymentSwipes, []);
   const [snapshot, setSnapshot] = useState<PaymentSnapshot | null>(null);
   const { kids, debts, dues, debtError, noDebt } = snapshot ?? { kids: null, debts: [], dues: [], debtError: false, noDebt: new Set<string>() };
+  const paymentsFor = useMemo(() => familyPayments(debts, dues), [debts, dues]);
   const [error, setError] = useState<string | null>(null);
   const [debtRetrying, setDebtRetrying] = useState(false);
   const debtRetryInFlight = useRef(false);
@@ -205,18 +199,7 @@ export default function Payments() {
       )}
       {kids.map(k => {
         const modeLine = payModeLine(k.pay, new Date().toLocaleDateString('en-CA'));
-        const hasDebt = debts.some(d => d.player_id === k.id) || dues.some(d => d.player_id === k.id && d.debt > 0);
-        // визиты за плату по месяцам занятия: число, начислено, внесено (parent_dues вида own_visit)
-        const byMonth = new Map<string, { n: number; due: number; confirmed: number; historical: number; debt: number; waived: number }>();
-        for (const d of dues) {
-          if (d.player_id !== k.id || d.kind !== 'own_visit' || !d.on_date) continue;
-          const m = d.on_date.slice(0, 7) + '-01';
-          const cur = byMonth.get(m) ?? { n: 0, due: 0, confirmed: 0, historical: 0, debt: 0, waived: 0 };
-          byMonth.set(m, { n: cur.n + 1, due: cur.due + d.due, confirmed: cur.confirmed + confirmedPaid(d), historical: cur.historical + historicalPaid(d), debt: cur.debt + d.debt, waived: cur.waived + waivedSum(d) });
-        }
-        const visitMonths = [...byMonth.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1));
-        const otherDues = dues.filter(d => d.player_id === k.id && d.kind !== 'own_visit');
-        const confirmed = otherDues.filter(d => confirmedPaid(d) > 0);
+        const { debts: subscriptions, outstanding, total, hasDebt, visitMonths, otherDues, confirmed, waivedDues } = paymentsFor(k.id);
         // Группируем только для показа: одноименные записи сохраняем, визиты уже свернуты по месяцу.
         const historical = new Map<Due['kind'], { title: string; amount: number }[]>();
         const addMark = (kind: Due['kind'], title: string, amount: number) => {
@@ -227,7 +210,6 @@ export default function Payments() {
         };
         for (const d of otherDues) addMark(d.kind, d.title, historicalPaid(d));
         for (const [m, v] of visitMonths) addMark('own_visit', tr('Визиты · {x}', { x: monthName(m) }), v.historical);
-        const waivedDues = otherDues.filter(d => waivedSum(d) > 0);
         return (
         <section className="ks-card" key={JSON.stringify([snapshot?.userId, k.id])}>
           <h2>{k.name}</h2>
@@ -241,9 +223,9 @@ export default function Payments() {
           {hasDebt && (
             <div className="debt">
               <p>
-                <strong>{tr('К оплате:')} {gel(debts.filter(d => d.player_id === k.id).reduce((s, d) => s + d.debt, 0) + dues.filter(d => d.player_id === k.id).reduce((s, d) => s + d.debt, 0))}</strong>
+                <strong>{tr('К оплате:')} {gel(total)}</strong>
               </p>
-              {debts.filter(d => d.player_id === k.id).map(d => (
+              {subscriptions.map(d => (
                 <div className="debt-row" key={d.month}>
                   <div className="ks-line">
                     <span>{monthName(d.month)}</span>
@@ -252,7 +234,7 @@ export default function Payments() {
                   <div className="debt-sub">{tr('внесено {x} из {x2}', { x: gel(d.paid), x2: gel(d.tariff) })}</div>
                 </div>
               ))}
-              {dues.filter(d => d.player_id === k.id && d.debt > 0).map((d, i) => (
+              {outstanding.map((d, i) => (
                 <div className="debt-row" key={d.kind + i}>
                   <div className="ks-line">
                     <span>{d.title}{d.on_date ? ` · ${fmt(d.on_date)}` : ''}</span>
