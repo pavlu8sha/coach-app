@@ -103,7 +103,7 @@ export default function OwnerSubsGroups({ month }: { month: string }) {
           )}
           <ListRow title={tr('Осталось получить за месяц')} sub={chosen === null ? undefined : [tr('Начислено {x}, получено {y}', { x: gel(sum('due_sum')), y: gel(sum('paid_sum')) })]} end={<b>{gel(chosen === null ? Number(state.info.left_sum) : sum('left_sum'))}</b>} />
           {shown.map(g => <GroupCard key={`${g.group_id ?? 'none'}|${g.branch ?? ''}`} g={g} branch={branchOf(g)} />)}
-          <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>{tr('Группа указана по абонементу этого месяца, а не по нынешней группе игрока. Филиал указан по этой группе, как в «Поступлениях»; место приема денег на него не влияет.')}</p>
+          <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>{tr('Группа указана по абонементу этого месяца, а не по нынешней группе игрока.')}{known && ` ${tr('Филиал записан в абонементе. У абонементов, созданных до обновления, это нынешний филиал группы. Место приема денег на него не влияет.')}`}</p>
         </>
       ))}
     </>

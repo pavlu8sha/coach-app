@@ -71,6 +71,7 @@ it('Г9: филиал записан в абонементах: отбор с с
   expect(cards).toHaveLength(2);
   expect(cards[0]).toHaveTextContent('Филиал: Филиал Север');
   expect(screen.queryByText(/Филиал Запад/)).toBeNull();
+  expect(screen.getByText(/Филиал записан в абонементе/)).toBeInTheDocument();
   expect(screen.getByRole('region', { name: 'Группа не записана' })).toHaveTextContent('Филиал: Не определен');
   fireEvent.change(screen.getByRole('combobox', { name: 'Филиал' }), { target: { value: 'b:Филиал Юг' } });
   expect(screen.getByRole('region', { name: 'U9-A' })).toHaveTextContent('Филиал: Филиал Юг');
@@ -85,4 +86,5 @@ it('Г9: до 0489 сервер филиал не присылает: суммы
   open();
   expect(await screen.findByRole('region', { name: 'U9-A' })).not.toHaveTextContent('Филиал:');
   expect(screen.queryByRole('combobox', { name: 'Филиал' })).toBeNull();
+  expect(screen.queryByText(/Филиал записан в абонементе/)).toBeNull();
 });
