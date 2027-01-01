@@ -283,7 +283,7 @@ export function Row({ player, title, month, tariff, got, sub, paidUp, uncalc = f
             <label className="field">{tr('Способ')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option><PaymentMethodOptions /></select></label>
           </div>
           {intake.field}
-          <PaymentIncomeBranch playerId={player.id} kind="sub" target={month} />
+          <PaymentIncomeBranch playerId={player.id} kind="sub" target={month} paidOn={date} />
           {err && <p className="error">{err}</p>}
           <button type="button" className="ks-btn" disabled={busy} onClick={() => void save()}>{tr('Записать платеж')}</button>
           <p className="ks-muted" style={{ fontSize: 13, marginTop: 6 }}>{tr('Запись нельзя изменить или удалить: ошибку исправляют записью с минусом.')}</p>

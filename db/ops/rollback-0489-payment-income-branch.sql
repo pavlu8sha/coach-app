@@ -2,7 +2,7 @@
 -- Столбцы снимка остаются (данные не теряются, ничем не читаются). Повтор безопасен.
 begin;
 set local lock_timeout = '5s';
-drop function if exists public.payment_income_branch(uuid, text, text);
+drop function if exists public.payment_income_branch(uuid, text, text, date);
 do $m$
 declare r record; def text;
 begin

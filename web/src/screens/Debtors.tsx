@@ -308,7 +308,7 @@ function PayInline({ playerId, month, debt, onSaved }: { playerId: string; month
         <label className="field">{tr('Способ')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option><PaymentMethodOptions /></select></label>
       </div>
       {intake.field}
-      <PaymentIncomeBranch playerId={playerId} kind="sub" target={month} />
+      <PaymentIncomeBranch playerId={playerId} kind="sub" target={month} paidOn={date} />
       {err && <p className="error">{err}</p>}
       <button type="button" className="ks-btn" disabled={busy} onClick={() => void save()}>{tr('Записать платеж')}</button>
     </div>

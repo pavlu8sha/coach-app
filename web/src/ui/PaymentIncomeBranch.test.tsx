@@ -27,6 +27,16 @@ describe('филиал дохода в форме оплаты (#1308)', () => {
     expect(screen.getByText('Доход филиала: Новый')).toBeInTheDocument();
   });
 
+  it('абонемент: сервер получает месяц даты платежа, другой день того же месяца не спрашивает заново', async () => {
+    fake.rpc.payment_income_branch = () => ({ branch: 'Север' });
+    const { rerender } = render(<PaymentIncomeBranch playerId="p1" kind="sub" target="2026-12-01" paidOn="2026-11-20" />);
+    await screen.findByText('Доход филиала: Север');
+    rerender(<PaymentIncomeBranch playerId="p1" kind="sub" target="2026-12-01" paidOn="2026-11-25" />);
+    rerender(<PaymentIncomeBranch playerId="p1" kind="sub" target="2026-12-01" paidOn="2026-12-02" />);
+    await waitFor(() => expect(fake.rpcCalls('payment_income_branch')).toHaveLength(2));
+    expect(fake.rpcCalls('payment_income_branch')).toEqual(['2026-11-01', '2026-12-01'].map(p_paid_on => ({ pid: 'p1', p_kind: 'sub', p_target: '2026-12-01', p_paid_on })));
+  });
+
   it('вернулись к прежней оплате: старый филиал не показывается ни до ответа, ни после сбоя', async () => {
     fake.rpc.payment_income_branch = () => ({ branch: 'Север' });
     const { container, rerender } = render(<PaymentIncomeBranch playerId="p1" kind="match" target="m1" />);

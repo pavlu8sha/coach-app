@@ -1,6 +1,6 @@
 {
   "contracts": {
-    "public.payment_income_branch(uuid,text,text)": {
+    "public.payment_income_branch(uuid,text,text,date)": {
       "roles": [
         "authenticated"
       ],

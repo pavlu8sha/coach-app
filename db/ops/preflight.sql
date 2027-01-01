@@ -1968,7 +1968,7 @@ with m(migration, applied) as (values
   )),
   -- 0489: филиал дохода в форме оплаты (#1308)
   ('0489_payment_income_branch', coalesce((
-    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.payment_income_branch(uuid,text,text)') and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.payment_income_branch(uuid,text,text,date)') and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
       and p.prosrc like '%public.my_club()%' and p.prosrc like '%is_location_admin%' and has_function_privilege('authenticated', p.oid, 'execute')
       and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute'))
     and exists (select 1 from pg_trigger t where t.tgname = 'subscriptions_branch_snap' and t.tgrelid = to_regclass('public.subscriptions') and t.tgenabled = 'O' and t.tgfoid = to_regprocedure('public.subscription_branch_snap()'))
@@ -2453,7 +2453,7 @@ overrides(migration, status) as (
     else 'NOT_APPLIED' end
   union all select '0489_payment_income_branch', case
     when coalesce((select applied from m where migration = '0489_payment_income_branch'), false) then 'APPLIED'
-    when to_regprocedure('public.payment_income_branch(uuid,text,text)') is not null then 'UNKNOWN'
+    when to_regprocedure('public.payment_income_branch(uuid,text,text,date)') is not null then 'UNKNOWN'
     else 'NOT_APPLIED' end
   union all select '0487_match_answer_hours', case
     when coalesce((select applied from m where migration = '0487_match_answer_hours'), false) then 'APPLIED'

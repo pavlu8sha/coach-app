@@ -42,7 +42,7 @@ create temp table kinds(k text, t text); grant select on kinds to authenticated;
 insert into kinds values ('sub',pg_temp.mon(-1)),('camp',pg_temp.uid(62)::text),('match',pg_temp.uid(63)::text),('event',pg_temp.uid(64)::text),('ind',pg_temp.uid(65)::text),
   ('extra',pg_temp.uid(66)::text),('eq',pg_temp.uid(67)::text),('visit',pg_temp.uid(68)::text),('own_visit',pg_temp.uid(68)::text),('club_event',pg_temp.uid(69)::text);
 
-select is(has_function_privilege(r, 'public.payment_income_branch(uuid,text,text)', 'execute'), r = 'authenticated', r||' payment_income_branch') from unnest(array['anon','authenticated','service_role']) r;
+select is(has_function_privilege(r, 'public.payment_income_branch(uuid,text,text,date)', 'execute'), r = 'authenticated', r||' payment_income_branch') from unnest(array['anon','authenticated','service_role']) r;
 select pg_temp.login(11);
 select is(pg_temp.branch(k, t), 'Север', 'Ф1: '||k||': филиал группы ребенка, а не места проведения') from kinds;
 -- Ф2: ребенка перевели в U11 (Юг): прежние обязательства остаются за Севером
@@ -50,6 +50,14 @@ reset role; update players set group_id = pg_temp.uid(42) where id = pg_temp.uid
 select is(pg_temp.branch(k, t), 'Север', 'Ф2: '||k||': после перевода филиал прежний') from kinds;
 select is(pg_temp.branch('sub', pg_temp.mon(1)), 'Юг', 'Ф3: оплата вперед без абонемента: нынешняя группа');
 select is(pg_temp.branch('sub', pg_temp.mon(0)), null, 'Ф3: текущий месяц без абонемента: не определен');
+-- Ф11: платеж за текущий месяц, внесенный прошлым месяцем: оплата вперед, как в отчете владельца
+select is(payment_income_branch(pg_temp.uid(31), 'sub', pg_temp.mon(0), pg_temp.mon(-1)::date)->>'branch', 'Юг', 'Ф11: дата платежа раньше оплачиваемого месяца');
+select is(payment_income_branch(pg_temp.uid(31), 'sub', pg_temp.mon(0), pg_temp.mon(0)::date)->>'branch', null, 'Ф11: дата платежа в том же месяце');
+reset role;
+insert into payments(player_id,amount,paid_on,for_month,method) values (pg_temp.uid(31),11,pg_temp.mon(-1)::date,pg_temp.mon(0)::date,'Наличные');
+select is((select location from owner_private.income_dims(array[pg_temp.uid(1)], pg_temp.mon(-1)::date, pg_temp.mon(-1)::date) where source = 'subscription' and amount = 11), 'Юг', 'Ф11: отчет владельца согласен');
+delete from subscriptions where player_id = pg_temp.uid(31) and month = pg_temp.mon(0)::date;
+select pg_temp.login(11);
 select is(pg_temp.branch('sub', pg_temp.mon(1), 32), null, 'Ф4: у ребенка без группы не определен');
 select is(pg_temp.branch('match', pg_temp.uid(63)::text, 32), null, 'Ф4: чужое обязательство не подставляется');
 -- Ф5: то же, что в отчете владельца
@@ -59,13 +67,13 @@ insert into payments(player_id,amount,paid_on,for_month,method) values (pg_temp.
 select is((select string_agg(distinct location, ',') from owner_private.income_dims(array[pg_temp.uid(1)], current_date, current_date) where source in ('match','subscription')), 'Север', 'Ф5: отчет владельца относит эти деньги туда же');
 -- Ф6: доступ
 select pg_temp.login(16);
-select is(pg_temp.branch('sub', pg_temp.mon(-1)), 'Север', '[public.payment_income_branch(uuid,text,text)] direct');
+select is(pg_temp.branch('sub', pg_temp.mon(-1)), 'Север', '[public.payment_income_branch(uuid,text,text,date)] direct');
 reset role; select pg_temp.login(15);
 select throws_ok($$select payment_income_branch(pg_temp.uid(31),'sub',pg_temp.mon(-1))$$, '42501', 'forbidden', 'Ф6: локальный администратор другого филиала');
 reset role; select pg_temp.login(14);
 select throws_ok($$select payment_income_branch(pg_temp.uid(31),'sub',pg_temp.mon(-1))$$, '42501', 'forbidden', 'Ф6: родитель');
 reset role; select pg_temp.login(21);
-select throws_ok($$select payment_income_branch(pg_temp.uid(31),'sub',pg_temp.mon(-1))$$, '42501', 'forbidden', '[public.payment_income_branch(uuid,text,text)] cross-club');
+select throws_ok($$select payment_income_branch(pg_temp.uid(31),'sub',pg_temp.mon(-1))$$, '42501', 'forbidden', '[public.payment_income_branch(uuid,text,text,date)] cross-club');
 reset role; select pg_temp.login(11);
 -- Ф8: сама группа U9 переезжает с Севера на Юг. Записанный месяц остается за Севером, новый относится к Югу
 reset role; update groups set location = 'Юг' where id = pg_temp.uid(41);

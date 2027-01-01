@@ -124,7 +124,7 @@ function PlayerPayments({ player, onBack }: { player: Player; onBack: () => void
           <PaymentMethodOptions />
         </select>
         {intake.field}
-        {date && <PaymentIncomeBranch playerId={player.id} kind="sub" target={`${date.slice(0, 7)}-01`} />}
+        {date && <PaymentIncomeBranch playerId={player.id} kind="sub" target={`${date.slice(0, 7)}-01`} paidOn={date} />}
         {msg && <p className={msg.ok ? 'ks-ok' : 'error'}>{msg.text}</p>}
         <button type="button" className="ks-btn" onClick={() => void askAdd()}>{tr('Внести платеж')}</button>
       </div>

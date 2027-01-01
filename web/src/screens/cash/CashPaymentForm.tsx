@@ -12,7 +12,7 @@ export function CashPaymentForm({ playerId, due, discounts, sharedMethod, paymen
           {!fixedAmount && <label className="field">{tr('Сумма, ₾ (меньше остатка — частичный платеж, останется долг)')}<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>}
           <PaymentFields due={due} date={date} setDate={setDate} method={method} setMethod={setMethod} sharedMethod={sharedMethod} />
           {intake.field}
-          {due.incomeTarget && <PaymentIncomeBranch playerId={playerId} kind={due.kind} target={due.incomeTarget} />}
+          {due.incomeTarget && <PaymentIncomeBranch playerId={playerId} kind={due.kind} target={due.incomeTarget} paidOn={date} />}
           {err && <p className="error">{err}</p>}
           <button type="button" className="ks-btn" disabled={busy} onClick={() => void run(save)}>{fixedAmount ? tr('Отметить оплаченным ({x})', { x: gel(left) }) : tr('Записать платеж')}</button>
           {discounts && !fixedAmount && due.discount && Number.isFinite(num) && r2(num) > 0 && (r2(num) < left || recoverableDiscount) && <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy} onClick={() => void run(payWithDiscount)}>{r2(num) < left ? tr('Оплатить со скидкой') : tr('Завершить скидку')}</button>}

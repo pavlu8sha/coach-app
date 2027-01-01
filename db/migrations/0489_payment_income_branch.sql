@@ -61,7 +61,7 @@ $q$),
   end loop;
 end $m$;
 
-create or replace function public.payment_income_branch(pid uuid, p_kind text, p_target text) returns jsonb
+create or replace function public.payment_income_branch(pid uuid, p_kind text, p_target text, p_paid_on date default null) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare r text; t uuid; m date; c uuid := public.my_club();
 begin
@@ -74,8 +74,9 @@ begin
     m := p_target::date;
     select case when s.branch_snap_at is not null then s.branch else x.location end into r
       from public.subscriptions s left join public.groups x on x.id = s.group_id where s.player_id = pid and s.month = m;
+    -- p_paid_on: дата платежа из формы, по ней отчет отличает оплату вперед; пусто = сегодня
     -- Оплата вперед, пока абонемента за месяц нет: группа игрока, как в отчете
-    if not found and m > date_trunc('month', now() at time zone public.club_tz_of(c))::date then
+    if not found and m > date_trunc('month', coalesce(p_paid_on, (now() at time zone public.club_tz_of(c))::date))::date then
       select x.location into r from public.players p join public.groups x on x.id = p.group_id where p.id = pid;
     end if;
     return jsonb_build_object('branch', nullif(btrim(r), ''));
@@ -98,6 +99,6 @@ begin
   end case;
   return jsonb_build_object('branch', nullif(btrim(r), ''));
 end $$;
-revoke all on function public.payment_income_branch(uuid, text, text) from public, anon, authenticated, service_role;
-grant execute on function public.payment_income_branch(uuid, text, text) to authenticated;
+revoke all on function public.payment_income_branch(uuid, text, text, date) from public, anon, authenticated, service_role;
+grant execute on function public.payment_income_branch(uuid, text, text, date) to authenticated;
 commit;
