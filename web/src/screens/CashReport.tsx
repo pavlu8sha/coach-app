@@ -8,7 +8,7 @@ import { canonicalLocation, locationOptions, useBranchNames } from '../lib/branc
 import { Loading } from './Message';
 import { formatGroupedClubAmount as gel } from '../lib/currency';
 import { monthIso, monthName } from '../lib/monthFormat';
-import { DEBT_START } from '../lib/debtSeason';
+import { ledgerStart } from '../lib/debtSeason';
 import { useNavState } from '../nav';
 import { tr } from '../i18n';
 
@@ -54,7 +54,7 @@ export const lastDay = (monthStart: string) => {
 /** Месяцы для выбора: от начала учета до текущего. */
 const reportMonths = () => {
   const out: string[] = [];
-  for (let d = new Date(); monthIso(d) >= DEBT_START; d = new Date(d.getFullYear(), d.getMonth() - 1, 1)) out.push(monthIso(d));
+  for (let d = new Date(); monthIso(d) >= ledgerStart(); d = new Date(d.getFullYear(), d.getMonth() - 1, 1)) out.push(monthIso(d));
   return out;
 };
 
@@ -75,7 +75,7 @@ export default function CashReport() {
     setPreset(p);
     if (p === 'today') { setFrom(today()); setTo(today()); }
     if (p === 'day') setTo(from);
-    if (p === 'month') pickMonth(from.slice(0, 8) + '01' >= DEBT_START && from.slice(0, 8) + '01' <= today() ? from.slice(0, 8) + '01' : today().slice(0, 8) + '01');
+    if (p === 'month') pickMonth(from.slice(0, 8) + '01' >= ledgerStart() && from.slice(0, 8) + '01' <= today() ? from.slice(0, 8) + '01' : today().slice(0, 8) + '01');
   };
   // календарный месяц целиком: с 1-го по последнее число включительно (#921)
   const pickMonth = (m: string) => { setFrom(m); setTo(lastDay(m)); };

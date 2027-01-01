@@ -62,7 +62,8 @@ function DebtorsMonth({ switcher }: { switcher: ReactNode }) {
 
 function DebtorsView({ withNext, switcher }: { withNext: boolean; switcher: ReactNode }) {
   const months = useMemo(() => monthsList(withNext), [withNext]);
-  const [month, setMonth] = useNavState('db.month', months[0] ?? DEBT_START);
+  const [picked, setMonth] = useNavState('db.month', months[0] ?? DEBT_START);
+  const month = picked >= DEBT_START ? picked : months[0] ?? DEBT_START; // начало долгов могли сдвинуть вперед (0486)
   const [rows, setRows] = useState<Row[] | null>(null);
   const [discs, setDiscs] = useState<Disc[]>([]);
   const [offs, setOffs] = useState<Disc[]>([]);

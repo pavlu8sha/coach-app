@@ -322,6 +322,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'club_currency', 'club_currency_set',
         -- 0429: пояс клуба меняет администратор своего клуба (is_admin() и my_club внутри); club_tz отдает только пояс клуба вошедшего
         'club_tz', 'club_time_zone_set',
+        -- 0486: месяц начала долгов: администратор своего клуба, чтение для экранов
+        'club_debt_start', 'club_debt_start_preview', 'club_debt_start_set',
         -- 0446, 0450: ссылки на создание клуба и список клубов только у владельца приложения (owner_private.is_app_owner внутри, отказ 42501); app_owner_me отвечает только про вошедшего
         'club_invite_create', 'club_invite_list', 'club_invite_revoke', 'app_owner_me', 'app_clubs',
         -- 0485 (#1643): цвет выбранного клуба; только владелец приложения (owner_private.is_app_owner внутри, отказ 42501), меняется только brand.color

@@ -52,7 +52,8 @@ export default function MonthPayments() {
   }, [currentMonth]);
   // Месяц, выбранный администратором, хранится в навигации (возвращается при «Назад» и смене вкладок).
   // Пока он не выбран, с заданного числа (по умолчанию с 22-го) экран открывается на следующем месяце.
-  const [pickedMonth, setPickedMonth] = useNavState<string | null>('mp.month', null);
+  const [navMonth, setPickedMonth] = useNavState<string | null>('mp.month', null);
+  const pickedMonth = navMonth && navMonth >= DEBT_START ? navMonth : null; // начало долгов могли сдвинуть вперед (0486)
   const settings = useClubSettings();
   // Месяц по умолчанию считается сразу по настройке, без промежуточного кадра с текущим месяцем.
   const autoMonth = settings.loaded && Number(localDate.slice(-2)) >= settingNumber(settings.values, 'payments.nextMonthDay') ? nextMonth(currentMonth) : currentMonth;

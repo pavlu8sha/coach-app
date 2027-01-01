@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEBT_START } from './debtSeason';
+import { DEBT_START, DEBT_START_DEFAULT } from './debtSeason';
 
 const MIGRATION_SOURCES = import.meta.glob('../../../db/migrations/*.sql', {
   query: '?raw',
@@ -252,6 +252,10 @@ const MIGRATIONS = Object.entries(MIGRATION_SOURCES).map(([key, sql]) => ({ file
 const migration = (file: string, sql: string): MigrationSource => ({ file, sql });
 
 describe('debt_start contract', () => {
+  it('without a club setting the default applies', () => {
+    expect(DEBT_START).toBe(DEBT_START_DEFAULT);
+  });
+
   it('DEBT_START is the first day of a month', () => {
     expect(DEBT_START).toMatch(/^\d{4}-\d{2}-01$/);
   });

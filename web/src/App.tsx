@@ -29,6 +29,7 @@ import { attentionAuthEvent } from './screens/Attention';
 import { onCurrency, currency } from './lib/currency';
 import { clubZone, onClubZone } from './lib/clubTime';
 import { clubCurrencyAuthEvent, loadClubCurrency } from './lib/clubCurrency';
+import { clubDebtStartReset, loadClubDebtStart, onClubDebtStartLost } from './lib/clubDebtStart';
 import { clubColorAuthEvent, restoreClubColor, restoreTelegramColor } from './lib/clubColor';
 import { ownerRequestKeysAuthEvent } from './lib/ownerRequestKey';
 import { clubProfileAuthEvent } from './lib/clubProfile';
@@ -104,6 +105,7 @@ function resetUserCaches(ev: string, session: ShellSession) {
   ownerRequestKeysAuthEvent(ev, session);
   clubColorAuthEvent(ev, session);
   clubCurrencyAuthEvent(ev, session);
+  if (ev === 'SIGNED_OUT') clubDebtStartReset();
   diaryLinksAuthEvent(ev, session);
 }
 
@@ -314,7 +316,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
       const isAdm = Boolean(r.data.is_admin);
       // у администратора вкладка «Ребенок» нужна, только если он сам родитель
       // дети по серверному списку (my_children, 0215): тот же предикат доступа, что в RLS; ошибка не открывает вкладку «Ребенок»
-      const [mine, currencyError, ownerAdmin] = await Promise.all([loadMyChildren(), loadClubCurrency(userId), showAppOwnerAdmin()]);
+      const [mine, currencyError, debtStartError, ownerAdmin] = await Promise.all([loadMyChildren(), loadClubCurrency(userId), loadClubDebtStart(), showAppOwnerAdmin()]);
       if (!current()) return;
       if (ownerAdmin) { // админке данные клуба не нужны
         setHasKids(false); // ссылки родителя здесь не открываются
@@ -322,6 +324,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
         setLoaded(true);
         return;
       }
+      if (debtStartError) return failSections('начало долгов', debtStartError); // долги от чужого месяца не показываем (0486)
       if (currencyError) return failSections('валюта клуба', currencyError); // суммы без верной валюты не показываем (0423)
       // #1360: ошибка чтения детей, групп тренера или локаций не равна «ничего нет»: иначе родитель или тренер молча попадает в чужой набор разделов
       if (mine.error) return failSections('список детей', mine.error);
@@ -362,6 +365,12 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
     });
     return () => { active = false; };
   }, [reloadKey, recoverProfile, actor, epoch]);
+  useEffect(() => onClubDebtStartLost(e => { // «Повторить» загрузит профиль и месяц заново (0486)
+    if (!actor.isCurrent(epoch)) return;
+    console.error('профиль: начало долгов', e);
+    setProfileError(errMsg(e));
+    setLoaded(true);
+  }), [actor, epoch]);
   useEffect(() => {
     if (!adminReal) return;
     void (async () => {
