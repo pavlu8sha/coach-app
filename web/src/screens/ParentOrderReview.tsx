@@ -1,4 +1,5 @@
 import { ConfirmSheet } from '../ui/ConfirmSheet';
+import { BackNav } from '../ui/nav';
 import { tr } from '../i18n';
 import { currentClubContent } from '../lib/clubProfile';
 import { equipmentPhotoKey, ProductThumbnail } from './ParentEquipmentCatalog';
@@ -21,6 +22,8 @@ export default function ParentOrderReview({ childrenOrders, amountOf, amountByOr
   // Only the existing cached passport; opening review must not start a new data read.
   const ownProducts = currentClubContent() === 'own';
   return <ConfirmSheet title={tr('Подтверждение')} confirmLabel={tr('Подтвердить')} cancelLabel={tr('Назад')} confirmDisabled={confirmDisabled} onCancel={onBack} onConfirm={onConfirm}>
+    {/* Keep the review above the equipment route in the common Back stack; the sheet already has a cancel button. */}
+    <BackNav localConfirmation hideFallback onBack={onBack} />
     <div style={{ display: 'grid', gap: 12, minWidth: 0, overflowWrap: 'anywhere', margin: '12px 0' }}>
       {childrenOrders.map(x => (
         <section key={x.player} aria-label={x.name} style={{ display: 'grid', minWidth: 0, gap: 8, paddingBottom: 10, borderBottom: '1px solid var(--ks-border)' }}>

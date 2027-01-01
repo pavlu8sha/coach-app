@@ -26,7 +26,7 @@ import { useThemeVersion } from './telegram-theme';
 
 /** «Назад»: оболочка над общим стеком (nav/backStack). Обработчик попадает в единый стек: его вызывают нативная кнопка Telegram,
  *  системная «Назад» браузера/PWA и кнопка на экране. В Telegram своей кнопки на экране нет, в браузере она рисуется здесь. */
-export function BackNav({ onBack, managed, localConfirmation = false }: { onBack: () => void; managed?: boolean; /** Only when the callback owns its own confirmation and preserves other mounted drafts. */ localConfirmation?: boolean }) {
+export function BackNav({ onBack, managed, localConfirmation = false, hideFallback = false }: { onBack: () => void; managed?: boolean; /** Only when the callback owns its own confirmation and preserves other mounted drafts. */ localConfirmation?: boolean; /** The enclosing modal already has a visible cancel action. */ hideFallback?: boolean }) {
   const native = inTelegram() && Boolean(tgApp()?.BackButton);
   const cb = useRef(onBack);
   cb.current = onBack;
@@ -37,7 +37,7 @@ export function BackNav({ onBack, managed, localConfirmation = false }: { onBack
     if (localConfirmation) cb.current();
     else dirtyGuard.leave(() => cb.current());
   })), [managed, localConfirmation]);
-  return native ? null : <BackButton onClick={() => localConfirmation ? onBack() : dirtyGuard.leave(onBack)} />;
+  return native || hideFallback ? null : <BackButton onClick={() => localConfirmation ? onBack() : dirtyGuard.leave(onBack)} />;
 }
 
 // Сколько экранов сейчас держат главную кнопку и таймер отложенного возврата цветов Telegram.
