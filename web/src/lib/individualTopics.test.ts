@@ -31,6 +31,11 @@ describe('темы индивидуальных по кругу', () => {
     expect(nextOpenDay(sat, none, { day: '2026-12-31', time: '20:00' })).toBe('2027-01-02');
     expect(nextOpenDay(sat, none, { day: '2027-01-02', time: '18:59' })).toBe('2027-01-02');
     expect(nextOpenDay(sat, none, { day: '2027-01-02', time: '19:01' })).toBe('2027-01-09');
+    // как на сервере: (день + начало) < сейчас; ровно в начало занятие еще создается, через секунду уже нет (#1662)
+    expect(nextOpenDay(sat, none, { day: '2027-01-02', time: '19:00:00' })).toBe('2027-01-02');
+    expect(nextOpenDay({ ...sat, start: '19:00' }, none, { day: '2027-01-02', time: '19:00:00' })).toBe('2027-01-02');
+    expect(nextOpenDay(sat, none, { day: '2027-01-02', time: '19:00:01' })).toBe('2027-01-09');
+    expect(nextOpenDay({ ...sat, start: '19:00' }, none, { day: '2027-01-02', time: '19:00:01' })).toBe('2027-01-09');
     expect(nextOpenDay(sat, new Set(['IND-2027-01-02-1900', 'IND-2027-01-09-1900']), { day: '2026-12-31', time: '20:00' })).toBe('2027-01-16');
     expect(nextOpenDay(sat, new Set(['IND-2027-01-02-1900-GK', 'IND-2027-01-02-1800']), { day: '2026-12-31', time: '20:00' })).toBe('2027-01-02');
     expect(nextOpenDay({ ...sat, isodow: 7 }, none, { day: '2027-01-03', time: '10:00' })).toBe('2027-01-03');

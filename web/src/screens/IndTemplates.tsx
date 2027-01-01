@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { clubClock, clubDay } from '../lib/clubTime';
+import { clubLocal } from '../lib/clubTime';
 import { coachError, fmtDate } from '../lib/coach';
 import { MAX_TOPICS, nextOpenDay, TOPIC_LENGTH, topicsFrom, topicsToStore } from '../lib/individualTopics';
 import { supabase } from '../lib/supabase';
@@ -16,17 +16,25 @@ const EMPTY: FormState = { isodow: '6', start: '19:00', end: '', gk: false, acti
 const time5 = (v: string) => v.slice(0, 5);
 const slotTitle = (t: Template) => `${DAYS[t.isodow]} ${time5(t.start_time)}${t.end_time ? `–${time5(t.end_time)}` : ''} · ${t.goalkeepers ? tr('Вратари') : tr('Индивидуальные')}`;
 
-const now = () => { const at = new Date(); return { day: clubDay(at), time: clubClock(at) }; };
+const now = () => { const at = clubLocal(); return { day: at.slice(0, 10), time: at.slice(11, 19) }; };
+/** Все занятые дни таблицы с сегодняшнего. База отдает не больше 1000 строк за раз, поэтому читаем до пустого ответа: неполный список дал бы неверную дату (#1662). */
+async function takenIn(table: 'individual_sessions' | 'individual_skips', after: string): Promise<{ ids: string[] } | { error: string }> {
+  const ids: string[] = [];
+  for (;;) {
+    const r = await supabase.from(table).select('external_id').gt('external_id', ids[ids.length - 1] ?? after).order('external_id').limit(1000);
+    if (r.error) return { error: errText(r.error.message) };
+    const rows = (r.data ?? []) as { external_id: string }[];
+    if (!rows.length) return { ids };
+    ids.push(...rows.map(x => x.external_id));
+  }
+}
 /** Даты, которые уже заняты: занятие создано или отменено. Их темы список шаблона больше не меняет. */
 async function loadTaken(): Promise<{ taken: Set<string> } | { error: string }> {
-  const day = now().day;
-  const [made, skipped] = await Promise.all([
-    supabase.from('individual_sessions').select('external_id').gte('starts_at', `${day}T00:00:00`),
-    supabase.from('individual_skips').select('external_id').gte('external_id', `IND-${day}`),
-  ]);
-  const error = made.error ?? skipped.error;
-  if (error) return { error: errText(error.message) };
-  return { taken: new Set([...(made.data ?? []), ...(skipped.data ?? [])].map(r => (r as { external_id: string | null }).external_id ?? '')) };
+  const after = `IND-${now().day}`;
+  const [made, skipped] = await Promise.all([takenIn('individual_sessions', after), takenIn('individual_skips', after)]);
+  if ('error' in made) return made;
+  if ('error' in skipped) return skipped;
+  return { taken: new Set([...made.ids, ...skipped.ids]) };
 }
 const cleanTopics = (list: readonly string[]) => list.map(x => x.trim().replace(/\s+/g, ' ')).filter(Boolean);
 const sameTopics = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
