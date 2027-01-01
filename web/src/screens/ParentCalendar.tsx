@@ -1,13 +1,15 @@
 import { clubClock } from '../lib/clubTime';
 import './ParentCalendar.css';
 import { useEffect, useMemo, useState } from 'react';
-import { useNavState } from '../nav';
+import { dirtyGuard, useNavState, useNavStore } from '../nav';
 import { canonicalLocation } from '../lib/branches';
 import { eventTitle } from '../lib/trainingTitle';
 import { tbilisiNow, trainingStarted } from '../lib/extraSessionPhase';
 import { loadMyChildren } from '../lib/myChildren';
 import { supabase } from '../lib/supabase';
 import { ChevronSvg, EmptyState } from '../ui/components';
+import { openFamilyInvites } from '../ui/FamilyCompetitionShortcut';
+import { inviteDays, loadFamilyInvites, pendingFamilyAnswer, type FamilyCompetition } from '../lib/familyCompetition0478';
 import { Failure, Loading } from './Message';
 import { AbsenceControl, absenceDate, useAbsenceDays } from './TrainingAbsence';
 import NoChildEmpty, { loadNoChildLink, type NoChildLink } from './NoChildEmpty';
@@ -22,11 +24,13 @@ interface CalendarEvent {
   event_id: string;
   event_date: string;
   event_time: string | null;
-  event_type: 'match' | 'training' | 'club_event' | 'camp';
+  event_type: 'match' | 'training' | 'club_event' | 'camp' | 'competition';
   title: string;
   location: string | null;
   event_status: 'past' | 'completed' | 'upcoming' | 'cancelled';
   attendance_status: 'present' | 'absent' | 'excused' | 'played' | 'not_played' | null;
+  /** Приглашение на соревнование (#987): ответ семьи хранит сервер, календарь его только показывает. */
+  invite?: FamilyCompetition;
 }
 
 // Маркеры событий (#734): цвет из токенов (контраст ≥ 3:1 на выбранном и обычном дне в обеих темах), тип еще и формой: матч ромб, тренировка круг
@@ -37,15 +41,17 @@ const MARKER_LABEL: Record<EventType, [string, string, string]> = {
   training: [tr('тренировка'), tr('тренировки'), tr('тренировок')],
   club_event: [tr('мероприятие'), tr('мероприятия'), tr('мероприятий')],
   camp: [tr('сбор'), tr('сбора'), tr('сборов')],
+  competition: [tr('соревнование'), tr('соревнования'), tr('соревнований')],
 };
 const pluralForm = (n: number, forms: [string, string, string]) => (n % 10 === 1 && n % 100 !== 11 ? forms[0] : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? forms[1] : forms[2]);
 // типы, которые есть в дне: матчи, затем тренировки
-const markerTypes = (events: CalendarEvent[]): EventType[] => (['match', 'training', 'club_event', 'camp'] as const).filter(type => events.some(e => e.event_type === type));
+const markerTypes = (events: CalendarEvent[]): EventType[] => (['match', 'training', 'club_event', 'camp', 'competition'] as const).filter(type => events.some(e => e.event_type === type));
 // «, 1 матч, 1 тренировка»; день без событий — пустая строка
 const typesLabel = (events: CalendarEvent[]) => markerTypes(events).map(type => { const n = events.filter(e => e.event_type === type).length; return `, ${n} ${pluralForm(n, MARKER_LABEL[type])}`; }).join('');
 function Marker({ type, compact = false }: { type: EventType; compact?: boolean }) {
   const size = compact ? 6 : MARKER;
   const match = type === 'match';
+  if (type === 'competition') return <i data-marker={type} aria-hidden="true" style={{ display: 'block', flexShrink: 0, boxSizing: 'border-box', width: size, height: size, background: 'transparent', border: '2px solid var(--ks-primary)', borderRadius: '50%', alignSelf: 'center' }} />;
   return <i data-marker={type} aria-hidden="true" style={{ display: 'block', flexShrink: 0,
     width: type === 'camp' ? size + 2 : size, height: type === 'camp' ? size - 2 : size,
     background: match || type === 'camp' ? 'var(--ks-primary)' : 'var(--ks-success)',
@@ -67,6 +73,11 @@ const formatMonth = (date: Date) => date.toLocaleDateString(locale(), { month: '
 const formatTime = (time: string | null) => time ? time.slice(0, 5) : null;
 
 function statusLabel(event: CalendarEvent) {
+  if (event.invite) {
+    const r = event.invite;
+    return r.state === 'cancelled' ? tr('Соревнование отменено') : r.state === 'finished' ? tr('Соревнование завершено') : pendingFamilyAnswer(r) ? tr('Ждем ответа')
+      : r.answer_state === 'yes' ? tr('Участвуем') : r.answer_state === 'no' ? tr('Не участвуем') : tr('Срок ответа прошел');
+  }
   if (event.event_status === 'cancelled') return event.event_type === 'club_event' ? tr('Отменено') : tr('Отменена');
   if (event.event_type === 'match' && event.event_status === 'completed') return tr('Завершен');
   const started = trainingStarted(event);
@@ -84,7 +95,7 @@ function statusLabel(event: CalendarEvent) {
 }
 
 // heading=false: заголовок рисует экран-обертка («Расписание» родителя, #1044)
-export default function ParentCalendar({ heading = true, onOpenCamp }: { heading?: boolean; onOpenCamp?: (id: string, player: string, day: string) => void } = {}) {
+export default function ParentCalendar({ heading = true, competitionInvites = false, onOpenCamp }: { heading?: boolean; competitionInvites?: boolean; onOpenCamp?: (id: string, player: string, day: string) => void } = {}) {
   const [children, setChildren] = useState<Child[]>([]);
   // выбор ребенка, месяц и день живут в записи стека: уход на другую вкладку и возврат ничего не сбрасывают
   const [selectedChild, setPlayerId] = useNavState('pc.child', '', { persist: { kind: 'uuid' } });
@@ -101,10 +112,30 @@ export default function ParentCalendar({ heading = true, onOpenCamp }: { heading
   const [retryAdditions, setRetryAdditions] = useState(0);
   const scope = `${playerId}:${monthKey}:${retryAdditions}`;
   const baseScope = `${playerId}:${monthKey}`;
+  // Приглашения на соревнования (#987): только строки этого ребенка из ответа сервера, без рассылок и без записи
+  const store = useNavStore();
+  const [invites, setInvites] = useState<{ rows: FamilyCompetition[]; failed: boolean } | null>(null);
+  const [retryInvites, setRetryInvites] = useState(0);
+  useEffect(() => {
+    if (!competitionInvites) return;
+    let live = true;
+    void loadFamilyInvites((name, args) => supabase.rpc(name, args)).then(
+      rows => { if (live) setInvites({ rows, failed: false }); },
+      () => { if (live) setInvites({ rows: [], failed: true }); });
+    return () => { live = false; };
+  }, [competitionInvites, retryInvites]);
+  const inviteEvents = useMemo<CalendarEvent[]>(() => {
+    if (!competitionInvites || !playerId) return [];
+    const last = keyOf(new Date(month.getFullYear(), month.getMonth() + 1, 0));
+    return (invites?.rows ?? []).filter(r => r.player_id === playerId).flatMap(r => inviteDays(r, monthKey, last).map(day => ({
+      event_id: `competition:${r.competition_id}:${day}`, event_date: day, event_time: day === r.starts_on ? r.starts_time : null, event_type: 'competition' as const,
+      title: r.name, location: r.place, event_status: r.state === 'cancelled' ? 'cancelled' as const : 'upcoming' as const, attendance_status: null, invite: r })));
+  }, [competitionInvites, invites, playerId, month, monthKey]);
   const events = useMemo(() => [
     ...(baseEvents?.scope === baseScope ? baseEvents.rows : []),
     ...(additions?.scope === scope ? additions.rows : []),
-  ], [baseEvents, baseScope, additions, scope]);
+    ...inviteEvents,
+  ], [baseEvents, baseScope, additions, scope, inviteEvents]);
   const [childrenLoading, setChildrenLoading] = useState(true);
   const [eventsLoading, setEventsLoading] = useState(false);
   const [childrenError, setChildrenError] = useState(false);
@@ -336,6 +367,7 @@ export default function ParentCalendar({ heading = true, onOpenCamp }: { heading
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Marker type="training" />{tr('Тренировки')}</span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Marker type="club_event" />{tr('Мероприятия')}</span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Marker type="camp" />{tr('Сборы')}</span>
+          {competitionInvites && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Marker type="competition" />{tr('Соревнования')}</span>}
         </div>
       </section>
 
@@ -344,6 +376,11 @@ export default function ParentCalendar({ heading = true, onOpenCamp }: { heading
         {additions?.scope === scope && additions.error && (
           <EmptyState icon="alert" title={tr('Не удалось загрузить мероприятия и сборы')}
             action={{ label: tr('Повторить'), run: () => setRetryAdditions(n => n + 1) }} />
+        )}
+        {competitionInvites && invites?.failed && (
+          <p className="error" role="alert" style={{ margin: '0 0 12px' }}>
+            {tr('Не удалось загрузить приглашения на соревнования')} <button type="button" className="ks-link" onClick={() => setRetryInvites(n => n + 1)}>{tr('Повторить')}</button>
+          </p>
         )}
         {eventsLoading ? <Loading /> : eventsError ? (
           <EmptyState icon="alert" title={tr('События не загрузились')} text={tr('Данные не удалось получить. Повтори попытку.')} action={{ label: tr('Повторить'), run: () => setRetry(n => n + 1) }} />
@@ -355,7 +392,8 @@ export default function ParentCalendar({ heading = true, onOpenCamp }: { heading
                 (event.event_status === 'past' || event.event_status === 'upcoming')
                 ? /^camp:([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}):(\d{4}-\d{2}-\d{2})$/i.exec(event.event_id) : null;
               const id = camp?.[2] === selectedDate ? camp[1] : null;
-              const open = id && onOpenCamp ? () => onOpenCamp(id, playerId, selectedDate) : undefined;
+              const open = id && onOpenCamp ? () => onOpenCamp(id, playerId, selectedDate)
+                : event.invite ? () => dirtyGuard.leave(() => openFamilyInvites(store, playerId, 'schedule')) : undefined;
               const Card = open ? 'button' : 'article';
               const away = absenceOf(event);
               return (
@@ -365,7 +403,7 @@ export default function ParentCalendar({ heading = true, onOpenCamp }: { heading
                     <span className="family-calendar-copy">
                       <span className="family-calendar-name">{eventTitle(event)}</span>
                       <span className="family-calendar-meta">
-                        {[event.event_type === 'camp' ? tr('Сбор') : event.event_type === 'club_event' ? tr('Мероприятие') : null,
+                        {[event.event_type === 'competition' ? tr('Приглашение на соревнование') : event.event_type === 'camp' ? tr('Сбор') : event.event_type === 'club_event' ? tr('Мероприятие') : null,
                           eventTime(event), event.location ? canonicalLocation(event.location) : null].filter(Boolean).join(' · ') ||
                           (event.event_type === 'match' ? matchLabel(event.event_id) : tr('Тренировка'))}
                       </span>
