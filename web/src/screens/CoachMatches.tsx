@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useGroupOrder } from '../lib/groupOrder';
 import { coachError, fmtDate, groupPlaysMatches, matchGroupOf, matchTeam, rosterGroups, teamPlaysMatches, today, type CoachGroup, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
@@ -227,7 +227,7 @@ export function CoachTodayMatch({ matchId, groups, back, isActorCurrent, clubId,
   const t = result.tournament;
   const friendly = !t?.tournament_id || t.match_kind === 'friendly' || t.tournament_kind === 'cup';
   return <MatchHub match={result.match} groups={groups} admin={false} onBack={back}
-    renderResult={(row, active, ctl) => <MatchForm groups={groups} match={row} admin={false}
+    renderResult={(row, active, ctl) => <MatchForm groups={groups} match={row} admin={false} isActorCurrent={isActorCurrent}
       rosterOf={friendly ? null : t?.tournament_id ?? null} feeMode={friendly} embedded active={active}
       onDirty={ctl.onDirty} blocked={ctl.blocked} onBack={back} />} />;
 }
@@ -235,7 +235,7 @@ export function CoachTodayMatch({ matchId, groups, back, isActorCurrent, clubId,
 // «Матчи»: матчи групп тренера (у администратора — всех команд), добавление матча, ввод результата, состава, голов и лучшего игрока.
 // Тренеры видят матчи всех команд (allTeams), как и администратор; взносы и поиск чужих игроков остаются у администратора.
 // mine: группы, назначенные самому пользователю; по ним список делится на «Мои команды» и «Все матчи клуба» (docs/acceptance/matches-mine-club.md).
-export default function CoachMatches({ groups, admin = false, allTeams = false, mine = [], competitionEntry }: { groups: CoachGroup[]; admin?: boolean; allTeams?: boolean; mine?: CoachGroup[]; competitionEntry?: import('react').ReactNode }) {
+export default function CoachMatches({ groups, admin = false, allTeams = false, mine = [], competitionEntry, isActorCurrent }: { groups: CoachGroup[]; admin?: boolean; allTeams?: boolean; mine?: CoachGroup[]; competitionEntry?: import('react').ReactNode; isActorCurrent?: () => boolean }) {
   const { compareGroups } = useGroupOrder();
   const showAll = admin || allTeams;
   const [matches, setMatches] = useState<Match[] | null>(null);
@@ -426,9 +426,9 @@ export default function CoachMatches({ groups, admin = false, allTeams = false, 
   if (screen === 'form' && formMatch && isRsvp(formMatch)) {
     const t = tours.get(formMatch.id);
     const friendly = !t?.tournament_id || t?.match_kind === 'friendly' || t?.tournament_kind === 'cup';
-    return <MatchHub match={formMatch} groups={groups} admin={admin} note={openedNote} onBack={back} renderResult={(row, active, ctl) => <MatchForm groups={groups} match={row} admin={admin} rosterOf={friendly ? null : t?.tournament_id ?? null} feeMode={friendly} embedded active={active} onDirty={ctl.onDirty} blocked={ctl.blocked} onBack={back} onSaved={() => setReload(n => n + 1)} />} />;
+    return <MatchHub match={formMatch} groups={groups} admin={admin} note={openedNote} onBack={back} renderResult={(row, active, ctl) => <MatchForm groups={groups} match={row} admin={admin} isActorCurrent={isActorCurrent} rosterOf={friendly ? null : t?.tournament_id ?? null} feeMode={friendly} embedded active={active} onDirty={ctl.onDirty} blocked={ctl.blocked} onBack={back} onSaved={() => setReload(n => n + 1)} />} />;
   }
-  if (screen === 'form' && (formMatch || !topId)) return <MatchForm groups={groups} match={formMatch} admin={admin} rosterOf={formMatch && !(!tours.get(formMatch.id)?.tournament_id || tours.get(formMatch.id)?.match_kind === 'friendly' || tours.get(formMatch.id)?.tournament_kind === 'cup') ? tours.get(formMatch.id)?.tournament_id ?? null : null} feeMode={!formMatch || !tours.get(formMatch.id)?.tournament_id || tours.get(formMatch.id)?.match_kind === 'friendly' || tours.get(formMatch.id)?.tournament_kind === 'cup'} presetTeam={addTeam} onBack={back} onSaved={() => setReload(n => n + 1)} />;
+  if (screen === 'form' && (formMatch || !topId)) return <MatchForm groups={groups} match={formMatch} admin={admin} isActorCurrent={isActorCurrent} rosterOf={formMatch && !(!tours.get(formMatch.id)?.tournament_id || tours.get(formMatch.id)?.match_kind === 'friendly' || tours.get(formMatch.id)?.tournament_kind === 'cup') ? tours.get(formMatch.id)?.tournament_id ?? null : null} feeMode={!formMatch || !tours.get(formMatch.id)?.tournament_id || tours.get(formMatch.id)?.match_kind === 'friendly' || tours.get(formMatch.id)?.tournament_kind === 'cup'} presetTeam={addTeam} onBack={back} onSaved={() => setReload(n => n + 1)} />;
   if (!matches || listScope !== scope) return competitionEntry?<main className="page"><h1>{tr('Матчи')}</h1>{competitionEntry}<Loading/></main>:<Loading title={tr('Матчи')}/>;
 
   const scopedCatalog = catalog?.scope === accessScope ? catalog : undefined;
@@ -618,8 +618,9 @@ const matchPoints = (rating: number | null, best: boolean) => (rating === null ?
 // feeMode: у товарищеских и кубковых матчей взнос свой (на матч); у чемпионатов и фестивалей он на событие
 // embedded: форма внутри единого экрана матча (без своей кнопки «Назад» и заголовка); active: раздел «Результат» открыт, только тогда видна кнопка «Сохранить матч»;
 // onDirty сообщает о несохраненных правках; blocked: причина, по которой сохранять нельзя (данные матча изменились в другом разделе)
-function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack, onSaved, embedded = false, active = true, onDirty, blocked }: { groups: CoachGroup[]; match: Match | null; admin: boolean; feeMode: boolean; rosterOf: string | null; presetTeam?: string; onBack: () => void; onSaved?: () => void; embedded?: boolean; active?: boolean; onDirty?: (dirty: boolean) => void; blocked?: string | null }) {
-  const { isCurrent, mutate } = useTodayMutations();
+function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack, onSaved, embedded = false, active = true, onDirty, blocked, isActorCurrent }: { groups: CoachGroup[]; match: Match | null; admin: boolean; feeMode: boolean; rosterOf: string | null; presetTeam?: string; onBack: () => void; onSaved?: () => void; embedded?: boolean; active?: boolean; onDirty?: (dirty: boolean) => void; blocked?: string | null; isActorCurrent?: () => boolean }) {
+  const { isCurrent: mutationCurrent, mutate } = useTodayMutations();
+  const isCurrent = useCallback(() => mutationCurrent() && (isActorCurrent?.() ?? true), [mutationCurrent, isActorCurrent]);
   const { ask, dialog: confirmDialog } = useConfirm();
   const matchGroups = groups.filter(groupPlaysMatches);
   const matched = match ? matchGroupOf(match.team, groups)?.id : undefined;
@@ -664,6 +665,19 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
   const [shownIds, setShownIds] = useState<string[] | null>(null);
   const [invitedIds, setInvitedIds] = useState<string[]>([]); // приглашенные матча с подтверждением: остаются в составе и после сохранения
   const [showAll, setShowAll] = useState(false);
+  // #1674: only the completed read of this exact scope/generation may be saved.
+  // savedId is deliberately not a dependency: saving in place must preserve the form.
+  const loadScope = useMemo(() => ({}), [gid, groupName, groupOnly, reload, rosterOf, match?.id, presetTeam, isCurrent]);
+  const [readScope, setReadScope] = useState<object | null>(null);
+  const maySave = active && !busy && players !== null && readScope === loadScope && !error && !scopeGone;
+  const saveGate = useRef<object | null>(null);
+  useLayoutEffect(() => {
+    saveGate.current = maySave ? loadScope : null;
+    return () => { saveGate.current = null; };
+  }, [loadScope, maySave]);
+  const reloadRoster = () => { saveGate.current = null; setReload(n => n + 1); };
+  // Replace the Telegram callback on each load and on its completion, not just on a new gid.
+  const nativeScope = useMemo(() => ({}), [loadScope, readScope, active]);
   // правки считаются от загруженного состояния; после сохранения на месте принимаются за исходные
   // состав сравнивается по смыслу: после сохранения он перечитывается, и база отдает строки в своем порядке, вместе с неигравшими
   const lineup = Object.entries(lines).filter(([, l]) => l.played).map(([id, l]) => [id, l.goals, l.rating]).sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : 1));
@@ -680,10 +694,12 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
 
   useEffect(() => {
     setPlayers(null);
+    setError(null);
     setScopeGone(false);
     let live = true; // группу или охват сменили: поздний ответ прежнего выбора не показываем (#1663)
     const current = () => live && isCurrent();
     void (async () => {
+      if (!current()) return;
       let list: Player[] = [];
       const notActive = new Set<string>();
       if (rosterOf) {
@@ -715,6 +731,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
             setBestId(null);
             setInvitedIds([]);
             setShownIds(null);
+            setReadScope(loadScope);
             return setPlayers([]);
           }
           if (playing.length) ids = playing;
@@ -766,6 +783,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
       // неактивные остаются только там, где у них уже есть запись в этом матче (прошлые матчи не меняются)
       list = list.filter(p => !notActive.has(p.id) || p.id in init);
       if (rsvpRoster) list = list.filter(p => invitedIds.includes(p.id) || p.id in init);
+      if (!current()) return;
       setLines(init);
       setBestId(best);
       const playedIds = Object.entries(init).filter(([, l]) => l.played).map(([id]) => id);
@@ -774,11 +792,12 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
       const shown = playedIds.length > 0 ? playedIds : [...new Set([...invitedIds])];
       setShownIds(shown.length ? shown : null);
       setPlayers(list);
-    })();
+      setReadScope(loadScope);
+    })().catch(e => { if (current()) setError(errMsg(e)); });
     return () => { live = false; };
     // состав подгружается при смене группы, охвата («U10-A» или вся U10) и при повторной попытке; сохраненный матч не перезагружаем из-за savedId
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gid, groupOnly, reload]);
+  }, [loadScope]);
 
   // версии правил читаются только своего клуба: у существующего матча это его club_id; у нового матча клуб выбранной группы
   // (для команды без группы у первой группы тренера). Имя команды клуб не определяет: одинаковые названия бывают в разных клубах
@@ -837,9 +856,8 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
     return null;
   };
   const save = async () => {
-    if (!isCurrent()) return;
+    if (!isCurrent() || !maySave || saveGate.current !== loadScope || players === null) return;
     if (blocked) return setMsg({ ok: false, text: blocked });
-    if (scopeGone) return; // причина и «Проверить еще раз» уже на экране
     const p = problem();
     if (p) return setMsg({ ok: false, text: p });
     // команда без группы: администратор создает товарищеский матч по названию команды (миграция 0106)
@@ -847,7 +865,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
     if (!savedId && !gid && !teamOnly) return setMsg({ ok: false, text: tr('В клубе нет группы для этой команды, матч не сохранить.') });
     setBusy(true);
     setMsg(null);
-    const roster = (players ?? []).map(pl => ({ player_id: pl.id, played: line(pl.id).played, goals: line(pl.id).played ? line(pl.id).goals : 0, best: bestId === pl.id && line(pl.id).played, performance_rating: line(pl.id).played ? line(pl.id).rating : null }));
+    const roster = players.map(pl => ({ player_id: pl.id, played: line(pl.id).played, goals: line(pl.id).played ? line(pl.id).goals : 0, best: bestId === pl.id && line(pl.id).played, performance_rating: line(pl.id).played ? line(pl.id).rating : null }));
     const score = { gf: gf === '' ? null : Number(gf), ga: ga === '' ? null : Number(ga) };
     // смена технического результата сохраняется вместе с матчем одной транзакцией (миграция 0186):
     // иначе родитель успевал получить уведомление о баллах, которые тут же снимались
@@ -882,7 +900,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
       if (!isCurrent()) return;
       if (sy.error) saved += tr(' Взносы неигравших убрать не удалось: ') + coachError(sy.error.message);
       else if (Number(sy.data) > 0) saved += tr(' Убрано из взноса неигравших: {x}.', { x: Number(sy.data) });
-      setReload(n => n + 1);
+      reloadRoster();
     }
     setMsg({ ok: true, text: saved });
     markClean();
@@ -910,10 +928,10 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
     // нового лучшего назначает только тренер: игрок убран, лучшего в матче сейчас нет
     setMsg({ ok: true, text: wasBest ? tr('{full_name} убран из матча. Он был лучшим игроком: выберите нового лучшего и сохраните матч.', { full_name: p.full_name }) : tr('{full_name} убран из матча.', { full_name: p.full_name }) });
   };
-  const native = useMainButton({ text: tr('Сохранить матч'), visible: active, enabled: !busy && Boolean(players) && !scopeGone, loading: busy, onClick: () => void save() });
+  const native = useMainButton({ text: tr('Сохранить матч'), visible: active, enabled: maySave, loading: busy, clickScope: nativeScope, onClick: () => void save() });
 
-  if (error) return <Failure title={tr('Не удалось загрузить состав')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={embedded ? undefined : <BackNav onBack={onBack} managed />} />;
-  if (!players) return <Loading />;
+  if (error) return <Failure title={tr('Не удалось загрузить состав')} text={error} onRetry={() => { setError(null); reloadRoster(); }} back={embedded ? undefined : <BackNav onBack={onBack} managed />} />;
+  if (!players || readScope !== loadScope) return <Loading />;
   const lineupPlayers = shownIds && !showAll ? players.filter(p => shownIds.includes(p.id) || line(p.id).played) : players; // кто показан в составе
   const guests = players.filter(p => guestIds.includes(p.id));
 
@@ -926,7 +944,13 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
       {canPickGroup && presetMissing && !admin && <p className="error" style={{ marginBottom: 8 }}>{tr('В клубе нет группы «{presetTeam}», поэтому матч для нее не сохранить. Вернитесь и выберите другую команду.', { presetTeam })}</p>}
       {canPickGroup && presetMissing && admin && <p className="muted" style={{ marginBottom: 8 }}>{tr('Команда «{presetTeam}» без группы: состав собирайте поиском по игрокам клуба.', { presetTeam })}</p>}
       {canPickGroup && !presetMissing && matchGroups.length > 1 && (
-        <select className="ks-select" aria-label={tr('Группа')} value={(wholeTeam && hasLetter(groupName) ? 't:' : 'g:') + gid} onChange={e => { setWholeTeam(e.target.value.startsWith('t:')); setGid(e.target.value.slice(2)); }}>
+        <select className="ks-select" aria-label={tr('Группа')} value={(wholeTeam && hasLetter(groupName) ? 't:' : 'g:') + gid} onChange={e => {
+          const whole = e.target.value.startsWith('t:');
+          const next = e.target.value.slice(2);
+          if (next === gid && whole === wholeTeam) return;
+          saveGate.current = null;
+          setWholeTeam(whole); setGid(next);
+        }}>
           {matchGroups.map((g, i) => {
             const lettered = hasLetter(g.name);
             const firstOfTeam = lettered && matchGroups.findIndex(x => matchTeam(x.name) === matchTeam(g.name)) === i;
@@ -939,7 +963,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
       )}
       {scopeGone && <div className="ks-card" role="alert">
         <p className="error">{goneText}</p>
-        <button type="button" className="ks-btn secondary" onClick={() => setReload(n => n + 1)}>{tr('Проверить еще раз')}</button>
+        <button type="button" className="ks-btn secondary" onClick={reloadRoster}>{tr('Проверить еще раз')}</button>
       </div>}
       {match && admin && <p className="muted" style={{ marginBottom: 8 }}>{tr('Команда: {team}', { team: match.team })}</p>}
       <label className="ks-label" htmlFor="m-date">{tr('Дата')}</label>
@@ -1023,7 +1047,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
         </>
       )}
       {!native && (
-        <button type="button" className="ks-btn" disabled={busy || scopeGone} onClick={() => void save()}>
+        <button type="button" className="ks-btn" disabled={!maySave} onClick={() => void save()}>
           {tr('Сохранить матч')}
         </button>
       )}
