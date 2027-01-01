@@ -190,6 +190,69 @@ describe('группа с именем команды и группы с бук�
   });
 });
 
+// #1663: состав формы результата следует за выбором «группа / вся команда» и за свежими признаками
+describe('состав нового матча при смене охвата', () => {
+  const both = list([null, true, true, null]); // U10-A и U10-B играют
+  const openResult = async () => {
+    fake.db.groups = both;
+    fake.db.players = [{ id: 'pa', full_name: 'Алиев Анар', group_id: 'g1', status: 'active' }, { id: 'pb', full_name: 'Беридзе Бека', group_id: 'g2', status: 'active' }];
+    render(<CoachMatches groups={both} allTeams />);
+    fireEvent.click(await screen.findByRole('button', { name: '+ Матч' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Матч уже сыгран, ввести результат' }));
+    fireEvent.click(within(screen.getByLabelText('Добавить матч')).getByText('U10'));
+  };
+  const scope = async (value: string) => fireEvent.change(await screen.findByLabelText('Группа'), { target: { value } });
+
+  it('вся U10 и только U10-A: одна и та же группа в выборе, а состав разный', async () => {
+    await openResult();
+    expect(await screen.findByText('Беридзе Бека')).toBeInTheDocument();
+    await scope('g:g1');
+    await waitFor(() => expect(screen.queryByText('Беридзе Бека')).toBeNull());
+    expect(await screen.findByText('Алиев Анар')).toBeInTheDocument();
+    await scope('t:g1');
+    expect(await screen.findByText('Беридзе Бека')).toBeInTheDocument();
+  });
+
+  it('группы не прочитались: ошибка с «Повторить», а не неполный состав', async () => {
+    fake.errors.groups = 'boom';
+    await openResult();
+    expect(await screen.findByText('Не удалось загрузить состав')).toBeInTheDocument();
+    expect(screen.queryByText('Алиев Анар')).toBeNull();
+    delete fake.errors.groups;
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText('Беридзе Бека')).toBeInTheDocument();
+  });
+
+  it('U10-A отключили, пока экран был открыт: в новый матч ее дети не попадают', async () => {
+    await openResult();
+    await screen.findByText('Беридзе Бека');
+    fake.db.groups = list([null, false, true, null]);
+    await scope('g:g2');
+    await scope('t:g1');
+    expect(await screen.findByText('Беридзе Бека')).toBeInTheDocument();
+    expect(screen.queryByText('Алиев Анар')).toBeNull();
+  });
+
+  it.each<[string, () => unknown[]]>([
+    ['группу удалили', () => both.filter(g => g.id !== 'g1')],
+    ['играющих групп у команды не осталось', () => list([null, false, false, null])],
+  ])('%s, пока экран был открыт: состава нет, сохранить нельзя, после проверки все возвращается', async (_, next) => {
+    await openResult();
+    await screen.findByText('Беридзе Бека');
+    fake.db.groups = next() as typeof both;
+    await scope('g:g1');
+    expect(await screen.findByText(/Выбранная группа больше не играет матчи или удалена/)).toBeInTheDocument();
+    expect(screen.queryByText('Алиев Анар')).toBeNull();
+    const save = screen.queryByRole('button', { name: 'Сохранить матч' });
+    if (save) fireEvent.click(save);
+    expect(fake.calls.filter(c => c.kind === 'rpc' && /^save_match|^set_match_team/.test(c.name))).toEqual([]);
+    fake.db.groups = both;
+    fireEvent.click(screen.getByRole('button', { name: 'Проверить еще раз' }));
+    expect(await screen.findByText('Алиев Анар')).toBeInTheDocument();
+    expect(screen.queryByText(/Выбранная группа больше не играет/)).toBeNull();
+  });
+});
+
 it('списки групп для этих экранов запрашивают признак', () => {
   const picks = (s: string) => [...s.matchAll(/from\('groups'\)\.select\('([^']*)'\)|from\('coach_groups'\)\.select\('groups\(([^)]*)\)'\)/g)].map(m => m[1] ?? m[2]);
   expect(picks(appSource)).toHaveLength(3);
