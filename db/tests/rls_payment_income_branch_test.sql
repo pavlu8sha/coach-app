@@ -75,7 +75,7 @@ select is(pg_temp.branch('sub', pg_temp.mon(-1)), 'Север', 'Ф8: прежн
 select is(pg_temp.branch('sub', pg_temp.mon(0)), 'Юг', 'Ф8: новый месяц за новым');
 update subscriptions set branch = 'Запад', branch_snap_at = null, amount_due = 90 where player_id = pg_temp.uid(31) and month = pg_temp.mon(-1)::date;
 reset role;
-select is((select branch||' '||amount_due::int from subscriptions where player_id = pg_temp.uid(31) and month = pg_temp.mon(-1)::date), 'Север 90', '[public.subscriptions] constraint: снимок нельзя переписать, сумма меняется');
+select is((select branch||' '||amount_due::int from subscriptions where player_id = pg_temp.uid(31) and month = pg_temp.mon(-1)::date), 'Север 90', '[public.subscriptions] constraint');
 select is((select string_agg(distinct location, ',') from owner_private.income_dims(array[pg_temp.uid(1)], current_date, current_date) where source = 'subscription'), 'Север', 'Ф8: отчет владельца: оплата прежнего месяца за Севером');
 insert into players(id,club_id,group_id,full_name,status) values (pg_temp.uid(33),pg_temp.uid(1),pg_temp.uid(41),'Второй','active');
 insert into subscriptions(player_id,group_id,month,amount_due) values (pg_temp.uid(33),pg_temp.uid(41),pg_temp.mon(-1)::date,50);
@@ -83,13 +83,13 @@ insert into users(id,telegram_id,club_id,is_admin,display_name) values (pg_temp.
 insert into owner_private.grants(user_id,role,club_id,note) values (pg_temp.uid(12),'owner',pg_temp.uid(1),'тест'),(pg_temp.uid(22),'owner',pg_temp.uid(2),'тест');
 select pg_temp.login(12);
 select is((select jsonb_agg(jsonb_build_array(x->'branch', x->'due_sum') order by x->>'branch') from jsonb_array_elements(owner_income_subscription_groups(pg_temp.mon(-1)::date)->'groups') x),
-  '[["Север", 90], ["Юг", 50]]'::jsonb, '[public.owner_income_subscription_groups(date)] direct. Ф8: «По группам»: одна группа в двух филиалах не смешивается');
+  '[["Север", 90], ["Юг", 50]]'::jsonb, '[public.owner_income_subscription_groups(date)] direct');
 select is((select array_agg(k order by k) from jsonb_object_keys(owner_income_subscription_groups(pg_temp.mon(-1)::date)) k), array['closed_count','count','due_sum','groups','left_sum','month','over_sum','paid_sum'],
-  '[public.owner_income_subscription_groups(date)] legacy: остальной ответ прежний');
+  '[public.owner_income_subscription_groups(date)] legacy');
 reset role; select pg_temp.login(22);
 select is(owner_income_subscription_groups(pg_temp.mon(-1)::date)->'groups', '[]'::jsonb, '[public.owner_income_subscription_groups(date)] cross-club');
 reset role; select pg_temp.login(21);
-select is((select count(*)::int from subscriptions), 0, '[public.subscriptions] rls: чужой клуб не видит абонементы');
+select is((select count(*)::int from subscriptions), 0, '[public.subscriptions] rls');
 reset role;
 -- Ф9: группу в неоплаченном абонементе сменили при переводе: филиал новой группы
 update subscriptions set group_id = pg_temp.uid(43) where player_id = pg_temp.uid(33);
