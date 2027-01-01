@@ -1,4 +1,5 @@
 import { act, render, screen } from '@testing-library/react';
+import { useLayoutEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import { SERVER_CLOCK_TIMEOUT_MS, resetServerClock, serverNow, serverNowSync, useServerTimeReached } from './serverClock';
@@ -134,6 +135,57 @@ describe('useServerTimeReached (#887)', () => {
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
     expect(await screen.findByText('наступило')).toBeInTheDocument();
     expect(fake.rpcCalls('server_now')).toHaveLength(2);
+  });
+
+  it('время наступило между рендером и подпиской, серверные часы недоступны: отметка догоняет без нового focus', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const start = Date.parse('2026-12-25T13:30:00Z');
+      vi.setSystemTime(new Date(start - 1));
+      fake.rpc.server_now = () => null;
+      function Boundary() {
+        const reached = useServerTimeReached(iso(start));
+        useLayoutEffect(() => {
+          vi.setSystemTime(new Date(start + 1));
+          window.dispatchEvent(new Event('focus'));
+        }, []);
+        return <p>{reached ? 'наступило' : 'еще нет'}</p>;
+      }
+      render(<Boundary />);
+      await act(async () => {});
+      expect(screen.getByText('наступило')).toBeInTheDocument();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('новое время заменяет прежний таймер; после наступления и размонтирования старые события не действуют', async () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.now();
+      fake.rpc.server_now = () => null;
+      const { rerender, unmount } = render(<Probe at={iso(now + 1000)} />);
+      await act(async () => {});
+      expect(screen.getByText('еще нет')).toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+      rerender(<Probe at={iso(now + 2000)} />);
+      await act(async () => {});
+      const callsAfterRetarget = fake.rpcCalls('server_now').length;
+      await act(async () => { await vi.advanceTimersByTimeAsync(651); });
+      expect(screen.getByText('еще нет')).toBeInTheDocument();
+      expect(fake.rpcCalls('server_now')).toHaveLength(callsAfterRetarget);
+      await act(async () => { await vi.advanceTimersByTimeAsync(999); });
+      expect(screen.getByText('наступило')).toBeInTheDocument();
+      rerender(<Probe at={iso(now + 5000)} />);
+      await act(async () => {});
+      expect(screen.getByText('еще нет')).toBeInTheDocument();
+      unmount();
+      const callsAfterUnmount = fake.rpcCalls('server_now').length;
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'));
+        document.dispatchEvent(new Event('visibilitychange'));
+        await vi.advanceTimersByTimeAsync(6000);
+      });
+      expect(fake.rpcCalls('server_now')).toHaveLength(callsAfterUnmount);
+    } finally { vi.useRealTimers(); }
   });
 
   it('пустая дата: не наступило', async () => {
