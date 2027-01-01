@@ -112,7 +112,7 @@ describe('ordinary product photo WEB #1329',()=>{
   render(<ParentOrderForm kids={[{id:'demo-kid',name:'Synthetic Child'}]} onClose={()=>{}} onDone={()=>{}} onStale={()=>{}}/>);
   const product=await screen.findByRole('button',{name:new RegExp(top)});
   await waitFor(()=>expect(product.querySelector('img')?.getAttribute('src')).toBe('data:image/jpeg;base64,'+raw1));fireEvent.click(product);
-  fireEvent.change(screen.getByLabelText('Размер 1'),{target:{value:'M'}});fireEvent.click(screen.getByRole('button',{name:'Оформить заказ'}));
+  const productDetail=within(screen.getByRole('dialog'));expect(productDetail.getByText('M',{exact:true})).toBeInTheDocument();fireEvent.click(productDetail.getByRole('button',{name:'Добавить в заказ'}));fireEvent.click(screen.getByRole('button',{name:'Оформить заказ'}));
   const preview=await screen.findByRole('dialog');expect(preview.querySelector('img')?.getAttribute('src')).toBe('data:image/jpeg;base64,'+raw1);
   expect(fake.rpcCalls('eq_parent_create_order')).toEqual([]);fireEvent.click(within(preview).getByRole('button',{name:'Назад'}));
   expect(screen.getByLabelText('Размер 1')).toHaveValue('M');
@@ -125,8 +125,7 @@ describe('ordinary product photo WEB #1329',()=>{
   render(<ParentOrderForm kids={[{id:'demo-kid',name:'Synthetic Child'}]} onClose={()=>{}} onDone={()=>{}} onStale={()=>{}}/>);
   const product=await screen.findByRole('button',{name:new RegExp(top)});
   expect(product.querySelector('img')).toBeNull();fireEvent.click(product);
-  fireEvent.change(screen.getByLabelText('Размер 1'),{target:{value:'M'}});
-  fireEvent.change(screen.getByLabelText('Количество 1'),{target:{value:'2'}});
+  const productDetail=within(screen.getByRole('dialog'));expect(productDetail.getByText('M',{exact:true})).toBeInTheDocument();fireEvent.click(productDetail.getByRole('button',{name:'Увеличить количество'}));fireEvent.click(productDetail.getByRole('button',{name:'Добавить в заказ'}));
   fireEvent.click(screen.getByRole('button',{name:'Оформить заказ'}));
   const preview=await screen.findByRole('dialog');
   expect(preview.querySelector('img')).toBeNull();

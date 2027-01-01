@@ -7,6 +7,16 @@ import { ListRow,Pill } from './components';
 
 const rpc=(name:string,args?:Record<string,unknown>)=>supabase.rpc(name,args);
 
+/** Список приглашений одного ребенка во вкладке «Матчи»; «Назад» вернет туда, откуда открыли. */
+export function openFamilyInvites(store:ReturnType<typeof useNavStore>,player:string,from:true|'schedule'){
+ store.backToRoot('matches');
+ // In-memory fields only; existing invitation feed always re-reads its authorized rows.
+ store.setUi('matches',0,'pm.competitionPlayer',player);
+ store.setUi('matches',0,'pm.competitionFromHome',from);
+ store.setUi('matches',0,'pm.competitionInvites',true);
+ store.selectRoot('matches');
+}
+
 /** The player is selected exclusively from the parent's server-authorized children. */
 export function FamilyCompetitionShortcut({player}:{player:string}){
  const store=useNavStore();
@@ -31,13 +41,7 @@ export function FamilyCompetitionShortcut({player}:{player:string}){
  if(!active.rows.length)return null;
  const pending=active.rows.filter(pendingFamilyAnswer).length;
  const open=()=>{const current=generation.current;dirtyGuard.leave(()=>{
-   if(current!==generation.current)return;
-   store.backToRoot('matches');
-   // In-memory fields only; existing invitation feed always re-reads its authorized rows.
-   store.setUi('matches',0,'pm.competitionPlayer',player);
-   store.setUi('matches',0,'pm.competitionFromHome',true);
-   store.setUi('matches',0,'pm.competitionInvites',true);
-   store.selectRoot('matches');
+   if(current===generation.current)openFamilyInvites(store,player,true);
  });};
  return <ListRow icon="trophy" title={tr('Приглашения на соревнования')}
    end={pending>0?<Pill tone="warning">{tr('Ждем ответа')}: {pending}</Pill>:undefined} onClick={open}/>;

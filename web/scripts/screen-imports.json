@@ -464,12 +464,17 @@
   "screens/ParentOrderForm.tsx": [
     "screens/ParentEquipmentCatalog.tsx",
     "screens/ParentOrderReview.tsx",
+    "screens/ParentProductDetail.tsx",
     "screens/useOrderCatalog.ts"
   ],
   "screens/ParentOrderReview.tsx": [
     "screens/OrderLinePhoto.tsx",
     "screens/ParentEquipmentCatalog.tsx",
     "screens/ParentOrderForm.tsx",
+    "screens/useEquipmentProductPhotos.ts"
+  ],
+  "screens/ParentProductDetail.tsx": [
+    "screens/ParentEquipmentCatalog.tsx",
     "screens/useEquipmentProductPhotos.ts"
   ],
   "screens/ParentSchedule.tsx": [

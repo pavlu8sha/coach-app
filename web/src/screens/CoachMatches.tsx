@@ -632,6 +632,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
   const [gid, setGid] = useState(initialGid);
   // выбор группы в списке значит «матч этой группы» (U13-B, не всей команды U13): команда матча получает название группы (миграция 0193), состав только ее игроки.
   // Уже сохраненные матчи не меняются: «U13» остается общим, «U13-B» остается группой.
+  const goneText = tr('Выбранная группа больше не играет матчи или удалена. Выберите другую группу или вернитесь назад и выберите команду заново.');
   const hasLetter = (name?: string) => Boolean(name && /-[A-Z]$/.test(name));
   const groupName = groups.find(g => g.id === gid)?.name;
   // «U9 (все группы)»: матч всей команды U9, состав из всех ее групп (как раньше); по умолчанию, если команду выбрали в списке команд
@@ -644,6 +645,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
   const [gf, setGf] = useState(match?.goals_for != null ? String(match.goals_for) : '');
   const [ga, setGa] = useState(match?.goals_against != null ? String(match.goals_against) : '');
   const [players, setPlayers] = useState<Player[] | null>(null);
+  const [scopeGone, setScopeGone] = useState(false); // выбранной группы или команды больше нет среди играющих: новый матч не сохраняем (#1663)
   const [guestIds, setGuestIds] = useState<string[]>([]); // игроки с разовым взносом: играли, но не заявлены в этом чемпионате ни за одну команду
   const [lines, setLines] = useState<Record<string, Line>>({});
   const [bestId, setBestId] = useState<string | null>(null);
@@ -678,30 +680,47 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
 
   useEffect(() => {
     setPlayers(null);
+    setScopeGone(false);
+    let live = true; // группу или охват сменили: поздний ответ прежнего выбора не показываем (#1663)
+    const current = () => live && isCurrent();
     void (async () => {
       let list: Player[] = [];
       const notActive = new Set<string>();
       if (rosterOf) {
         // матч чемпионата или фестиваля: в составе только заявленные на событие
         const r = await supabase.rpc('event_roster', { t: rosterOf });
-        if (!isCurrent()) return;
+        if (!current()) return;
         if (r.error) return setError(errMsg(r.error));
         list = ((r.data ?? []) as { player_id: string; full_name: string }[]).map(x => ({ id: x.player_id, full_name: x.full_name }));
         // ушедшие и игроки на паузе не попадают в новые матчи события (заявка на событие статус не проверяет); без ответа базы список остается прежним
         const st = list.length ? await supabase.from('players').select('id, status').in('id', list.map(p => p.id)) : null;
-        if (!isCurrent()) return;
+        if (!current()) return;
         if (st && !st.error) for (const s of (st.data ?? []) as { id: string; status: string }[]) if (s.status !== 'active') notActive.add(s.id);
       } else if (gid) {
         // команда «U10» объединяет группы U10-A и U10-B: в составе игроки всех ее групп
         const sel = groups.find(g => g.id === gid)?.name;
         let ids = [gid];
-        if (sel && !groupOnly) {
+        const old = Boolean(match || savedId);
+        if (sel && !(groupOnly && old)) {
           const gr = await supabase.from('groups').select('id, name, plays_matches');
-          if (!isCurrent()) return;
-          if (!gr.error) ids = [...new Set([gid, ...rosterGroups(matchTeam(sel), (gr.data ?? []) as CoachGroup[]).map(g => g.id)])];
+          if (!current()) return;
+          if (gr.error) return setError(errMsg(gr.error)); // без списка групп состав был бы неполным
+          const fresh = (gr.data ?? []) as CoachGroup[];
+          const playing = rosterGroups(groupOnly ? sel : matchTeam(sel), fresh).map(g => g.id);
+          // Группу могли отключить или удалить, пока экран открыт: новый матч без свежего подтверждения не собираем и не сохраняем.
+          // Прежняя группа остается только у сохраненного матча, где играющих больше нет
+          if (!old && (!playing.length || !fresh.some(g => g.id === gid))) {
+            setScopeGone(true);
+            setLines({});
+            setBestId(null);
+            setInvitedIds([]);
+            setShownIds(null);
+            return setPlayers([]);
+          }
+          if (playing.length) ids = playing;
         }
         const p = await supabase.from('players').select('id, full_name').in('group_id', ids).eq('status', 'active').order('full_name');
-        if (!isCurrent()) return;
+        if (!current()) return;
         if (p.error) return setError(errMsg(p.error));
         list = (p.data ?? []) as Player[];
       }
@@ -709,7 +728,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
       let best: string | null = null;
       if (savedId) {
         const mp = await supabase.from('match_players').select('player_id, played, goals, best, performance_rating').eq('match_id', savedId);
-        if (!isCurrent()) return;
+        if (!current()) return;
         if (mp.error) return setError(errMsg(mp.error));
         const rows = (mp.data ?? []) as { player_id: string; played: boolean; goals: number; best: boolean; performance_rating: number | null }[];
         for (const r of rows) {
@@ -720,7 +739,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
         const extra = rows.map(r => r.player_id).filter(id => !list.some(p => p.id === id));
         if (extra.length) {
           const ex = await supabase.from('players').select('id, full_name').in('id', extra);
-          if (!isCurrent()) return;
+          if (!current()) return;
           if (ex.error) return setError(errMsg(ex.error));
           list = [...list, ...((ex.data ?? []) as Player[])].sort((a, b) => a.full_name.localeCompare(b.full_name));
         }
@@ -732,14 +751,14 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
       if (match && isRsvp(match)) {
         // без приглашений состав не известен: явная ошибка с «Повторить», а не вся группа (она показала бы тренеру неверный состав)
         const inv = await supabase.from('match_invitations').select('player_id').eq('match_id', match.id).eq('status', 'invited');
-        if (!isCurrent()) return;
+        if (!current()) return;
         if (inv.error) return setError(errMsg(inv.error));
         invitedIds = ((inv.data ?? []) as { player_id: string }[]).map(r => r.player_id);
         rsvpRoster = true;
         const miss = invitedIds.filter(id => !list.some(p => p.id === id));
         if (miss.length) {
           const ex = await supabase.from('players').select('id, full_name, status').in('id', miss);
-          if (!isCurrent()) return;
+          if (!current()) return;
           if (ex.error) return setError(errMsg(ex.error));
           list = [...list, ...((ex.data ?? []) as (Player & { status?: string })[]).filter(p => p.status === undefined || p.status === 'active').map(p => ({ id: p.id, full_name: p.full_name }))].sort((a, b) => a.full_name.localeCompare(b.full_name));
         }
@@ -756,9 +775,10 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
       setShownIds(shown.length ? shown : null);
       setPlayers(list);
     })();
-    // состав подгружается при смене группы и при повторной попытке; сохраненный матч не перезагружаем из-за savedId
+    return () => { live = false; };
+    // состав подгружается при смене группы, охвата («U10-A» или вся U10) и при повторной попытке; сохраненный матч не перезагружаем из-за savedId
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gid, reload]);
+  }, [gid, groupOnly, reload]);
 
   // версии правил читаются только своего клуба: у существующего матча это его club_id; у нового матча клуб выбранной группы
   // (для команды без группы у первой группы тренера). Имя команды клуб не определяет: одинаковые названия бывают в разных клубах
@@ -819,6 +839,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
   const save = async () => {
     if (!isCurrent()) return;
     if (blocked) return setMsg({ ok: false, text: blocked });
+    if (scopeGone) return; // причина и «Проверить еще раз» уже на экране
     const p = problem();
     if (p) return setMsg({ ok: false, text: p });
     // команда без группы: администратор создает товарищеский матч по названию команды (миграция 0106)
@@ -889,7 +910,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
     // нового лучшего назначает только тренер: игрок убран, лучшего в матче сейчас нет
     setMsg({ ok: true, text: wasBest ? tr('{full_name} убран из матча. Он был лучшим игроком: выберите нового лучшего и сохраните матч.', { full_name: p.full_name }) : tr('{full_name} убран из матча.', { full_name: p.full_name }) });
   };
-  const native = useMainButton({ text: tr('Сохранить матч'), visible: active, enabled: !busy && Boolean(players), loading: busy, onClick: () => void save() });
+  const native = useMainButton({ text: tr('Сохранить матч'), visible: active, enabled: !busy && Boolean(players) && !scopeGone, loading: busy, onClick: () => void save() });
 
   if (error) return <Failure title={tr('Не удалось загрузить состав')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={embedded ? undefined : <BackNav onBack={onBack} managed />} />;
   if (!players) return <Loading />;
@@ -916,6 +937,10 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
           })}
         </select>
       )}
+      {scopeGone && <div className="ks-card" role="alert">
+        <p className="error">{goneText}</p>
+        <button type="button" className="ks-btn secondary" onClick={() => setReload(n => n + 1)}>{tr('Проверить еще раз')}</button>
+      </div>}
       {match && admin && <p className="muted" style={{ marginBottom: 8 }}>{tr('Команда: {team}', { team: match.team })}</p>}
       <label className="ks-label" htmlFor="m-date">{tr('Дата')}</label>
       <input id="m-date" className="ks-input" type="date" value={date} disabled={rsvpLocked} onChange={e => { setDate(e.target.value); setMsg(null); }} />
