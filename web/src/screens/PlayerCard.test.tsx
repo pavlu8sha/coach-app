@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEBT_START } from '../lib/debtSeason';
+import { DEBT_START, DEBT_START_DEFAULT, setDebtStart } from '../lib/debtSeason';
 import { fake } from '../test/fakeSupabase';
 import { CashTestScope } from '../test/cashScope';
 import { createPlayerCardMemoScope } from '../lib/playerCardMemo';
@@ -57,6 +57,20 @@ describe('карточка игрока: вкладки', () => {
     render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
     expect(await screen.findByText(/Сентябрь 2026/)).toBeInTheDocument();
     expect(screen.queryByText(/Август 2026/)).toBeNull();
+  });
+
+  it('начало долгов сдвинули вперед (#1107): прежний месяц с платежом виден и не красный, без платежа его нет', async () => {
+    seed();
+    fake.db.payments = [{ player_id: 'p1', amount: 50, paid_on: '2026-10-05', pay_month: '2026-10-01' }];
+    setDebtStart('2026-11-01');
+    try {
+      render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+      expect(await screen.findByText(/Октябрь 2026/)).toBeInTheDocument();
+      expect(screen.getByText(/Ноябрь 2026/)).toBeInTheDocument();
+      expect(screen.queryByText(/Сентябрь 2026/)).toBeNull();
+    } finally {
+      setDebtStart(DEBT_START_DEFAULT);
+    }
   });
 
   it('«Занятия»: индивидуальные и допы игрока по датам, чужие записи не попадают', async () => {

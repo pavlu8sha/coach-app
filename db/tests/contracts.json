@@ -1,177 +1,49 @@
 {
   "contracts": {
-    "public.remote_settings": {
-      "test": "remote_contracts_test.sql"
+    "public.club_profile": {
+      "test": "rls_club_debt_start_test.sql"
     },
-    "public.remote_members": {
-      "test": "remote_contracts_test.sql"
-    },
-    "public.remote_periods": {
-      "test": "remote_contracts_test.sql"
-    },
-    "public.players": {
-      "test": "remote_contracts_test.sql"
-    },
-    "public.service_payments": {
-      "test": "remote_contracts_test.sql"
-    },
-    "public.remote_state()": {
+    "public.club_debt_start()": {
       "roles": [
         "authenticated"
       ],
-      "test": "remote_contracts_test.sql"
+      "test": "rls_club_debt_start_test.sql"
     },
-    "public.remote_admin()": {
+    "public.club_debt_start_preview(uuid,date)": {
       "roles": [
         "authenticated"
       ],
-      "test": "remote_contracts_test.sql"
+      "test": "rls_club_debt_start_test.sql"
     },
-    "public.remote_students()": {
+    "public.club_debt_start_set(uuid,date,date)": {
       "roles": [
         "authenticated"
       ],
-      "test": "remote_contracts_test.sql"
+      "test": "rls_club_debt_start_test.sql",
+      "concurrency": "concurrency_club_debt_start.sh",
+      "idempotent": true
     },
-    "public.remote_apply(uuid,text,integer,text,text)": {
+    "public.parent_debts()": {
       "roles": [
         "authenticated"
       ],
-      "test": "remote_contracts_test.sql",
-      "concurrency": "concurrency_remote_coach.sh"
-    },
-    "public.remote_leave(uuid)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "remote_contracts_test.sql",
-      "concurrency": "concurrency_remote_coach.sh"
-    },
-    "public.remote_settings_save(boolean,numeric,integer,integer)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "remote_contracts_test.sql",
-      "concurrency": "concurrency_remote_coach.sh"
-    },
-    "public.remote_set_coach(uuid,uuid)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "remote_contracts_test.sql",
-      "concurrency": "concurrency_remote_coach.sh"
-    },
-    "public.remote_confirm_payment(uuid,numeric,timestamp with time zone,text,date,uuid)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "remote_contracts_test.sql",
-      "concurrency": "concurrency_remote_coach.sh"
-    },
-    "public.remote_void_payment(uuid,text)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "remote_contracts_test.sql",
-      "concurrency": "concurrency_remote_coach.sh"
-    },
-    "public.remote_remind_ending()": {
-      "roles": [
-        "service_role"
-      ],
-      "test": "remote_contracts_test.sql",
-      "concurrency": "concurrency_remote_coach.sh"
-    },
-    "public.homework_library()": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "remote_contracts_test.sql"
-    },
-    "public.homework_queue(integer)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "remote_contracts_test.sql"
-    },
-    "public.homework_player(uuid)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "remote_contracts_test.sql"
-    },
-    "public.homework_assign(uuid,uuid[],uuid,date)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "remote_contracts_test.sql",
-      "concurrency": "concurrency_homework.sh"
-    },
-    "public.homework_unassign(uuid)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "remote_contracts_test.sql",
-      "concurrency": "concurrency_homework.sh"
-    },
-    "public.homework_review(uuid,boolean,integer,text)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "remote_contracts_test.sql",
-      "concurrency": "concurrency_homework.sh"
-    },
-    "public.homework_consent_set(uuid,boolean,text)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "remote_contracts_test.sql",
-      "concurrency": "concurrency_homework.sh"
-    },
-    "public.homework_submit_begin(uuid,uuid,bigint,text)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "remote_contracts_test.sql",
-      "concurrency": "concurrency_homework.sh"
-    },
-    "public.homework_submit_finish(uuid,boolean,bigint)": {
-      "roles": [
-        "service_role"
-      ],
-      "test": "remote_contracts_test.sql",
-      "concurrency": "concurrency_homework.sh"
-    },
-    "public.cash_find_players(text)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "remote_contracts_test.sql"
-    },
-    "public.cash_day_service(date)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "remote_contracts_test.sql"
-    },
-    "public.cash_report(date,date,text,uuid,text)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "remote_contracts_test.sql"
-    },
-    "public.erase_parent(uuid)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "remote_contracts_test.sql",
-      "concurrency": "concurrency_remote_coach.sh"
+      "test": "rls_club_debt_start_test.sql"
     }
   },
   "exceptions": [
-    {"id": "public.cash_report(date,date,text,uuid,text)", "rule": "search-path", "sha256": "c58f84be4e96cecc70094bb02e2ce08032dc59d60a7437177b87cbfce32280d8", "issue": "#951", "reason": "Прежний search_path = public из действующего определения: 0430 меняет одно место в теле и не копирует его. Компенсация: remote_contracts_test.sql (direct и cross-club). Срок: вместе с переводом старых функций в #951."},
-    {"id": "public.cash_find_players(text)", "rule": "search-path", "sha256": "5b82b4bc9bcce894c7b699b4085711c52cdebd6fa21ae52f7c1014c1ba11a2a4", "issue": "#951", "reason": "Прежний search_path = public из действующего определения: 0430 меняет одно место в теле и не копирует его. Компенсация: remote_contracts_test.sql (direct и cross-club). Срок: вместе с переводом старых функций в #951."},
-    {"id": "public.cash_day_service(date)", "rule": "search-path", "sha256": "01a984363119fd54c0553a252cb42800d0321cf2ecaf236a389542a5a0ff23a5", "issue": "#951", "reason": "Прежний search_path = public из действующего определения: 0430 меняет одно место в теле и не копирует его. Компенсация: remote_contracts_test.sql (direct и cross-club). Срок: вместе с переводом старых функций в #951."},
-    {"id": "public.erase_parent(uuid)", "rule": "search-path", "sha256": "3ee452e4dd47fabb811f8a626d4f97f481916a3a40517c947519e460c5c1334c", "issue": "#951", "reason": "Прежний search_path = public из действующего определения: 0430 меняет одно место в теле и не копирует его. Компенсация: remote_contracts_test.sql (direct и cross-club). Срок: вместе с переводом старых функций в #951."}
+    {
+      "id": "public.parent_debts()",
+      "rule": "search-path",
+      "sha256": "f61f8a1127f67bd3212131cdefc1c53c1c8c53cdcc3ba2e8e3c6c798cca62402",
+      "issue": "#951",
+      "reason": "Прежний search_path из действующего определения: 0486 меняет два места в теле и не копирует его. Компенсация: rls_club_debt_start_test.sql. Срок: вместе с переводом старых функций в #951."
+    },
+    {
+      "id": "public.subscription_month_auto(date)",
+      "rule": "search-path",
+      "sha256": "7de9be8943a9e5362a29d07ef0c6c7b7998279bd9d9ad93af54b15dd7c5efa0c",
+      "issue": "#951",
+      "reason": "Прежний search_path из действующего определения: 0486 меняет два места в теле и не копирует его. Компенсация: rls_club_debt_start_test.sql. Срок: вместе с переводом старых функций в #951."
+    }
   ]
 }

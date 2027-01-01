@@ -167,6 +167,8 @@ export const supabase: any = {
         ? () => fake.db.users?.find(u => u.id === fake.user?.id)?.club_id ?? (fake.db.clubs?.length === 1 ? fake.db.clubs[0].id : null)
         : name === 'club_currency'
         ? () => ({ currency: 'GEL', can_change: false }) // 0423: тест подставляет fake.rpc.club_currency
+        : name === 'club_debt_start'
+        ? () => ({ debt_start: '2026-09-01' }) // 0486: тест подставляет fake.rpc.club_debt_start
         : name === 'my_children'
         ? () => {
             if (!fake.user) return { error: { message: 'forbidden', code: '42501' } };

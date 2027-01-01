@@ -17,7 +17,7 @@ import PlayerAttendanceTab from './PlayerAttendanceTab';
 import PlayerProgress from './PlayerProgress';
 import PlayerParentTelegram from './PlayerParentTelegram';
 import { prefetchPoints } from './PointsLedger';
-import { DEBT_START } from '../lib/debtSeason';
+import { DEBT_START, ledgerStart } from '../lib/debtSeason';
 import { isMissingColumn, loadPayMode, perVisitMonth, type PayMode } from '../lib/payMode';
 import { useClubSettings } from '../lib/clubSettings';
 import { nextMonthDueFor } from '../lib/nextMonth';
@@ -78,7 +78,7 @@ function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope,
     const out: string[] = [];
     const now = new Date();
     // следующий месяц тоже в списке: родители платят вперед, и экран «Оплаты за месяц» его показывает
-    for (let d = new Date(now.getFullYear(), now.getMonth() + 1, 1); monthIso(d) >= DEBT_START; d.setMonth(d.getMonth() - 1)) out.push(monthIso(d));
+    for (let d = new Date(now.getFullYear(), now.getMonth() + 1, 1); monthIso(d) >= ledgerStart(); d.setMonth(d.getMonth() - 1)) out.push(monthIso(d));
     return out;
   }, []);
   const [prices, setPrices] = useState<Price[]>(memo?.prices ?? []);
@@ -109,7 +109,7 @@ function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope,
     if (active()) void (async () => {
       const pr = await supabase.from('prices').select('group_id, amount, valid_from, valid_to').eq('kind', 'subscription');
       if (!active()) return;
-      const pay = await supabase.from('payments').select('amount, paid_on, pay_month').eq('player_id', player.id).gte('pay_month', DEBT_START).limit(1000);
+      const pay = await supabase.from('payments').select('amount, paid_on, pay_month').eq('player_id', player.id).gte('pay_month', ledgerStart()).limit(1000);
       if (!active()) return;
       const sb = await supabase.from('subscriptions').select('player_id, month, discount, written_off, closed_kind, closed_reason').eq('player_id', player.id);
       if (!active()) return;
@@ -224,13 +224,13 @@ function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope,
       {tab === 'sub' && payMode?.pay_mode === 'subscription' && payMode.pay_mode_from && payMode.pay_mode_until && (
         <p className="muted" style={{ margin: '0 0 8px' }}>{tr('С {from} по {until} (не включая) игрок платил за визит: абонемент за эти месяцы не начисляется. С {until} снова абонемент.', { from: fmtDate(payMode.pay_mode_from), until: fmtDate(payMode.pay_mode_until) })}</p>
       )}
-      {tab === 'sub' && hasSub && (pays === null ? <Loading /> : visibleMonths(months, firstMonth(addedLimited ? [] : [...subs.keys()], payMonths, created, DEBT_START), status !== 'active' ? lastMonth([...subs.keys()], payMonths, firstMonth(addedLimited ? [] : [...subs.keys()], payMonths, created, DEBT_START)) : null).filter(m => !((isPausedMonth(m) || afterLeft(m)) && gotIn(m) <= 0) && !perVisitMonth(payMode, m)).map(m => {
+      {tab === 'sub' && hasSub && (pays === null ? <Loading /> : visibleMonths(months, firstMonth(addedLimited ? [] : [...subs.keys()], payMonths, created, DEBT_START), status !== 'active' ? lastMonth([...subs.keys()], payMonths, firstMonth(addedLimited ? [] : [...subs.keys()], payMonths, created, DEBT_START)) : null).filter(m => !((isPausedMonth(m) || afterLeft(m)) && gotIn(m) <= 0) && (m >= DEBT_START || gotIn(m) > 0) && !perVisitMonth(payMode, m)).map(m => {
         const tariff = player.group_id ? tariffFor(prices, player.group_id, m) : null;
         const got = gotIn(m);
         const sub = subs.get(m);
         const paidUp = !!sub?.written_off || !!sub?.discount || (tariff !== null && got >= tariff);
         return (
-          <Row key={`${m}|${got}`} player={{ id: player.id, full_name: player.full_name }} title={monthName(m)} month={m} tariff={tariff} got={got} sub={sub} paidUp={paidUp} advance={m > monthIso(new Date()) && !nextDue} open={openMonth === m} onOpen={() => setOpenMonth(openMonth === m ? null : m)} onSaved={() => { if (activeView()) { setOpenMonth(null); setReload(n => n + 1); } }} />
+          <Row key={`${m}|${got}`} player={{ id: player.id, full_name: player.full_name }} title={monthName(m)} month={m} tariff={tariff} got={got} sub={sub} paidUp={paidUp} advance={m < DEBT_START || (m > monthIso(new Date()) && !nextDue)} open={openMonth === m} onOpen={() => setOpenMonth(openMonth === m ? null : m)} onSaved={() => { if (activeView()) { setOpenMonth(null); setReload(n => n + 1); } }} />
         );
       }))}
       </SectionTabs>

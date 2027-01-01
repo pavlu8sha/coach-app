@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0485 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0486 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1966,6 +1966,17 @@ with m(migration, applied) as (values
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
   )),
+  -- 0486: месяц начала долгов по абонементам у каждого клуба (#1107)
+  ('0486_club_debt_start', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.club_debt_start()'), to_regprocedure('public.club_debt_start_preview(uuid,date)'), to_regprocedure('public.club_debt_start_set(uuid,date,date)'))
+        and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%public.is_admin() is%true%' and has_function_privilege('authenticated', p.oid, 'execute')
+        and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute')) = 3
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.debt_start()'), to_regprocedure('public.debt_start_of(uuid)'))
+        and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""'] and p.prosrc ~ 'debt_start_of|club_profile'
+        and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('authenticated', p.oid, 'execute')) = 2
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.parent_debts()'), to_regprocedure('public.subscription_month_auto(date)')) and p.prosrc like '%public.debt_start_of(%') = 2
+    and exists (select 1 from pg_constraint k where k.conname = 'club_profile_debt_start_month' and k.conrelid = to_regclass('public.club_profile') and k.convalidated)
+  ), false)),
   -- 0485: цвет выбранного клуба из кабинета владельца приложения (#1643). Без 0450 право было бы у владельца Kickstart
   ('0485_app_club_color', coalesce((
     (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.app_club_colors(uuid)'), to_regprocedure('public.app_club_color_set(uuid,text,bigint)'))
@@ -2414,6 +2425,11 @@ overrides(migration, status) as (
   union all select '0365_guardian_coverage', case
     when coalesce((select applied from m where migration = '0365_guardian_coverage'), false) then 'APPLIED'
     when exists (select from pg_catalog.pg_proc where pronamespace = 'public'::pg_catalog.regnamespace and proname = 'guardian_coverage') then 'UNKNOWN'
+    else 'NOT_APPLIED' end
+  union all select '0486_club_debt_start', case
+    when coalesce((select applied from m where migration = '0486_club_debt_start'), false) then 'APPLIED'
+    when to_regprocedure('public.debt_start_of(uuid)') is not null or to_regprocedure('public.club_debt_start()') is not null
+      or to_regprocedure('public.club_debt_start_preview(uuid,date)') is not null or to_regprocedure('public.club_debt_start_set(uuid,date,date)') is not null then 'UNKNOWN'
     else 'NOT_APPLIED' end
   union all select '0485_app_club_color', case
     when coalesce((select applied from m where migration = '0485_app_club_color'), false) then 'APPLIED'
