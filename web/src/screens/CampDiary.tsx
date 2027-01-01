@@ -1,3 +1,4 @@
+import { attendanceOn, authorMark, marksOn, placeOn, type Move, type Presence, type DiaryMark } from '../lib/diaryIndex';
 import { intlZone } from '../lib/clubTime';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DiaryBack, DiaryDays, campDays, shortDate, useDiary, useDiaryScope, type Body } from '../lib/useDiary';
@@ -30,9 +31,9 @@ type Book = {
   staff: (Named & { enabled: boolean })[];
   units: (Named & { kind: string })[];
   categories: Category[];
-  moves: { participant: string; kind: string; day: string; unit: string | null }[];
-  presence: { participant: string; day: string; present: boolean }[];
-  marks: { subject: string; author: string; day: string; nomination: string; value: number }[];
+  moves: Move[];
+  presence: Presence[];
+  marks: DiaryMark[];
   ranking: { nid: string; subject: string; days: number; scored: number; place: number | null; value: number | null }[];
   authors: Record<string, string>;
   history: { revision: number; actor: string; operation: string; body: Body; previous: Body | null; created: string }[];
@@ -74,11 +75,9 @@ type Write = (op: string, payload?: Body) => void;
 type Quick = Action & { key: string; label: string; state: 'wait' | 'sent' | 'failed'; done?: number };
 type Mark = (op: string, payload: Body, label: string) => void;
 
-export function placeOn(b: Book, id: string, kind: string, day: string) {
-  return b.moves.filter(m => m.participant === id && m.kind === kind && m.day <= day).at(-1)?.unit ?? '';
-}
+export { placeOn };
 const activeOn = (b: Book, day: string) => b.people.filter(p => !p.last || p.last >= day);
-const presentOn = (b: Book, id: string, day: string) => b.presence.find(h => h.participant === id && h.day === day)?.present;
+const presentOn = (b: Book, id: string, day: string) => attendanceOn(b.presence, day).get(id);
 
 /** Номинации с оценкой 1–5, без победителей и комнат. */
 const scoredCats = (b: Book) => b.categories.filter(c => c.enabled && !c.winner && !c.room);
@@ -105,13 +104,13 @@ function overlay(book: Book, queue: Quick[]): Book {
     if (op === 'presence') {
       presence = [...presence.filter(h => h.participant !== payload.participant || h.day !== day), { participant: String(payload.participant), day, present: payload.present === true }];
     } else if (op === 'presence_all') {
-      const added = activeOn(book, day).filter(p => (!payload.unit || placeOn(book, p.id, 'group', day) === payload.unit) && !presence.some(h => h.participant === p.id && h.day === day));
+      const added = activeOn(book, day).filter(p => (!payload.unit || placeOn(book, p.id, 'group', day) === payload.unit) && !attendanceOn(presence, day).has(p.id));
       presence = [...presence, ...added.map(p => ({ participant: p.id, day, present: true }))];
     } else if (op === 'score_all') {
-      const group = activeOn(book, day).filter(p => (!payload.unit || placeOn(book, p.id, 'group', day) === payload.unit) && presence.find(h => h.participant === p.id && h.day === day)?.present !== false);
-      presence = [...presence, ...group.filter(p => !presence.some(h => h.participant === p.id && h.day === day)).map(p => ({ participant: p.id, day, present: true }))];
+      const group = activeOn(book, day).filter(p => (!payload.unit || placeOn(book, p.id, 'group', day) === payload.unit) && attendanceOn(presence, day).get(p.id) !== false);
+      presence = [...presence, ...group.filter(p => !attendanceOn(presence, day).has(p.id)).map(p => ({ participant: p.id, day, present: true }))];
       marks = [...marks, ...group.flatMap(p => scoredBy(book, p.id, day)
-        .filter(c => !marks.some(m => m.subject === p.id && m.day === day && m.nomination === c.id && m.author === book.me))
+        .filter(c => !authorMark(marks, day, c.id, p.id, book.me))
         .map(c => ({ subject: p.id, author: book.me, day, nomination: c.id, value: Number(payload.value) })))];
     } else if (op === 'score') {
       marks = marks.filter(m => m.subject !== payload.subject || m.day !== day || m.nomination !== payload.nomination || m.author !== payload.author);
@@ -240,11 +239,11 @@ function CampDiaryPage({ cid, ownerOnly = false }: { cid: string; ownerOnly?: bo
     published: tr('Опубликовано'),
     correction: tr('Исправление'),
   };
-  const grid = gridStats(b, day, team);
-  const stats = a && dayStats(b, a, day, team);
-  const [done, total] = all ? [grid.done, grid.total] : [stats?.done ?? 0, stats?.counted.length ?? 0];
+  const grid = all ? gridStats(b, day, team) : undefined;
+  const stats = tab === 'day' && !all && a ? dayStats(b, a, day, team) : undefined;
+  const [done, total] = grid ? [grid.done, grid.total] : [stats?.done ?? 0, stats?.counted.length ?? 0];
   const wins = !all && !!a?.winner;
-  const left = day > today || wins ? [] : all ? grid.left : stats?.counted.filter(p => !stats.mine(p.id)) ?? [];
+  const left = day > today || wins ? [] : grid ? grid.left : stats?.counted.filter(p => !stats.mine(p.id)) ?? [];
   const waiting = done > 0 && left.length > 0;
   const catPicker = (
     <div className="cd-chips" role="group" aria-label={tr('Номинация')}>
@@ -262,10 +261,10 @@ function CampDiaryPage({ cid, ownerOnly = false }: { cid: string; ownerOnly?: bo
       <h1>{tr('Дневник сборов')}</h1>
       <div className="cd-hero">
         <small>{b.name} · {phases[b.phase]} {b.version || ''}</small>
-        {tab === 'day' && b.phase !== 'new' && a && stats && (
+        {tab === 'day' && b.phase !== 'new' && a && (
           <>
             <h2>{shortDate(day)} · {all ? b.units.find(u => u.id === team)?.name ?? tr('Все оценки') : tr(a.name)}</h2>
-            {day <= today && (wins ? stats.subjects.length : total) > 0 && <span role="status">{wins ? tr('Выбрано: {x}', { x: done }) : tr('Оценено {x} из {y}', { x: done, y: total })}</span>}
+            {day <= today && (wins && stats ? stats.subjects.length : total) > 0 && <span role="status">{wins ? tr('Выбрано: {x}', { x: done }) : tr('Оценено {x} из {y}', { x: done, y: total })}</span>}
             {day <= today && !wins && total > 0 && <progress value={done} max={total} aria-label={tr('Оценено')} />}
             {waiting && <span>{tr('Ожидает оценки')} · {left.slice(0, 3).map(p => p.name).join(', ')}{left.length > 3 ? ' +' + (left.length - 3) : ''}</span>}
           </>
@@ -310,8 +309,8 @@ function CampDiaryPage({ cid, ownerOnly = false }: { cid: string; ownerOnly?: bo
           ]}>
           {(tab === 'day' || tab === 'roster') && <DiaryDays days={campDays(b.start, b.end)} value={day} today={tab === 'day' ? today : undefined} onPick={pick} />}
           {(tab === 'day' || tab === 'totals') && catPicker}
-          {tab === 'day' && all && <DayAll key={day} book={b} day={day} today={today} edit={edit} mark={mark} team={team} setTeam={setTeam} />}
-          {tab === 'day' && a && !all && <Day key={day + a.id} book={b} day={day} today={today} category={a} edit={edit} admin={admin} mark={mark} team={team} setTeam={setTeam} />}
+          {tab === 'day' && grid && <DayAll grid={grid} key={day} book={b} day={day} today={today} edit={edit} mark={mark} team={team} setTeam={setTeam} />}
+          {tab === 'day' && a && stats && <Day stats={stats} key={day + a.id} book={b} day={day} today={today} category={a} edit={edit} admin={admin} mark={mark} team={team} setTeam={setTeam} />}
           <fieldset disabled={busy || !!failure || conflict}>
             {tab === 'roster' && <Roster book={b} day={day} edit={admin && edit} save={save} />}
             {tab === 'totals' && <Totals book={b} category={a} admin={admin} edit={edit} save={save} pending={queue.current.length > 0}
@@ -351,14 +350,14 @@ function dayStats(b: Book, a: Category, day: string, team: string) {
     : active.filter(p => !unit || unit === placeOn(b, p.id, 'group', day));
   const here = (id: string) => (a.room ? true : presentOn(b, id, day));
   const counted = subjects.filter(p => here(p.id) !== false);
-  const mine = (id: string) => b.marks.find(m => m.day === day && m.nomination === a.id && m.subject === id && m.author === b.me)?.value;
+  const mine = (id: string) => authorMark(b.marks, day, a.id, id, b.me)?.value;
   return { unit, subjects, here, counted, mine, done: counted.filter(p => mine(p.id)).length };
 }
 
 /** То же для всех номинаций 1–5 сразу: считаем клетки, а не детей. */
 function gridStats(b: Book, day: string, team: string) {
   const subjects = activeOn(b, day).filter(p => !team || team === placeOn(b, p.id, 'group', day));
-  const mine = (id: string, nomination: string) => b.marks.find(m => m.day === day && m.nomination === nomination && m.subject === id && m.author === b.me)?.value;
+  const mine = (id: string, nomination: string) => authorMark(b.marks, day, nomination, id, b.me)?.value;
   const rows = subjects.filter(p => presentOn(b, p.id, day) !== false).map(p => ({ p, cats: scoredBy(b, p.id, day) }));
   const total = rows.reduce((n, x) => n + x.cats.length, 0);
   const empty = rows.reduce((n, x) => n + x.cats.filter(c => !mine(x.p.id, c.id)).length, 0);
@@ -377,8 +376,7 @@ function GroupPicker({ book: b, team, setTeam }: { book: Book; team: string; set
 }
 
 /** «Все на месте» и «Остальным 4»: массовые отметки для выбранной группы. */
-function DayBar({ book: b, day, unit, unmarked, mark, fill }: { book: Book; day: string; unit: string; unmarked: number; mark: Mark; fill: boolean }) {
-  const empty = fill ? gridStats(b, day, unit).empty : 0;
+function DayBar({ book: b, day, unit, unmarked, mark, empty }: { book: Book; day: string; unit: string; unmarked: number; mark: Mark; empty: number }) {
   const choose = empty > 0 && !unit && b.units.some(u => u.kind === 'group');
   const scope = { day, ...(unit ? { unit } : {}) };
   if (!unmarked && !empty) return null;
@@ -409,10 +407,10 @@ function DayNote({ day, future, edit }: { day: string; future: boolean; edit: bo
 }
 
 /** Своя группа на одном экране: у каждого ребенка все номинации 1–5. */
-function DayAll({ book: b, day, today, edit, mark, team, setTeam }: { book: Book; day: string; today: string; edit: boolean; mark: Mark; team: string; setTeam: (id: string) => void }) {
+function DayAll({ grid, book: b, day, today, edit, mark, team, setTeam }: { grid: ReturnType<typeof gridStats>; book: Book; day: string; today: string; edit: boolean; mark: Mark; team: string; setTeam: (id: string) => void }) {
   // Что раскрыто под ребенком: выбор оценки по номинации или, без номинации, присутствие.
   const [open, setOpen] = useState<{ id: string; cat: string } | null>(null);
-  const { subjects, mine } = gridStats(b, day, team);
+  const { subjects, mine } = grid;
   const future = day > today;
   const can = edit && !future;
   const toggle = (id: string, cat: string) => setOpen(open?.id === id && open.cat === cat ? null : { id, cat });
@@ -421,7 +419,7 @@ function DayAll({ book: b, day, today, edit, mark, team, setTeam }: { book: Book
       <GroupPicker book={b} team={team} setTeam={setTeam} />
       <DayNote day={day} future={future} edit={edit} />
       {!subjects.length && <p>{tr('Нет участников на эту дату')}</p>}
-      {can && <DayBar book={b} day={day} unit={team} fill mark={mark} unmarked={subjects.filter(p => presentOn(b, p.id, day) === undefined).length} />}
+      {can && <DayBar book={b} day={day} unit={team} empty={grid.empty} mark={mark} unmarked={subjects.filter(p => presentOn(b, p.id, day) === undefined).length} />}
       <ul className="cd-list">
         {subjects.map(p => {
           const at = presentOn(b, p.id, day);
@@ -474,12 +472,12 @@ function DayAll({ book: b, day, today, edit, mark, team, setTeam }: { book: Book
   );
 }
 
-function Day({ book: b, day, today, category: a, edit, admin, mark, team, setTeam }: { book: Book; day: string; today: string; category: Category; edit: boolean; admin: boolean; mark: Mark; team: string; setTeam: (id: string) => void }) {
+function Day({ stats, book: b, day, today, category: a, edit, admin, mark, team, setTeam }: { stats: ReturnType<typeof dayStats>; book: Book; day: string; today: string; category: Category; edit: boolean; admin: boolean; mark: Mark; team: string; setTeam: (id: string) => void }) {
   const [open, setOpen] = useState('');
-  const { unit, subjects, here } = dayStats(b, a, day, team);
+  const { unit, subjects, here } = stats;
   const future = day > today;
   const can = edit && !future;
-  const marksOf = (id: string) => b.marks.filter(m => m.day === day && m.nomination === a.id && m.subject === id);
+  const marksOf = (id: string) => marksOn(b.marks, day, a.id, id);
   const unmarked = a.room ? 0 : subjects.filter(p => here(p.id) === undefined).length;
   const score = (p: Named, value: number | null, author = b.me, reason?: string) => {
     if (here(p.id) === undefined) mark('presence', { participant: p.id, day, present: true }, p.name);
@@ -500,7 +498,7 @@ function Day({ book: b, day, today, category: a, edit, admin, mark, team, setTea
       <DayNote day={day} future={future} edit={edit} />
       {can && a.winner && <p className="cd-note">{tr('Можно выбрать нескольких победителей за день.')}</p>}
       {!subjects.length && <p>{a.room ? tr('Нет комнат на эту дату. Распределите детей в «Составе».') : tr('Нет участников на эту дату')}</p>}
-      {can && <DayBar book={b} day={day} unit={unit} unmarked={unmarked} mark={mark} fill={!a.team && scoredCats(b).length === 1 && scoredCats(b)[0].id === a.id} />}
+      {can && <DayBar book={b} day={day} unit={unit} unmarked={unmarked} mark={mark} empty={!a.team && scoredCats(b).length === 1 && scoredCats(b)[0].id === a.id ? stats.counted.length - stats.done : 0} />}
       <ul className="cd-list">
         {subjects.map(p => {
           const marks = marksOf(p.id);
