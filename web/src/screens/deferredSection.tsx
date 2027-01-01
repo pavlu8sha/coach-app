@@ -4,7 +4,7 @@ import { Failure, Loading } from './Message';
 
 // Only defer code. React mounts a fresh screen with its usual access checks.
 // A failed import needs a new lazy instance on retry.
-export function deferredSection(load: () => Promise<{ default: ComponentType }>) {
+export function deferredSection(load: () => Promise<{ default: ComponentType }>, title?: string) {
   return function DeferredSection() {
     const create = (): ComponentType => lazy(() => load().catch(() => ({
       default: () => (
@@ -14,6 +14,6 @@ export function deferredSection(load: () => Promise<{ default: ComponentType }>)
       ),
     })));
     const [Screen, setScreen] = useState(create);
-    return <Suspense fallback={<Loading />}><Screen /></Suspense>;
+    return <Suspense fallback={<Loading title={title ? tr(title) : undefined} />}><Screen /></Suspense>;
   };
 }

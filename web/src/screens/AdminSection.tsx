@@ -33,17 +33,17 @@ import Sessions from './Sessions';
 import Stats from './Stats';
 import TrainerLog from './TrainerLog';
 
-const OwnerAccess = deferredSection(() => import('./OwnerAccess'));
-const OwnerExpenses = deferredSection(() => import('./OwnerExpenses'));
-const OwnerPayRates = deferredSection(() => import('./OwnerPayRates'));
-const OwnerDirections = deferredSection(() => import('./OwnerDirections'));
-const OwnerOtherIncome = deferredSection(() => import('./OwnerOtherIncome'));
-const OwnerReport = deferredSection(() => import('./OwnerReport'));
-const OwnerSalaries = deferredSection(() => import('./OwnerSalaries'));
-const ClubExport = deferredSection(() => import('./ClubExport'));
-const OwnerIncome = deferredSection(() => import('./OwnerIncome'));
-const AdminPhotos = deferredSection(() => import('./AdminPhotos'));
-const AdminArticles = deferredSection(() => import('./AdminArticles'));
+const OwnerAccess = deferredSection(() => import('./OwnerAccess'), 'Доступ');
+const OwnerExpenses = deferredSection(() => import('./OwnerExpenses'), 'Расходы');
+const OwnerPayRates = deferredSection(() => import('./OwnerPayRates'), 'Ставки');
+const OwnerDirections = deferredSection(() => import('./OwnerDirections'), 'Результат по направлениям');
+const OwnerOtherIncome = deferredSection(() => import('./OwnerOtherIncome'), 'Прочие поступления');
+const OwnerReport = deferredSection(() => import('./OwnerReport'), 'Итоги за период');
+const OwnerSalaries = deferredSection(() => import('./OwnerSalaries'), 'Зарплаты');
+const ClubExport = deferredSection(() => import('./ClubExport'), 'Выгрузка данных');
+const OwnerIncome = deferredSection(() => import('./OwnerIncome'), 'Поступления');
+const AdminPhotos = deferredSection(() => import('./AdminPhotos'), 'Фото клуба');
+const AdminArticles = deferredSection(() => import('./AdminArticles'), 'Материалы клуба');
 
 // Экран раздела администратора: одинаков, лежит ли раздел на нижней панели или в «Еще»
 export default function AdminSection({ id, groups, mine, onMenuChanged, onGroupsChanged, canOpenGuardianCoverage = false, previewClubId = null, clubEventActor }: { id: SectionId | 'owner' | 'owner-access' | 'owner-export' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | 'owner-directions' | 'owner-other-income' | 'cash-handover'; groups: CoachGroup[]; mine?: CoachGroup[]; onMenuChanged: () => void; onGroupsChanged?: () => void; canOpenGuardianCoverage?: boolean; previewClubId?: string | null; clubEventActor?: TodayMutationActor }) {
