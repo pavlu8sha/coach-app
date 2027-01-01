@@ -1,0 +1,145 @@
+-- pgTAP: сообщения о приглашениях на соревнования (0490, #987). Условия: docs/acceptance/competition-notices-0490.md (У1-У9).
+begin;
+create extension if not exists pgtap;
+select no_plan();
+
+create function pg_temp.k(n int) returns uuid language sql immutable as $$ select ('04900000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid $$;
+create function pg_temp.as_user(n int) returns void language plpgsql as $$
+begin perform set_config('role', 'authenticated', true); perform set_config('request.jwt.claims', json_build_object('sub', pg_temp.k(n), 'role', 'authenticated')::text, true); end $$;
+create function pg_temp.d(n int) returns date language sql stable as $$ select (now() at time zone 'America/New_York')::date + n $$;
+create function pg_temp.det(over jsonb default '{}') returns jsonb language sql stable as $$
+  select jsonb_build_object('tournament_id', null, 'kind', 'cup', 'name', 'Кубок', 'starts_on', pg_temp.d(20), 'ends_on', pg_temp.d(21), 'starts_time', '10:00', 'place', 'Парк', 'terms', 'Форма синяя', 'fee', 50, 'answer_until', null) || over $$;
+create temp table got (n int generated always as identity, u int, kind text, body text, kids int);
+-- Конец операции: срабатывают отложенные триггеры, сообщения уходят в got. Время приглашений сдвигается: внутри теста now() общее, в жизни у каждой операции свое.
+create function pg_temp.flush() returns void language plpgsql as $$
+begin
+  execute 'reset role'; set constraints all immediate; set constraints all deferred;
+  truncate got restart identity;
+  insert into got (u, kind, body, kids) select right(x.user_id::text, 12)::int, x.kind, x.text, cardinality(x.player_ids) from public.notifications x where x.kind like 'competition%' order by x.user_id, x.kind;
+  delete from public.notifications where kind like 'competition%';
+  update public.competition_invites set invited_at = invited_at - interval '1 hour', revoked_at = revoked_at - interval '1 hour' where club_id = pg_temp.k(1);
+end $$;
+create function pg_temp.seen() returns text language sql as $$ select coalesce(string_agg(u || ':' || kind || ':' || kids, ' ' order by n), '') from got $$;
+create function pg_temp.rv(n int) returns int language sql as $$ select (public.competition_get(pg_temp.k(n)) ->> 'revision')::int $$;
+create function pg_temp.tk(n int) returns text language sql as $$ select public.competition_get(pg_temp.k(n)) ->> 'terms_token' $$;
+
+insert into clubs (id, name) values (pg_temp.k(1), 'Клуб 0490');
+insert into club_profile (club_id, time_zone, title) values (pg_temp.k(1), 'America/New_York', 'Клуб 0490') on conflict (club_id) do update set time_zone = excluded.time_zone;
+insert into users (id, telegram_id, display_name, is_admin, club_id, notifications_enabled) values
+  (pg_temp.k(11), 9490011, 'Админ', true, pg_temp.k(1), true), (pg_temp.k(13), 9490013, 'Мама Ани и Бори', false, pg_temp.k(1), true), (pg_temp.k(14), 9490014, 'Папа Ани', false, pg_temp.k(1), true),
+  (pg_temp.k(15), 9490015, 'Выключил сообщения', false, pg_temp.k(1), false), (pg_temp.k(16), 9490016, 'Отозвал согласие', false, pg_temp.k(1), true), (pg_temp.k(17), 9490017, 'Мама Гоши', false, pg_temp.k(1), true);
+insert into players (id, club_id, full_name, status) values (pg_temp.k(31), pg_temp.k(1), 'Аня', 'active'), (pg_temp.k(32), pg_temp.k(1), 'Боря', 'active'), (pg_temp.k(33), pg_temp.k(1), 'Вова', 'active'), (pg_temp.k(34), pg_temp.k(1), 'Гоша', 'active');
+insert into player_guardians (player_id, user_id, relation, consent_version, consent_given_at, consent_revoked_at) values
+  (pg_temp.k(31), pg_temp.k(13), 'parent', 'v1', now(), null), (pg_temp.k(32), pg_temp.k(13), 'parent', 'v1', now(), null), (pg_temp.k(31), pg_temp.k(14), 'parent', 'v1', now(), null),
+  (pg_temp.k(33), pg_temp.k(15), 'parent', 'v1', now(), null), (pg_temp.k(31), pg_temp.k(16), 'parent', 'v1', now(), now()), (pg_temp.k(34), pg_temp.k(17), 'parent', 'v1', now(), null);
+insert into tournaments (id, club_id, team, kind, name, fee, starts_on) values (pg_temp.k(41), pg_temp.k(1), 'U9', 'festival', 'Фестиваль', 70, pg_temp.d(30)), (pg_temp.k(42), pg_temp.k(1), 'U9', 'cup', 'Прошедший', 0, pg_temp.d(5));
+
+-- ===== У1: права =====
+select is((select count(*)::int from pg_proc p, unnest(array['anon', 'authenticated', 'service_role']) ro where p.pronamespace = 'public'::regnamespace and p.proname ~ '^competition_not' and has_function_privilege(ro, p.oid, 'execute')), 0, 'У1: функции закрыты');
+select is((select count(*)::int from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname ~ '^competition_not' and p.prosecdef and p.proconfig = array['search_path=""']), 4, 'У1: search_path пустой');
+
+-- ===== У2: выключено по умолчанию =====
+select pg_temp.as_user(11);
+select competition_save(pg_temp.k(50), null, pg_temp.det());
+select competition_invites_set(pg_temp.k(50), 1, array[pg_temp.k(31)]);
+select competition_publish(pg_temp.k(50), 2, pg_temp.tk(50));
+select pg_temp.flush();
+select is(pg_temp.seen(), '', 'У2: без переключателя ничего не отправляется');
+select pg_temp.as_user(11);
+select lives_ok($$ select public.club_setting_write(pg_temp.k(1), 'competitions.notify', '', 'on') $$, 'У2: администратор включает в приложении');
+select pg_temp.as_user(13);
+select throws_ok($$ select public.club_setting_write(pg_temp.k(1), 'competitions.notify', '', 'off') $$, '42501', null, 'У2: родитель не переключает');
+select pg_temp.flush();
+select is(pg_temp.seen(), '', 'У2: включение не рассылает прежние приглашения');
+
+-- ===== У3: приглашение =====
+select pg_temp.as_user(11);
+select competition_save(pg_temp.k(51), null, pg_temp.det());
+select competition_invites_set(pg_temp.k(51), 1, array[pg_temp.k(31), pg_temp.k(32), pg_temp.k(33)]);
+select pg_temp.flush();
+select is(pg_temp.seen(), '', 'У3: черновик не рассылается');
+select pg_temp.as_user(11);
+select competition_publish(pg_temp.k(51), pg_temp.rv(51), pg_temp.tk(51));
+select pg_temp.flush();
+select is(pg_temp.seen(), '13:competition_invite:2 14:competition_invite:1', 'У3: одна семья одно сообщение обо всех детях; без отозвавших согласие и выключивших сообщения');
+select is((select body from got where u = 13), 'Приглашение на соревнование: Кубок' || E'\nКого приглашают: Аня, Боря\nКогда: ' || to_char(pg_temp.d(20), 'DD.MM.YYYY') || ' - ' || to_char(pg_temp.d(21), 'DD.MM.YYYY') || ', начало в 10:00'
+  || E'\nГде: Парк\nСтоимость: 50 ₾\nУсловия: Форма синяя\n\nОтветьте до ' || to_char(pg_temp.d(20), 'DD.MM.YYYY') || ' 10:00 в приложении: «Матчи», затем «Приглашения на соревнования».', 'У3: текст по часам клуба');
+select ok((select body not like '%Боря%' and body not like '%Вова%' from got where u = 14), 'У3: чужих детей в сообщении нет');
+select pg_temp.as_user(11);
+select is(competition_publish(pg_temp.k(51), pg_temp.rv(51), pg_temp.tk(51)) ->> 'changed', 'false', 'повтор публикации');
+select pg_temp.flush();
+select is(pg_temp.seen(), '', 'У3: повтор публикации не рассылает второй раз');
+
+-- ===== У4: добавили и отозвали ребенка =====
+select pg_temp.as_user(11);
+select competition_invites_set(pg_temp.k(51), pg_temp.rv(51), array[pg_temp.k(31), pg_temp.k(33), pg_temp.k(34)]);
+select pg_temp.flush();
+select is(pg_temp.seen(), '13:competition_removed:1 17:competition_invite:1', 'У4: новая семья получает приглашение, семья убранного ребенка отзыв, остальные ничего');
+select ok((select body like 'Приглашение на соревнование отозвано: Кубок%Боря%' and body not like '%Аня%' from got where u = 13), 'У4: в отзыве только убранный ребенок');
+
+-- ===== У5: изменение условий =====
+select pg_temp.as_user(11);
+select competition_save(pg_temp.k(51), pg_temp.rv(51), pg_temp.det('{"name":"Кубок города"}'));
+select pg_temp.flush();
+select is(pg_temp.seen(), '', 'У5: смена названия не рассылается');
+select pg_temp.as_user(11);
+select competition_save(pg_temp.k(51), pg_temp.rv(51), pg_temp.det('{"name":"Кубок города","place":"Стадион","fee":0,"starts_time":null,"terms":null}'));
+select pg_temp.flush();
+select is(pg_temp.seen(), '13:competition_update:1 14:competition_update:1 17:competition_update:1', 'У5: существенное изменение получают все приглашенные');
+select ok((select body like 'Изменились условия соревнования: Кубок города%Изменилось: время, место, стоимость, условия участия%Где: Стадион%Стоимость: бесплатно%Прежний ответ больше не действует. Ответьте до%' from got where u = 17), 'У5: что изменилось и что нужен новый ответ');
+
+-- ===== У6: отмена =====
+select pg_temp.as_user(11);
+select competition_cancel(pg_temp.k(51), pg_temp.rv(51), 'Дождь');
+select pg_temp.flush();
+select is(pg_temp.seen(), '13:competition_cancel:1 14:competition_cancel:1 17:competition_cancel:1', 'У6: отмена всем приглашенным');
+select ok((select body like 'Соревнование отменено: Кубок города%Причина: Дождь' from got where u = 14), 'У6: причина');
+
+-- ===== У7: связанный турнир =====
+select pg_temp.as_user(11);
+select competition_save(pg_temp.k(52), null, pg_temp.det(jsonb_build_object('tournament_id', pg_temp.k(41), 'kind', null, 'name', null, 'starts_on', null, 'ends_on', null, 'fee', null)));
+select competition_invites_set(pg_temp.k(52), 1, array[pg_temp.k(31)]);
+select pg_temp.flush();
+update tournaments set fee = 75 where id = pg_temp.k(41);
+select pg_temp.flush();
+select is(pg_temp.seen(), '', 'У7: черновик при смене турнира не рассылается');
+select pg_temp.as_user(11);
+select competition_publish(pg_temp.k(52), pg_temp.rv(52), pg_temp.tk(52));
+select pg_temp.flush();
+select is(pg_temp.seen(), '13:competition_invite:1 14:competition_invite:1', 'У7: приглашение на турнир');
+update tournaments set fee = 80, starts_on = pg_temp.d(31) where id = pg_temp.k(41);
+select pg_temp.flush();
+select ok(pg_temp.seen() = '13:competition_update:1 14:competition_update:1' and (select body like '%Изменилось: дата, стоимость%80 ₾%' from got where u = 13), 'У7: дату и взнос сменили в турнире');
+select pg_temp.as_user(11);
+select event_cancel(pg_temp.k(41), 'Нет поля');
+select pg_temp.flush();
+select ok(pg_temp.seen() = '13:competition_cancel:1 14:competition_cancel:1' and (select body like '%Причина: Нет поля' from got where u = 13), 'У7: отмена турнира');
+select pg_temp.as_user(11);
+select event_restore(pg_temp.k(41));
+select pg_temp.flush();
+select ok(pg_temp.seen() = '13:competition_update:1 14:competition_update:1' and (select body like 'Соревнование снова состоится: Фестиваль%' from got where u = 13), 'У7: турнир вернули');
+update tournaments set name = 'Фестиваль весны' where id = pg_temp.k(41);
+select pg_temp.flush();
+select is(pg_temp.seen(), '', 'У7: прочие правки турнира молчат');
+
+-- ===== У8: прошедшее соревнование =====
+insert into competitions (id, club_id, tournament_id, status, kind, name, place, published_at) values (pg_temp.k(53), pg_temp.k(1), pg_temp.k(42), 'published', 'cup', 'Прошедший', 'Парк', now());
+insert into competition_invites (competition_id, club_id, player_id, invited_at) values (pg_temp.k(53), pg_temp.k(1), pg_temp.k(31), now());
+alter table tournaments disable trigger competition_tournament_changed;
+update tournaments set starts_on = pg_temp.d(-3) where id = pg_temp.k(42);
+alter table tournaments enable trigger competition_tournament_changed;
+select pg_temp.as_user(11);
+select event_cancel(pg_temp.k(42), 'Поздно');
+select pg_temp.flush();
+select is(pg_temp.seen(), '', 'У8: отмена прошедшего не рассылается');
+
+-- ===== У9: ошибка сообщения не мешает действию =====
+create function pg_temp.boom() returns trigger language plpgsql as $$ begin raise exception 'boom'; end $$;
+create trigger boom before insert on notifications for each row execute function pg_temp.boom();
+select pg_temp.as_user(11);
+select competition_cancel(pg_temp.k(52), pg_temp.rv(52), 'Сбой');
+select lives_ok('select pg_temp.flush()', 'У9: операция завершается');
+select is((select status from competitions where id = pg_temp.k(52)), 'cancelled', 'У9: отмена сохранена');
+
+select * from finish();
+rollback;

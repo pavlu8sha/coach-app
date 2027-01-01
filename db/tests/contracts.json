@@ -1,19 +1,10 @@
 {
   "contracts": {
-    "public.payment_income_branch(uuid,text,text,date)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_payment_income_branch_test.sql"
+    "public.competition_log": {
+      "test": "rls_competition_notices_test.sql"
     },
-    "public.owner_income_subscription_groups(date)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_payment_income_branch_test.sql"
-    },
-    "public.subscriptions": {
-      "test": "rls_payment_income_branch_test.sql"
+    "public.tournaments": {
+      "test": "rls_competition_notices_test.sql"
     }
   },
   "exceptions": []

@@ -12,6 +12,7 @@ T=$(mktemp -d); trap 'rm -rf "$T"; $PSQL -q -d postgres -c "drop database if exi
 q() { $PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" "$@" 2>"$T/err"; }
 fail=0; ok() { echo "ok - $1"; }; bad() { echo "not ok - $1"; cat "$T/err"; fail=1; }
 M=0478_competition_invitations
+q -f db/ops/rollback-0490-competition-notices.sql # 0490 (#987) опирается на 0478: на копии проверяется 0478 до нее
 RB=db/ops/rollback-0478-competition-invitations.sql
 st() { q -f db/ops/preflight.sql | awk -F'|' -v m="$M" '$1 == m {print $3}'; }
 others() { q -f db/ops/preflight.sql | grep -v "^$M|" | md5sum; }
