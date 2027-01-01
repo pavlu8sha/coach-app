@@ -201,7 +201,7 @@ describe('Настройки клуба (#339)', () => {
     const section = await screen.findByRole('region', { name: 'Уведомления' });
     expect(within(section).getByRole('heading', { name: 'Кэмпы', level: 3 })).toBeInTheDocument();
     expect(within(section).getByRole('switch', { name: 'Включить уведомления' })).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getAllByRole('switch')).toHaveLength(12);
+    expect(screen.getAllByRole('switch')).toHaveLength(13);
     expect(within(section).getByRole('switch', { name: 'Включить уведомления о передаче наличных' })).toHaveAttribute('aria-checked', 'false');
     expect(within(section).queryByText(/Пока действует общая настройка/)).toBeNull();
     expect(fake.rpcCalls('club_setting_write')).toEqual([]);
