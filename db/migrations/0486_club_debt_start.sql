@@ -86,6 +86,8 @@ begin
   if public.is_admin() is not true or c is null or c is distinct from p_club then raise exception 'forbidden' using errcode = '42501'; end if;
   perform public.club_debt_start_check(c, p_month);
   select p.debt_start into had from public.club_profile p where p.club_id = c for update;
+  -- Пока ждали блокировку, права могли снять или перевести в другой клуб: проверяем на момент записи
+  if public.is_admin() is not true or public.my_club() is distinct from c then raise exception 'forbidden' using errcode = '42501'; end if;
   if had is null then raise exception 'no club profile' using errcode = 'P0002'; end if;
   if had = p_month then return; end if;
   if had is distinct from p_expected then raise exception 'debt start changed' using errcode = '55000'; end if;
