@@ -103,6 +103,7 @@ it('показывает обычный текст вместо ссылки, е
   const fakeBase = { ...row, title: 'Не из списка сборов', event_id: 'camp:82000000-0000-4000-9000-000000000090:' + tomorrow };
   await openCalendar(tomorrow, () => {
     fake.rpc.parent_calendar = () => [fakeBase];
+    fake.rpc.my_competition_invitations = () => [];
     fake.rpc.parent_calendar_additions = ({ p_player }) => p_player === 'p2' ? [row, bad] : [];
   });
   for (const title of [bad.title, fakeBase.title]) {
