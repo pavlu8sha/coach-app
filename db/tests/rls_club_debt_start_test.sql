@@ -88,6 +88,12 @@ select is((select count(*)::int from (select * from payments except select * fro
 select is((select count(*)::int from (select * from subscriptions except select * from subs) x) + (select count(*)::int from (select * from subs except select * from subscriptions) x), 0, 'Д7: строки абонементов не изменились');
 select pg_temp.login(14);
 select is((select min(month) from parent_debts()), pg_temp.mon(-1), 'Д5: родитель видит долги с нового месяца');
+reset role;
+insert into player_guardians(player_id,user_id,consent_version,consent_given_at) values (pg_temp.uid(52),pg_temp.uid(14),'2026-09-01',now());
+insert into club_settings(club_id,key,value) values (pg_temp.uid(2),'parent_debt_enabled','true');
+select pg_temp.login(14);
+select is((select jsonb_object_agg(player_id, m) from (select player_id, min(month) m from parent_debts() group by 1) x),
+  jsonb_build_object(pg_temp.uid(51), pg_temp.mon(-1), pg_temp.uid(52), pg_temp.mon(-4)), 'Д8: семья в двух клубах видит долги каждого клуба с его месяца');
 reset role; select pg_temp.login(21);
 select is((select sum(debt) from club_dues() where kind='sub'), 500::numeric, 'Д8: у другого клуба долги прежние');
 select is(club_debt_start()->>'debt_start', pg_temp.mon(-4)::text, '[public.club_debt_start()] cross-club');

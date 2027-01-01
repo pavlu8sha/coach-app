@@ -56,6 +56,14 @@ describe('экран', () => {
     expect(screen.queryByRole('button', { name: /^Считать с месяца/ })).toBeNull();
   });
 
+  it.each([['другой месяц', { month: '2026-11-01' }], ['неверная дата', { debt_start: 'x' }], ['отрицательная сумма', { after: { debt: -1, players: 2 } }]])('предпросмотр не сходится с выбором (%s): сохранить нельзя', async (_name, v) => {
+    fake.rpc.club_debt_start_preview = () => ({ debt_start: '2026-09-01', month: '2026-12-01', now: { debt: 470, players: 3 }, after: { debt: 200, players: 2 }, ...v });
+    render(<ClubDebtStart clubId="c1" onSaved={() => undefined} />);
+    await pick('2026-12-01');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ничего не изменилось');
+    expect(screen.queryByRole('button', { name: /^Считать с месяца/ })).toBeNull();
+  });
+
   it('месяц уже сменил другой администратор: прежний выбор не сохраняется, месяц перечитан', async () => {
     fake.rpc.club_debt_start_set = () => ({ error: { code: '55000', message: 'debt start changed' } });
     render(<ClubDebtStart clubId="c1" onSaved={() => undefined} />);
@@ -64,7 +72,7 @@ describe('экран', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Считать с месяца/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('другой администратор');
     await waitFor(() => expect(screen.getByLabelText('Считать долги с месяца')).toHaveValue('2026-10-01'));
-    expect(DEBT_START).toBe('2026-09-01');
+    expect(DEBT_START).toBe('2026-10-01'); // остальные экраны долгов тоже считают с нового месяца
   });
 
   it('0486 еще не применена: блока нет; без права месяц только виден', async () => {
@@ -78,11 +86,10 @@ describe('экран', () => {
     expect(screen.queryByRole('button', { name: 'Посмотреть, что изменится' })).toBeNull();
   });
 
-  it('список: текущий месяц и год назад, выбранный и обычный месяцы всегда в нем', () => {
-    expect(debtStartMonths('2027-01-15', '2026-09-01')).toHaveLength(13);
-    expect(debtStartMonths('2027-01-15', '2026-09-01')[0]).toBe('2027-01-01');
-    expect(debtStartMonths('2027-01-15', '2025-03-01').slice(-1)).toEqual(['2025-03-01']);
-    expect(debtStartMonths('2028-06-15', '2028-01-01').slice(-1)).toEqual([DEBT_START_DEFAULT]);
+  it('список: от текущего месяца до января 2020, как разрешает сервер', () => {
+    const months = debtStartMonths('2027-01-15');
+    expect(months).toHaveLength(85);
+    expect([months[0], months[1], months[84]]).toEqual(['2027-01-01', '2026-12-01', '2020-01-01']);
   });
 });
 

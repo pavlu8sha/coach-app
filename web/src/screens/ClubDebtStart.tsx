@@ -3,7 +3,7 @@ import { useDirtyGuard } from '../nav';
 import { clubDebtStartSaved, clubDebtStartScope, readClubDebtStart, type ClubDebtStartState } from '../lib/clubDebtStart';
 import { gel } from '../lib/clubEvents';
 import { clubDay } from '../lib/clubTime';
-import { DEBT_START_DEFAULT } from '../lib/debtSeason';
+import { DEBT_START, isMonthStart } from '../lib/debtSeason';
 import { monthYear } from '../lib/monthYear';
 import { supabase } from '../lib/supabase';
 import { tr } from '../i18n';
@@ -12,16 +12,16 @@ import { tr } from '../i18n';
 interface Sum { debt: number; players: number }
 interface Preview { from: string; month: string; now: Sum; after: Sum }
 const back = (m: string) => { const [y, n] = m.split('-').map(Number); return n === 1 ? `${y - 1}-12-01` : `${y}-${String(n - 1).padStart(2, '0')}-01`; };
-/** Месяцы для выбора: от текущего назад на год, но не меньше чем до обычного и до выбранного начала. */
-export function debtStartMonths(today: string, chosen: string): string[] {
+/** Месяцы для выбора, как разрешает сервер (Д3): от текущего назад до января 2020. */
+export function debtStartMonths(today: string): string[] {
   const out: string[] = [];
-  for (let m = `${today.slice(0, 7)}-01`; out.length < 13 || m >= DEBT_START_DEFAULT || m >= chosen; m = back(m)) out.push(m);
+  for (let m = `${today.slice(0, 7)}-01`; m >= '2020-01-01'; m = back(m)) out.push(m);
   return out;
 }
 const sum = (v: unknown): Sum | null => {
   const d = v as { debt?: unknown; players?: unknown } | null;
   const debt = Number(d?.debt), players = Number(d?.players);
-  return d && d.debt !== null && d.debt !== undefined && Number.isFinite(debt) && Number.isInteger(players) ? { debt, players } : null;
+  return d && d.debt !== null && d.debt !== undefined && Number.isFinite(debt) && debt >= 0 && Number.isInteger(players) && players >= 0 ? { debt, players } : null;
 };
 
 export default function ClubDebtStart({ clubId, onSaved }: { clubId: string; onSaved: () => void }) {
@@ -32,12 +32,18 @@ export default function ClubDebtStart({ clubId, onSaved }: { clubId: string; onS
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const ask = useRef(0); // ответ на прежний выбор не показываем
+  const changed = useRef(onSaved);
+  useEffect(() => { changed.current = onSaved; });
   const load = useCallback(async () => {
     setFailed(null);
+    const scope = clubDebtStartScope();
     const r = await readClubDebtStart();
+    if (scope !== clubDebtStartScope()) return; // сменился пользователь или клуб
     if (!r.state) return setFailed(r.missing ? 'missing' : 'error');
     setState(r.state);
     setMonth(r.state.month);
+    // Месяц сменил другой администратор: остальные экраны долгов тоже переходят на него
+    if (r.state.month !== DEBT_START && clubDebtStartSaved(r.state.month, scope)) changed.current();
   }, []);
   useEffect(() => { void load(); }, [load]);
   useDirtyGuard(!!state && month !== state.month);
@@ -51,9 +57,9 @@ export default function ClubDebtStart({ clubId, onSaved }: { clubId: string; onS
     let got: Preview | null = null;
     try {
       const { data, error } = await supabase.rpc('club_debt_start_preview', { p_club: clubId, p_month: month });
-      const d = data as { debt_start?: unknown; now?: unknown; after?: unknown } | null;
+      const d = data as { debt_start?: unknown; month?: unknown; now?: unknown; after?: unknown } | null;
       const now = sum(d?.now), after = sum(d?.after);
-      if (!error && typeof d?.debt_start === 'string' && now && after) got = { from: d.debt_start, month, now, after };
+      if (!error && isMonthStart(d?.debt_start) && d.month === month && now && after) got = { from: d.debt_start, month, now, after };
     } catch { /* сообщение ниже */ }
     if (n !== ask.current) return;
     setBusy(false);
@@ -94,7 +100,7 @@ export default function ClubDebtStart({ clubId, onSaved }: { clubId: string; onS
         <>
           <label className="field">{tr('Считать долги с месяца')}
             <select value={month} disabled={!state.canChange || busy} onChange={e => { ask.current += 1; setMonth(e.target.value); setPreview(null); setMsg(null); }}>
-              {debtStartMonths(clubDay(new Date()), state.month).map(m => <option key={m} value={m}>{monthYear(m)}</option>)}
+              {debtStartMonths(clubDay(new Date())).map(m => <option key={m} value={m}>{monthYear(m)}</option>)}
             </select>
           </label>
           <p className="muted" style={{ margin: '8px 0 0' }}>{tr('Месяцы раньше выбранного в долги не попадают. Платежи и отчеты о деньгах не меняются.')}</p>

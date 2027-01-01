@@ -25,5 +25,12 @@ sleep 0.4
 wait $a; wait $b
 got=$(q -c "select debt_start || ':' || (select count(*) from audit_log where entity='club_profile' and entity_id='$C') from club_profile where club_id='$C'")
 [ "$got" = 2026-08-01:2 ] && echo "ok - из двух одинаковых смен записана одна" || { echo "not ok - $got"; fail=1; }
+# Права администратора сняли, пока его смена ждала блокировку: отказ, месяц и журнал прежние
+{ echo "begin; select 1 from club_profile where club_id='$C' for update; update users set is_admin=false where id='$A'; select pg_sleep(1); commit;"; } | $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" >/dev/null & a=$!
+sleep 0.4
+err=$({ as; echo "select club_debt_start_set('$C','2026-06-01','2026-08-01');"; } | $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" 2>&1 >/dev/null) || true
+wait $a
+got=$(q -c "select debt_start || ':' || (select count(*) from audit_log where entity='club_profile' and entity_id='$C') from club_profile where club_id='$C'")
+[[ "$err" == *forbidden* && "$got" = 2026-08-01:2 ]] && echo "ok - права сняты во время ожидания: смена отклонена" || { echo "not ok - $err $got"; fail=1; }
 q -c "update club_profile set debt_start = '2026-09-01' where club_id = '$C'" # rollback 0486 отказывает, пока месяц другой
 exit $fail
