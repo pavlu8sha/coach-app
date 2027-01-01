@@ -1,10 +1,12 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import appSource from '../App.tsx?raw';
 import matchesSource from './CoachMatches.tsx?raw';
 import { fake } from '../test/fakeSupabase';
 import { CreateFlow } from '../test/rsvpHarness';
 import CoachMatches from './CoachMatches';
+import App from '../App';
+import { tr, setLangForTests, type Lang } from '../i18n';
 import { RsvpDetail } from './CoachRsvp';
 
 // Условия: docs/acceptance/group-flags-1008.md, «экраны»
@@ -243,13 +245,114 @@ describe('состав нового матча при смене охвата', 
     await scope('g:g1');
     expect(await screen.findByText(/Выбранная группа больше не играет матчи или удалена/)).toBeInTheDocument();
     expect(screen.queryByText('Алиев Анар')).toBeNull();
-    const save = screen.queryByRole('button', { name: 'Сохранить матч' });
-    if (save) fireEvent.click(save);
-    expect(fake.calls.filter(c => c.kind === 'rpc' && /^save_match|^set_match_team/.test(c.name))).toEqual([]);
+    const save = screen.getByRole('button', { name: 'Сохранить матч' });
+    expect(save).toBeDisabled();
+    expect(screen.queryByLabelText('Найти игрока')).toBeNull();
+    expect(screen.queryByText('Найдите игрока ниже, чтобы добавить его в состав.')).toBeNull();
+    fireEvent.click(save);
+    expect(fake.calls.filter(c => c.kind === 'rpc' && /^(save_match|set_match_team)/.test(c.name))).toEqual([]);
     fake.db.groups = both;
     fireEvent.click(screen.getByRole('button', { name: 'Проверить еще раз' }));
     expect(await screen.findByText('Алиев Анар')).toBeInTheDocument();
     expect(screen.queryByText(/Выбранная группа больше не играет/)).toBeNull();
+    expect(screen.getByLabelText('Найти игрока')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Сохранить матч' })).toBeEnabled();
+  });
+});
+
+
+// #1672: the same invalid-scope guard must be visible in ordinary WEB and native Telegram.
+describe('недоступная группа в реальном разделе Матчи', () => {
+  const groups = [
+    { id: 'gx', name: 'U10-A', plays_matches: true, club_id: 'c1' },
+    { id: 'gy', name: 'U10-B', plays_matches: true, club_id: 'c1' },
+  ];
+  const notice = 'Выбранная группа больше не играет матчи или удалена. Выберите другую группу или вернитесь назад и выберите команду заново.';
+  const noWrites = () => expect(fake.calls.filter(c => c.kind === 'rpc' && /^(save_match|set_match_team|remove_match_player)/.test(c.name))).toEqual([]);
+  const openApp = async () => {
+    fake.db.users = [{ id: 'u', is_admin: true, chosen_role: null, club_id: 'c1' }];
+    fake.db.groups = groups;
+    fake.db.club_settings = [{ club_id: 'c1', key: 'admin_menu', scope: '', value: JSON.stringify({ bar: ['sessions', 'players', 'money', 'cmatches'] }) }];
+    fake.db.players = [{ id: 'px', full_name: 'Synthetic A', group_id: 'gx', status: 'active' }, { id: 'py', full_name: 'Synthetic B', group_id: 'gy', status: 'active' }];
+    render(<App />);
+    const bar = within(await screen.findByRole('navigation', { name: tr('Разделы') }));
+    // SECTIONS are translated at module load; this test changes the language without a real page reload.
+    fireEvent.click(await bar.findByRole('button', { name: 'Матчи' }));
+  };
+  const openResult = async () => {
+    await openApp();
+    fireEvent.click(await screen.findByRole('button', { name: tr('+ Матч') }));
+    fireEvent.click(screen.getByRole('checkbox', { name: tr('Матч уже сыгран, ввести результат') }));
+    fireEvent.click(within(screen.getByLabelText(tr('Добавить матч'))).getByText('U10'));
+    await screen.findByText('Synthetic B');
+  };
+  const changeScope = async (value: string) => fireEvent.change(await screen.findByLabelText(tr('Группа')), { target: { value } });
+  const absentScope = () => {
+    expect(screen.queryByLabelText(tr('Найти игрока'))).toBeNull();
+    expect(screen.queryByText(tr('Найдите игрока ниже, чтобы добавить его в состав.'))).toBeNull();
+    expect(screen.getByRole('button', { name: tr('Проверить еще раз') })).toBeEnabled();
+  };
+
+  it.each(['ru', 'en', 'ka'] as Lang[])('WEB (%s): нельзя сохранить/искать при недоступной группе; можно сменить группу', async lang => {
+    setLangForTests(lang);
+    try {
+      await openResult();
+      fake.db.groups = groups.filter(g => g.id !== 'gx');
+      await changeScope('g:gx');
+      expect(await screen.findByText(tr(notice))).toBeInTheDocument();
+      absentScope();
+      const save = screen.getByRole('button', { name: tr('Сохранить матч') });
+      expect(save).toBeDisabled();
+      fireEvent.click(save);
+      noWrites();
+      await changeScope('g:gy');
+      expect(await screen.findByText('Synthetic B')).toBeInTheDocument();
+      expect(screen.queryByText(tr(notice))).toBeNull();
+      expect(screen.getByLabelText(tr('Найти игрока'))).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: tr('Сохранить матч') })).toBeEnabled();
+      noWrites();
+    } finally { setLangForTests(null); }
+  });
+
+  it('Telegram: недоступная группа отключает MainButton, повтор возвращает поиск и кнопку', async () => {
+    let mainClick: (() => void) | undefined;
+    const main = {
+      setText: vi.fn(), show: vi.fn(), hide: vi.fn(), enable: vi.fn(), disable: vi.fn(),
+      showProgress: vi.fn(), hideProgress: vi.fn(), onClick: vi.fn((f: () => void) => { mainClick = f; }), offClick: vi.fn(),
+    };
+    const back = { show: vi.fn(), hide: vi.fn(), onClick: vi.fn(), offClick: vi.fn() };
+    vi.stubGlobal('Telegram', { WebApp: { initData: 'synthetic', ready() {}, expand() {}, themeParams: {}, BackButton: back, MainButton: main } });
+    await openResult();
+    expect(main.enable).toHaveBeenCalled();
+    main.disable.mockClear(); main.enable.mockClear();
+    fake.db.groups = groups.map(g => ({ ...g, plays_matches: false }));
+    await changeScope('g:gx');
+    expect(await screen.findByText(notice)).toBeInTheDocument();
+    absentScope();
+    expect(screen.queryByRole('button', { name: 'Сохранить матч' })).toBeNull();
+    expect(main.disable).toHaveBeenCalled();
+    await act(async () => mainClick?.()); // even if a native client fires the disabled callback, scopeGone prevents writing
+    noWrites();
+    fake.db.groups = groups;
+    fireEvent.click(screen.getByRole('button', { name: 'Проверить еще раз' }));
+    expect(await screen.findByText('Synthetic A')).toBeInTheDocument();
+    expect(screen.getByLabelText('Найти игрока')).toBeInTheDocument();
+    expect(main.enable).toHaveBeenCalled();
+    noWrites();
+  });
+
+  it('сохранённый матч отключённой группы сохраняет игрока и обычный поиск/кнопку', async () => {
+    fake.db.matches = [{ id: 'old-match', club_id: 'c1', team: 'U10', played_on: '2026-10-10', opponent: 'Synthetic old match', goals_for: 2, goals_against: 1, tournament_id: null }];
+    fake.db.match_players = [{ match_id: 'old-match', player_id: 'px', played: true, goals: 1, best: false, performance_rating: null }];
+    await openApp();
+    await screen.findByText('Synthetic old match');
+    fake.db.groups = groups.map(g => ({ ...g, plays_matches: false }));
+    fireEvent.click(screen.getByText('Synthetic old match'));
+    expect(await screen.findByLabelText('Synthetic A')).toBeChecked();
+    expect(screen.queryByText(notice)).toBeNull();
+    expect(screen.getByLabelText('Найти игрока')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Сохранить матч' })).toBeEnabled();
+    noWrites();
   });
 });
 

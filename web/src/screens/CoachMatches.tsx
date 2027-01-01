@@ -963,7 +963,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
         {tr('Баллы начисляются автоматически, когда внесен счет, только тем, кто играл: оценка тренера от D до A+, лучшему игроку матча еще +1, всего не больше 6 за матч. Голы и результат команды на баллы игрока не влияют. За технический результат баллов нет.')}
       </p>
       {savedId && rsvpLocked && invitedIds.length > 0 && <p className="muted" style={{ fontSize: 13, marginBottom: 8 }}>{tr('Приглашенных добавляют и убирают в разделе «Состав и ответы»; здесь отмечается, кто играл.')}</p>}
-      {players.length === 0 ? (
+      {scopeGone ? null : players.length === 0 ? (
         <EmptyState icon="users" title={tr('В составе пока никого')} text={tr('Найдите игрока ниже, чтобы добавить его в состав.')} />
       ) : (
         lineupPlayers.map(p => (
@@ -1001,13 +1001,15 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
       {shownIds && !showAll && players.some(p => !shownIds.includes(p.id) && !line(p.id).played) && (
         <button type="button" className="ks-btn secondary" onClick={() => setShowAll(true)}>{tr('Показать всех игроков команды ({n})', { n: players.filter(p => !shownIds.includes(p.id) && !line(p.id).played).length })}</button>
       )}
-      <>
-      <h2 className="ks-sub">{tr('Добавить в состав')}</h2>
-      <div style={{ marginBottom: 16 }}>
-        <PlayerSearch id="ks-add-player" ariaLabel={tr('Найти игрока')} placeholder={tr('Фамилия или имя игрока (от 2 букв)')} datalist exclude={id => players.some(p => p.id === id)}
-          onPick={f => { setPlayers(list => [...(list ?? []), f].sort((a, b) => a.full_name.localeCompare(b.full_name))); setShownIds(ids => (ids ? [...ids, f.id] : ids)); }} />
-      </div>
-      </>
+      {!scopeGone && (
+        <>
+          <h2 className="ks-sub">{tr('Добавить в состав')}</h2>
+          <div style={{ marginBottom: 16 }}>
+            <PlayerSearch id="ks-add-player" ariaLabel={tr('Найти игрока')} placeholder={tr('Фамилия или имя игрока (от 2 букв)')} datalist exclude={id => players.some(p => p.id === id)}
+              onPick={f => { setPlayers(list => [...(list ?? []), f].sort((a, b) => a.full_name.localeCompare(b.full_name))); setShownIds(ids => (ids ? [...ids, f.id] : ids)); }} />
+          </div>
+        </>
+      )}
       {msg && <p className={msg.ok ? 'ks-ok' : 'error'}>{msg.text}</p>}
       {/* взнос можно назначить и отметить оплаты до игры: добавляются все игроки из состава формы, а не только отмеченные «Играл» */}
       {feeMode && savedId && (
@@ -1021,7 +1023,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
         </>
       )}
       {!native && (
-        <button type="button" className="ks-btn" disabled={busy} onClick={() => void save()}>
+        <button type="button" className="ks-btn" disabled={busy || scopeGone} onClick={() => void save()}>
           {tr('Сохранить матч')}
         </button>
       )}
