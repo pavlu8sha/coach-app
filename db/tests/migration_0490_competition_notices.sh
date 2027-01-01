@@ -39,7 +39,9 @@ adm "select competition_cancel('$(k 31)', $(rv), 'Дождь')" && [ "$(sent | w
 q -f $RB && [ "$(state)" = "$back" ] && ok "повторный откат ничего не меняет" || bad "повторный откат"
 # На рабочей базе список ключей хранится с CRLF
 q -c "do \$\$ begin execute replace(pg_get_functiondef('public.club_setting_history_key(text)'::regprocedure), chr(10), chr(13) || chr(10)); end \$\$" && q -f $MIG && [ "$(st $M)" = APPLIED ] && ok "список ключей с CRLF: применяется" || bad "CRLF"
-q -c "do \$\$ begin execute replace(pg_get_functiondef('public.club_setting_history_key(text)'::regprocedure), chr(13), ''); end \$\$" && q -f $RB
+q -c "do \$\$ begin execute replace(pg_get_functiondef('public.club_setting_history_key(text)'::regprocedure), chr(13), ''); end \$\$"
+full=$(state) # порядок ключей в списке зависит от того, что повторяли раньше (0437, 0464): сравниваем с чистым применением
+q -f $RB
 q -c "alter default privileges in schema public grant execute on functions to anon, authenticated, service_role"
 q -f $MIG && [ "$(st $M)" = APPLIED ] && [ "$(state)" = "$full" ] && ok "применение с правами Supabase: то же состояние" || bad "применение с правами Supabase"
 broken() { q -c "$2"; local a; a=$(st $M); q -c "$3"
