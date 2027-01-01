@@ -73,6 +73,24 @@ describe('карточка игрока: вкладки', () => {
     }
   });
 
+  it('начало долгов было июль, стало ноябрь (#1107, Д7): оплаченный август виден, неоплаченных июля и сентября нет', async () => {
+    seed();
+    fake.db.payments = [{ player_id: 'p1', amount: 50, paid_on: '2026-08-05', pay_month: '2026-08-01' }];
+    try {
+      setDebtStart('2026-07-01');
+      const { unmount } = render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+      expect(await screen.findByText(/Август 2026/)).toBeInTheDocument();
+      unmount();
+      setDebtStart('2026-11-01');
+      render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+      expect(await screen.findByText(/Август 2026/)).toBeInTheDocument();
+      expect(screen.getByText(/Ноябрь 2026/)).toBeInTheDocument();
+      expect(screen.queryByText(/Июль 2026|Сентябрь 2026|Октябрь 2026/)).toBeNull();
+    } finally {
+      setDebtStart(DEBT_START_DEFAULT);
+    }
+  });
+
   it('«Занятия»: индивидуальные и допы игрока по датам, чужие записи не попадают', async () => {
     seed();
     render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
