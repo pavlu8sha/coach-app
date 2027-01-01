@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import { inviteDays } from '../lib/familyCompetition0478';
@@ -55,6 +55,38 @@ describe('приглашение на соревнование', () => {
     fake.rpc.my_competition_invitations = () => [invite()];
     fireEvent.click(within(alert).getByRole('button', { name: 'Повторить' }));
     expect(await screen.findByRole('button', { name: 'Кубок весны' })).toBeInTheDocument();
+  });
+
+  it('пока приглашения не пришли, календарь не говорит, что событий нет', async () => {
+    let answer: (v: unknown) => void = () => undefined;
+    fake.rpc.my_competition_invitations = (() => new Promise(r => { answer = r; })) as never;
+    render(<ParentCalendar competitionInvites />);
+    await waitFor(() => expect(fake.rpcCalls('my_competition_invitations')).toHaveLength(1));
+    await waitFor(() => expect(fake.rpcCalls('parent_calendar_additions').length).toBeGreaterThan(0));
+    await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+    expect(screen.queryByText('На этот день событий нет')).toBeNull();
+    await act(async () => answer([]));
+    expect(await screen.findByText('На этот день событий нет')).toBeInTheDocument();
+  });
+
+  it('основной календарь не загрузился: приглашение все равно видно вместе с ошибкой', async () => {
+    fake.rpc.parent_calendar = () => ({ error: { message: 'boom' } });
+    render(<ParentCalendar competitionInvites />);
+    expect(await screen.findByText('События не загрузились')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Кубок весны' })).toBeInTheDocument();
+  });
+
+  it('вернулись в приложение: срок ответа перечитан, при сбое прежние приглашения остаются', async () => {
+    render(<ParentCalendar competitionInvites />);
+    const card = () => screen.getByRole('button', { name: 'Кубок весны' });
+    expect(await screen.findByRole('button', { name: 'Кубок весны' })).toHaveTextContent('Ждем ответа');
+    fake.rpc.my_competition_invitations = () => [invite({ can_answer: false })];
+    fireEvent(document, new Event('visibilitychange'));
+    await waitFor(() => expect(card()).toHaveTextContent('Срок ответа прошел'));
+    fake.rpc.my_competition_invitations = () => ({ error: { message: 'boom' } });
+    fireEvent(document, new Event('visibilitychange'));
+    expect(await screen.findByText(/Не удалось загрузить приглашения на соревнования/)).toBeInTheDocument();
+    expect(card()).toBeInTheDocument();
   });
 
   it('вне кабинета родителя приглашения не запрашиваются', async () => {

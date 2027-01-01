@@ -121,9 +121,16 @@ export default function ParentCalendar({ heading = true, competitionInvites = fa
     let live = true;
     void loadFamilyInvites((name, args) => supabase.rpc(name, args)).then(
       rows => { if (live) setInvites({ rows, failed: false }); },
-      () => { if (live) setInvites({ rows: [], failed: true }); });
+      () => { if (live) setInvites(was => ({ rows: was?.rows ?? [], failed: true })); });
     return () => { live = false; };
   }, [competitionInvites, retryInvites]);
+  // Ответ и срок могли измениться, пока приложение было свернуто
+  useEffect(() => {
+    if (!competitionInvites) return;
+    const onShow = () => { if (document.visibilityState === 'visible') setRetryInvites(n => n + 1); };
+    document.addEventListener('visibilitychange', onShow);
+    return () => document.removeEventListener('visibilitychange', onShow);
+  }, [competitionInvites]);
   const inviteEvents = useMemo<CalendarEvent[]>(() => {
     if (!competitionInvites || !playerId) return [];
     const last = keyOf(new Date(month.getFullYear(), month.getMonth() + 1, 0));
@@ -382,9 +389,10 @@ export default function ParentCalendar({ heading = true, competitionInvites = fa
             {tr('Не удалось загрузить приглашения на соревнования')} <button type="button" className="ks-link" onClick={() => setRetryInvites(n => n + 1)}>{tr('Повторить')}</button>
           </p>
         )}
-        {eventsLoading ? <Loading /> : eventsError ? (
+        {eventsError && !eventsLoading && (
           <EmptyState icon="alert" title={tr('События не загрузились')} text={tr('Данные не удалось получить. Повтори попытку.')} action={{ label: tr('Повторить'), run: () => setRetry(n => n + 1) }} />
-        ) : selectedEvents.length ? (
+        )}
+        {eventsLoading ? <Loading /> : selectedEvents.length ? (
           <div style={{ display: 'grid', gap: 8 }}>
             {selectedEvents.map(event => {
               // Only the current child's server-confirmed addition can provide a route.
@@ -422,7 +430,7 @@ export default function ParentCalendar({ heading = true, competitionInvites = fa
               </p>
             )}
           </div>
-        ) : additions?.scope !== scope ? <Loading rows={1} /> : additions.error ? null : (
+        ) : eventsError ? null : additions?.scope !== scope || (competitionInvites && !invites) ? <Loading rows={1} /> : additions.error || (competitionInvites && invites?.failed) ? null : (
           <EmptyState icon="calendar" title={tr('На этот день событий нет')} text={tr('Выбери другую дату или перейди к следующему месяцу.')} />
         )}
       </section>
