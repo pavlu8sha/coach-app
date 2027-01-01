@@ -105,6 +105,7 @@ describe('месяц при входе', () => {
     let answer: (v: unknown) => void = () => undefined;
     fake.rpc.club_debt_start = (() => new Promise(r => { answer = r; })) as never;
     const loading = loadClubDebtStart('u1');
+    await waitFor(() => expect(calls('club_debt_start')).toHaveLength(1)); // запрос ушел, ответа еще нет
     clubDebtStartSaved('2026-12-01');
     answer({ debt_start: '2026-09-01' });
     await loading;
