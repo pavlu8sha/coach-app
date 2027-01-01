@@ -60,3 +60,26 @@ it('сбой — ошибка с повтором, а не пустой спис
   open();
   expect(await screen.findByText('Раздел еще не установлен в базе (миграция 0444).')).toBeInTheDocument();
 });
+
+it('Г9: филиал группы, отбор по филиалу с суммами; группа не записана: филиал не определен', async () => {
+  fake.rpc.owner_income_subscription_groups = () => ({ ...data, groups: [...data.groups, { ...data.groups[0], group_id: 'b', group_name: 'U11', due_sum: 50, paid_sum: 10, left_sum: 40, rows: [] }] });
+  fake.db.groups = [{ id: 'a', location: 'Филиал Север' }, { id: 'b', location: 'Филиал Юг' }];
+  render(<OwnerSubsGroups month="2026-11-01" />);
+  open();
+  expect(await screen.findByRole('region', { name: 'U9-A' })).toHaveTextContent('Филиал: Филиал Север');
+  expect(screen.getByRole('region', { name: 'Группа не записана' })).toHaveTextContent('Филиал: Не определен');
+  fireEvent.change(screen.getByRole('combobox', { name: 'Филиал' }), { target: { value: 'b:Филиал Юг' } });
+  expect(screen.queryByRole('region', { name: 'U9-A' })).toBeNull();
+  expect(screen.getByRole('region', { name: 'U11' })).toBeInTheDocument();
+  expect(screen.getAllByText(/Начислено 50.*получено 10/)).toHaveLength(2); // карточка группы и итог филиала
+});
+
+it('Г9: филиалы не прочитаны: суммы видны, филиал не выдумывается', async () => {
+  fake.rpc.owner_income_subscription_groups = () => data;
+  fake.errors.groups = 'boom';
+  render(<OwnerSubsGroups month="2026-11-01" />);
+  open();
+  expect(await screen.findByText('Филиалы групп не загрузились, суммы показаны без них.')).toBeInTheDocument();
+  expect(screen.getByRole('region', { name: 'U9-A' })).not.toHaveTextContent('Филиал:');
+  expect(screen.queryByRole('combobox', { name: 'Филиал' })).toBeNull();
+});
