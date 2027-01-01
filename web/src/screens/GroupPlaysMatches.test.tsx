@@ -341,7 +341,7 @@ describe('недоступная группа в реальном разделе
     noWrites();
   });
 
-  it('сохранённый матч отключённой группы сохраняет игрока и обычный поиск/кнопку', async () => {
+  it('сохраненный матч отключенной группы сохраняет игрока и обычный поиск/кнопку', async () => {
     fake.db.matches = [{ id: 'old-match', club_id: 'c1', team: 'U10', played_on: '2026-10-10', opponent: 'Synthetic old match', goals_for: 2, goals_against: 1, tournament_id: null }];
     fake.db.match_players = [{ match_id: 'old-match', player_id: 'px', played: true, goals: 1, best: false, performance_rating: null }];
     await openApp();
