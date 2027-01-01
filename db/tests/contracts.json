@@ -1,49 +1,20 @@
 {
   "contracts": {
-    "public.club_profile": {
-      "test": "rls_club_debt_start_test.sql"
-    },
-    "public.club_debt_start()": {
+    "public.payment_income_branch(uuid,text,text,date)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_club_debt_start_test.sql"
+      "test": "rls_payment_income_branch_test.sql"
     },
-    "public.club_debt_start_preview(uuid,date)": {
+    "public.owner_income_subscription_groups(date)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_club_debt_start_test.sql"
+      "test": "rls_payment_income_branch_test.sql"
     },
-    "public.club_debt_start_set(uuid,date,date)": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_club_debt_start_test.sql",
-      "concurrency": "concurrency_club_debt_start.sh",
-      "idempotent": true
-    },
-    "public.parent_debts()": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_club_debt_start_test.sql"
+    "public.subscriptions": {
+      "test": "rls_payment_income_branch_test.sql"
     }
   },
-  "exceptions": [
-    {
-      "id": "public.parent_debts()",
-      "rule": "search-path",
-      "sha256": "f61f8a1127f67bd3212131cdefc1c53c1c8c53cdcc3ba2e8e3c6c798cca62402",
-      "issue": "#951",
-      "reason": "Прежний search_path из действующего определения: 0486 меняет два места в теле и не копирует его. Компенсация: rls_club_debt_start_test.sql. Срок: вместе с переводом старых функций в #951."
-    },
-    {
-      "id": "public.subscription_month_auto(date)",
-      "rule": "search-path",
-      "sha256": "7de9be8943a9e5362a29d07ef0c6c7b7998279bd9d9ad93af54b15dd7c5efa0c",
-      "issue": "#951",
-      "reason": "Прежний search_path из действующего определения: 0486 меняет два места в теле и не копирует его. Компенсация: rls_club_debt_start_test.sql. Срок: вместе с переводом старых функций в #951."
-    }
-  ]
+  "exceptions": []
 }

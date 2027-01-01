@@ -6,6 +6,7 @@ import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { groupHasSubscription, today, errMsg } from '../lib/coach';
 import { DEBT_START } from '../lib/debtSeason';
 import { supabase } from '../lib/supabase';
+import { PaymentIncomeBranch } from '../ui/PaymentIncomeBranch';
 import { usePaymentIntakeBranch } from '../ui/PaymentIntakeBranch';
 import { addPayment, paymentError, DUPLICATE_PAYMENT_NOTE } from '../lib/paymentAdd';
 import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
@@ -307,6 +308,7 @@ function PayInline({ playerId, month, debt, onSaved }: { playerId: string; month
         <label className="field">{tr('Способ')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option><PaymentMethodOptions /></select></label>
       </div>
       {intake.field}
+      <PaymentIncomeBranch playerId={playerId} kind="sub" target={month} paidOn={date} />
       {err && <p className="error">{err}</p>}
       <button type="button" className="ks-btn" disabled={busy} onClick={() => void save()}>{tr('Записать платеж')}</button>
     </div>

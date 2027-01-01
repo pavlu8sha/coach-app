@@ -2,6 +2,10 @@
 begin;
 create extension if not exists pgtap;
 select no_plan();
+-- 0488 (#1647) закрыла вызов этих функций. Сначала проверяется, что они закрыты, затем право возвращается внутри теста: поведение 0485 должно остаться верным на случай отката.
+select ok(not has_function_privilege(r, f, 'execute'), '0488: '||r||' не вызывает '||f) from unnest(array['anon','authenticated','service_role']) r,
+  unnest(array['public.app_club_colors(uuid)','public.app_club_color_set(uuid,text,bigint)']) f;
+grant execute on function public.app_club_colors(uuid), public.app_club_color_set(uuid,text,bigint) to authenticated;
 
 alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;

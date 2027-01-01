@@ -324,10 +324,10 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'club_tz', 'club_time_zone_set',
         -- 0486: месяц начала долгов: администратор своего клуба, чтение для экранов
         'club_debt_start', 'club_debt_start_preview', 'club_debt_start_set',
+        -- 0489 (#1308): филиал дохода по оплате: администратор своего клуба или локальный администратор филиала ребенка
+        'payment_income_branch',
         -- 0446, 0450: ссылки на создание клуба и список клубов только у владельца приложения (owner_private.is_app_owner внутри, отказ 42501); app_owner_me отвечает только про вошедшего
         'club_invite_create', 'club_invite_list', 'club_invite_revoke', 'app_owner_me', 'app_clubs',
-        -- 0485 (#1643): цвет выбранного клуба; только владелец приложения (owner_private.is_app_owner внутри, отказ 42501), меняется только brand.color
-        'app_club_colors', 'app_club_color_set',
         -- 0426: загрузка игроков из таблицы, её отмена и список; только администратор своего клуба (is_admin() и my_club внутри)
         'players_import', 'players_import_undo', 'players_import_list',
         -- 0447: выгрузка данных клуба; только владелец своего клуба (is_owner и my_club внутри)
