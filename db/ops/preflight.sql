@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0489 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0490 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1966,6 +1966,18 @@ with m(migration, applied) as (values
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
   )),
+  -- 0490: сообщения о приглашениях на соревнования (#987)
+  ('0490_competition_notices', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.competition_notify_enabled(uuid)'), to_regprocedure('public.competition_notice(uuid,text,uuid,text[])'),
+        to_regprocedure('public.competition_notice_log()'), to_regprocedure('public.competition_notice_tournament()'), to_regprocedure('public.competition_notify_off()')) and p.prosecdef and p.proconfig = array['search_path=""']
+        and not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r where has_function_privilege(r, p.oid, 'execute'))) = 5
+    and (select count(*) from pg_trigger t where t.tgname in ('competition_notify_off_set', 'competition_notify_off_del') and t.tgrelid = to_regclass('public.club_settings') and t.tgenabled = 'O') = 2
+    and exists (select 1 from pg_attribute a where a.attrelid = to_regclass('public.notifications') and a.attname = 'competition_id' and not a.attisdropped)
+    and (select count(*) from pg_trigger t where t.tgenabled = 'O' and t.tginitdeferred and (t.tgname, t.tgrelid, t.tgfoid) in (
+        ('competition_notice_log', to_regclass('public.competition_log'), to_regprocedure('public.competition_notice_log()')),
+        ('competition_notice_tournament', to_regclass('public.tournaments'), to_regprocedure('public.competition_notice_tournament()')))) = 2
+    and (select p.prosrc like '%''competitions.notify''%' from pg_proc p where p.oid = to_regprocedure('public.club_setting_history_key(text)'))
+  ), false)),
   -- 0489: филиал дохода в форме оплаты (#1308)
   ('0489_payment_income_branch', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.payment_income_branch(uuid,text,text,date)') and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
@@ -2450,6 +2462,10 @@ overrides(migration, status) as (
   union all select '0365_guardian_coverage', case
     when coalesce((select applied from m where migration = '0365_guardian_coverage'), false) then 'APPLIED'
     when exists (select from pg_catalog.pg_proc where pronamespace = 'public'::pg_catalog.regnamespace and proname = 'guardian_coverage') then 'UNKNOWN'
+    else 'NOT_APPLIED' end
+  union all select '0490_competition_notices', case
+    when coalesce((select applied from m where migration = '0490_competition_notices'), false) then 'APPLIED'
+    when to_regprocedure('public.competition_notice(uuid,text,uuid,text[])') is not null then 'UNKNOWN'
     else 'NOT_APPLIED' end
   union all select '0489_payment_income_branch', case
     when coalesce((select applied from m where migration = '0489_payment_income_branch'), false) then 'APPLIED'
