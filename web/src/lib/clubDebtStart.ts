@@ -39,6 +39,14 @@ export function clubDebtStartSaved(month: string, scope: number): boolean {
   return true;
 }
 
+/** После попытки сохранить месяц неизвестен, и перечитать его не вышло: App закрывает разделы ошибкой с повтором, долги по старому месяцу не считаются. */
+let onLost: ((e: unknown) => void) | null = null;
+export function onClubDebtStartLost(cb: (e: unknown) => void): () => void {
+  onLost = cb;
+  return () => { if (onLost === cb) onLost = null; };
+}
+export const clubDebtStartLost = (e: unknown): void => onLost?.(e);
+
 /** Выход, смена пользователя и смена клуба (App.tsx, resetUserCaches). */
 export function clubDebtStartReset(): void {
   generation += 1;

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
-import { clubDebtStartReset, clubDebtStartSaved, clubDebtStartScope, loadClubDebtStart } from '../lib/clubDebtStart';
+import { clubDebtStartReset, clubDebtStartSaved, clubDebtStartScope, loadClubDebtStart, onClubDebtStartLost } from '../lib/clubDebtStart';
 import { DEBT_START, DEBT_START_DEFAULT, ledgerStart, setDebtStart } from '../lib/debtSeason';
 import { subscriptionDueMonths } from '../lib/cashDuesCalculation';
 import ClubDebtStart, { debtStartMonths } from './ClubDebtStart';
@@ -56,7 +56,8 @@ describe('экран', () => {
     expect(screen.queryByRole('button', { name: /^Считать с месяца/ })).toBeNull();
   });
 
-  it.each([['другой месяц', { month: '2026-11-01' }], ['неверная дата', { debt_start: 'x' }], ['отрицательная сумма', { after: { debt: -1, players: 2 } }]])('предпросмотр не сходится с выбором (%s): сохранить нельзя', async (_name, v) => {
+  it.each([['другой месяц', { month: '2026-11-01' }], ['неверная дата', { debt_start: 'x' }], ['отрицательная сумма', { after: { debt: -1, players: 2 } }],
+    ['нет числа игроков', { after: { debt: 200, players: null } }], ['пустое число игроков', { now: { debt: 470, players: '' } }], ['не число', { now: { debt: 470, players: false } }]])('предпросмотр не сходится с выбором (%s): сохранить нельзя', async (_name, v) => {
     fake.rpc.club_debt_start_preview = () => ({ debt_start: '2026-09-01', month: '2026-12-01', now: { debt: 470, players: 3 }, after: { debt: 200, players: 2 }, ...v });
     render(<ClubDebtStart clubId="c1" onSaved={() => undefined} />);
     await pick('2026-12-01');
@@ -73,6 +74,29 @@ describe('экран', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('другой администратор');
     await waitFor(() => expect(screen.getByLabelText('Считать долги с месяца')).toHaveValue('2026-10-01'));
     expect(DEBT_START).toBe('2026-10-01'); // остальные экраны долгов тоже считают с нового месяца
+  });
+
+  it('отказ при сохранении и сбой повторного чтения: приложение закрывает разделы, долги по старому месяцу не показаны', async () => {
+    const lost = vi.fn();
+    const off = onClubDebtStartLost(lost);
+    fake.rpc.club_debt_start_set = () => ({ error: { code: '55000', message: 'debt start changed' } });
+    render(<ClubDebtStart clubId="c1" onSaved={() => undefined} />);
+    await pick('2026-12-01');
+    fake.rpc.club_debt_start = () => ({ error: { code: '500', message: 'нет связи' } });
+    expect(lost).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: /^Считать с месяца/ }));
+    await waitFor(() => expect(lost).toHaveBeenCalledTimes(1));
+    off();
+  });
+
+  it('ответ о сохранении потерялся, но месяц записан: показано «Сохранено», а не ошибка', async () => {
+    fake.rpc.club_debt_start_set = () => ({ error: { code: '', message: 'Failed to fetch' } });
+    render(<ClubDebtStart clubId="c1" onSaved={() => undefined} />);
+    await pick('2026-12-01');
+    fake.rpc.club_debt_start = () => ({ debt_start: '2026-12-01', can_change: true });
+    fireEvent.click(await screen.findByRole('button', { name: /^Считать с месяца/ }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Сохранено');
+    expect(DEBT_START).toBe('2026-12-01');
   });
 
   it('0486 еще не применена: блока нет; без права месяц только виден', async () => {
