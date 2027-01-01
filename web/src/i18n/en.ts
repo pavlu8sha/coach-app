@@ -2744,6 +2744,8 @@ export const EN: Record<string, string> = {
   'Добавить тему': 'Add topic',
   'Темы с {date}: {list}': 'Topics from {date}: {list}',
   '{date} будет тема «{topic}».': 'The topic on {date} will be “{topic}”.',
+  'Выбранная группа больше не играет матчи или удалена. Выберите другую группу или вернитесь назад и выберите команду заново.': 'The selected group no longer plays matches or was deleted. Choose another group, or go back and choose the team again.',
+  'Проверить еще раз': 'Check again',
   'Шаблон сохранен.': 'Template saved.',
   'Шаблон создан.': 'Template created.',
   'Отключить шаблон?': 'Switch off the template?',

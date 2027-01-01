@@ -232,6 +232,25 @@ describe('состав нового матча при смене охвата', 
     expect(await screen.findByText('Беридзе Бека')).toBeInTheDocument();
     expect(screen.queryByText('Алиев Анар')).toBeNull();
   });
+
+  it.each<[string, () => unknown[]]>([
+    ['группу удалили', () => both.filter(g => g.id !== 'g1')],
+    ['играющих групп у команды не осталось', () => list([null, false, false, null])],
+  ])('%s, пока экран был открыт: состава нет, сохранить нельзя, после проверки все возвращается', async (_, next) => {
+    await openResult();
+    await screen.findByText('Беридзе Бека');
+    fake.db.groups = next() as typeof both;
+    await scope('g:g1');
+    expect(await screen.findByText(/Выбранная группа больше не играет матчи или удалена/)).toBeInTheDocument();
+    expect(screen.queryByText('Алиев Анар')).toBeNull();
+    const save = screen.queryByRole('button', { name: 'Сохранить матч' });
+    if (save) fireEvent.click(save);
+    expect(fake.calls.filter(c => c.kind === 'rpc' && /^save_match|^set_match_team/.test(c.name))).toEqual([]);
+    fake.db.groups = both;
+    fireEvent.click(screen.getByRole('button', { name: 'Проверить еще раз' }));
+    expect(await screen.findByText('Алиев Анар')).toBeInTheDocument();
+    expect(screen.queryByText(/Выбранная группа больше не играет/)).toBeNull();
+  });
 });
 
 it('списки групп для этих экранов запрашивают признак', () => {
