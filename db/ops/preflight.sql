@@ -1971,6 +1971,10 @@ with m(migration, applied) as (values
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.payment_income_branch(uuid,text,text)') and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
       and p.prosrc like '%public.my_club()%' and p.prosrc like '%is_location_admin%' and has_function_privilege('authenticated', p.oid, 'execute')
       and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute'))
+    and exists (select 1 from pg_trigger t where t.tgname = 'subscriptions_branch_snap' and t.tgrelid = to_regclass('public.subscriptions') and t.tgenabled = 'O' and t.tgfoid = to_regprocedure('public.subscription_branch_snap()'))
+    and not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r where has_function_privilege(r, to_regprocedure('public.subscription_branch_snap()'), 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('owner_private.income_dims(uuid[],date,date)') and p.prosrc like '%sb.branch_snap_at%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.owner_income_subscription_groups(date)') and p.prosrc like '%s.branch_snap_at%')
   ), false)),
   -- 0488: функции цвета чужих клубов закрыты для вызова (#1647)
   ('0488_app_club_color_off', coalesce(((select count(*) from pg_proc p where p.oid in (to_regprocedure('public.app_club_colors(uuid)'), to_regprocedure('public.app_club_color_set(uuid,text,bigint)'))

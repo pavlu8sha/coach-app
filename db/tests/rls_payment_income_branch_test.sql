@@ -67,6 +67,41 @@ select throws_ok($$select payment_income_branch(pg_temp.uid(31),'sub',pg_temp.mo
 reset role; select pg_temp.login(21);
 select throws_ok($$select payment_income_branch(pg_temp.uid(31),'sub',pg_temp.mon(-1))$$, '42501', 'forbidden', '[public.payment_income_branch(uuid,text,text)] cross-club');
 reset role; select pg_temp.login(11);
+-- Ф8: сама группа U9 переезжает с Севера на Юг. Записанный месяц остается за Севером, новый относится к Югу
+reset role; update groups set location = 'Юг' where id = pg_temp.uid(41);
+insert into subscriptions(player_id,group_id,month,amount_due) values (pg_temp.uid(31),pg_temp.uid(41),pg_temp.mon(0)::date,70);
+select pg_temp.login(11);
+select is(pg_temp.branch('sub', pg_temp.mon(-1)), 'Север', 'Ф8: прежний месяц за прежним филиалом');
+select is(pg_temp.branch('sub', pg_temp.mon(0)), 'Юг', 'Ф8: новый месяц за новым');
+update subscriptions set branch = 'Запад', branch_snap_at = null, amount_due = 90 where player_id = pg_temp.uid(31) and month = pg_temp.mon(-1)::date;
+reset role;
+select is((select branch||' '||amount_due::int from subscriptions where player_id = pg_temp.uid(31) and month = pg_temp.mon(-1)::date), 'Север 90', '[public.subscriptions] constraint: снимок нельзя переписать, сумма меняется');
+select is((select string_agg(distinct location, ',') from owner_private.income_dims(array[pg_temp.uid(1)], current_date, current_date) where source = 'subscription'), 'Север', 'Ф8: отчет владельца: оплата прежнего месяца за Севером');
+insert into players(id,club_id,group_id,full_name,status) values (pg_temp.uid(33),pg_temp.uid(1),pg_temp.uid(41),'Второй','active');
+insert into subscriptions(player_id,group_id,month,amount_due) values (pg_temp.uid(33),pg_temp.uid(41),pg_temp.mon(-1)::date,50);
+insert into users(id,telegram_id,club_id,is_admin,display_name) values (pg_temp.uid(12),489012,pg_temp.uid(1),false,'Владелец А'),(pg_temp.uid(22),489022,pg_temp.uid(2),false,'Владелец Б');
+insert into owner_private.grants(user_id,role,club_id,note) values (pg_temp.uid(12),'owner',pg_temp.uid(1),'тест'),(pg_temp.uid(22),'owner',pg_temp.uid(2),'тест');
+select pg_temp.login(12);
+select is((select jsonb_agg(jsonb_build_array(x->'branch', x->'due_sum') order by x->>'branch') from jsonb_array_elements(owner_income_subscription_groups(pg_temp.mon(-1)::date)->'groups') x),
+  '[["Север", 90], ["Юг", 50]]'::jsonb, '[public.owner_income_subscription_groups(date)] direct. Ф8: «По группам»: одна группа в двух филиалах не смешивается');
+select is((select array_agg(k order by k) from jsonb_object_keys(owner_income_subscription_groups(pg_temp.mon(-1)::date)) k), array['closed_count','count','due_sum','groups','left_sum','month','over_sum','paid_sum'],
+  '[public.owner_income_subscription_groups(date)] legacy: остальной ответ прежний');
+reset role; select pg_temp.login(22);
+select is(owner_income_subscription_groups(pg_temp.mon(-1)::date)->'groups', '[]'::jsonb, '[public.owner_income_subscription_groups(date)] cross-club');
+reset role; select pg_temp.login(21);
+select is((select count(*)::int from subscriptions), 0, '[public.subscriptions] rls: чужой клуб не видит абонементы');
+reset role;
+-- Ф9: группу в неоплаченном абонементе сменили при переводе: филиал новой группы
+update subscriptions set group_id = pg_temp.uid(43) where player_id = pg_temp.uid(33);
+select is((select branch from subscriptions where player_id = pg_temp.uid(33)), 'Запад', 'Ф9: сменили группу, сменился и филиал');
+-- Ф10: абонементы до 0489 не заполнены и считаются по филиалу группы, как раньше
+alter table subscriptions disable trigger user; update subscriptions set branch = null, branch_snap_at = null where player_id = pg_temp.uid(31) and month = pg_temp.mon(-1)::date; alter table subscriptions enable trigger user;
+select pg_temp.login(11);
+select is(pg_temp.branch('sub', pg_temp.mon(-1)), 'Юг', 'Ф10: без снимка филиал группы');
+reset role;
+select is((select string_agg(distinct location, ',') from owner_private.income_dims(array[pg_temp.uid(1)], current_date, current_date) where source = 'subscription'), 'Юг', 'Ф10: и в отчете владельца тоже');
+select is(has_function_privilege(r, 'public.subscription_branch_snap()', 'execute'), false, r||' subscription_branch_snap') from unnest(array['anon','authenticated','service_role']) r;
+select pg_temp.login(11);
 select throws_ok(format('select payment_income_branch(pg_temp.uid(31),%L,%L)', k, t), '22023', null, 'Ф7: неверный вопрос: '||coalesce(k,'пусто')||' '||coalesce(t,'пусто'))
   from (values ('sub','2026-11-02'),('sub','x'),('match','x'),('cash','04890000-0000-0000-0000-000000000063')) v(k,t);
 select * from finish();

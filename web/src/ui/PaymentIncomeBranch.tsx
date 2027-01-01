@@ -19,7 +19,7 @@ export function PaymentIncomeBranch({ playerId, kind, target }: { playerId: stri
         if (!live || r.error || !d || !('branch' in d)) return;
         setGot({ key, branch: typeof d.branch === 'string' && d.branch.trim() ? canonicalLocation(d.branch) : null });
       }, () => undefined);
-    return () => { live = false; };
+    return () => { live = false; setGot(null); }; // вернулись к прежней оплате: ждем новый ответ, старый не показываем
   }, [key, playerId, kind, target]);
   if (got?.key !== key) return null;
   return <p className="ks-muted" style={{ margin: '4px 0' }}>{tr('Доход филиала')}: {got.branch ?? tr('Не определен')}</p>;

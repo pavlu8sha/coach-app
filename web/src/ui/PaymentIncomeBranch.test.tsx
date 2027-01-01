@@ -27,6 +27,20 @@ describe('филиал дохода в форме оплаты (#1308)', () => {
     expect(screen.getByText('Доход филиала: Новый')).toBeInTheDocument();
   });
 
+  it('вернулись к прежней оплате: старый филиал не показывается ни до ответа, ни после сбоя', async () => {
+    fake.rpc.payment_income_branch = () => ({ branch: 'Север' });
+    const { container, rerender } = render(<PaymentIncomeBranch playerId="p1" kind="match" target="m1" />);
+    await screen.findByText('Доход филиала: Север');
+    let answer: (v: unknown) => void = () => undefined;
+    fake.rpc.payment_income_branch = (() => new Promise(r => { answer = r; })) as never;
+    rerender(<PaymentIncomeBranch playerId="p1" kind="match" target="m2" />);
+    rerender(<PaymentIncomeBranch playerId="p1" kind="match" target="m1" />);
+    await waitFor(() => expect(fake.rpcCalls('payment_income_branch')).toHaveLength(3));
+    expect(container).toBeEmptyDOMElement();
+    await act(async () => answer({ error: { code: 'PGRST202', message: 'no function' } }));
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it('без 0489, при сбое и у онлайн-подписки строки нет', async () => {
     fake.rpc.payment_income_branch = () => ({ error: { code: 'PGRST202', message: 'no function' } });
     const { container, rerender } = render(<PaymentIncomeBranch playerId="p1" kind="sub" target="2026-11-01" />);
