@@ -238,7 +238,7 @@ function DebtorsView({ withNext, switcher }: { withNext: boolean; switcher: Reac
                 </div>
                 <div className="ks-muted" style={{ fontSize: 13 }}>{tr('Внесено {x} из {x2}', { x: gel(r.paid), x2: gel(r.tariff) })}</div>
                 <button type="button" className="ks-btn" style={{ marginTop: 8 }} onClick={() => setPayKey(payKey === r.player_id ? null : r.player_id)}>{payKey === r.player_id ? tr('Свернуть') : tr('Принять оплату')}</button>
-                {payKey === r.player_id && <PayInline playerId={r.player_id} month={month} debt={r.debt} onSaved={(dup, warning) => { setPayKey(null); setMsg(warning ?? (dup ? DUPLICATE_PAYMENT_NOTE : tr('Платеж записан.')), !warning); setRows(null); setReload(n => n + 1); }} />}
+                {payKey === r.player_id && <PayInline playerId={r.player_id} month={month} debt={r.debt} onSaved={(dup, warning) => { setPayKey(null); setMsg(warning ?? (dup ? tr(DUPLICATE_PAYMENT_NOTE) : tr('Платеж записан.')), !warning); setRows(null); setReload(n => n + 1); }} />}
                 <div className="ks-actions" style={{ flexWrap: 'wrap', marginTop: 8, marginBottom: 0 }}>
                 <button type="button" className="ks-btn secondary sm" onClick={() => void copy(textFor(r.full_name), tr('сообщение для {full_name}', { full_name: r.full_name }))}>{tr('Скопировать сообщение')}</button>
                 <button type="button" className="ks-btn secondary sm" disabled={busy === r.player_id} onClick={() => void closeDebt(r, 'discount')}>
