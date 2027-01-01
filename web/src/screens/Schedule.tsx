@@ -46,6 +46,7 @@ export default function Schedule({ all = false, editable = all, results = true, 
     void (async () => {
       const byGroup = new Map<string, GroupView>();
       const noGroup: string[] = [];
+      let parentId: string | undefined;
       if (all) {
         // администратор: расписание всех групп
         const gr = await supabase.from('groups').select('id, name').order('name');
@@ -56,6 +57,7 @@ export default function Schedule({ all = false, editable = all, results = true, 
         const who = await currentUserId();
         if (!live) return;
         if (who.error !== undefined) return setError(who.error);
+        parentId = who.id;
         const links = await loadMyChildren(); // доступ решает сервер (my_children, 0215), как RLS
         if (!live) return;
         if (links.error) throw links.error;
@@ -74,7 +76,7 @@ export default function Schedule({ all = false, editable = all, results = true, 
       if (!live) return;
       // нет ни групп, ни детей без группы: состояние запросов на привязку грузим до показа, чтобы пустой экран не мигал (#730)
       if (!all && linkCta && !list.length && !noGroup.length) {
-        const nextLink = await loadNoChildLink();
+        const nextLink = await loadNoChildLink(parentId);
         if (!live) return;
         setLink(nextLink);
       }

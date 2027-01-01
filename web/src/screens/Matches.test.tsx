@@ -463,3 +463,15 @@ describe('«Матчи» родителя: день клуба и ребенок
     expect(screen.queryByText('Группа еще не назначена')).toBeNull();
   });
 });
+
+it('loads RSVP without waiting for the participation history', async () => {
+  seed();
+  const pending = fake.hold('match_players');
+  render(<Matches />);
+  try {
+    await waitFor(() => expect(fake.rpcCalls('match_rsvp_my_matches')).toHaveLength(1));
+  } finally {
+    pending.release();
+  }
+  await waitFor(() => expect(fake.rpcCalls('my_tournaments')).toHaveLength(1));
+});

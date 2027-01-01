@@ -167,7 +167,7 @@ export default function ParentCalendar({ heading = true, competitionInvites = fa
       } else {
         const next: Child[] = (mine.kids ?? []).map(k => ({ id: k.player_id, name: k.full_name || tr('Ребенок') }));
         // детей нет: статус запросов грузим до показа, чтобы пустой календарь не мигал (#730)
-        const state = next.length ? 'unknown' : await loadNoChildLink();
+        const state = next.length ? 'unknown' : await loadNoChildLink(me);
         if (cancelled) return;
         setLink(state);
         setChildren(next);

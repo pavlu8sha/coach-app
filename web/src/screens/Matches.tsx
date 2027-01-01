@@ -71,7 +71,6 @@ export default function Matches({competitionEntry}: {competitionEntry?: import('
       const who = await currentUserId();
       if (cancelled) return;
       if (who.error !== undefined) return setError(who.error);
-      const me = who.id;
       const links = await loadMyChildren();
       if (cancelled) return;
       if (links.error) return setError(errMsg(links.error));
@@ -89,14 +88,15 @@ export default function Matches({competitionEntry}: {competitionEntry?: import('
       // нет привязанных детей: запросы не нужны. Ребенок без группы (#1285) идет дальше: личные приглашения от группы не зависят
       if (!ids.length) return setMatches([]);
       // участие своих детей: база отдает родителю только записи его ребенка (без чужих голов)
-      const mp = await supabase.from('match_players').select('match_id, player_id, played, goals, best, performance_rating').in('player_id', myKids.map(k => k.id));
+      const [mp, rs] = await Promise.all([
+        supabase.from('match_players').select('match_id, player_id, played, goals, best, performance_rating').in('player_id', ids),
+        supabase.rpc('match_rsvp_my_matches'),
+      ]);
       if (cancelled) return;
       if (mp.error) return setError(errMsg(mp.error));
       const map = new Map<string, Part>();
       for (const r of (mp.data ?? []) as { match_id: string; player_id: string; played: boolean; goals: number; best?: boolean; performance_rating?: number | null }[]) map.set(`${r.match_id}|${r.player_id}`, { played: r.played, goals: r.goals, best: r.best, rating: r.performance_rating });
       setParts(map);
-      const rs = await supabase.rpc('match_rsvp_my_matches');
-      if (cancelled) return;
       setRsvpFailed(Boolean(rs.error)); // ошибку не выдаем за пустой список: ниже показывается блок с повтором
       const rsRows = rs.error ? [] : ((rs.data ?? []) as MyRsvp[]);
       setRsvp(rsRows);
@@ -153,18 +153,19 @@ export default function Matches({competitionEntry}: {competitionEntry?: import('
         rows.sort((a, b) => (a.played_on < b.played_on ? 1 : -1));
       }
       // турнир нужен только для фильтра: при ошибке просто не показываем фильтр
-      const trs = rows.length ? await supabase.rpc('match_tournaments', { p_match_ids: rows.map(m => m.id) }) : { data: [] as Tour[], error: null };
+      const [trs, mt] = await Promise.all([
+        rows.length ? supabase.rpc('match_tournaments', { p_match_ids: rows.map(m => m.id) }) : { data: [] as Tour[], error: null },
+        supabase.rpc('my_tournaments'),
+      ]);
       if (cancelled) return;
       const tm = new Map<string, string>();
       for (const t of (trs.data ?? []) as Tour[]) { const l = tourLabel(t); if (l) tm.set(t.match_id, l); }
       setTours(tm);
       // турниры ребенка без матчей: в источнике могут быть только состав и взносы
-      const mt = await supabase.rpc('my_tournaments');
-      if (cancelled) return;
       setMyTours(((mt.data ?? []) as MyTour[]).filter(t => t.games === 0));
       setMatches(rows);
     };
-    void load().finally(() => { if (!cancelled) setLoading(false); });
+    void load().catch(e => { if (!cancelled) setError(errMsg(e)); }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [reload]);
 
