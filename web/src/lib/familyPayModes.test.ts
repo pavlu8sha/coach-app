@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { supabase } from './supabase';
+import { supabase } from '../test/fakeSupabase';
 import { loadFamilyPayModes } from './payMode';
 
 it('reads siblings together and matches by ID, independent of response order', async () => {
