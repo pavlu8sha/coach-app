@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { paidInFull, tariffFor, type MonthlyPrice } from './monthlyFinance';
+import { monthlyTariffs, paidInFull, tariffFor, type MonthlyPrice } from './monthlyFinance';
 
 const price = (group_id: string | null, amount: number, valid_from: string, valid_to: string | null = null): MonthlyPrice =>
   ({ group_id, amount, valid_from, valid_to });
@@ -35,4 +35,15 @@ describe('Тариф абонемента для кассы и карточек'
   ] as const)('внесено %s при цене %s → %s', (paid, tariff, expected) => {
     expect(paidInFull(paid, tariff)).toBe(expected);
   });
+});
+
+it('matches individual tariff lookups at month boundaries, ties and zero prices', () => {
+  const rows = [
+    price(null, 90, '2026-02-01'), price('a', 0, '2026-01-01', '2026-03-01'),
+    price('a', 30, '2026-01-01'), price('a', 50, '2026-04-01'), price(null, 110, '2026-05-01'),
+  ];
+  for (const month of ['2025-12-01', '2026-01-01', '2026-03-01', '2026-04-01', '2026-05-01']) {
+    const lookup = monthlyTariffs(rows, month);
+    for (const group of ['a', 'b']) expect(lookup(group)).toBe(tariffFor(rows, group, month));
+  }
 });
