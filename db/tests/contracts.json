@@ -1,49 +1,96 @@
 {
   "contracts": {
-    "public.club_profile": {
-      "test": "rls_club_debt_start_test.sql"
-    },
-    "public.club_debt_start()": {
+    "public.match_rsvp_publish(uuid)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_club_debt_start_test.sql"
+      "test": "rls_match_answer_hours_test.sql",
+      "concurrency": "concurrency_match_answer_hours.sh"
     },
-    "public.club_debt_start_preview(uuid,date)": {
+    "public.rsvp_auto_reminders()": {
+      "roles": [
+        "service_role"
+      ],
+      "test": "rls_match_answer_hours_test.sql",
+      "concurrency": "concurrency_match_answer_hours.sh"
+    },
+    "public.match_rsvp_update(uuid,jsonb)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_club_debt_start_test.sql"
+      "test": "rls_match_answer_hours_test.sql",
+      "concurrency": "concurrency_match_answer_hours.sh"
     },
-    "public.club_debt_start_set(uuid,date,date)": {
+    "public.match_rsvp_invite(uuid,uuid[])": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_club_debt_start_test.sql",
-      "concurrency": "concurrency_club_debt_start.sh",
-      "idempotent": true
+      "test": "rls_match_answer_hours_test.sql",
+      "concurrency": "concurrency_match_answer_hours.sh"
     },
-    "public.parent_debts()": {
+    "public.match_rsvp_reschedule(uuid,timestamp with time zone,text,text)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_club_debt_start_test.sql"
+      "test": "rls_match_answer_hours_test.sql",
+      "concurrency": "concurrency_match_answer_hours.sh"
+    },
+    "public.club_settings": {
+      "test": "rls_match_answer_hours_test.sql"
+    },
+    "public.matches": {
+      "test": "rls_match_answer_hours_test.sql"
     }
   },
   "exceptions": [
     {
-      "id": "public.parent_debts()",
+      "id": "public.match_rsvp_publish(uuid)",
       "rule": "search-path",
-      "sha256": "f61f8a1127f67bd3212131cdefc1c53c1c8c53cdcc3ba2e8e3c6c798cca62402",
+      "sha256": "d99958fc9a3c6e04e45395052d4cdf369c54c08d6f3297fa5a1fc8fcf552c1d6",
       "issue": "#951",
-      "reason": "Прежний search_path из действующего определения: 0486 меняет два места в теле и не копирует его. Компенсация: rls_club_debt_start_test.sql. Срок: вместе с переводом старых функций в #951."
+      "reason": "Прежний search_path из действующего определения: 0487 меняет места в теле и не копирует его. Компенсация: rls_match_answer_hours_test.sql. Срок: вместе с переводом старых функций в #951."
     },
     {
-      "id": "public.subscription_month_auto(date)",
+      "id": "public.rsvp_notify_series(uuid[])",
       "rule": "search-path",
-      "sha256": "7de9be8943a9e5362a29d07ef0c6c7b7998279bd9d9ad93af54b15dd7c5efa0c",
+      "sha256": "1509fdbe7c76bff88e88caaad3243041dd4f54a57fa465b96b0da2681fd11290",
       "issue": "#951",
-      "reason": "Прежний search_path из действующего определения: 0486 меняет два места в теле и не копирует его. Компенсация: rls_club_debt_start_test.sql. Срок: вместе с переводом старых функций в #951."
+      "reason": "Прежний search_path из действующего определения: 0487 меняет места в теле и не копирует его. Компенсация: rls_match_answer_hours_test.sql. Срок: вместе с переводом старых функций в #951."
+    },
+    {
+      "id": "public.rsvp_auto_reminders()",
+      "rule": "search-path",
+      "sha256": "ce6adf509692b562c1b2121b8840bcdcd09c44704df1eeda9a557936e11d5892",
+      "issue": "#951",
+      "reason": "Прежний search_path из действующего определения: 0487 меняет места в теле и не копирует его. Компенсация: rls_match_answer_hours_test.sql. Срок: вместе с переводом старых функций в #951."
+    },
+    {
+      "id": "public.rsvp_notify_parent(uuid,uuid,text,uuid[],text)",
+      "rule": "search-path",
+      "sha256": "aeb1285b3aeed831c3301cc97651804bbc5c60962d4271548be3bb7901ae6330",
+      "issue": "#951",
+      "reason": "Прежний search_path из действующего определения: 0487 меняет места в теле и не копирует его. Компенсация: rls_match_answer_hours_test.sql. Срок: вместе с переводом старых функций в #951."
+    },
+    {
+      "id": "public.match_rsvp_update(uuid,jsonb)",
+      "rule": "search-path",
+      "sha256": "8e18520dee6ec08b712b96f72dc3c17283675adbecc9b3b760b927a9629e18ae",
+      "issue": "#951",
+      "reason": "Прежний search_path из действующего определения: 0487 меняет места в теле и не копирует его. Компенсация: rls_match_answer_hours_test.sql. Срок: вместе с переводом старых функций в #951."
+    },
+    {
+      "id": "public.match_rsvp_invite(uuid,uuid[])",
+      "rule": "search-path",
+      "sha256": "e4c902496eeb4ebf3a6c66eb49c2b71de2bb24abe4caa4929d49fe52915abdb5",
+      "issue": "#951",
+      "reason": "Прежний search_path из действующего определения: 0487 меняет места в теле и не копирует его. Компенсация: rls_match_answer_hours_test.sql. Срок: вместе с переводом старых функций в #951."
+    },
+    {
+      "id": "public.match_rsvp_reschedule(uuid,timestamp with time zone,text,text)",
+      "rule": "search-path",
+      "sha256": "68e955449b163e47fb13ad98cb6173a5bb6abc04b2bb3ede8a3a946b27fa3372",
+      "issue": "#951",
+      "reason": "Прежний search_path из действующего определения: 0487 меняет места в теле и не копирует его. Компенсация: rls_match_answer_hours_test.sql. Срок: вместе с переводом старых функций в #951."
     }
   ]
 }
