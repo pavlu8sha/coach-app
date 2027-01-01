@@ -28,3 +28,20 @@ export async function loadPayMode(playerId: string): Promise<PayMode | null> {
   if (isMissingColumn(old.error)) return null;
   throw new Error(old.error.message);
 }
+
+/** One family read, still subject to the players RLS policy. Never cache across sessions. */
+export async function loadFamilyPayModes(ids: ReadonlySet<string>): Promise<Map<string, PayMode>> {
+  const modes = new Map<string, PayMode>();
+  if (!ids.size) return modes;
+  const read = (columns: string) => supabase.from('players').select(columns).in('id', [...ids]);
+  let result = await read('id, pay_mode, pay_mode_from, pay_mode_until');
+  if (isMissingColumn(result.error)) result = await read('id, pay_mode, pay_mode_from');
+  if (result.error) {
+    if (isMissingColumn(result.error)) return modes;
+    throw new Error(result.error.message);
+  }
+  for (const row of (result.data ?? []) as unknown as (PayMode & { id: string })[]) {
+    if (ids.has(row.id)) modes.set(row.id, row);
+  }
+  return modes;
+}

@@ -2,7 +2,7 @@ import { currencySign } from '../lib/currency';
 import { watchLandscapePaymentSwipes } from '../lib/paymentLandscape';
 import { useEffect, useRef, useState } from 'react';
 import { loadMyChildren } from '../lib/myChildren';
-import { loadPayMode, type PayMode } from '../lib/payMode';
+import { loadFamilyPayModes, type PayMode } from '../lib/payMode';
 import { supabase } from '../lib/supabase';
 import { currentUserId } from '../lib/auth';
 import { useNavStore } from '../nav';
@@ -117,7 +117,7 @@ export default function Payments() {
 
       const [paymentResult, modeResult, debtResult, duesResult, statusResult] = await Promise.allSettled([
         reused ? null : supabase.from('payments').select('player_id, amount, paid_on, pay_month').in('player_id', [...ids]).order('paid_on', { ascending: false }).limit(1000),
-        Promise.allSettled(list.map(k => loadPayMode(k.id))),
+        loadFamilyPayModes(ids),
         supabase.rpc('parent_debts'),
         supabase.rpc('parent_dues_with_payment_status'),
         supabase.rpc('parent_debt_status'),
@@ -128,8 +128,8 @@ export default function Payments() {
       const payment = paymentResult.value;
       if (payment?.error) return fail(errMsg(payment.error));
       const rows = (payment?.data ?? []) as { player_id: string; amount: number | string; paid_on: string; pay_month?: string | null }[];
-      let payFailed = false;
-      for (const [index, k] of list.entries()) {
+      const payFailed = modeResult.status === 'rejected';
+      for (const k of list) {
         if (reused) {
           k.months = reused.get(k.id)!;
         } else {
@@ -141,9 +141,8 @@ export default function Payments() {
           }
           k.months = [...byMonth.entries()].map(([month, sum]) => ({ month, sum })).sort((a, b) => (a.month < b.month ? 1 : -1));
         }
-        const mode = modeResult.status === 'fulfilled' ? modeResult.value[index] : undefined;
         // Сбой чтения типа оплаты не означает, что оплаты за визит нет.
-        if (mode?.status === 'fulfilled') k.pay = mode.value; else payFailed = true;
+        if (modeResult.status === 'fulfilled') k.pay = modeResult.value.get(k.id) ?? null;
       }
 
       const d = debtResult.status === 'fulfilled' ? debtResult.value : null;
