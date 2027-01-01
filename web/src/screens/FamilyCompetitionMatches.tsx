@@ -17,10 +17,10 @@ const key = (r: FamilyCompetition) => r.competition_id + ':' + r.player_id;
 export default function FamilyCompetitionMatches({children}:{children:ReactNode|((entry:ReactNode)=>ReactNode)}) {
   const [open,setOpen]=useNavState('pm.competitionInvites',false);
   const [player,setPlayer]=useNavState('pm.competitionPlayer','');
-  const [fromHome,setFromHome]=useNavState('pm.competitionFromHome',false);
+  const [fromHome,setFromHome]=useNavState<boolean|'schedule'>('pm.competitionFromHome',false); // откуда открыли: true главная, 'schedule' календарь
   const store=useNavStore();
   const enter=()=>{setPlayer('');setFromHome(false);setOpen(true);};
-  const leave=()=>{setOpen(false);setPlayer('');setFromHome(false);if(fromHome)store.selectRoot('home');};
+  const leave=()=>{setOpen(false);setPlayer('');setFromHome(false);if(fromHome)store.selectRoot(fromHome===true?'home':fromHome);};
   const entry=open?null:<div className="ci-entry"><ListRow icon="trophy" title={tr('Приглашения на соревнования')} onClick={enter}/></div>;
   return <>{typeof children!=='function'&&entry}<div hidden={open} style={{display:open?'none':'contents'}}>{typeof children==='function'?children(entry):children}</div>
     {open&&<FamilyCompetitionFeed key={player} player={player||undefined} back={leave}/>}
