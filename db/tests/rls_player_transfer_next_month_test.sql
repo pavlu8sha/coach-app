@@ -18,6 +18,8 @@ end $$;
 insert into clubs (id, name) values (tx(1), 'Клуб');
 insert into users (id, telegram_id, display_name, is_admin, club_id) values (tx(10), 74010, 'Админ', true, tx(1));
 insert into groups (id, club_id, name) values (tx(2), tx(1), 'U9-A'), (tx(3), tx(1), 'U9-B');
+-- долг за следующий месяц открыт с 1-го числа: иначе debtors(mon(1)) отказывает до 22-го и проверка зависит от дня запуска
+insert into club_settings (club_id, key, value) values (tx(1), 'payments.nextMonthDay', '1');
 insert into prices (club_id, group_id, kind, amount, valid_from) values (tx(1), tx(2), 'subscription', 165, '2026-09-01'), (tx(1), tx(3), 'subscription', 200, '2026-09-01');
 -- 31: нет платежей; 32: следующий месяц оплачен частично; 33: оплата следующего месяца сторнирована; 34: оплачен только текущий;
 -- 35: следующего месяца нет; 36: предпросмотр устаревает из-за новой строки

@@ -18,6 +18,7 @@ async function openCalendar(day = tomorrow, beforeRender?: () => void) {
   fake.db.camp_tariffs = [{ id:'tariff', camp_id:camp, active:true, name:'На день', price:10 }];
   fake.db.camps = [{ id: camp, name: 'Карточка сбора', club_id: 'our', active: true, starts_on: day, ends_on: day }];
   fake.rpc.parent_calendar_additions = ({p_player}) => p_player === 'p2' ? [dayRow] : [];
+  fake.rpc.my_competition_invitations = () => [];
   beforeRender?.();
   render(<App />);
   fireEvent.click(within(await screen.findByRole('navigation')).getByRole('button', { name: 'Расписание' }));

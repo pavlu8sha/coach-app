@@ -35,11 +35,13 @@ function ProductPhoto({kit,photo}:{kit:string;photo?:ProductPhotoView}){
   return <ProductThumbnail photo={photo} fallback={key?defaultPhoto(key):undefined}/>;
 }
 
-export function ParentEquipmentCatalog({ kits, sizes, value, onPick, label, initiallyOpen, selected, allowMissingSizes = false, sizesUnknown = false, productPhotos }: {
+export function ParentEquipmentCatalog({ kits, sizes, value, onPick, onPreview, label, initiallyOpen, selected, allowMissingSizes = false, sizesUnknown = false, productPhotos }: {
   kits: { kit: string; priceText: string }[];
   sizes: Record<string, string[]>;
   value: string;
   onPick: (kit: string) => void;
+  /** Parent-only detail; admin users keep the existing immediate choice. */
+  onPreview?: (kit: string, trigger: HTMLButtonElement) => void;
   label: string;
   initiallyOpen: boolean;
   selected?: readonly string[];
@@ -57,7 +59,7 @@ export function ParentEquipmentCatalog({ kits, sizes, value, onPick, label, init
         const pressed = selected ? selected.includes(kit) : kit === value;
         const unavailable = missing && !allowMissingSizes && !pressed;
         return (
-          <button key={kit} type="button" className="ks-shop-product" aria-pressed={pressed} disabled={unavailable} onClick={() => onPick(kit)}>
+          <button key={kit} type="button" className="ks-shop-product" aria-pressed={pressed} disabled={unavailable} onClick={e => onPreview ? onPreview(kit, e.currentTarget) : onPick(kit)}>
             <ProductPhoto kit={kit} photo={productPhotos?.get(kit)} />
             <span className="ks-shop-product-name">{tr(kit)}</span>
             <b>{priceText}</b>

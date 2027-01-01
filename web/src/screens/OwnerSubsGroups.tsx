@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { errMsg, fmtDate } from '../lib/coach';
+import { canonicalLocation } from '../lib/branches';
 import { supabase } from '../lib/supabase';
 import { ListRow, Pill } from '../ui/components';
 import { Loading } from './Message';
@@ -10,8 +11,10 @@ import { tr } from '../i18n';
 // Группа — та, что записана в абонементе. Платеж относится к месяцу, за который внесен. Считает и пускает только сервер.
 interface Op { id: string; paid_on: string; amount: number; method: string | null }
 interface Row { id: string; player_name: string; due: number; paid: number; closed: boolean; ops: Op[] }
-interface Grp { group_id: string | null; group_name: string | null; count: number; due_sum: number; paid_sum: number; left_sum: number; over_sum: number; closed_count: number; rows: Row[] }
+/** branch: филиал, записанный в абонементах (0489). Без 0489 поля нет, и филиал не показан: по нынешнему филиалу группы прошлый месяц не угадываем. */
+interface Grp { group_id: string | null; group_name: string | null; branch?: string | null; count: number; due_sum: number; paid_sum: number; left_sum: number; over_sum: number; closed_count: number; rows: Row[] }
 interface Info { left_sum: number; over_sum: number; groups: Grp[] }
+const NO_BRANCH = '';
 type State = { kind: 'loading' } | { kind: 'ready'; info: Info } | { kind: 'absent' } | { kind: 'error'; text: string };
 
 function Player({ row }: { row: Row }) {
@@ -28,12 +31,13 @@ function Player({ row }: { row: Row }) {
   );
 }
 
-function GroupCard({ g }: { g: Grp }) {
+function GroupCard({ g, branch }: { g: Grp; branch: string | null }) {
   const [open, setOpen] = useState(false);
   const name = g.group_name ?? tr('Группа не записана');
   return (
     <section className="ks-card" aria-label={name}>
       <div className="ks-line"><b style={{ overflowWrap: 'anywhere' }}>{name}</b><Pill tone={Number(g.left_sum) > 0 ? 'danger' : 'success'}>{tr('Осталось {x}', { x: gel(Number(g.left_sum)) })}</Pill></div>
+      {branch !== null && <p className="ks-muted" style={{ margin: '4px 0 0' }}>{tr('Филиал')}: {branch || tr('Не определен')}</p>}
       <p className="ks-muted" style={{ margin: '4px 0' }}>{tr('Начислено {x}, получено {y}', { x: gel(Number(g.due_sum)), y: gel(Number(g.paid_sum)) })}</p>
       {(Number(g.over_sum) > 0 || g.closed_count > 0) && (
         <p className="ks-muted" style={{ margin: '4px 0', fontSize: 13 }}>
@@ -53,6 +57,7 @@ export default function OwnerSubsGroups({ month }: { month: string }) {
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [reload, setReload] = useState(0);
+  const [picked, setPicked] = useState<string | null>(null); // null: все филиалы
   const token = useRef(0);
   useEffect(() => {
     if (!open) return;
@@ -68,6 +73,13 @@ export default function OwnerSubsGroups({ month }: { month: string }) {
     );
     return () => { token.current += 1; };
   }, [open, month, reload]);
+  const all = state.kind === 'ready' ? state.info.groups : [];
+  const known = all.length > 0 && all.every(g => g.branch !== undefined);
+  const branchOf = (g: Grp) => (known ? (g.branch?.trim() ? canonicalLocation(g.branch) : NO_BRANCH) : null);
+  const names = known ? [...new Set(all.map(g => branchOf(g) ?? NO_BRANCH))].sort((a, b) => (a === NO_BRANCH ? 1 : b === NO_BRANCH ? -1 : a.localeCompare(b))) : [];
+  const chosen = picked !== null && names.includes(picked) ? picked : null; // филиала нет в этом месяце: показываем все
+  const shown = chosen === null ? all : all.filter(g => branchOf(g) === chosen);
+  const sum = (key: 'due_sum' | 'paid_sum' | 'left_sum') => shown.reduce((n, g) => n + Number(g[key]), 0);
   return (
     <>
       <button type="button" className="ks-btn secondary" style={{ margin: '8px 0' }} aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? tr('Скрыть группы') : tr('По группам')}</button>
@@ -81,9 +93,17 @@ export default function OwnerSubsGroups({ month }: { month: string }) {
       )}
       {open && state.kind === 'ready' && (state.info.groups.length === 0 ? <p className="ks-muted">{tr('Абонементов за этот месяц нет.')}</p> : (
         <>
-          <ListRow title={tr('Осталось получить за месяц')} end={<b>{gel(Number(state.info.left_sum))}</b>} />
-          {state.info.groups.map(g => <GroupCard key={g.group_id ?? 'none'} g={g} />)}
-          <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>{tr('Группа указана по абонементу этого месяца, а не по нынешней группе игрока. Филиал в абонементе не хранится, поэтому здесь его нет.')}</p>
+          {names.length > 1 && (
+            <label className="field">{tr('Филиал')}
+              <select value={chosen === null ? 'all' : `b:${chosen}`} onChange={e => setPicked(e.target.value === 'all' ? null : e.target.value.slice(2))}>
+                <option value="all">{tr('Все филиалы')}</option>
+                {names.map(n => <option key={n} value={`b:${n}`}>{n || tr('Не определен')}</option>)}
+              </select>
+            </label>
+          )}
+          <ListRow title={tr('Осталось получить за месяц')} sub={chosen === null ? undefined : [tr('Начислено {x}, получено {y}', { x: gel(sum('due_sum')), y: gel(sum('paid_sum')) })]} end={<b>{gel(chosen === null ? Number(state.info.left_sum) : sum('left_sum'))}</b>} />
+          {shown.map(g => <GroupCard key={`${g.group_id ?? 'none'}|${g.branch ?? ''}`} g={g} branch={branchOf(g)} />)}
+          <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>{tr('Группа указана по абонементу этого месяца, а не по нынешней группе игрока.')}{known && ` ${tr('Филиал записан в абонементе. У абонементов, созданных до обновления, это нынешний филиал группы. Место приема денег на него не влияет.')}`}</p>
         </>
       ))}
     </>

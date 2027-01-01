@@ -597,7 +597,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
     : coach && tab === 'group' ? <Group key={uid} groups={coachGroups} coach />
     : coach && tab === 'attendance' ? <Stats own />
     : coach && tab === 'more' ? <CoachMore key={uid} />
-    : tab === 'schedule' ? (admin || coach || !hasKids ? <Schedule all={admin} results={!guestOnly} linkCta={!admin && !coach && !locAdmin && !hasKids} /> : <ParentSchedule />)
+    : tab === 'schedule' ? (admin || coach || !hasKids ? <Schedule all={admin} results={!guestOnly} linkCta={!admin && !coach && !locAdmin && !hasKids} /> : <ParentSchedule competitionInvitesEnabled={!preview && !locAdmin && (asParent || role === 'parent')} />)
     : !admin && !coach && tab === 'matches' ? (!preview && (asParent || role === 'parent') ? <FamilyCompetitionMatches>{entry=><Matches competitionEntry={entry}/>}</FamilyCompetitionMatches> : <Matches />)
     : !admin && !coach && tab === 'profile' ? <Profile />
     : !admin && !coach && tab === 'payments' ? <Payments />

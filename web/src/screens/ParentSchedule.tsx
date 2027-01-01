@@ -9,7 +9,7 @@ import { tr } from '../i18n';
 // «Расписание» родителя: календарь ребенка, расписание групп и запись на занятия.
 // Заголовок совпадает с открытой вкладкой и на всех вкладках стоит над переключателем (#1044, пункт 5);
 // вложенные экраны свой заголовок не рисуют.
-export default function ParentSchedule() {
+export default function ParentSchedule({ competitionInvitesEnabled = false }: { competitionInvitesEnabled?: boolean }) {
   const [tab, setTab] = useNavState<'calendar' | 'groups' | 'booking'>('ps.tab', 'calendar', { entry: 0, persist: { kind: 'enum', values: ['calendar', 'groups', 'booking'] } });
   const nav = useNav();
   const campEntry = nav.top.screen === 'ps.calendar-camp' ? nav.top : nav.top.screen === 'diary.family' && nav.entries.at(-2)?.screen === 'ps.calendar-camp' && nav.entries.at(-2)?.params.id === nav.top.params.id ? nav.entries.at(-2) : undefined;
@@ -32,7 +32,7 @@ export default function ParentSchedule() {
           </header>
         )}
       >
-      {tab === 'calendar' ? <ParentCalendar heading={false} onOpenCamp={(id, player, day) => nav.push('ps.calendar-camp', { id, player, day })} /> : tab === 'groups' ? <Schedule heading={false} /> : <main className="page"><Booking /></main>}
+      {tab === 'calendar' ? <ParentCalendar heading={false} competitionInvites={competitionInvitesEnabled} onOpenCamp={(id, player, day) => nav.push('ps.calendar-camp', { id, player, day })} /> : tab === 'groups' ? <Schedule heading={false} /> : <main className="page"><Booking /></main>}
       </SectionTabs>
     </>
   );

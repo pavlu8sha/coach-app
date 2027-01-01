@@ -17,6 +17,17 @@ export async function loadFamilyInvites(call: Rpc): Promise<FamilyCompetition[]>
   if (!Array.isArray(result.data)) throw new Error('Missing invitation list');
   return result.data as FamilyCompetition[];
 }
+/** Дни приглашения внутри отрезка (YYYY-MM-DD включительно): соревнование на несколько дней видно в календаре каждый день. */
+export function inviteDays(r: Pick<FamilyCompetition, 'starts_on' | 'ends_on'>, from: string, to: string): string[] {
+  const end = r.ends_on && r.ends_on > r.starts_on ? r.ends_on : r.starts_on;
+  const days: string[] = [];
+  for (let d = r.starts_on > from ? r.starts_on : from; d <= end && d <= to;) {
+    days.push(d);
+    const [y, m, n] = d.split('-').map(Number);
+    d = new Date(Date.UTC(y, m - 1, n + 1)).toISOString().slice(0, 10);
+  }
+  return days;
+}
 export async function submitFamilyAnswer(call: Rpc, snapshot: FamilyCompetition, answer: 'yes' | 'no') {
   if (!snapshot.can_answer) throw new Error('Answer unavailable');
   const result = await call('competition_answer', {p_id:snapshot.competition_id, p_player:snapshot.player_id,
