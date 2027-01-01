@@ -17,13 +17,13 @@ state() { q -c "select md5(string_agg(p.oid::regprocedure || pg_get_functiondef(
   from pg_proc p where p.prokind = 'f' and p.pronamespace = 'public'::regnamespace and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')"; }
 C=04870000-0000-0000-0002-000000000001; MT=04870000-0000-0000-0002-000000000002
 q -c "insert into clubs (id, name) values ('$C', 'Откат 0487')" -c "insert into club_settings (club_id, key, value) values ('$C', 'matches.rsvpHours', '12')" \
-  -c "insert into matches (id, club_id, played_on, team, kind, lifecycle_status, starts_at, rsvp_hours) values ('$MT', '$C', current_date + 5, 'U9', 'friendly', 'draft', now() + interval '5 days', 12)" \
+  -c "insert into matches (id, club_id, played_on, team, kind, lifecycle_status, starts_at, rsvp_hours) values ('$MT', '$C', current_date + 5, 'U9', 'friendly', 'draft', now() + interval '5 days', null)" \
   -c "update matches set lifecycle_status = 'published', published_at = now() where id = '$MT'"
 [ "$(st $M)" = APPLIED ] && ok "0487 на полной базе APPLIED" || bad "0487 на полной базе: $(st $M)"
 full=$(state); others=$(rest)
 q -f $MIG && [ "$(state)" = "$full" ] && [ "$(q -c "select rsvp_hours from matches where id = '$MT'")" = 12 ] && ok "повторное применение сохраняет функции и срок матча" || bad "повторное применение"
 if q -f $RB; then bad "откат при матче с другим сроком должен отказать"; else [ "$(state)" = "$full" ] && ok "откат отказывает, пока впереди матч с другим сроком" || bad "после отказа отката функции изменились"; fi
-q -c "update matches set rsvp_hours = 24 where id = '$MT'"
+q -c "alter table matches disable trigger match_rsvp_hours_snap" -c "update matches set rsvp_hours = 24 where id = '$MT'" -c "alter table matches enable trigger match_rsvp_hours_snap"
 q -f $RB && [ "$(st $M)" = NOT_APPLIED ] && [ "$(rest)" = "$others" ] && ok "откат: 0487 NOT_APPLIED, остальные строки прежние" || bad "откат"
 back=$(state)
 [ "$(q -c "select count(*) from pg_proc where pronamespace = 'public'::regnamespace and prosrc ~ 'rsvp_hours|match_hours_setting|matches.rsvpHours'")" = 0 ] && ok "после отката нет ссылок на срок матча" || bad "после отката остались ссылки"
@@ -33,5 +33,6 @@ q -f $MIG && [ "$(st $M)" = APPLIED ] && [ "$(state)" = "$full" ] && ok "при�
 broken() { q -c "$2"; local a; a=$(st $M); q -c "$3"
   [ "$a" = UNKNOWN ] && [ "$(st $M)" = APPLIED ] && ok "preflight: $1 дает UNKNOWN" || bad "preflight: $1 дает $a"; }
 broken "открытая служебная функция" "grant execute on function match_hours_setting(uuid,text) to authenticated" "revoke execute on function match_hours_setting(uuid,text) from authenticated"
+broken "срок матча без защиты" "alter table matches disable trigger match_rsvp_hours_snap" "alter table matches enable trigger match_rsvp_hours_snap"
 broken "нет проверки часов" "alter table club_settings rename constraint club_settings_match_hours to x487" "alter table club_settings rename constraint x487 to club_settings_match_hours"
 exit $fail

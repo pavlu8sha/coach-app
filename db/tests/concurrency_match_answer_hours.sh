@@ -31,4 +31,4 @@ q -c "select rsvp_auto_reminders()" >/dev/null & b=$!
 wait $a; wait $b
 got=$(q -c "select count(*) from match_reminder_log where match_id = '$M'")
 if [ "$got" = 1 ]; then echo "ok - два запуска напоминаний: одно сообщение"; else echo "not ok - напоминаний: $got"; exit 1; fi
-q -c "delete from club_settings where club_id = '$C'" -c "update matches set rsvp_hours = 24 where id = '$M'" # rollback 0487 отказывает, пока впереди матч с другим сроком
+q -c "delete from club_settings where club_id = '$C'" -c "alter table matches disable trigger match_rsvp_hours_snap" -c "update matches set rsvp_hours = 24 where id = '$M'" -c "alter table matches enable trigger match_rsvp_hours_snap" # rollback 0487 отказывает, пока впереди матч с другим сроком

@@ -38,6 +38,21 @@ language sql stable security definer set search_path = '' as $$
     case p_key when 'matches.rsvpHours' then 24 when 'matches.remindFirstHours' then 48 when 'matches.remindLastHours' then 24 when 'matches.remindPauseHours' then 3 end) $$;
 revoke all on function public.match_hours_setting(uuid, text) from public, anon, authenticated, service_role;
 
+-- Срок матча ставит только сервер в момент публикации, дальше он неизменяем для всех, в том числе для администратора с прямой записью в matches
+create or replace function public.match_rsvp_hours_snap() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_op = 'INSERT' then new.rsvp_hours := null;
+  elsif old.lifecycle_status = 'draft' and new.lifecycle_status = 'published' then new.rsvp_hours := public.match_hours_setting(new.club_id, 'matches.rsvpHours');
+  else new.rsvp_hours := old.rsvp_hours; end if;
+  return new;
+end $$;
+revoke all on function public.match_rsvp_hours_snap() from public, anon, authenticated, service_role;
+drop trigger if exists match_rsvp_hours_snap on public.matches;
+create trigger match_rsvp_hours_snap before insert or update on public.matches for each row execute function public.match_rsvp_hours_snap();
+comment on column public.matches.rsvp_hours is 'За сколько часов до начала закрываются ответы. Снимок настройки клуба при публикации, неизменяем; пусто = 24 (опубликован до 0487).';
+comment on column public.matches.rsvp_deadline_at is 'Устарело (0134): всегда 24 часа до начала, функциями и приложением не используется. Действующий срок: rsvp_hours и match_invitations.answer_until.';
+
 -- До какого времени принимается ответ: за h часов до начала, а если они уже наступили, до самого начала (как в 0134)
 create or replace function public.match_rsvp_answer_until(s timestamptz, h int) returns timestamptz
 language sql volatile set search_path = '' as $$
@@ -48,8 +63,8 @@ do $m$
 declare r record; def text;
 begin
   for r in select * from (values
-    ('public.match_rsvp_publish(uuid)', $q$  update matches set lifecycle_status = 'published',$q$, $q$  mt.rsvp_hours := public.match_hours_setting(mt.club_id, 'matches.rsvpHours');
-  update matches set rsvp_hours = mt.rsvp_hours, lifecycle_status = 'published',$q$),
+    ('public.match_rsvp_publish(uuid)', $q$  update matches set lifecycle_status = 'published',$q$, $q$  mt.rsvp_hours := public.match_hours_setting(mt.club_id, 'matches.rsvpHours'); -- тот же снимок пишет триггер match_rsvp_hours_snap
+  update matches set lifecycle_status = 'published',$q$),
     ('public.match_rsvp_publish(uuid)', 'match_rsvp_answer_until(mt.starts_at)', 'match_rsvp_answer_until(mt.starts_at, mt.rsvp_hours)'),
     ('public.match_rsvp_publish(uuid)', $q$'deadline', mt.rsvp_deadline_at)$q$, $q$'deadline', mt.starts_at - make_interval(hours => mt.rsvp_hours))$q$),
     ('public.match_rsvp_invite(uuid,uuid[])', 'match_rsvp_answer_until(mt.starts_at)', 'match_rsvp_answer_until(mt.starts_at, mt.rsvp_hours)'),

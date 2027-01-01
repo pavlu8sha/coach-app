@@ -10,8 +10,8 @@ begin
     if other then raise exception 'rollback 0487: впереди есть матч с другим сроком ответа'; end if;
   end if;
   for r in select * from (values
-    ('public.match_rsvp_publish(uuid)', $q$  update matches set lifecycle_status = 'published',$q$, $q$  mt.rsvp_hours := public.match_hours_setting(mt.club_id, 'matches.rsvpHours');
-  update matches set rsvp_hours = mt.rsvp_hours, lifecycle_status = 'published',$q$),
+    ('public.match_rsvp_publish(uuid)', $q$  update matches set lifecycle_status = 'published',$q$, $q$  mt.rsvp_hours := public.match_hours_setting(mt.club_id, 'matches.rsvpHours'); -- тот же снимок пишет триггер match_rsvp_hours_snap
+  update matches set lifecycle_status = 'published',$q$),
     ('public.match_rsvp_publish(uuid)', 'match_rsvp_answer_until(mt.starts_at)', 'match_rsvp_answer_until(mt.starts_at, mt.rsvp_hours)'),
     ('public.match_rsvp_publish(uuid)', $q$'deadline', mt.rsvp_deadline_at)$q$, $q$'deadline', mt.starts_at - make_interval(hours => mt.rsvp_hours))$q$),
     ('public.match_rsvp_invite(uuid,uuid[])', 'match_rsvp_answer_until(mt.starts_at)', 'match_rsvp_answer_until(mt.starts_at, mt.rsvp_hours)'),
@@ -40,6 +40,8 @@ end $m$;
 delete from public.club_settings where key in ('matches.rsvpHours', 'matches.remindFirstHours', 'matches.remindLastHours', 'matches.remindPauseHours');
 set constraints all immediate; -- отложенные проверки удаленных строк до изменения таблицы
 alter table public.club_settings drop constraint if exists club_settings_match_hours;
-drop function if exists public.match_rsvp_answer_until(timestamptz, int), public.match_hours_setting(uuid, text);
+drop trigger if exists match_rsvp_hours_snap on public.matches;
+comment on column public.matches.rsvp_deadline_at is null;
+drop function if exists public.match_rsvp_hours_snap(), public.match_rsvp_answer_until(timestamptz, int), public.match_hours_setting(uuid, text);
 alter table public.matches drop constraint if exists matches_rsvp_hours_range, drop column if exists rsvp_hours;
 commit;
