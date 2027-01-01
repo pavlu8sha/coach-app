@@ -4,6 +4,7 @@ import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { useEffect, useState } from 'react';
 import { today, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
+import { PaymentIncomeBranch } from '../ui/PaymentIncomeBranch';
 import { usePaymentIntakeBranch } from '../ui/PaymentIntakeBranch';
 import { addPayment, paymentError, DUPLICATE_PAYMENT_NOTE } from '../lib/paymentAdd';
 import { EmptyState, ListRow, Pill, SearchInput } from '../ui/components';
@@ -123,6 +124,7 @@ function PlayerPayments({ player, onBack }: { player: Player; onBack: () => void
           <PaymentMethodOptions />
         </select>
         {intake.field}
+        {date && <PaymentIncomeBranch playerId={player.id} kind="sub" target={`${date.slice(0, 7)}-01`} />}
         {msg && <p className={msg.ok ? 'ks-ok' : 'error'}>{msg.text}</p>}
         <button type="button" className="ks-btn" onClick={() => void askAdd()}>{tr('Внести платеж')}</button>
       </div>

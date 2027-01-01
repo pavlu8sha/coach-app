@@ -1,4 +1,11 @@
 {
-  "contracts": {},
+  "contracts": {
+    "public.payment_income_branch(uuid,text,text)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_payment_income_branch_test.sql"
+    }
+  },
   "exceptions": []
 }

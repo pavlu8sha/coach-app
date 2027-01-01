@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0488 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0489 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1966,6 +1966,12 @@ with m(migration, applied) as (values
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
   )),
+  -- 0489: филиал дохода в форме оплаты (#1308)
+  ('0489_payment_income_branch', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.payment_income_branch(uuid,text,text)') and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
+      and p.prosrc like '%public.my_club()%' and p.prosrc like '%is_location_admin%' and has_function_privilege('authenticated', p.oid, 'execute')
+      and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute'))
+  ), false)),
   -- 0488: функции цвета чужих клубов закрыты для вызова (#1647)
   ('0488_app_club_color_off', coalesce(((select count(*) from pg_proc p where p.oid in (to_regprocedure('public.app_club_colors(uuid)'), to_regprocedure('public.app_club_color_set(uuid,text,bigint)'))
         and not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r where has_function_privilege(r, p.oid, 'execute'))) = 2), false)),
@@ -2439,6 +2445,10 @@ overrides(migration, status) as (
   union all select '0365_guardian_coverage', case
     when coalesce((select applied from m where migration = '0365_guardian_coverage'), false) then 'APPLIED'
     when exists (select from pg_catalog.pg_proc where pronamespace = 'public'::pg_catalog.regnamespace and proname = 'guardian_coverage') then 'UNKNOWN'
+    else 'NOT_APPLIED' end
+  union all select '0489_payment_income_branch', case
+    when coalesce((select applied from m where migration = '0489_payment_income_branch'), false) then 'APPLIED'
+    when to_regprocedure('public.payment_income_branch(uuid,text,text)') is not null then 'UNKNOWN'
     else 'NOT_APPLIED' end
   union all select '0487_match_answer_hours', case
     when coalesce((select applied from m where migration = '0487_match_answer_hours'), false) then 'APPLIED'
