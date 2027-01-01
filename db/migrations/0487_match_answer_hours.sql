@@ -63,8 +63,7 @@ do $m$
 declare r record; def text;
 begin
   for r in select * from (values
-    ('public.match_rsvp_publish(uuid)', $q$  update matches set lifecycle_status = 'published',$q$, $q$  mt.rsvp_hours := public.match_hours_setting(mt.club_id, 'matches.rsvpHours'); -- тот же снимок пишет триггер match_rsvp_hours_snap
-  update matches set lifecycle_status = 'published',$q$),
+    ('public.match_rsvp_publish(uuid)', $q$published_by = current_user_id() where id = m;$q$, $q$published_by = current_user_id() where id = m returning rsvp_hours into mt.rsvp_hours;$q$),
     ('public.match_rsvp_publish(uuid)', 'match_rsvp_answer_until(mt.starts_at)', 'match_rsvp_answer_until(mt.starts_at, mt.rsvp_hours)'),
     ('public.match_rsvp_publish(uuid)', $q$'deadline', mt.rsvp_deadline_at)$q$, $q$'deadline', mt.starts_at - make_interval(hours => mt.rsvp_hours))$q$),
     ('public.match_rsvp_invite(uuid,uuid[])', 'match_rsvp_answer_until(mt.starts_at)', 'match_rsvp_answer_until(mt.starts_at, mt.rsvp_hours)'),
