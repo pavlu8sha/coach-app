@@ -48,22 +48,30 @@ const RESTORE_DELAY_MS = 600;
 
 /** Главная кнопка Telegram для единственного главного действия экрана. Возвращает true, если кнопка Telegram доступна;
  *  иначе экран должен показать обычную кнопку. */
-export function useMainButton(o: { text: string; visible: boolean; enabled: boolean; loading?: boolean; onClick: () => void }): boolean {
+export function useMainButton(o: { text: string; visible: boolean; enabled: boolean; loading?: boolean; clickScope?: object; onClick: () => void }): boolean {
   const native = inTelegram() && Boolean(tgApp()?.MainButton);
   const click = useRef(o.onClick);
   click.current = o.onClick;
+  const scope = useRef(o.clickScope);
+  scope.current = o.clickScope;
   useEffect(() => {
     const b = tgApp()?.MainButton;
     if (!native || !b || !o.visible) return;
-    const handler = () => click.current();
+    let live = true;
+    const handler = () => { if (live && scope.current === o.clickScope) click.current(); };
+    b.onClick(handler);
+    return () => { live = false; b.offClick(handler); };
+  }, [native, o.visible, o.text, o.clickScope]);
+  // Scope changes replace only the callback; they must not hide/show the button.
+  useEffect(() => {
+    const b = tgApp()?.MainButton;
+    if (!native || !b || !o.visible) return;
     mainActive += 1;
     clearTimeout(restoreTimer);
     b.setText(o.text);
     paintMainButton(b, true);
-    b.onClick(handler);
     b.show();
     return () => {
-      b.offClick(handler);
       b.hideProgress();
       b.hide();
       mainActive -= 1;
@@ -88,6 +96,6 @@ export function useMainButton(o: { text: string; visible: boolean; enabled: bool
     else b.disable();
     if (o.loading) b.showProgress(false);
     else b.hideProgress();
-  }, [native, o.visible, o.enabled, o.loading]);
+  }, [native, o.visible, o.enabled, o.loading, o.clickScope]);
   return native;
 }

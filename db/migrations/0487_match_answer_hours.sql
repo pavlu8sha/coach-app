@@ -82,7 +82,7 @@ $q$),
     ('public.rsvp_auto_reminders()', $q$r.starts_at - interval '25 hours'$q$, 'r.starts_at - make_interval(hours => r.last_h)')
   ) v(sig, old_s, new_s) loop
     if to_regprocedure(r.sig) is null then raise exception '0487: function % is not installed', r.sig using errcode = '55000'; end if;
-    def := pg_get_functiondef(to_regprocedure(r.sig));
+    def := replace(pg_get_functiondef(to_regprocedure(r.sig)), chr(13), ''); -- на рабочей базе часть тел хранится с CRLF, образец ищется с LF
     continue when position(r.new_s in def) > 0;
     if length(def) - length(replace(def, r.old_s, '')) <> length(r.old_s) then
       raise exception '0487: unexpected body of % near "%"', r.sig, r.old_s using errcode = '55000';

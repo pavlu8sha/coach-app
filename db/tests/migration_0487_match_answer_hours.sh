@@ -28,6 +28,11 @@ q -f $RB && [ "$(st $M)" = NOT_APPLIED ] && [ "$(rest)" = "$others" ] && ok "о�
 back=$(state)
 [ "$(q -c "select count(*) from pg_proc where pronamespace = 'public'::regnamespace and prosrc ~ 'rsvp_hours|match_hours_setting|matches.rsvpHours'")" = 0 ] && ok "после отката нет ссылок на срок матча" || bad "после отката остались ссылки"
 q -f $RB && [ "$(state)" = "$back" ] && ok "повторный откат ничего не меняет" || bad "повторный откат"
+# На рабочей базе часть функций сохранена с CRLF: миграция должна их узнать и получить те же тела
+q -c "do \$\$ declare f text; begin foreach f in array array['match_rsvp_publish(uuid)','match_rsvp_invite(uuid,uuid[])','match_rsvp_update(uuid,jsonb)','match_rsvp_reschedule(uuid,timestamptz,text,text)','rsvp_notify_parent(uuid,uuid,text,uuid[],text)','rsvp_notify_series(uuid[])','rsvp_auto_reminders()'] loop
+  execute replace(pg_get_functiondef(('public.' || f)::regprocedure), chr(10), chr(13) || chr(10)); end loop; end \$\$"
+[ "$(q -c "select count(*) from pg_proc where pronamespace = 'public'::regnamespace and position(chr(13) in prosrc) > 0")" = 7 ] && q -f $MIG && [ "$(state)" = "$full" ] && ok "тела с CRLF: применяется, итог тот же" || bad "тела с CRLF"
+q -f $RB && [ "$(state)" = "$back" ] && ok "откат после CRLF: прежнее состояние" || bad "откат после CRLF"
 q -c "alter default privileges in schema public grant execute on functions to anon, authenticated, service_role"
 q -f $MIG && [ "$(st $M)" = APPLIED ] && [ "$(state)" = "$full" ] && ok "применение с правами Supabase: то же состояние" || bad "применение с правами Supabase"
 broken() { q -c "$2"; local a; a=$(st $M); q -c "$3"
