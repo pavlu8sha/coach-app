@@ -4406,7 +4406,6 @@ export const EN: Record<string, string> = {
   'Абонементов за этот месяц нет.': 'No subscriptions for this month.',
   'Осталось получить за месяц': 'Still to receive for the month',
   'Группа указана по абонементу этого месяца, а не по нынешней группе игрока. Филиал указан по этой группе, как в «Поступлениях»; место приема денег на него не влияет.': "The group is taken from this month's subscription, not from the player's current group. The branch is that group's branch, as in “Income”; where the money was accepted does not affect it.",
-  'Филиалы групп не загрузились, суммы показаны без них.': 'Group branches did not load, so the amounts are shown without them.',
   'Как проходят': 'How it works',
   'Четыре блока на три месяца': 'Four blocks over three months',
   'Блок {x}': 'Block {x}',

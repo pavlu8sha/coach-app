@@ -11,12 +11,11 @@ import { tr } from '../i18n';
 // Группа — та, что записана в абонементе. Платеж относится к месяцу, за который внесен. Считает и пускает только сервер.
 interface Op { id: string; paid_on: string; amount: number; method: string | null }
 interface Row { id: string; player_name: string; due: number; paid: number; closed: boolean; ops: Op[] }
-interface Grp { group_id: string | null; group_name: string | null; count: number; due_sum: number; paid_sum: number; left_sum: number; over_sum: number; closed_count: number; rows: Row[] }
+/** branch: филиал, записанный в абонементах (0489). Без 0489 поля нет, и филиал не показан: по нынешнему филиалу группы прошлый месяц не угадываем. */
+interface Grp { group_id: string | null; group_name: string | null; branch?: string | null; count: number; due_sum: number; paid_sum: number; left_sum: number; over_sum: number; closed_count: number; rows: Row[] }
 interface Info { left_sum: number; over_sum: number; groups: Grp[] }
-/** Филиал группы (groups.location), как в разрезе «Поступлений» (income_dims). null: филиалы не прочитаны. */
-type Branches = Map<string, string> | null;
 const NO_BRANCH = '';
-type State = { kind: 'loading' } | { kind: 'ready'; info: Info; branches: Branches } | { kind: 'absent' } | { kind: 'error'; text: string };
+type State = { kind: 'loading' } | { kind: 'ready'; info: Info } | { kind: 'absent' } | { kind: 'error'; text: string };
 
 function Player({ row }: { row: Row }) {
   const left = Math.max(Number(row.due) - Number(row.paid), 0);
@@ -64,22 +63,20 @@ export default function OwnerSubsGroups({ month }: { month: string }) {
     if (!open) return;
     const my = ++token.current;
     setState({ kind: 'loading' });
-    // Филиалы вспомогательные: их сбой не прячет суммы. Строка «Группа не записана» филиала не получает.
-    const branches = Promise.resolve(supabase.from('groups').select('id, location')).then(
-      b => (b.error ? null : new Map(((b.data ?? []) as { id: string; location: string | null }[]).map(x => [x.id, x.location?.trim() ? canonicalLocation(x.location) : NO_BRANCH]))), () => null);
-    void Promise.all([supabase.rpc('owner_income_subscription_groups', { p_month: month }), branches]).then(
-      ([r, b]) => {
+    void Promise.resolve(supabase.rpc('owner_income_subscription_groups', { p_month: month })).then(
+      r => {
         if (my !== token.current) return;
         if (r.error) return setState(r.error.code === 'PGRST202' ? { kind: 'absent' } : { kind: 'error', text: errMsg(r.error) });
-        setState({ kind: 'ready', info: r.data as Info, branches: b });
+        setState({ kind: 'ready', info: r.data as Info });
       },
       e => { if (my === token.current) setState({ kind: 'error', text: errMsg(e) }); },
     );
     return () => { token.current += 1; };
   }, [open, month, reload]);
-  const branchOf = (g: Grp) => (state.kind === 'ready' && state.branches ? (g.group_id && state.branches.get(g.group_id)) || NO_BRANCH : null);
   const all = state.kind === 'ready' ? state.info.groups : [];
-  const names = state.kind === 'ready' && state.branches ? [...new Set(all.map(g => branchOf(g) ?? NO_BRANCH))].sort((a, b) => (a === NO_BRANCH ? 1 : b === NO_BRANCH ? -1 : a.localeCompare(b))) : [];
+  const known = all.length > 0 && all.every(g => g.branch !== undefined);
+  const branchOf = (g: Grp) => (known ? (g.branch?.trim() ? canonicalLocation(g.branch) : NO_BRANCH) : null);
+  const names = known ? [...new Set(all.map(g => branchOf(g) ?? NO_BRANCH))].sort((a, b) => (a === NO_BRANCH ? 1 : b === NO_BRANCH ? -1 : a.localeCompare(b))) : [];
   const chosen = picked !== null && names.includes(picked) ? picked : null; // филиала нет в этом месяце: показываем все
   const shown = chosen === null ? all : all.filter(g => branchOf(g) === chosen);
   const sum = (key: 'due_sum' | 'paid_sum' | 'left_sum') => shown.reduce((n, g) => n + Number(g[key]), 0);
@@ -105,8 +102,7 @@ export default function OwnerSubsGroups({ month }: { month: string }) {
             </label>
           )}
           <ListRow title={tr('Осталось получить за месяц')} sub={chosen === null ? undefined : [tr('Начислено {x}, получено {y}', { x: gel(sum('due_sum')), y: gel(sum('paid_sum')) })]} end={<b>{gel(chosen === null ? Number(state.info.left_sum) : sum('left_sum'))}</b>} />
-          {state.branches === null && <p className="ks-muted" role="note">{tr('Филиалы групп не загрузились, суммы показаны без них.')}</p>}
-          {shown.map(g => <GroupCard key={g.group_id ?? 'none'} g={g} branch={branchOf(g)} />)}
+          {shown.map(g => <GroupCard key={`${g.group_id ?? 'none'}|${g.branch ?? ''}`} g={g} branch={branchOf(g)} />)}
           <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>{tr('Группа указана по абонементу этого месяца, а не по нынешней группе игрока. Филиал указан по этой группе, как в «Поступлениях»; место приема денег на него не влияет.')}</p>
         </>
       ))}

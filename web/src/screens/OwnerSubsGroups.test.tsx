@@ -61,25 +61,28 @@ it('сбой — ошибка с повтором, а не пустой спис
   expect(await screen.findByText('Раздел еще не установлен в базе (миграция 0444).')).toBeInTheDocument();
 });
 
-it('Г9: филиал группы, отбор по филиалу с суммами; группа не записана: филиал не определен', async () => {
-  fake.rpc.owner_income_subscription_groups = () => ({ ...data, groups: [...data.groups, { ...data.groups[0], group_id: 'b', group_name: 'U11', due_sum: 50, paid_sum: 10, left_sum: 40, rows: [] }] });
-  fake.db.groups = [{ id: 'a', location: 'Филиал Север' }, { id: 'b', location: 'Филиал Юг' }];
+it('Г9: филиал записан в абонементах: отбор с суммами, одна группа в двух филиалах не смешивается, без группы не определен', async () => {
+  const [a, none] = data.groups;
+  fake.rpc.owner_income_subscription_groups = () => ({ ...data, groups: [{ ...a, branch: 'Филиал Север' }, { ...none, branch: null }, { ...a, branch: 'Филиал Юг', due_sum: 50, paid_sum: 10, left_sum: 40, rows: [] }] });
+  fake.db.groups = [{ id: 'a', location: 'Филиал Запад' }]; // группа переехала позже: прежний месяц остается за своим филиалом
   render(<OwnerSubsGroups month="2026-11-01" />);
   open();
-  expect(await screen.findByRole('region', { name: 'U9-A' })).toHaveTextContent('Филиал: Филиал Север');
+  const cards = await screen.findAllByRole('region', { name: 'U9-A' });
+  expect(cards).toHaveLength(2);
+  expect(cards[0]).toHaveTextContent('Филиал: Филиал Север');
+  expect(screen.queryByText(/Филиал Запад/)).toBeNull();
   expect(screen.getByRole('region', { name: 'Группа не записана' })).toHaveTextContent('Филиал: Не определен');
   fireEvent.change(screen.getByRole('combobox', { name: 'Филиал' }), { target: { value: 'b:Филиал Юг' } });
-  expect(screen.queryByRole('region', { name: 'U9-A' })).toBeNull();
-  expect(screen.getByRole('region', { name: 'U11' })).toBeInTheDocument();
+  expect(screen.getByRole('region', { name: 'U9-A' })).toHaveTextContent('Филиал: Филиал Юг');
+  expect(screen.queryByRole('region', { name: 'Группа не записана' })).toBeNull();
   expect(screen.getAllByText(/Начислено 50.*получено 10/)).toHaveLength(2); // карточка группы и итог филиала
 });
 
-it('Г9: филиалы не прочитаны: суммы видны, филиал не выдумывается', async () => {
+it('Г9: до 0489 сервер филиал не присылает: суммы видны, филиал не выдумывается', async () => {
   fake.rpc.owner_income_subscription_groups = () => data;
-  fake.errors.groups = 'boom';
+  fake.db.groups = [{ id: 'a', location: 'Филиал Запад' }];
   render(<OwnerSubsGroups month="2026-11-01" />);
   open();
-  expect(await screen.findByText('Филиалы групп не загрузились, суммы показаны без них.')).toBeInTheDocument();
-  expect(screen.getByRole('region', { name: 'U9-A' })).not.toHaveTextContent('Филиал:');
+  expect(await screen.findByRole('region', { name: 'U9-A' })).not.toHaveTextContent('Филиал:');
   expect(screen.queryByRole('combobox', { name: 'Филиал' })).toBeNull();
 });
