@@ -9,6 +9,7 @@ DB="${SRC}_mig485"
 $PSQL -q -v ON_ERROR_STOP=1 -d postgres -c "drop database if exists \"$DB\"" -c "create database \"$DB\" template \"$SRC\"" 2>/dev/null
 T=$(mktemp -d); trap 'rm -rf "${T:?}"; $PSQL -q -d postgres -c "drop database if exists \"$DB\"" >/dev/null 2>&1' EXIT
 q() { $PSQL -X -q -At -v ON_ERROR_STOP=1 -d "$DB" "$@" 2>"$T/err"; }
+q -f db/ops/rollback-0488-app-club-color-off.sql >/dev/null # 0488 (#1647) закрыла вызов: на копии проверяется 0485 до нее
 fail=0; ok() { echo "ok - $1"; }; bad() { echo "not ok - $1"; cat "$T/err"; fail=1; }
 st() { q -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
 rest() { q -f db/ops/preflight.sql | grep -v '^0485_' | md5sum; }
