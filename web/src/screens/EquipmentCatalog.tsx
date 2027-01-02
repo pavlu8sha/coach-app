@@ -13,7 +13,8 @@ import { ONE_SIZE } from './ParentOrderForm';
 import { gel, num, errText } from './equipmentOrder';
 import {useEquipmentProductPhotos} from '../lib/useEquipmentProductPhotos';
 import EquipmentProductPhotoEditor from './EquipmentProductPhotoEditor';
-import {equipmentPhotoKey,preloadDefaultProductPhotos,ProductThumbnail} from './ParentEquipmentCatalog';
+import {equipmentPhotoKey,preloadDefaultProductPhotos} from '../lib/equipmentPhotoDefaults';
+import {ProductThumbnail} from '../ui/ProductThumbnail';
 import {defaultPhoto} from '../lib/photos';
 
 interface Kit { kit: string; price: number }

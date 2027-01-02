@@ -13,7 +13,7 @@ import ParentOrderForm, { ONE_SIZE, parentOrderError } from './ParentOrderForm';
 import { tr } from '../i18n';
 import { useClubContent } from '../lib/clubProfile';
 import OrderLinePhoto from './OrderLinePhoto';
-import { equipmentPhotoKey } from './ParentEquipmentCatalog';
+import { equipmentPhotoKey } from '../lib/equipmentPhotoDefaults';
 import { isFormerChild, loadMyChildren } from '../lib/myChildren';
 
 // Экран родителя «Экипировка» (#652, этап 7, AC-20; docs/acceptance/eq-652-stage7-parent-orders-history-2026-12-05.md, Р11–Р12).
