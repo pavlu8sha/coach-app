@@ -6140,4 +6140,6 @@ export const EN: Record<string, string> = {
   'Зачисление связано с карточкой игрока.': 'Enrollment is linked to the player record.',
   'Связь зачисления с карточкой игрока не подтверждена.': 'The link between enrollment and the player record is unconfirmed.',
   'Это не подтверждает оплату или доступ семьи.': 'This does not confirm payment or family access.',
+  'Уйти?': 'Leave?',
+  'При уходе локальный ввод будет потерян. Если отметки уже отправлены, после возврата проверьте, сохранились ли они.': 'Leaving will discard the local input. If attendance marks have already been submitted, check whether they were saved when you return.',
 };

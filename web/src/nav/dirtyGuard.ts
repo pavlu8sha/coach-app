@@ -5,10 +5,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { inTelegram, tgApp } from '../lib/telegram';
 
-type Asker = () => Promise<boolean>;
+type DirtyKind = 'ordinary' | 'attendance-draft';
+type Asker = (kind?: DirtyKind) => Promise<boolean>;
 
 class DirtyGuard {
-  private dirty = new Set<symbol>();
+  private dirty = new Map<symbol, DirtyKind>();
   private asker: Asker | null = null;
   private pending: Promise<boolean> | null = null;
   private unloadOn = false;
@@ -16,8 +17,8 @@ class DirtyGuard {
   setAsker(a: Asker | null) {
     this.asker = a;
   }
-  set(token: symbol, on: boolean) {
-    if (on) this.dirty.add(token);
+  set(token: symbol, on: boolean, kind: DirtyKind = 'ordinary') {
+    if (on) this.dirty.set(token, kind);
     else this.dirty.delete(token);
     this.syncPlatform();
   }
@@ -27,7 +28,10 @@ class DirtyGuard {
   confirmLeave = (): Promise<boolean> => {
     if (!this.isDirty()) return Promise.resolve(true);
     if (this.pending) return this.pending;
-    const ask = this.asker ? this.asker() : Promise.resolve(true);
+    // If several mounted forms are dirty, the attendance wording must win:
+    // the server may have accepted an issued batch even if local state is lost.
+    const attendance = [...this.dirty.values()].includes('attendance-draft');
+    const ask = this.asker ? (attendance ? this.asker('attendance-draft') : this.asker()) : Promise.resolve(true);
     this.pending = ask.then(
       ok => { this.pending = null; return ok; },
       () => { this.pending = null; return false; },
@@ -89,11 +93,11 @@ export function useDirtySignature(signature: string, ready = true): () => void {
 }
 
 /** Форма сообщает, что в ней есть несохраненные правки. При размонтировании (сохранение, уход) отметка снимается. */
-export function useDirtyGuard(dirty: boolean): void {
+export function useDirtyGuard(dirty: boolean, kind: DirtyKind = 'ordinary'): void {
   const token = useRef<symbol>(Symbol('dirty'));
+  useEffect(() => { dirtyGuard.set(token.current, dirty, kind); }, [dirty, kind]);
   useEffect(() => {
     const t = token.current;
-    dirtyGuard.set(t, dirty);
     return () => dirtyGuard.set(t, false);
-  }, [dirty]);
+  }, []);
 }

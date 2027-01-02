@@ -84,7 +84,7 @@ export default function IndMarks({ session, onBack, managed }: { session: IndSes
     .map(p => ({ player_id: p.player_id, version: p.version, was: fromMark(marks[p.player_id] ?? null) }));
 
   const dirty = changes.length > 0 || pending !== null;
-  useDirtyGuard(dirty);
+  useDirtyGuard(dirty, 'attendance-draft');
   const [offline, setOffline] = useState(!navigator.onLine);
   const needsCheck = useRef(offline);
   useEffect(() => {
