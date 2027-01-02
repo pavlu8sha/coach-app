@@ -126,7 +126,7 @@ function PreviewCard({ preview, back, submit, busy }: { preview: InvitationPrevi
     </section>}
     <div className="ci-tiles"><div className="ks-tile"><span>{tr('Выбрано детей')}</span><b>{c.length}</b></div><div className="ks-tile"><span>{tr('Есть связь')}</span><b>{linked}</b></div><div className="ks-tile"><span>{tr('Нет связи')}</span><b>{c.length-linked}</b></div></div>
     <section className="ks-card ci-form"><h2>{tr('Список приглашенных')}</h2>{c.map(x=><div className="ci-summary-row" key={x.id}><span><b>{x.name}</b><small>{x.group}</small></span><Pill tone={x.connected?'success':'warning'}>{x.connected?tr('Есть связь'):tr('Нет связи')}</Pill></div>)}</section>
-    <p className="muted">{tr('Приглашения появятся в приложении. Сообщения Telegram не отправляются.')}</p>
+    <p className="muted">{tr('Приглашения появятся в приложении. Сообщения в Telegram уходят, если они включены в «Настройках клуба».')}</p>
     <button className="ks-btn" disabled={busy} onClick={submit}>{busy?tr('Загрузка…'):preview.draft.id?tr('Опубликовать изменения'):tr('Опубликовать приглашения')}</button>
     <button className={secondary} disabled={busy} onClick={back}>{tr('Изменить условия и список')}</button>
   </>;
