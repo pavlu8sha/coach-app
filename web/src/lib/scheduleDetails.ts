@@ -13,12 +13,12 @@ const PARALLEL = 4; // shared bound across both slot and match reads
 // into one common limit. A group without a name still has slots but no match query.
 const teamsOf = (name: string) => [...new Set([name, name.replace(/-[ABC]$/, '')])];
 
-export async function loadScheduleDetails(groups: GroupView[], current: () => boolean, today: () => string): Promise<void> {
+export async function loadScheduleDetails(groups: GroupView[], current: () => boolean, today: () => string, signal = new AbortController().signal): Promise<void> {
   const jobs: (() => Promise<void>)[] = [];
   const byId = new Map(groups.map(g => [g.id, g]));
   const ids = [...byId.keys()];
   let stopped = false;
-  const check = () => { if (stopped || !current()) throw new Error('Schedule read superseded'); };
+  const check = () => { if (stopped || signal.aborted || !current()) throw new Error('Schedule read superseded'); };
   for (let i = 0; i < ids.length; i += GROUP_CHUNK) {
     const chunk = ids.slice(i, i + GROUP_CHUNK);
     jobs.push(async () => {
@@ -31,7 +31,7 @@ export async function loadScheduleDetails(groups: GroupView[], current: () => bo
           .select('id, group_id, weekday, starts_at, ends_at, location, kind, coaches', { count: 'exact' })
           .in('group_id', chunk)
           .order('group_id').order('weekday').order('starts_at').order('id')
-          .range(seen.size, seen.size + PAGE - 1);
+          .range(seen.size, seen.size + PAGE - 1).abortSignal(signal);
         check();
         if (r.error) throw r.error;
         if (!Array.isArray(r.data) || typeof r.count !== 'number' || !Number.isSafeInteger(r.count) || r.count < 0 ||
@@ -64,7 +64,7 @@ export async function loadScheduleDetails(groups: GroupView[], current: () => bo
     check();
     const r = await supabase.from('matches')
       .select('id, played_on, opponent, goals_for, goals_against')
-      .in('team', entry.teams).order('played_on', { ascending: false }).limit(40);
+      .in('team', entry.teams).order('played_on', { ascending: false }).limit(40).abortSignal(signal);
     check();
     if (r.error) throw r.error;
     const rows = (r.data ?? []) as Match[];

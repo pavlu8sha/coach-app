@@ -43,12 +43,13 @@ export default function Schedule({ all = false, editable = all, results = true, 
 
   useEffect(() => {
     let live = true;
+    const reads = new AbortController();
     void (async () => {
       const byGroup = new Map<string, GroupView>();
       const noGroup: string[] = [];
       if (all) {
         // администратор: расписание всех групп
-        const gr = await supabase.from('groups').select('id, name').order('name');
+        const gr = await supabase.from('groups').select('id, name').order('name').abortSignal(reads.signal);
         if (!live) return;
         if (gr.error) throw gr.error;
         for (const x of (gr.data ?? []) as { id: string; name: string }[]) byGroup.set(x.id, { id: x.id, name: x.name, kids: [], slots: [], upcoming: [], results: [] });
@@ -70,7 +71,7 @@ export default function Schedule({ all = false, editable = all, results = true, 
         }
       }
       const list = [...byGroup.values()];
-      await loadScheduleDetails(list, () => live, today);
+      await loadScheduleDetails(list, () => live, today, reads.signal);
       if (!live) return;
       // нет ни групп, ни детей без группы: состояние запросов на привязку грузим до показа, чтобы пустой экран не мигал (#730)
       if (!all && linkCta && !list.length && !noGroup.length) {
@@ -81,8 +82,11 @@ export default function Schedule({ all = false, editable = all, results = true, 
       // у администратора не показываем группы, о которых ничего нет (архивные, пустые)
       setUngrouped(noGroup);
       setGroups(all ? list.filter(g => g.slots.length || g.upcoming.length || g.results.length || editable) : list);
-    })().catch(e => { if (live) setError(errMsg(e)); });
-    return () => { live = false; };
+    })().catch(e => {
+      reads.abort(); // stop other in-flight chunks on the first failure
+      if (live) setError(errMsg(e));
+    });
+    return () => { live = false; reads.abort(); };
   }, [all, reload, linkCta, editable]);
 
   if (error) return <Failure title={tr('Не удалось загрузить расписание')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
