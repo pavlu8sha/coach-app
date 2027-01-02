@@ -206,6 +206,7 @@ describe('главная родителя', () => {
   it('нет детей и запросов: шаги и «Найти ребенка», затем форма поиска', async () => {
     render(<Home />);
     expect(await screen.findByRole('heading', { name: 'Подключите профиль ребенка' })).toBeInTheDocument();
+    expect(fake.rpcCalls('parent_match_totals')).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'Найти ребенка' }));
     expect(await screen.findByText('Добавить ребенка')).toBeInTheDocument();
   });

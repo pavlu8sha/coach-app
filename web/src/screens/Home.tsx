@@ -145,15 +145,17 @@ export default function Home({ isAdmin = false, competitionInvitesEnabled = fals
         // Доступ к match_players остается под RLS: чужие карточки родитель не получает.
         // Итоги за 3 месяца (0397) грузятся вместе со статистикой, чтобы кнопка не появлялась рывком; сбой оставляет главную как раньше, без кнопки
         const quarter = endedQuarters(todayTbilisi())[0] ?? null; // до 1 апреля 2027 итогов нет
-        const [totals, sums] = await Promise.all([supabase.rpc('parent_match_totals'), quarter ? Promise.all(kids.map(k => loadChildQuarter(k.id, quarter))) : []]);
+        const [totals, sums, pc] = await Promise.all([
+          kids.length ? supabase.rpc('parent_match_totals') : { data: [], error: null },
+          quarter ? Promise.all(kids.map(k => loadChildQuarter(k.id, quarter))) : [],
+          loadPendingConsents(),
+        ]);
         if (cancelled) return;
         if (totals.error) return setError(errMsg(totals.error));
         const byPlayer = new Map(
           ((totals.data ?? []) as { player_id: string; played: number; goals: number }[]).map(t => [t.player_id, t] as const),
         );
         // «подтвержден, но не виден»: и когда детей нет, и когда второй ребенок ждет согласия. Сбой проверки не выдаем за «согласий нет»: ошибка с повтором
-        const pc = await loadPendingConsents();
-        if (cancelled) return;
         if (pc.error) return setError(errMsg(pc.error));
         setReqs((rq.error ? [] : rq.reqs ?? []) as Req[]);
         setReqsError(Boolean(rq.error));

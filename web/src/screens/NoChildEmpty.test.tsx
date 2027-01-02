@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
-import { fake } from '../test/fakeSupabase';
+import { fake, supabase } from '../test/fakeSupabase';
 import { noChildLink } from './NoChildEmpty';
 import ParentCalendar from './ParentCalendar';
 import Schedule from './Schedule';
@@ -148,4 +148,16 @@ describe('#730 «Календарь» родителя без детей (Р7)',
     expect(await screen.findByText('Календарь появится, когда администратор клуба подтвердит запрос. Отправлять запрос еще раз не нужно.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Найти ребенка' })).toBeNull();
   });
+});
+
+it.each(['schedule', 'calendar'])('checks the parent identity once on empty %s', async section => {
+  fake.reset();
+  const auth = vi.spyOn(supabase.auth, 'getUser');
+  try {
+    render(section === 'schedule' ? <Schedule linkCta /> : <ParentCalendar />);
+    expect(await screen.findByRole('button', { name: 'Найти ребенка' })).toBeInTheDocument();
+    expect(auth).toHaveBeenCalledTimes(1);
+  } finally {
+    auth.mockRestore();
+  }
 });

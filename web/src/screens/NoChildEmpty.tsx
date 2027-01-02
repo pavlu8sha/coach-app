@@ -17,9 +17,9 @@ export function noChildLink(reqs: LinkReq[] | null): NoChildLink {
 }
 
 /** Состояние привязки для пустого экрана. Ошибка сессии или запроса — 'unknown': не предлагаем отправку, не зная, есть ли ожидающий запрос. */
-export async function loadNoChildLink(): Promise<NoChildLink> {
+export async function loadNoChildLink(verifiedId?: string): Promise<NoChildLink> {
   try {
-    const who = await currentUserId();
+    const who = verifiedId ? { id: verifiedId, error: undefined } : await currentUserId();
     if (who.error !== undefined) return 'unknown';
     const r = await loadMyLinkRequests(who.id);
     return r.error ? 'unknown' : noChildLink(r.reqs);
