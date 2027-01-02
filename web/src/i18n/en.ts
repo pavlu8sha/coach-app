@@ -6130,4 +6130,8 @@ export const EN: Record<string, string> = {
   'Открыть сбор': 'Open the camp',
   'Не удалось проверить заявки на сборы': 'Could not check camp applications',
   'Ответ клуба на заявку со страницы сбора': 'The club\'s answer to an application from the camp page',
+  'Дни рождения на неделю': 'Upcoming birthdays',
+  'С {from} по {to} · 7 дней': '{from} to {to} · 7 days',
+  'Игроков с днем рождения: {n}': 'Players with birthdays: {n}',
+  'В этот период нет дней рождения': 'No birthdays in the next 7 days',
 };
