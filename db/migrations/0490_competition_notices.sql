@@ -15,7 +15,7 @@ begin
   if position('''competitions.notify''' in def) = 0 then execute replace(def, anchor, anchor || ',''competitions.notify'''); end if;
 end $m$;
 
--- О каком соревновании сообщение и что в нем: {"what": ..., "changed": [...]}. По ним перед отправкой текст собирается заново и сверяется
+-- О каком соревновании сообщение и что в нем: {"what": ..., "changed": [...]}. По ним перед отправкой текст собирается заново и сверяется. moved: после выдачи получатель переключал клуб
 alter table public.notifications add column if not exists competition_id uuid, add column if not exists competition_notice jsonb;
 comment on column public.notifications.competition_id is 'Соревнование, о котором сообщение (0490). Пусто у остальных видов.';
 comment on column public.notifications.competition_notice is 'Повод сообщения о соревновании: what и changed (0490). Пусто у остальных видов.';
@@ -139,6 +139,9 @@ declare renewal boolean := new.claim_token is not distinct from old.claim_token;
 begin
   begin
     if new.state = 'pending' then
+      -- после выдачи получатель переключал клуб: отправитель мог выбрать бота другого клуба. Новая выдача выберет бота заново
+      if renewal and new.competition_notice ? 'moved' then return null; end if;
+      new.competition_notice := new.competition_notice - 'moved';
       if public.competition_notice_actual(new) then return new; end if;
       if renewal then return null; end if; -- не продлена, значит не отправлена; строку закроет следующая выдача
       new.state := 'skipped'; new.last_error := 'superseded';
@@ -156,6 +159,21 @@ drop trigger if exists competition_notice_gate on public.notifications;
 create trigger competition_notice_gate before update on public.notifications for each row
   when (new.competition_id is not null and old.state = 'pending' and (new.state = 'pending' and new.claimed_at is not null and new.claimed_at is distinct from old.claimed_at
     or new.state = 'skipped' and new.last_error = 'consent')) execute function public.competition_notice_gate();
+
+-- Отправитель узнает бота получателя (notify_bots) после выдачи и до продления. Клуб за это время могли сменить и вернуть, поэтому смена клуба
+-- помечает неотправленные сообщения: помеченное не продлевается, пометку снимает новая выдача. Уже продленное уходит через верного бота, его итог записывается как обычно.
+create or replace function public.competition_notice_moved() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  begin
+    update public.notifications n set competition_notice = n.competition_notice || '{"moved":true}' where n.user_id = new.id and n.competition_id is not null and n.state = 'pending';
+  exception when others then
+    raise warning 'competition_notice_moved: %', sqlerrm; -- смену клуба не отменяет
+  end;
+  return null;
+end $$;
+drop trigger if exists competition_notice_moved on public.users;
+create trigger competition_notice_moved after update on public.users for each row when (old.club_id is distinct from new.club_id) execute function public.competition_notice_moved();
 
 -- Турнир отменяют и возвращают в «Матчах», в журнале соревнований строки об этом нет
 create or replace function public.competition_notice_tournament() returns trigger
@@ -199,6 +217,6 @@ create constraint trigger competition_notice_tournament after update on public.t
   for each row when (old.status is distinct from new.status and 'cancelled' in (old.status, new.status)) execute function public.competition_notice_tournament();
 
 revoke all on function public.competition_notify_enabled(uuid), public.competition_notice(uuid, text, text[]), public.competition_notice_text(uuid, uuid, jsonb, uuid[]),
-  public.competition_notice_put(uuid, uuid, jsonb, uuid[]), public.competition_notice_actual(public.notifications), public.competition_notice_gate(), public.competition_notice_log(), public.competition_notice_tournament(),
+  public.competition_notice_put(uuid, uuid, jsonb, uuid[]), public.competition_notice_actual(public.notifications), public.competition_notice_gate(), public.competition_notice_moved(), public.competition_notice_log(), public.competition_notice_tournament(),
   public.competition_notify_off() from public, anon, authenticated, service_role;
 commit;

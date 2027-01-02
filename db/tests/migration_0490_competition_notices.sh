@@ -59,6 +59,11 @@ q -c "alter table competition_log enable trigger competition_notice_log"
 [ "$(renew "$row")" = 0 ] && ok "условия изменились, а сообщение не поставилось: устаревшее не уходит" || bad "устаревшее ушло"
 q -c "update notifications set claimed_at = null where id = '$i'"; rows=$(claim); r1=$(renew "$(grep "^$i" <<<"$rows")"); rows=$(claim)
 [ "$r1" = 0 ] && [ "$(q -c "select text like '%Стадион%' from notifications where id = '$(cut -d'|' -f1 <<<"$rows")'")" = t ] && [ "$(renew "$rows")" = 1 ] && ok "вместо устаревшего уходит верное" || bad "замена устаревшего: $r1 / $rows"
+# Семья переключает клуб и возвращается, пока отправитель держит строку: настоящие отдельные операции, продления нет, новая выдача уходит
+q -c "update notifications set claimed_at = null where user_id = '$(k 12)' and state = 'pending'"; rows=$(claim)
+q -c "insert into clubs (id, name) values ('$(k 02)', 'Другой 0490')" -c "update users set club_id = '$(k 02)' where id = '$(k 12)'"; q -c "update users set club_id = '$(k 01)' where id = '$(k 12)'"
+r1=$(renew "$rows"); q -c "update notifications set claimed_at = null where user_id = '$(k 12)' and state = 'pending'"; rows=$(claim)
+[ "$r1" = 0 ] && [ "$(renew "$rows")" -ge 1 ] && ok "клуб переключили и вернули: прежняя выдача не уходит, новая уходит" || bad "смена клуба: $r1 / $rows"
 # Объем: 300 семей по ребенку. Лимит запроса приложения 8 секунд (CLAUDE.md, 2026-12-23)
 q -c "insert into users (id, telegram_id, display_name, club_id) select ('04900000-0000-0000-0003-' || lpad(n::text, 12, '0'))::uuid, 9491000 + n, 'Семья ' || n, '$(k 01)' from generate_series(1, 300) n" \
   -c "insert into players (id, club_id, full_name, status) select ('04900000-0000-0000-0004-' || lpad(n::text, 12, '0'))::uuid, '$(k 01)', 'Ребенок ' || n, 'active' from generate_series(1, 300) n" \
@@ -92,4 +97,5 @@ broken "открытая служебная функция" "grant execute on fu
 broken "выключенный триггер журнала" "alter table competition_log disable trigger competition_notice_log" "alter table competition_log enable trigger competition_notice_log"
 broken "выключенный триггер турнира" "alter table tournaments disable trigger competition_notice_tournament" "alter table tournaments enable trigger competition_notice_tournament"
 broken "выключенная проверка перед отправкой" "alter table notifications disable trigger competition_notice_gate" "alter table notifications enable trigger competition_notice_gate"
+broken "выключенная отметка о смене клуба" "alter table users disable trigger competition_notice_moved" "alter table users enable trigger competition_notice_moved"
 exit $fail

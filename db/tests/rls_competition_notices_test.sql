@@ -36,7 +36,7 @@ insert into tournaments (id, club_id, team, kind, name, fee, starts_on) values (
 
 -- ===== У1: права =====
 select is((select count(*)::int from pg_proc p, unnest(array['anon', 'authenticated', 'service_role']) ro where p.pronamespace = 'public'::regnamespace and p.proname ~ '^competition_not' and has_function_privilege(ro, p.oid, 'execute')), 0, 'У1: функции закрыты');
-select is((select count(*)::int from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname ~ '^competition_not' and p.prosecdef and p.proconfig = array['search_path=""']), 9, 'У1: search_path пустой');
+select is((select count(*)::int from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname ~ '^competition_not' and p.prosecdef and p.proconfig = array['search_path=""']), 10, 'У1: search_path пустой');
 
 -- ===== У2: выключено по умолчанию =====
 select pg_temp.as_user(11);
@@ -258,6 +258,51 @@ insert into notifications (user_id, kind, text) values (pg_temp.k(13), 'x', 'x')
 select pg_temp.as_user(13);
 select is((select count(*)::int from club_settings), 0, '[public.club_settings] rls');
 select throws_ok('select count(*) from public.notifications', '42501', null, '[public.notifications] rls');
+select pg_temp.flush();
+
+-- У14: tg-notify узнает бота получателя после выдачи и до продления. Семья переключала клуб (Kickstart -> другой -> обратно): к моменту отправки клуб снова верный, а бот выбран чужой
+update club_profile set bot_username = 'bot_one' where club_id = pg_temp.k(1);
+insert into club_profile (club_id, title, bot_username) values (pg_temp.k(2), 'Другой клуб 0490', 'bot_two') on conflict (club_id) do update set bot_username = excluded.bot_username;
+create function pg_temp.bot() returns text language sql as $$ select b.bot_username from public.notify_bots(array(select u.telegram_id from public.users u where u.id = pg_temp.k(14))) b $$;
+select pg_temp.start(62, array[31]);
+select pg_temp.claim();
+update users set club_id = pg_temp.k(2) where id = pg_temp.k(14);
+select is(pg_temp.bot(), 'bot_two', 'У14: отправитель запомнил бота другого клуба');
+update users set club_id = pg_temp.k(1) where id = pg_temp.k(14);
+select is(pg_temp.sent(), '13:invite:Аня', 'У14: через чужого бота сообщение не уходит, второму родителю уходит');
+update notifications set claimed_at = null where competition_id = pg_temp.k(62) and state = 'pending';
+select pg_temp.claim();
+select is(pg_temp.bot() || ' ' || pg_temp.sent(), 'bot_one 14:invite:Аня', 'У14: следующей выдачей уходит через бота клуба соревнования');
+-- Переключение после продления: сообщение уже уходит через верного бота, итог отправки записывается, второй раз его не выдают
+select pg_temp.start(63, array[31]);
+select pg_temp.claim();
+select is(renew_notifications_v2(x.id, x.token, x.telegram_id), true, 'У14: продлено') from taken x join notifications n on n.id = x.id where n.user_id = pg_temp.k(14);
+update users set club_id = pg_temp.k(2) where id = pg_temp.k(14);
+update users set club_id = pg_temp.k(1) where id = pg_temp.k(14);
+select is(finish_notification(x.id, true, null, false, x.token), true, 'У14: итог отправки записан') from taken x join notifications n on n.id = x.id where n.user_id = pg_temp.k(14);
+update notifications set claimed_at = null where competition_id = pg_temp.k(63) and state = 'pending';
+select pg_temp.claim();
+select is((select count(*)::int from taken x join notifications n on n.id = x.id where n.user_id = pg_temp.k(14)), 0, 'У14: повтора нет');
+
+-- У15: право дает связь с ребенком и согласие, как в самом приложении. Выбранный вид приложения (chosen_role) права не дает и не отнимает
+select pg_temp.start(64, array[31]);
+update users set chosen_role = 'guest' where id = pg_temp.k(14);
+select pg_temp.as_user(14);
+select is((select count(*)::int from my_competition_invitations() where competition_id = pg_temp.k(64)), 1, 'У15: сменил вид приложения, приглашение своего ребенка видит');
+select pg_temp.end_op();
+select pg_temp.claim();
+select is(pg_temp.sent(), '13:invite:Аня 14:invite:Аня', 'У15: и сообщение получает');
+select pg_temp.start(65, array[31]);
+select pg_temp.claim();
+delete from player_guardians where user_id = pg_temp.k(14);
+select pg_temp.as_user(14);
+select is((select count(*)::int from my_competition_invitations() where competition_id = pg_temp.k(65)), 0, 'У15: связи с ребенком нет, приглашение не видно');
+select pg_temp.end_op();
+select is(pg_temp.sent(), '13:invite:Аня', 'У15: и сообщение не уходит, какой бы вид приложения ни был выбран');
+update users set chosen_role = 'parent' where id = pg_temp.k(14);
+update notifications set claimed_at = null where competition_id = pg_temp.k(65) and state = 'pending';
+select pg_temp.claim();
+select is(pg_temp.sent(), '', 'У15: выбор «Родитель» без связи сообщение не возвращает');
 select pg_temp.flush();
 
 -- ===== У8: прошедшее соревнование =====

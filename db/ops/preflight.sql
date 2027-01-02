@@ -1970,8 +1970,9 @@ with m(migration, applied) as (values
   ('0490_competition_notices', coalesce((
     (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.competition_notify_enabled(uuid)'), to_regprocedure('public.competition_notice(uuid,text,text[])'),
         to_regprocedure('public.competition_notice_text(uuid,uuid,jsonb,uuid[])'), to_regprocedure('public.competition_notice_put(uuid,uuid,jsonb,uuid[])'),
-        to_regprocedure('public.competition_notice_actual(public.notifications)'), to_regprocedure('public.competition_notice_gate()'), to_regprocedure('public.competition_notice_log()'), to_regprocedure('public.competition_notice_tournament()'), to_regprocedure('public.competition_notify_off()')) and p.prosecdef and p.proconfig = array['search_path=""']
-        and not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r where has_function_privilege(r, p.oid, 'execute'))) = 9
+        to_regprocedure('public.competition_notice_actual(public.notifications)'), to_regprocedure('public.competition_notice_gate()'), to_regprocedure('public.competition_notice_moved()'), to_regprocedure('public.competition_notice_log()'), to_regprocedure('public.competition_notice_tournament()'), to_regprocedure('public.competition_notify_off()')) and p.prosecdef and p.proconfig = array['search_path=""']
+        and not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r where has_function_privilege(r, p.oid, 'execute'))) = 10
+    and exists (select 1 from pg_trigger t where t.tgname = 'competition_notice_moved' and t.tgrelid = to_regclass('public.users') and t.tgenabled = 'O' and t.tgfoid = to_regprocedure('public.competition_notice_moved()'))
     and exists (select 1 from pg_trigger t where t.tgname = 'competition_notice_gate' and t.tgrelid = to_regclass('public.notifications') and t.tgenabled = 'O' and t.tgfoid = to_regprocedure('public.competition_notice_gate()'))
     and (select count(*) from pg_trigger t where t.tgname in ('competition_notify_off_set', 'competition_notify_off_del') and t.tgrelid = to_regclass('public.club_settings') and t.tgenabled = 'O') = 2
     and (select count(*) from pg_attribute a where a.attrelid = to_regclass('public.notifications') and a.attname in ('competition_id', 'competition_notice') and not a.attisdropped) = 2
