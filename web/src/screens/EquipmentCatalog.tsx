@@ -9,7 +9,7 @@ import { Failure, Loading } from './Message';
 import { EQUIPMENT_REQUIRED_KEY, EQUIPMENT_REQUIRED_TEXT } from '../lib/equipment';
 import { useClubContent } from '../lib/clubProfile';
 import { tr } from '../i18n';
-import { ONE_SIZE } from './ParentOrderForm';
+import { ONE_SIZE } from '../lib/equipmentSizes';
 import { gel, num, errText } from './equipmentOrder';
 import {useEquipmentProductPhotos} from '../lib/useEquipmentProductPhotos';
 import EquipmentProductPhotoEditor from './EquipmentProductPhotoEditor';

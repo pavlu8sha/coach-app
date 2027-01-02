@@ -10,7 +10,7 @@ import { currency } from '../lib/currency';
 import { ClubLink, useClubUrl } from '../ui/ClubLinks';
 import { Photo } from '../lib/photos';
 import { equipmentPhotoKey } from '../lib/equipmentPhotoDefaults';
-import { ONE_SIZE } from './ParentOrderForm';
+import { ONE_SIZE } from '../lib/equipmentSizes';
 import { useOrderCatalog } from '../lib/useOrderCatalog';
 import { Gallery, ZoomPhoto } from '../ui/Lightbox';
 import { Art, CoverBanner, CoverTile, type CoverId } from '../ui/Cover';

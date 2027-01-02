@@ -4,7 +4,6 @@
     "screens/ClubArticles.tsx",
     "screens/GuestHome.tsx",
     "screens/ParentCamps.tsx",
-    "screens/ParentOrderForm.tsx",
     "screens/RemoteCoach.tsx",
     "screens/RoleSelect.tsx",
     "screens/TrialForm.tsx",
@@ -231,14 +230,12 @@
   "screens/EquipmentCatalog.tsx": [
     "screens/EquipmentProductPhotoEditor.tsx",
     "screens/Message.tsx",
-    "screens/ParentOrderForm.tsx",
     "screens/equipmentOrder.ts"
   ],
   "screens/EquipmentNewOrder.tsx": [
     "screens/EquipmentSizeSuggestions.tsx",
     "screens/Message.tsx",
     "screens/ParentEquipmentCatalog.tsx",
-    "screens/ParentOrderForm.tsx",
     "screens/equipmentOrder.ts"
   ],
   "screens/EquipmentOrderView.tsx": [

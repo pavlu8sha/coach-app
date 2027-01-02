@@ -2,6 +2,7 @@ import { currencySign } from '../lib/currency';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useOrderCatalog } from '../lib/useOrderCatalog';
+import { ONE_SIZE, isOneSize } from '../lib/equipmentSizes';
 import { tr } from '../i18n';
 import { ParentEquipmentCatalog } from './ParentEquipmentCatalog';
 import ParentOrderReview from './ParentOrderReview';
@@ -9,10 +10,6 @@ import ParentProductDetail, { type ProductSelection } from './ParentProductDetai
 
 // Форма заказа экипировки родителем (#652, этап 7б; docs/acceptance/eq-652-stage7b-parent-order-forms-2026-12-05.md).
 // Цену, итог, скидку за комплект, площадку и статус считает сервер (eq_parent_create_order, eq_parent_edit_order); здесь только выбор позиций, размеров и количества.
-
-/** Позиция без выбора размера (шапка, носки, гетры): в списке размеров клуба одна запись «Единый». */
-export const ONE_SIZE = 'Единый'; // значение размера из базы, не переводится
-export const isOneSize = (list: string[] | undefined) => !!list && list.length === 1 && list[0] === ONE_SIZE;
 
 export interface ExtraKid { player: string; lines: FormLine[]; insc: string; num: string }
 export interface FormLine { kit: string; size: string; quantity: number }
