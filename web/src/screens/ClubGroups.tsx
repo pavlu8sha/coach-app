@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useDirtyGuard } from '../nav';
 import { tr } from '../i18n';
 import { groupHasSubscription } from '../lib/coach';
@@ -9,6 +9,7 @@ import { genericKnown, userError } from '../lib/userError';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { EmptyState, Pill, SwitchRow } from '../ui/components';
 import { Failure, Loading } from './Message';
+import { readPlannedTrials, type PlannedTrialGroup, type TrialPlanScope } from '../lib/plannedTrials';
 
 // «Группы» (0421): создание и правка групп администратором клуба. Условия: docs/CLUB_OWNER_SETUP_ACCEPTANCE.md.
 // Права, повтор названия и запрет переименования решает сервер; экран показывает его ответ.
@@ -104,7 +105,72 @@ function GroupForm({ group, branches, onSaved, onCancel }: { group: GroupRow | n
   );
 }
 
-export default function ClubGroups({ onChanged }: { onChanged?: () => void }) {
+// An optional read-only disclosure: the normal group editor performs no extra
+// requests. A new check clears the old result and owns a separate lifetime.
+function GroupTrialPlan({ scope }: { scope: TrialPlanScope }) {
+  const { sortGroups } = useGroupOrder();
+  const [result, setResult] = useState<PlannedTrialGroup[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  const valid = () => Boolean(scope.id && scope.clubId && scope.current() && !scope.signal.aborted);
+  useLayoutEffect(() => {
+    const abort = () => {
+      request.current?.abort();
+      request.current = null;
+      setResult(null);
+      setError(null);
+      setBusy(false);
+    };
+    abort();
+    scope.signal.addEventListener('abort', abort, { once: true });
+    return () => {
+      scope.signal.removeEventListener('abort', abort);
+      request.current?.abort();
+      request.current = null;
+    };
+  }, [scope.signal, scope.id, scope.clubId, scope.current]);
+  const check = async () => {
+    if (request.current || !valid()) return;
+    const controller = new AbortController();
+    request.current = controller;
+    const active = () => request.current === controller && !controller.signal.aborted && valid();
+    setResult(null);
+    setError(null);
+    setBusy(true);
+    try {
+      const next = await readPlannedTrials({ ...scope, signal: controller.signal }, active);
+      if (active()) setResult(next);
+    } catch (e) {
+      if (active()) setError(e && typeof e === 'object' && 'code' in e && (e.code === '42501' || e.code === 'KS432')
+        ? tr('Нет прав на это действие.') : tr('Не удалось загрузить данные'));
+    } finally {
+      if (request.current === controller) {
+        request.current = null;
+        setBusy(false);
+      }
+    }
+  };
+  if (!valid()) return null;
+  return <section className="ks-card">
+    <h2 className="ks-section-title">{tr('Предстоящие пробные')}</h2>
+    <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void check()}>
+      {busy ? tr('Загрузка…') : error ? tr('Повторить') : tr('Проверить предстоящие пробные')}
+    </button>
+    {error && <p role="alert" className="error">{error}</p>}
+    {result && <div aria-live="polite">
+      <p className="muted">{tr('По состоянию на момент проверки. Это заявки, а не занятые места в группе.')}</p>
+      {!result.length ? <p>{tr('Нет предстоящих пробных.')}</p>
+        : <ul style={{ paddingInlineStart: 20 }}>{sortGroups(result).map(g => <li key={g.id} style={{ marginBottom: 8, overflowWrap: 'anywhere' }}>
+          <b>{g.name}</b> · {g.location?.trim() || tr('Площадка не указана')}<br />
+          {tr('Подтвержденные пробные: {n}', { n: g.confirmed })}<br />
+          {tr('Приглашения ждут ответа: {n}', { n: g.offered })}
+        </li>)}</ul>}
+    </div>}
+  </section>;
+}
+
+export default function ClubGroups({ onChanged, trialScope }: { onChanged?: () => void; trialScope?: TrialPlanScope }) {
   const branches = useBranchNames();
   const { sortGroups } = useGroupOrder();
   const [raw, setRows] = useState<GroupRow[] | null>(null);
@@ -133,6 +199,7 @@ export default function ClubGroups({ onChanged }: { onChanged?: () => void }) {
       <h1>{tr('Группы')}</h1>
       <p className="muted" style={{ marginBottom: 12 }}>{tr('Расписание группы задается в разделе «Расписание», цена — в разделе «Цены».')}</p>
       {edit === 'new' ? form(null) : <button type="button" className="ks-btn" style={{ marginBottom: 12 }} disabled={edit !== null} onClick={() => setEdit('new')}>{tr('Добавить группу')}</button>}
+      {edit === null && trialScope?.id && trialScope.clubId && <GroupTrialPlan key={JSON.stringify([trialScope.id, trialScope.clubId, reload])} scope={trialScope} />}
       {rows.length === 0 && edit === null && <EmptyState icon="users" title={tr('Групп пока нет')} text={tr('Добавьте первую группу: после этого можно заводить игроков и расписание.')} />}
       {rows.map(g => edit === g.id ? form(g) : (
         <article className="ks-card" key={g.id}>
