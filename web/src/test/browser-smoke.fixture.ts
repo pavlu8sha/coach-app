@@ -40,6 +40,18 @@ if (role === 'admin') {
     { ...trial, id: 'synthetic-attended', full_name: 'Synthetic attended trial', stage: 'present' },
     { ...trial, id: 'synthetic-accepted', full_name: 'Synthetic accepted trial', stage: 'accepted' },
   ];
+  const equipment = { club_id: club, ordered_on: '2026-12-14', total: 160, paid: 60, installment: false, number: null,
+    inscription: null, location: 'Synthetic hall', equipment_order_status_history: [], equipment_issues: [],
+    equipment_order_lines: [{ id: 'synthetic-line', kit: 'Synthetic shirt', size: '128', quantity: 1, unit_price: 160 }] };
+  const readyPlayer = { full_name: 'Synthetic Browser Ready', groups: { name: 'U10' } };
+  fake.db.equipment_orders = [
+    { ...equipment, id: 'synthetic-ready', player_id: 'synthetic-ready-player', players: readyPlayer, status: 'ready', ordered_on: '2026-01-01' },
+    { ...equipment, id: 'synthetic-number-hint', player_id: 'synthetic-ready-player', players: readyPlayer, status: 'accepted', number: '77' },
+    { ...equipment, id: 'synthetic-nonready', player_id: 'synthetic-nonready-player', players: { full_name: 'Synthetic Browser Nonready', groups: { name: 'U10' } }, status: 'sewing' },
+  ];
+  fake.db.equipment_catalog = [{ kit: 'Synthetic shirt', price: 160, valid_from: '2026-01-01' }];
+  fake.rpc.eq_kit_sizes = () => [{ kit: 'Synthetic shirt', size: '128', sort: 0 }];
+  fake.rpc.eq_product_list = () => [];
   fake.rpc.notifications_failed_recent = () => 1;
   fake.rpc.attention_debt_summary = () => [{ debtor_count: 0, debt_total: 0 }];
   fake.rpc.missed_trainings_list = () => [];
