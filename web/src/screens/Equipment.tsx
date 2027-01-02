@@ -17,6 +17,7 @@ import { OrderView } from './EquipmentOrderView';
 import { readReadyEquipment, type NumberHint } from '../lib/equipmentReady';
 import { useClub } from '../lib/clubProfile';
 import { equipmentLink } from '../lib/equipmentLink';
+import { ERR_GENERIC, userError } from '../lib/userError';
 
 const issueState = (o: Order) => issueStateLabel(o.equipment_order_lines, o.equipment_issues);
 
@@ -101,7 +102,10 @@ export default function Equipment() {
         if (r.error) return setError(errText(r.error.message));
         setOrders(((r.data ?? []) as unknown as Order[]).map(o => ({ ...o, total: Number(o.total), paid: Number(o.paid) })));
       } catch (e) {
-        if (live) setError(errText(e instanceof Error ? e.message : String(e)));
+        if (live) {
+          const text = userError(e, errText);
+          setError(text === ERR_GENERIC ? tr('Не удалось выполнить действие. Попробуйте еще раз.') : text);
+        }
       }
     })();
     return () => { live = false; };

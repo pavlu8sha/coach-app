@@ -175,7 +175,16 @@ it.each(['ru','en','ka'] as Lang[])('#1615: count failure isolated; ready page o
   setLangForTests(lang);
   seed();
   let counterFailed = true, listFailed = true, hintsFailed = false;
-  const failure = { data: null, count: null, error: { message: 'Synthetic read failure' } };
+  const raw = 'Synthetic private column equipment_orders.internal_marker (SQLSTATE 42P01)';
+  const failure = { data: null, count: null, error: { message: raw } };
+  const genericError = tr('Не удалось выполнить действие. Попробуйте еще раз.');
+  const safeFailure = async () => {
+    await screen.findByText(tr('Не удалось загрузить заказы'));
+    expect(await screen.findByText(genericError)).toBeVisible();
+    expect(document.body.textContent).not.toContain('internal_marker');
+    expect(document.body.textContent).not.toContain('SQLSTATE');
+    expect(screen.queryByText(name)).toBeNull();
+  };
   const obs = observe(r => (head(r) && counterFailed) || (pages(r) && listFailed) || (hints(r) && hintsFailed) ? failure : undefined);
   const auth = mockShellAuth();
   try {
@@ -187,13 +196,11 @@ it.each(['ru','en','ka'] as Lang[])('#1615: count failure isolated; ready page o
     fireEvent.click(await row());
     await waitFor(() => expect(within(screen.getByText(title()).closest('button')!).getByText('1')).toBeVisible());
     fireEvent.click(await row());
-    await screen.findByText(tr('Не удалось загрузить заказы'));
-    expect(screen.queryByText(name)).toBeNull();
+    await safeFailure();
     listFailed = false;
     hintsFailed = true;
     fireEvent.click(await screen.findByRole('button', { name: tr('Повторить') }));
-    await screen.findByText(tr('Не удалось загрузить заказы'));
-    expect(screen.queryByText(name)).toBeNull();
+    await safeFailure();
     hintsFailed = false;
     fireEvent.click(await screen.findByRole('button', { name: tr('Повторить') }));
     await count(1);
