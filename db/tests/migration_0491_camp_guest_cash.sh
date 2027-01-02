@@ -18,6 +18,8 @@ olds() { q -f db/ops/preflight.sql | awk -F'|' -v l="$OLD" 'BEGIN {n = split(l, 
 state() { q -c "select md5(string_agg(x, '|' order by x)) from (select p.oid::regprocedure || replace(pg_get_functiondef(p.oid), chr(13), '') || coalesce((select string_agg(a::text, ',' order by a::text) from unnest(p.proacl) a), '') as x
   from pg_proc p where p.prokind = 'f' and p.pronamespace in ('public'::regnamespace, 'owner_private'::regnamespace) and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')) s"; }
 [ "$(st $M)$(olds)" = APPLIEDok ] && ok "0491 APPLIED, прежние строки кассы и поступлений APPLIED" || bad "preflight на полной базе: $(st $M) $(olds)"
+# Гостевые оплаты от тестов конкурентности в этой копии не нужны: откат с ними проверяется ниже на своих данных
+q -c "set session_replication_role = replica; delete from camp_payments where player_id is null"
 full=$(state)
 q -f $MIG && [ "$(state)" = "$full" ] && ok "повторное применение ничего не меняет" || bad "повторное применение"
 q -f $RB && [ "$(st $M)$(olds)" = NOT_APPLIEDok ] && ok "откат: 0491 NOT_APPLIED, прежние строки APPLIED" || bad "откат: $(st $M) $(olds)"
@@ -48,7 +50,8 @@ for f in "${FNS[@]}"; do
   tail="do \$\$ declare d text := pg_get_functiondef('$f'::regprocedure); b text := (select prosrc from pg_proc where oid = '$f'::regprocedure); begin execute replace(d, b, %s); end \$\$"
   alien 'чужой хвост тела' "$f" "$(printf "$tail" "b || chr(10) || '-- x'")" "$(printf "$tail" "left(b, length(b) - 5)")"
   alien 'чужая настройка' "$f" "alter function $f set work_mem = '8MB'" "alter function $f reset work_mem"
-  alien 'чужое право' "$f" "grant execute on function $f to service_role" "revoke execute on function $f from service_role"
+  who=service_role; case "$f" in public.cash_report*) who=anon;; esac # service_role у cash_report: известное право Supabase, ниже
+  alien 'чужое право' "$f" "grant execute on function $f to $who" "revoke execute on function $f from $who"
   alien 'чужой владелец' "$f" "alter function $f owner to service_role" "alter function $f owner to current_user"
   case "$f" in public.*) alien 'право с передачей' "$f" "grant execute on function $f to authenticated with grant option" "revoke grant option for execute on function $f from authenticated";; esac
 done
@@ -57,9 +60,10 @@ done
 q -c "do \$\$ declare r record; begin for r in select p.oid from pg_proc p where p.oid in ('owner_private.cash_sources(uuid)'::regprocedure, 'owner_private.cash_handover_json(owner_private.cash_handovers)'::regprocedure, 'owner_private.income_rows(uuid[],date,date)'::regprocedure,
   'public.cash_report(date,date,text,uuid,text)'::regprocedure, 'public.cash_refund_registry()'::regprocedure, 'public.cash_settlement_overview()'::regprocedure, 'public.cash_handover_my_balance()'::regprocedure, 'public.cash_handover_owner_overview(text)'::regprocedure)
   loop execute replace(pg_get_functiondef(r.oid), chr(10), chr(13) || chr(10)); end loop; end \$\$" \
+  -c "grant execute on function public.cash_report(date,date,text,uuid,text) to service_role" \
   -c "alter default privileges in schema public grant execute on functions to anon, authenticated, service_role" -c "alter default privileges in schema owner_private grant execute on functions to anon, authenticated, service_role"
 [ "$(q -c "select position(chr(13) in prosrc) > 0 from pg_proc where oid = 'public.cash_report(date,date,text,uuid,text)'::regprocedure")" = t ] || bad "CRLF не внесен"
-q -f $MIG && [ "$(st $M)" = APPLIED ] && [ "$(state)" = "$full" ] && ok "тела с CRLF и права Supabase: то же состояние" || bad "CRLF и права Supabase"
+q -f $MIG && [ "$(st $M)" = APPLIED ] && [ "$(state)" = "$full" ] && ok "тела с CRLF и права Supabase (в том числе service_role у cash_report): то же состояние" || bad "CRLF и права Supabase"
 # Повтор прежних миграций
 q -f db/migrations/0429_club_time_zone.sql >/dev/null && [ "$(state)" = "$full" ] && ok "повтор 0429 функции не меняет" || bad "повтор 0429"
 q -f db/migrations/0489_payment_income_branch.sql && [ "$(state)" = "$full" ] && ok "повтор 0489 функции не меняет" || bad "повтор 0489"

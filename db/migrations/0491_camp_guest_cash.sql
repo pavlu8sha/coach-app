@@ -20,16 +20,18 @@ insert into m0491 values
   ('public.payment_method_change(text,uuid,text,text)', 'ed77fea9d7eb4ffbc4f267d22992450d', '28fb8c059b669a79b7929dedcdf7c9b5', 'v', true),
   ('public.cash_report(date,date,text,uuid,text)', '840d1b3db92cd4846f3ecb029770da8a', 'b44a9653cc4cc33771ef73ac8874baa8', 's', true);
 do $m$
-declare r record; h text;
+declare r record; h text; service_ok boolean;
 begin
   for r in select * from m0491 loop
+    -- 0078, 0084 и 0276 не снимали у cash_report право service_role, которое Supabase выдает по умолчанию; его снимает конец этой миграции
+    service_ok := r.sig like 'public.cash_report(%';
     select md5(replace(p.prosrc, chr(13), '')) into h from pg_proc p
      where p.oid = to_regprocedure(r.sig) and p.prosecdef and p.provolatile = r.vol
        and p.proconfig = array[case when r.sig like 'public.cash_report(%' and md5(replace(p.prosrc, chr(13), '')) = r.old_h then 'search_path=public' else 'search_path=""' end]
        and p.proowner = current_user::regrole
        and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
-         where a.grantor <> p.proowner or a.is_grantable or (a.grantee <> p.proowner and not (r.app and a.grantee = 'authenticated'::regrole)))
-       and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute')
+         where a.grantor <> p.proowner or a.is_grantable or (a.grantee <> p.proowner and not (r.app and a.grantee = 'authenticated'::regrole) and not (service_ok and a.grantee = 'service_role'::regrole)))
+       and not has_function_privilege('anon', p.oid, 'execute') and (service_ok or not has_function_privilege('service_role', p.oid, 'execute'))
        and has_function_privilege('authenticated', p.oid, 'execute') = r.app;
     if h is null or h not in (r.old_h, r.new_h) then raise exception '0491: неизвестное тело, настройка или право %, ничего не изменено', r.sig using errcode = '55000'; end if;
   end loop;

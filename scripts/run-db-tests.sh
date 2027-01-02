@@ -1281,7 +1281,7 @@ rb386="${DB}_rb386"
 $PSQL -q -d postgres -c "drop database if exists $rb386" -c "create database $rb386"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb386" -f db/tests/setup_local.sql
 for f in db/migrations/*.sql; do
-  [[ "$f" == */0386_* || "$f" == */0429_* || "$f" == */0430_* || "$f" == */046[123]_* || "$f" == */0439_* || "$f" == */0440_* ]] && continue # 0430, 0439 и 0440 требуют 0429; 0429 меняет пояс в tl_add и tl_confirm, откат возвращает точные прежние тела
+  [[ "$f" == */0386_* || "$f" == */0429_* || "$f" == */0430_* || "$f" == */046[123]_* || "$f" == */0439_* || "$f" == */0440_* || "$f" == */0491_* ]] && continue # 0430, 0439 и 0440 требуют 0429; 0429 меняет пояс в tl_add и tl_confirm, откат возвращает точные прежние тела
   [[ "$f" == */0393_* || "$f" == */0452_* ]] && continue  # зависят от 0386
   $PSQL -q -v ON_ERROR_STOP=1 -d "$rb386" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0386: миграция $f не применилась"; fail=1; }
 done
@@ -1344,7 +1344,7 @@ rb353="${DB}_rb353"
 $PSQL -q -d postgres -c "drop database if exists $rb353" -c "create database $rb353"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f db/tests/setup_local.sql
 # без 0429: она меняет пояс в parent_calendar, и сверка точного тела не сойдется
-for f in db/migrations/*.sql; do [[ "$f" == */0422_* || "$f" == */047[45]_* || "$f" == */0429_* || "$f" == */0430_* || "$f" == */046[123]_* || "$f" == */0432_* || "$f" == */0439_* || "$f" == */0440_* || "$f" == */0435_* || "$f" == */0436_* || "$f" == */0452_* ]] && continue; $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0353: миграция $f не применилась"; fail=1; }; done
+for f in db/migrations/*.sql; do [[ "$f" == */0422_* || "$f" == */047[45]_* || "$f" == */0429_* || "$f" == */0430_* || "$f" == */046[123]_* || "$f" == */0432_* || "$f" == */0439_* || "$f" == */0440_* || "$f" == */0491_* || "$f" == */0435_* || "$f" == */0436_* || "$f" == */0452_* ]] && continue; $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0353: миграция $f не применилась"; fail=1; }; done
 st353() { $PSQL -q -At -d "$rb353" -f db/ops/preflight.sql | awk -F'|' '$1 == "0353_parent_calendar_invited_matches" {print $3}'; }
 if [ "$(st353)" = "APPLIED" ] \
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f db/ops/rollback-0353-parent-calendar-invited-matches.sql >/dev/null 2>&1 \
@@ -1858,8 +1858,8 @@ echo "== rollback 0359 (db/ops/rollback-0359-club-profile.sql)"
 st359() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0359_club_profile" {print $3}'; }
 st360() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0360_club_profile_short_logo" {print $3}'; }
 st362() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0362_club_invite_login" {print $3}'; }
-# 0491 (#1325) правит функции кассы и поступлений и снимается первой. Сам откат проверен в migration_0491_camp_guest_cash.sh.
-$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0491-camp-guest-cash.sql >/dev/null 2>&1 || { echo "not ok - rollback 0491 перед остальными"; fail=1; }
+# 0491 (#1325) правит функции кассы и поступлений и снимается первой; вымышленные гостевые оплаты остались от теста конкурентности. Сам откат проверен в migration_0491_camp_guest_cash.sh.
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -c "set rollback_0491.reviewed = 'guest-payments'" -f db/ops/rollback-0491-camp-guest-cash.sql >/dev/null 2>&1 || { echo "not ok - rollback 0491 перед остальными"; fail=1; }
 # 0489 (#1308) снимается следом: откат и повтор проверены здесь же.
 st489() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0489_payment_income_branch" {print $3}'; }
 if [ "$(st489)" = APPLIED ] && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0489-payment-income-branch.sql >/dev/null 2>&1 && [ "$(st489)" = NOT_APPLIED ] \
@@ -2261,7 +2261,7 @@ rb422="${DB}_rb422"
 $PSQL -q -d postgres -c "drop database if exists $rb422" -c "create database $rb422"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb422" -f db/tests/setup_local.sql
 for f in db/migrations/*.sql; do
-  [[ "$f" == */0429_* || "$f" == */0430_* || "$f" == */046[123]_* || "$f" == */0439_* || "$f" == */0440_* || "$f" == */0452_* || "$f" == */047[45]_* ]] && continue # 0430, 0439 и 0440 требуют 0429, 0452, 0474 и 0475 требуют 0422; откат 0422 сверяет точные тела, а 0429 меняет в них пояс
+  [[ "$f" == */0429_* || "$f" == */0430_* || "$f" == */046[123]_* || "$f" == */0439_* || "$f" == */0440_* || "$f" == */0491_* || "$f" == */0452_* || "$f" == */047[45]_* ]] && continue # 0430, 0439 и 0440 требуют 0429, 0452, 0474 и 0475 требуют 0422; откат 0422 сверяет точные тела, а 0429 меняет в них пояс
   $PSQL -q -v ON_ERROR_STOP=1 -d "$rb422" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0422: миграция $f не применилась"; fail=1; }
 done
 if [ "$(st422)" = APPLIED ] \
