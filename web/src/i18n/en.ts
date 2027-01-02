@@ -1171,6 +1171,7 @@ export const EN: Record<string, string> = {
   'Не удалось загрузить профиль': 'Could not load the profile',
   'Профиль недоступен': 'Profile not available',
   'Этот профиль сейчас недоступен вашему аккаунту.': 'This profile is not available to your account right now.',
+  'Не удалось загрузить позицию': 'Could not load the position',
   'Позиция: {primary_position}': 'Position: {primary_position}',
   'Номер: {currentJersey}': 'Number: {currentJersey}',
   'Дата рождения: {x}': 'Date of birth: {x}',
