@@ -73,7 +73,8 @@ function LeadContacts({ username, phone }: Pick<Lead, 'username' | 'phone'>) {
 export default function Leads() {
   const [filter, setFilter] = useNavState<'open' | 'all'>('ld.filter', 'open', { persist: { kind: 'enum', values: ['open', 'all'] } });
   const [status, setStatusFilter] = useNavState<Status | 'any'>('ld.status', 'any', { persist: { kind: 'enum', values: ['any', ...STATUSES] } });
-  const [stage, setStage] = useState('');
+  // Transient on this section entry, initialized by Attention; never stored on disk.
+  const [stage, setStage] = useNavState('ld.stage', '');
   const [source, setSource] = useState('');
   const [branch, setBranch] = useState('');
   const [visible, setVisible] = useState(DISPLAY);
@@ -165,7 +166,7 @@ export default function Leads() {
             <option value="">{tr('Любой')} · {pool.length}</option>
             <option value="overdue">{tr('Новые старше суток')} · {overdue.length}</option>
             {Object.entries(STAGES).filter(([key]) => counts.has(key) || key === stage).map(([key, label]) =>
-              <option key={key} value={key}>{label} · {counts.get(key) ?? 0}</option>)}
+              <option key={key} value={key}>{key === 'present' ? tr('После пробной ждут решения') : label} · {counts.get(key) ?? 0}</option>)}
           </select>
         </label>
         <label className="field">{tr('Источник заявки')}

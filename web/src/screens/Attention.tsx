@@ -17,7 +17,7 @@ import { tr } from '../i18n';
 // Без прыжка при загрузке (18.12.2026): первое открытие — заглушка из строк геометрии ListRow вместо однострочного
 // текста; повторное — последний показанный набор строк сразу, с тихим обновлением (урок 2026-11-26 в CLAUDE.md).
 
-export type SignalId = 'leads' | 'cancel' | 'debts' | 'notify' | 'missed';
+export type SignalId = 'leads' | 'cancel' | 'debts' | 'notify' | 'missed' | 'trialDecision';
 /** Куда ведет строка: раздел и состояние его экрана (вкладка), как если бы администратор открыл его сам. */
 export interface SignalTarget { section: SectionId; ui: { key: string; value: string; entry: 'list' | 'section' }[] }
 interface Signal { id: SignalId; title: string; count: number | null; sum?: number; overdue?: number; unreachable?: number; error: string | null }
@@ -29,6 +29,12 @@ export const notifyTarget = (has: (id: string) => boolean = isSection): SignalTa
 /** Куда ведет строка. */
 export const TARGETS: Partial<Record<SignalId, SignalTarget>> = {
   leads: { section: 'leads', ui: [] },
+  // Only this entry starts filtered; Back/discard removes the transient stage.
+  trialDecision: { section: 'leads', ui: [
+    { key: 'ld.filter', value: 'open', entry: 'section' },
+    { key: 'ld.status', value: 'any', entry: 'section' },
+    { key: 'ld.stage', value: 'present', entry: 'section' },
+  ] },
   cancel: { section: 'ind', ui: [{ key: 'ind.tab', value: 'cancel', entry: 'list' }] },
   debts: { section: 'money', ui: [{ key: 'sub', value: 'debtors', entry: 'list' }, { key: 'db.view', value: 'all', entry: 'section' }] },
   missed: { section: 'missed', ui: [] },
@@ -107,14 +113,29 @@ async function loadLeads() {
   return total;
 }
 
+// #1615: the visit has been recorded, but the club has not decided yet (0319/0481).
+// Do not infer attendance from an elapsed appointment or the legacy trial status.
+async function loadTrialDecisions(): Promise<{ count: number | null; error: string | null }> {
+  try {
+    const r = await supabase.from('trials').select('id', { count: 'exact', head: true })
+      .eq('status', 'trial').eq('stage', 'present');
+    if (r.error) return { count: null, error: errMsg(r.error) };
+    return typeof r.count === 'number' && Number.isSafeInteger(r.count) && r.count >= 0
+      ? { count: r.count, error: null } : { count: null, error: tr('Нет данных') };
+  } catch {
+    return { count: null, error: tr('Не удалось загрузить') };
+  }
+}
+
 /** Загрузка всех сигналов: каждый источник независим, ошибка одного не скрывает остальные. */
 export async function loadSignals(force = false): Promise<Signal[]> {
-  const [leads, cancel, debts, notify, missed] = await Promise.all([
+  const [leads, cancel, debts, notify, missed, trialDecision] = await Promise.all([
     loadLeads().catch(() => ({ count: null, error: tr('Не удалось загрузить') })),
     countWhere('booking_cancellations', 'status', 'awaiting').catch(() => ({ count: null, error: tr('Не удалось загрузить') })),
     loadDebts(force).catch(() => ({ count: null, error: tr('Не удалось загрузить') })),
     loadNotify().catch(() => ({ count: null, error: tr('Не удалось загрузить') })),
     loadMissedCount(),
+    loadTrialDecisions(),
   ]);
   return [
     { id: 'leads', title: tr('Новые заявки'), ...leads },
@@ -122,6 +143,7 @@ export async function loadSignals(force = false): Promise<Signal[]> {
     { id: 'debts', title: tr('Долги игроков'), ...debts },
     { id: 'notify', title: tr('Уведомления не дошли'), ...notify },
     { id: 'missed', title: tr('Давно не были'), ...missed },
+    { id: 'trialDecision', title: tr('После пробной ждут решения'), ...trialDecision },
   ];
 }
 
@@ -130,6 +152,7 @@ const subOf = (s: Signal): string => {
   if (s.id === 'leads' && s.overdue === undefined) return tr('Срок ожидания неизвестен. Обновите сводку.');
   if (s.id === 'leads' && s.overdue) return tr('Ждут первого контакта более суток: {n}', { n: s.overdue });
   if (s.id === 'leads') return tr('Ждут первого контакта');
+  if (s.id === 'trialDecision') return tr('Пробная состоялась. Решите, что дальше.');
   if (s.id === 'notify') return tr('За последние 7 дней: получатель не получил сообщение от бота');
   if (s.id === 'missed' && s.unreachable) return tr('От трех пропусков подряд · без контакта в Telegram: {n}', { n: s.unreachable });
   if (s.id === 'missed') return tr('Три пропуска подряд или больше, родитель не предупредил');
@@ -179,7 +202,7 @@ export default function Attention({ onOpen }: { onOpen: (t: SignalTarget) => voi
     <div className="ks-attention">
       <p className="ks-label">{tr('Требует внимания')}</p>
       {!signals ? <AttentionSkeleton />
-        : shown.length === 0 ? <p className="muted">{tr('Новых заявок, отмен без решения, долгов, недошедших уведомлений и долгих пропусков нет')}</p>
+        : shown.length === 0 ? <p className="muted">{tr('Нет дел, требующих внимания')}</p>
         : shown.map(s => (
           <ListRow
             key={s.id}

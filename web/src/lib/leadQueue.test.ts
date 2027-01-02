@@ -20,6 +20,8 @@ it('stops when leaving the screen', async () => {
 it('does not infer attendance from a legacy status or a direct enrolment', () => {
   expect(leadStage({ stage: 'initial', status: 'trial' })).toBe('trial');
   expect(leadStage({ stage: 'present', status: 'trial' })).toBe('present');
+  expect(leadStage({ stage: 'present', status: 'contacted' })).toBe('contacted');
+  expect(leadStage({ stage: 'present', status: 'joined' })).toBe('joined');
   expect(leadStage({ stage: 'initial', status: 'declined' })).toBe('declined');
   expect(leadStage({ stage: 'initial', status: 'new' })).toBe('new');
   expect(leadStage({ stage: 'enrolled', status: 'joined' })).toBe('joined');

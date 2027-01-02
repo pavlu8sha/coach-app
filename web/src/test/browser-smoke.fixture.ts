@@ -34,6 +34,12 @@ fake.rpc.my_pending_consents = () => [];
 fake.rpc.parent_match_totals = () => [];
 fake.rpc.player_photo_get = () => null;
 if (role === 'admin') {
+  const trial = { club_id: club, revision: 0, birth_year: null, phone: null, username: null, parent_name: null, note: null, source: 'app', status: 'trial',
+    created_at: '2026-12-01T12:00:00Z', updated_at: '2026-12-14T12:00:00Z', starts_at: '2026-12-13T12:00:00Z', instructions: null };
+  fake.db.trials = [
+    { ...trial, id: 'synthetic-attended', full_name: 'Synthetic attended trial', stage: 'present' },
+    { ...trial, id: 'synthetic-accepted', full_name: 'Synthetic accepted trial', stage: 'accepted' },
+  ];
   fake.rpc.notifications_failed_recent = () => 1;
   fake.rpc.attention_debt_summary = () => [{ debtor_count: 0, debt_total: 0 }];
   fake.rpc.missed_trainings_list = () => [];

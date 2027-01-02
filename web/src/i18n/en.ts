@@ -5991,6 +5991,8 @@ export const EN: Record<string, string> = {
   'Без данных': 'Unknown',
   'Пробное предложено': 'Trial offered',
   'Пробное подтверждено': 'Trial confirmed',
+  'Нет дел, требующих внимания': 'Nothing needs attention',
+  'Пробная состоялась. Решите, что дальше.': 'The trial has taken place. Decide what comes next.',
   'После пробной ждут решения': 'Awaiting decision after trial',
   'Пропустили пробную': 'Missed trial',
   'Ждут ответа семьи': 'Awaiting family response',
