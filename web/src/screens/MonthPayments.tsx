@@ -1,4 +1,4 @@
-import { paidInFull, tariffFor } from '../lib/monthlyFinance';
+import { paidInFull, monthlyTariffs } from '../lib/monthlyFinance';
 export { paidInFull, tariffFor } from '../lib/monthlyFinance';
 import type { MonthlyPlayer as Player, MonthlyPrice as Price, MonthlySubscription as Sub } from '../lib/monthlyFinance';
 export type { MonthlyPlayer as Player, MonthlySubscription as Sub } from '../lib/monthlyFinance';
@@ -66,6 +66,7 @@ export default function MonthPayments() {
   const pctBad = Boolean(settingNumberError(settings.values, 'stats.lowPct') || settingNumberError(settings.values, 'stats.highPct')) || highPct < lowPct;
   const [groups, setGroups] = useState<Group[]>([]);
   const [prices, setPrices] = useState<Price[]>([]);
+  const tariff = useMemo(() => monthlyTariffs(prices, month), [prices, month]);
   const [players, setPlayers] = useState<Pl[] | null>(null);
   const [paid, setPaid] = useState<Map<string, number>>(new Map());
   const [subs, setSubs] = useState<Map<string, Sub>>(new Map());
@@ -152,7 +153,7 @@ export default function MonthPayments() {
   }, [month, currentMonth, reload, settings.loaded, requestKey]);
 
   if (error?.key === requestKey) return <Failure title={tr('Не удалось загрузить оплаты')} text={error.text} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
-  const tariffOf = (p: Pl) => tariffFor(prices, p.group_id, month);
+  const tariffOf = (p: Pl) => tariff(p.group_id);
   const gotOf = (p: Pl) => paid.get(p.id) ?? 0;
   const done = (p: Pl) => {
     const s = subs.get(p.id);

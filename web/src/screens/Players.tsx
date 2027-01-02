@@ -15,7 +15,7 @@ import { FilterSheet } from '../ui/FilterSheet';
 import StaffPlayerAvatar, { createStaffPhotoQueue } from '../ui/StaffPlayerAvatar';
 import { BackNav } from '../ui/nav';
 import { Failure, Loading } from './Message';
-import { paidInFull, tariffFor, type MonthlyPrice as Price } from '../lib/monthlyFinance';
+import { paidInFull, monthlyTariffs, type MonthlyPrice as Price } from '../lib/monthlyFinance';
 import PlayerCard, { type CardPlayer } from './PlayerCard';
 import PlayerEdit, { type PlayerForm } from './PlayerEdit';
 import GuardianCoverage, { CoverageLoading } from './GuardianCoverage';
@@ -176,11 +176,11 @@ export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope
       if (!active()) return;
       if (p.error && isMissingColumn(p.error)) p = await selectPlayers('');
       if (!active()) return;
-      const pr = await supabase.from('prices').select('group_id, amount, valid_from, valid_to').eq('kind', 'subscription');
-      if (!active()) return;
-      const pay = await supabase.from('payments').select('player_id, amount').eq('pay_month', month).limit(1000);
-      if (!active()) return;
-      const sb = await supabase.from('subscriptions').select('player_id, discount, written_off').eq('month', month).limit(1000);
+      const [pr, pay, sb] = await Promise.all([
+        supabase.from('prices').select('group_id, amount, valid_from, valid_to').eq('kind', 'subscription'),
+        supabase.from('payments').select('player_id, amount').eq('pay_month', month).limit(1000),
+        supabase.from('subscriptions').select('player_id, discount, written_off').eq('month', month).limit(1000),
+      ]);
       if (!active()) return;
       const bad = g.error ?? p.error ?? pr.error ?? pay.error ?? sb.error;
       if (bad) return setError(errMsg(bad));
@@ -215,10 +215,14 @@ export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope
   const hasNoDate = (players ?? []).some(p => !p.birth_date);
 
   // у группы без абонемента (признак has_subscription, а пока его нет — индивидуальные и вратарские по названию) платят за занятия
+  const tariff = useMemo(() => monthlyTariffs(prices, month), [prices, month]);
+  const searchText = useMemo(() => new Map((players ?? []).map(p => [
+    p, `${p.full_name} ${p.external_id ?? ''} ${groupName.get(p.group_id ?? '') ?? ''}`.toLowerCase(),
+  ])), [players, groupName]);
   const noSub = (p: Row) => !groupHasSubscription(groupById.get(p.group_id ?? ''));
   const state = (p: Row) => noSub(p) ? { tone: 'neutral' as Tone, label: tr('Без абонемента') }
     : perVisitMonth({ pay_mode: p.pay_mode ?? null, pay_mode_from: p.pay_mode_from ?? null, pay_mode_until: p.pay_mode_until ?? null }, month) ? { tone: 'neutral' as Tone, label: tr('За визит') }
-    : payState(paid.get(p.id) ?? 0, p.group_id ? tariffFor(prices, p.group_id, month) : null, subs.get(p.id));
+    : payState(paid.get(p.id) ?? 0, p.group_id ? tariff(p.group_id) : null, subs.get(p.id));
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return (players ?? []).filter(p => {
@@ -226,12 +230,15 @@ export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope
       if (status !== 'all' && p.status !== status) return false;
       if (gid && p.group_id !== gid) return false;
       if (years.length && !years.includes(p.birth_date?.slice(0, 4) ?? 'none')) return false;
-      if (needle && !`${p.full_name} ${p.external_id ?? ''} ${groupName.get(p.group_id ?? '') ?? ''}`.toLowerCase().includes(needle)) return false;
-      if (onlyUnpaid && p.status === 'active' && state(p).tone !== 'danger' && state(p).tone !== 'warning') return false;
-      if (onlyUnpaid && p.status !== 'active') return false;
+      if (needle && !searchText.get(p)?.includes(needle)) return false;
+      if (onlyUnpaid) {
+        if (p.status !== 'active') return false;
+        const { tone } = state(p);
+        return tone === 'danger' || tone === 'warning';
+      }
       return true;
     });
-  }, [players, q, gid, status, years, onlyUnpaid, paid, subs, prices, groupName, groupById, month]);
+  }, [players, q, gid, status, years, onlyUnpaid, paid, subs, tariff, searchText, groupById, month]);
 
   if (memoScope && !memoScope.active()) return null;
   if (memoScope && nav.top.screen === 'guardian.coverage') {
