@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import { clubDay as today } from '../lib/clubTime';
@@ -288,6 +288,22 @@ describe('«Отметки»: вкладка «Индивидуальные»', 
     fireEvent.click(within(screen.getByRole('group', { name: 'Посещаемость: Иванов Петр' })).getByRole('button', { name: 'Был' }));
     fireEvent.click(screen.getByText('Сохранить отметки'));
     await waitFor(() => expect(fake.rpcCalls('training_attendance_save_batch')).toEqual([{ p_kind: 'ind', p_session: 's1', p_updates: [{ player_id: 'p1', version: 'v1', was: true }] }]));
+  });
+
+  it('запрашивает оба списка сразу и игнорирует позднюю ошибку за вчера', async () => {
+    seed();
+    let finish!: (result: unknown) => void;
+    const delayed = new Promise(resolve => { finish = resolve; });
+    fake.rpc.ind_roster_list = () => delayed;
+    fake.rpc.extra_roster_list = () => [];
+    render(<Sessions groups={groups} />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Индивидуальные' }));
+    await waitFor(() => expect(fake.rpcCalls('extra_roster_list')).toHaveLength(1));
+    fake.rpc.ind_roster_list = () => [];
+    fireEvent.change(screen.getByLabelText('Дата'), { target: { value: '2031-04-12' } });
+    expect(await screen.findByText('Индивидуальных занятий нет')).toBeInTheDocument();
+    await act(async () => finish({ error: { message: 'offline' } }));
+    expect(screen.queryByText('Не удалось загрузить занятия')).toBeNull();
   });
 
   it('если занятий на дату нет, говорит об этом', async () => {

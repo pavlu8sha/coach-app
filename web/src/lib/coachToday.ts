@@ -33,14 +33,30 @@ export async function verifyTodayClub(auth?: TodayAuthorization) {
   if (!auth.current() || r.error || !r.data || r.data.id !== auth.scope.id) throw refused();
   if (r.data.club_id !== auth.scope.clubId) throw changed();
 }
-export async function authorizeToday(scope: TodayReadScope | undefined, viewCurrent: () => boolean) {
+// Share only overlapping reads for the same immutable actor and token.
+// A mutation, retry after settlement or different actor always verifies afresh.
+const verifying = new WeakMap<TodayReadScope, {
+  token: string; pending: ReturnType<typeof supabase.auth.getUser>;
+}>();
+
+function verifyRead(scope: TodayReadScope, token: string) {
+  const active = verifying.get(scope);
+  if (active?.token === token) return active.pending;
+  const pending = supabase.auth.getUser(token).finally(() => {
+    if (verifying.get(scope)?.pending === pending) verifying.delete(scope);
+  });
+  verifying.set(scope, { token, pending });
+  return pending;
+}
+
+export async function authorizeToday(scope: TodayReadScope | undefined, viewCurrent: () => boolean, readOnly = false) {
   if (!scope) return undefined;
   const current = () => Boolean(scope.id && scope.clubId && !scope.signal.aborted && scope.current() && viewCurrent());
   if (!current()) throw refused();
   const session = await supabase.auth.getSession();
   const token = session.data.session?.access_token;
   if (!current() || session.error || session.data.session?.user?.id !== scope.id || !token) throw refused();
-  const verified = await supabase.auth.getUser(token);
+  const verified = await (readOnly ? verifyRead(scope, token) : supabase.auth.getUser(token));
   if (!current() || verified.error || verified.data.user?.id !== scope.id) throw refused();
   const auth = { scope, token, current };
   await verifyTodayClub(auth);
@@ -70,7 +86,7 @@ export async function loadToday<T>(block: TodayBlock, clubId: string | null | un
   if (scope || clubId !== undefined) {
     try {
       if (!scope || !clubId || scope.clubId !== clubId) throw refused();
-      const auth = pinned ?? await authorizeToday(scope, current);
+      const auth = pinned ?? await authorizeToday(scope, current, true);
       if (!auth || !current() || !auth.current()) throw refused();
       const res = await todayRequest(auth, () => supabase.rpc('coach_today_club', { p_club: clubId, p_block: confirmed[block] }));
       if (!current() || !auth.current()) throw refused();
