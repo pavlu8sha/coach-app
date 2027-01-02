@@ -3167,6 +3167,10 @@ export const EN: Record<string, string> = {
   'Новый': 'New',
   'Принят в заказ': 'Accepted',
   'Начался пошив': 'Sewing started',
+  'Экипировка готова к выдаче': 'Equipment ready for pickup',
+  'Откройте заказы в статусе «Готов к выдаче»': 'Open orders marked “Ready for pickup”',
+  'Заказов к выдаче: {n}': 'Orders ready for pickup: {n}',
+  'Измените фильтр или проверьте позже.': 'Change the filter or check again later.',
   'Готов к выдаче': 'Ready for pickup',
   'Выдан': 'Handed out',
   // Карточка игрока у родителя: вид, фото, публичная ссылка, оборот с QR
