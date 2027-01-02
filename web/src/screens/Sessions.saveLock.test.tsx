@@ -152,3 +152,68 @@ it('deduplicates Telegram MainButton callbacks while saving and after success', 
   expect(fake.rpcCalls('mark_attendance')).toEqual([expected]);
   expect(first.getByRole('button', { name: absent })).toBeEnabled();
 });
+
+async function loseResponse() {
+  seed();
+  fake.rpc.mark_attendance = () => Promise.reject(new Error('Failed to fetch'));
+  const draft = await openDraft();
+  fireEvent.click(button(saveLabel));
+  await screen.findByText(/При повторном сохранении/);
+  fake.rpc.mark_attendance = () => null;
+  return draft;
+}
+
+it('checks a lost response without reopening the session or writing matching rows', async () => {
+  await loseResponse();
+  fake.db.attendance.push(...expected.marks.map(mark => ({ ...mark, session_id: expected.s })));
+  fake.errorsNext.attendance = 'offline';
+  fireEvent.click(button(saveLabel));
+  await screen.findByText(/Не удалось сверить/);
+  expect(dirtyGuard.isDirty()).toBe(true);
+  fireEvent.click(button(saveLabel));
+  await screen.findByText(/Проверено по данным сервера/);
+  await waitFor(() => expect(dirtyGuard.isDirty()).toBe(false));
+  expect(fake.rpcCalls('open_session')).toHaveLength(1);
+  expect(fake.rpcCalls('mark_attendance')).toEqual([expected]);
+});
+
+it('requires a personal choice on conflict, checks again and sends only missing rows', async () => {
+  const { first } = await loseResponse();
+  fake.db.attendance.push({ player_id: 'p1', session_id: expected.s, status: 'absent' });
+  fireEvent.click(button(saveLabel));
+  await screen.findByText(/Проверьте отметки игроков: Иванов/);
+  expect(button(saveLabel)).toBeDisabled();
+  expect(button(allLabel)).toBeDisabled();
+  fireEvent.click(first.getByRole('button', { name: absent }));
+  expect(fake.rpcCalls('mark_attendance')).toHaveLength(1);
+  fireEvent.click(button(saveLabel));
+  await screen.findByText(/Отметки сохранены/);
+  expect(fake.rpcCalls('mark_attendance')).toEqual([expected, { s: expected.s, marks: [expected.marks[1]] }]);
+});
+
+it('does not replay a draft into a replacement session', async () => {
+  await loseResponse();
+  fake.db.sessions[0].id = 'replacement';
+  fireEvent.click(button(saveLabel));
+  await screen.findByText(/Занятие изменилось/);
+  expect(dirtyGuard.isDirty()).toBe(true);
+  expect(fake.rpcCalls('mark_attendance')).toEqual([expected]);
+});
+
+it('keeps the draft on reconnect and waits for explicit save', async () => {
+  seed();
+  const { first } = await openDraft();
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  try {
+    fireEvent(window, new Event('offline'));
+    expect(screen.getByText(/Нет сети/)).toBeVisible();
+    online.mockReturnValue(true);
+    fireEvent(window, new Event('online'));
+    expect(screen.queryByText(/Нет сети/)).toBeNull();
+    expect(first.getByRole('button', { name: present })).toHaveAttribute('aria-pressed', 'true');
+    expect(fake.rpcCalls('mark_attendance')).toEqual([]);
+    expect(dirtyGuard.isDirty()).toBe(true);
+  } finally {
+    online.mockRestore();
+  }
+});

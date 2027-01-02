@@ -3,6 +3,12 @@
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
  */
 export const EN: Record<string, string> = {
+  'При повторном сохранении сначала проверим отметки на сервере.': 'When you save again, we will check attendance on the server first.',
+  'Нет сети. Не закрывайте экран. После подключения нажмите «Сохранить отметки».': 'Offline. Keep this screen open. Save attendance when you reconnect.',
+  'Проверьте отметки игроков: {names}': 'Check attendance for: {names}',
+  'На сервере — {status}. Выберите отметку ещё раз.': 'On the server — {status}. Choose again.',
+  'Отметки сохранены. Проверено по данным сервера.': 'Attendance saved and verified on the server.',
+  'Не удалось сверить отметки. Проверьте связь и повторите сохранение.': 'Could not verify attendance. Check your connection and save again.',
   'Цена за единицу': 'Unit price',
   'Уменьшить количество': 'Decrease quantity',
   'Увеличить количество': 'Increase quantity',
