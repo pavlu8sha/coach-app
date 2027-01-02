@@ -253,11 +253,13 @@ select is((select state || ':' || last_error from notifications where competitio
 select is(public.renew_notifications_v2(x.id, x.token, x.telegram_id), true, 'У13: другое сообщение продлевается как раньше') from taken x join notifications n on n.id = x.id where n.kind = 'other';
 delete from notifications where kind = 'other';
 select throws_ok($$ insert into public.club_settings (club_id, key, value) values (pg_temp.k(1), 'matches.rsvpHours', '999') $$, '23514', null, '[public.club_settings] constraint');
+select throws_ok($$ insert into public.users (telegram_id, display_name) values (9490013, 'Двойник') $$, '23505', null, '[public.users] constraint');
 select throws_ok($$ insert into public.notifications (user_id, kind, text, state) values (pg_temp.k(13), 'x', 'x', 'other') $$, '23514', null, '[public.notifications] constraint');
 insert into notifications (user_id, kind, text) values (pg_temp.k(13), 'x', 'x');
 select pg_temp.as_user(13);
 select is((select count(*)::int from club_settings), 0, '[public.club_settings] rls');
 select throws_ok('select count(*) from public.notifications', '42501', null, '[public.notifications] rls');
+select is((select count(*)::int from public.users where id <> pg_temp.k(13)), 0, '[public.users] rls');
 select pg_temp.flush();
 
 -- У14: tg-notify узнает бота получателя после выдачи и до продления. Семья переключала клуб (Kickstart -> другой -> обратно): к моменту отправки клуб снова верный, а бот выбран чужой
