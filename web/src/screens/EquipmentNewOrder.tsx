@@ -12,7 +12,7 @@ import { gel, num, errText, useNumberNote, knownNumbers } from './equipmentOrder
 import { useOrderCatalog } from '../lib/useOrderCatalog';
 import { ParentEquipmentCatalog } from './ParentEquipmentCatalog';
 import { EquipmentSizeSuggestions } from './EquipmentSizeSuggestions';
-import { isOneSize } from './ParentOrderForm';
+import { isOneSize } from '../lib/equipmentSizes';
 
 // Ключ запроса для идемпотентных вызовов: UUID (сервер принимает только его).
 const newReqKey = () => globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.floor(Math.random() * 16); return (c === 'x' ? r : (r & 3) | 8).toString(16); });
