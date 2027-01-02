@@ -9,7 +9,7 @@ const { setTimeout: sleep } = require('node:timers/promises');
 const admin = 'Отметки|Игроки|Оплаты|Матчи|Мероприятия|Запросы|Индивидуальные|Дополнительные|Расписание|Экипировка|Сборы|Фото клуба|Статьи клуба|Заявки|Статистика|Учет тренеров|Баллы игроков|Давно не были|Тренеры|Группы|Цены|Реквизиты и правила оплаты|Настройки клуба|Старт подсчета баллов|Сверка баллов|Журнал уведомлений|Меню'.split('|');
 const roles = {
   admin: { hub: 'Еще', tabs: [...admin, 'Еще'], rows: [...admin, ...'Прием наличных|Передача наличных|Доступ|Поступления|Расходы|Зарплаты|Ставки|Итоги за период|Прочие поступления|Результат по направлениям|Выгрузка данных'.split('|')] },
-  coach: { hub: 'Группа', title: 'Мой профиль', tabs: ['Отметки','Матчи','Посещаемость','Учет','Группа','Касса'], rows: ['Мои группы','Мой заработок'] },
+  coach: { hub: 'Еще', tabs: ['Отметки','Матчи','Посещаемость','Группа','Еще'], rows: ['Мой профиль','Учет','Мой заработок'] },
   parent: { hub: 'Профиль', tabs: ['Ребенок','Расписание','Матчи','Оплата','Профиль'], rows: ['Мои дети','Мои данные','Экипировка','Сборы','О клубе','Новости клуба','Турниры и матчи','Материалы клуба'] },
 };
 const bar = 'nav.ks-bottomnav:visible > div > button[type=button]:visible';
@@ -97,6 +97,8 @@ async function capture(page, { host, role, output, timeout = 10000, manualBack }
     const labels = (await tabs.evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label') || n.querySelector('span')?.textContent || ''))).map(clean);
     if (!labels.includes(config.hub) || labels.some(l => !config.tabs.includes(l))) stop('role-mismatch');
     if (new Set(labels).size !== labels.length) stop('ambiguous');
+    // The current coach bar is fixed, unlike the configurable administrator bar.
+    if (role === 'coach' && labels.length !== config.tabs.length) stop('role-mismatch');
     report.tabs = labels;
     const backFromSection = async () => {
       await guard();
@@ -110,24 +112,17 @@ async function capture(page, { host, role, output, timeout = 10000, manualBack }
       await unique(back);
       await back.click({timeout});
     };
-    const isHub = async () => await active(config.hub) && await hub.locator('h1:visible').filter({ hasText: exact(config.title || config.hub) }).count() === 1;
+    const headingIs = async title => await main.locator('h1:visible').filter({ hasText: exact(title) }).count() === 1;
+    const isHub = async () => await active(config.hub) && await hub.locator('h1:visible').filter({ hasText: exact(config.hub) }).count() === 1;
     for (const label of [...labels.filter(l => l !== config.hub), config.hub]) {
       report.step = label;
       await guard();
       await unique(tab(label));
       if (!await active(label)) await tab(label).click({timeout});
       await wait(() => active(label), 'wrong-tab');
-      if (role === 'coach' && label === config.hub) {
-        const roster = frame.locator('main.ks-group-roster:visible');
-        await shot(label, async () => await active(label) && await roster.count() === 1);
-        report.step = config.title;
-        const profile = roster.locator(':scope > div > ' + row).filter({
-          has: frame.locator(titles).filter({hasText: exact(config.title)}),
-        });
-        await unique(profile);
-        await profile.click({timeout});
-        await shot(config.title, isHub);
-      } else await shot(label, label === config.hub ? isHub : () => active(label));
+      await shot(label, label === config.hub ? isHub : role === 'coach'
+        ? async () => await active(label) && await headingIs(label === 'Посещаемость' ? 'Статистика' : label)
+        : () => active(label));
     }
     report.step = 'menu';
     // One diagnostics object. No raw HTML, links, form values or unknown strings.
@@ -148,6 +143,16 @@ async function capture(page, { host, role, output, timeout = 10000, manualBack }
     const route = title => rows.filter({has: frame.locator(titles).filter({hasText: exact(title)})});
     const planned = items.filter(i => config.rows.includes(i.text));
     if (!planned.length) stop('missing-menu');
+    // CoachMore always offers profile and log. A partial menu is not a
+    // complete coach capture, even when another recognized row is available.
+    if (role === 'coach') {
+      for (const title of ['Мой профиль', 'Учет']) {
+        report.step = title;
+        const count = planned.filter(item => item.text === title).length;
+        if (!count) stop('missing-menu');
+        if (count !== 1) stop('ambiguous');
+      }
+    }
     report.skipped = items.length - planned.length;
     for (const item of planned) {
       report.step = item.text;
@@ -169,14 +174,28 @@ async function capture(page, { host, role, output, timeout = 10000, manualBack }
         return await main.locator("h1:visible").filter({hasText:exact(heading)}).count() === 1;
       };
       await shot(text, destination);
+      // The coach's group assignments are nested under the profile, not on the
+      // roster tab. Only the exact direct navigation row may be opened.
+      if (role === 'coach' && text === 'Мой профиль') {
+        const profileGroups = main.locator(':scope > ' + row).filter({
+          has: frame.locator(titles).filter({ hasText: exact('Мои группы') }),
+        });
+        if (await profileGroups.count()) {
+          report.step = 'Мои группы';
+          await guard();
+          if (!await destination()) stop('unexpected-screen');
+          await unique(profileGroups);
+          await profileGroups.click({ timeout });
+          await shot('Мои группы', async () => await active(config.hub) && await headingIs('Мои группы') &&
+            await main.locator('p.muted:visible').filter({ hasText: /^Дата проверки ·/ }).count() === 1);
+          report.step = 'back-Мои группы';
+          await backFromSection();
+          await wait(destination, 'unexpected-screen');
+        }
+      }
       report.step = 'back-' + text;
       await backFromSection();
       await wait(isHub,'missing-menu');
-    }
-    if (role === 'coach') {
-      report.step = 'back-profile';
-      await backFromSection();
-      await wait(async () => await frame.locator('main.ks-group-roster:visible').count() === 1,'missing-menu');
     }
     report.status = 'complete';
     report.step = 'done';

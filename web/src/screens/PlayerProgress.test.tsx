@@ -124,14 +124,25 @@ describe('Прогресс: загрузка и ошибки (П4)', () => {
   });
 });
 
+const seedTestHistory = () => {
+  fake.rpc.testing_history = () => [{ definition_id: 'd-route', name: 'Synthetic route test', unit: 's', protocol: '10 m', test_date: '2026-12-01', value: '0', skipped: false }];
+};
+const assertTestHistory = async () => {
+  const h = within(await screen.findByRole('region', { name: 'История тестирований' }));
+  expect(await h.findByRole('heading', { name: 'Synthetic route test · s' })).toBeVisible();
+  expect(h.getByText('0 s')).toBeVisible();
+  expect(fake.rpcCalls('testing_history')).toEqual([{ p_player: 'p1' }]);
+};
+
 describe('Прогресс: вкладка профиля (П1)', () => {
   it('в профиле игрока вкладка «Прогресс» открывает экран', async () => {
-    seed();
+    seed(); seedTestHistory();
     fake.db.players = [{ id: 'p1', full_name: 'Аня Петрова', birth_date: '2016-04-02', groups: { name: 'U10-A' } }];
     render(<PlayerProfile playerId="p1" onBack={() => {}} />);
     expect(await screen.findByRole('heading', { name: 'Аня Петрова' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Прогресс' }));
     await waitFor(() => expect(screen.getByRole('region', { name: 'Оценки матчей' })).toBeInTheDocument());
+    await assertTestHistory();
   });
 });
 
@@ -140,7 +151,7 @@ describe('Прогресс у сотрудников (П8, #1088)', () => {
   const row = () => { fake.db.players = [{ id: 'p1', created_at: '2026-09-01T00:00:00Z', ends_on: null, external_id: 'KS-0001' }]; }; // строка игрока обязательна (0248)
 
   it('администратор: вкладка в карточке игрока; до нажатия ничего не грузится', async () => {
-    seed();
+    seed(); seedTestHistory();
     row();
     render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
     const tab = await screen.findByRole('tab', { name: 'Прогресс' });
@@ -148,10 +159,11 @@ describe('Прогресс у сотрудников (П8, #1088)', () => {
     fireEvent.click(tab);
     expect(within(await screen.findByRole('region', { name: 'Оценки матчей' })).getByText('A+')).toBeInTheDocument();
     expect(fake.rpcCalls('player_tournament_ratings')).toEqual([{ p: 'p1' }]);
+    await assertTestHistory();
   });
 
   it('тренер: кнопка в карточке игрока своей группы открывает и скрывает прогресс, карточка не пропадает', async () => {
-    seed();
+    seed(); seedTestHistory();
     fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' }];
     render(<Group groups={[{ id: 'g1', name: 'U9' }]} />);
     fireEvent.click(await screen.findByText('Иванов Петр'));
@@ -161,8 +173,10 @@ describe('Прогресс у сотрудников (П8, #1088)', () => {
     fireEvent.click(button);
     expect(within(await screen.findByRole('region', { name: 'Оценки матчей' })).getByText('A+')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Ручные баллы' })).toBeInTheDocument();
+    await assertTestHistory();
     fireEvent.click(screen.getByRole('button', { name: 'Скрыть прогресс' }));
     expect(screen.queryByRole('region', { name: 'Оценки матчей' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'История тестирований' })).toBeNull();
   });
 
   it('отказ базы — ошибка с повтором, а не «оценок нет»', async () => {

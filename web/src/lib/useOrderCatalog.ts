@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { supabase } from '../lib/supabase';
-import { today } from '../lib/coach';
+import { supabase } from './supabase';
+import { today } from './coach';
 import {useEquipmentProductPhotos} from './useEquipmentProductPhotos';
 
 interface Kit { kit: string; price: number }
