@@ -15,26 +15,35 @@ begin
   if position('''competitions.notify''' in def) = 0 then execute replace(def, anchor, anchor || ',''competitions.notify'''); end if;
 end $m$;
 
--- О каком соревновании сообщение: по нему снимаются устаревшие неотправленные
-alter table public.notifications add column if not exists competition_id uuid;
+-- О каком соревновании сообщение и что в нем: {"what": ..., "changed": [...]}. По ним перед отправкой текст собирается заново и сверяется
+alter table public.notifications add column if not exists competition_id uuid, add column if not exists competition_notice jsonb;
 comment on column public.notifications.competition_id is 'Соревнование, о котором сообщение (0490). Пусто у остальных видов.';
+comment on column public.notifications.competition_notice is 'Повод сообщения о соревновании: what и changed (0490). Пусто у остальных видов.';
+create index if not exists notifications_competition_idx on public.notifications (competition_id, user_id) where competition_id is not null and state = 'pending';
 
 create or replace function public.competition_notify_enabled(c uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
   select coalesce((select lower(btrim(s.value)) in ('on', 'true', '1', 'да') from public.club_settings s where s.club_id = c and s.key = 'competitions.notify' and s.scope = ''), false)
 $$;
 
--- p_what: invite, removed, update, cancel, restore. p_player: чья строка журнала (invite, removed).
--- Одной семье одно сообщение обо всех ее детях: при приглашении и отзыве строк журнала столько, сколько детей, пишет строка первого из них.
-create or replace function public.competition_notice(p_id uuid, p_what text, p_player uuid default null, p_changed text[] default null) returns void
-language plpgsql security definer set search_path = '' as $$
-declare f record; r record; tz text; days text; facts text; answer text; t text;
+-- Сообщение семье в том виде, в каком оно верно сейчас. what: invite, removed, update, cancel, restore. Из p_pids остаются дети, которых оно еще касается.
+-- Нет строки: отправлять нечего (выключено в клубе, отписка, другой клуб, нет доступа к ребенку, повод отпал).
+-- Получатель тот же, кто видит приглашение в приложении: родитель с доступом к ребенку, у которого сейчас выбран клуб соревнования.
+create or replace function public.competition_notice_text(p_id uuid, p_user uuid, p_notice jsonb, p_pids uuid[]) returns table(body text, pids uuid[])
+language plpgsql stable security definer set search_path = '' as $$
+declare f record; what text := p_notice ->> 'what'; tz text; days text; facts text; answer text; names text; changed text;
 begin
   select * into f from public.competition_facts(p_id);
-  if f.club_id is null or f.status = 'draft' or not public.competition_notify_enabled(f.club_id) then return; end if;
+  if f.club_id is null or not public.competition_notify_enabled(f.club_id) then return; end if;
+  if not exists (select 1 from public.users u where u.id = p_user and u.notifications_enabled
+                  and (u.club_id = f.club_id or u.club_id is null and (select count(*) from public.clubs) = 1)) then return; end if;
   tz := public.club_tz_of(f.club_id);
-  -- отмену и возврат отмены прошедшего соревнования не рассылаем
-  if p_what = 'cancel' and (f.state <> 'cancelled' or f.ends_on < (now() at time zone tz)::date) or p_what <> 'cancel' and f.state <> 'open' then return; end if;
+  -- отмену прошедшего соревнования не рассылаем
+  if not (case what when 'cancel' then f.state = 'cancelled' and f.ends_on >= (now() at time zone tz)::date when 'removed' then f.state in ('open', 'cancelled') else f.state = 'open' end) then return; end if;
+  select string_agg(p.full_name, ', ' order by p.full_name, p.id), array_agg(p.id order by p.full_name, p.id) into names, pids
+    from public.competition_invites i join public.players p on p.id = i.player_id and p.status <> 'inactive'
+   where i.competition_id = p_id and i.player_id = any (p_pids) and i.status = case what when 'removed' then 'revoked' else 'active' end and public.parent_access_ok(p_user, p.id);
+  if pids is null then return; end if;
   days := to_char(f.starts_on, 'DD.MM.YYYY') || case when f.ends_on > f.starts_on then ' - ' || to_char(f.ends_on, 'DD.MM.YYYY') else '' end
     || case when f.starts_time is not null then ', начало в ' || to_char(f.starts_time, 'HH24:MI') else '' end;
   facts := E'\nКогда: ' || days || coalesce(E'\nГде: ' || f.place, '')
@@ -42,31 +51,58 @@ begin
     || coalesce(E'\nУсловия: ' || f.terms, '');
   answer := case when f.deadline <= clock_timestamp() then 'Срок ответа прошел, по вопросам обратитесь к администратору клуба.'
     else 'до ' || to_char(f.deadline at time zone tz, 'DD.MM.YYYY HH24:MI') || ' в приложении: «Матчи», затем «Приглашения на соревнования».' end;
+  changed := (select string_agg(c.v, ', ' order by c.n) from jsonb_array_elements_text(coalesce(p_notice -> 'changed', '[]')) with ordinality c(v, n));
+  body := left(case what
+    when 'invite' then 'Приглашение на соревнование: ' || f.name || E'\nКого приглашают: ' || names || facts || E'\n\n' || case when f.deadline > clock_timestamp() then 'Ответьте ' else '' end || answer
+    when 'update' then 'Изменились условия соревнования: ' || f.name || E'\nКто приглашен: ' || names || coalesce(E'\nИзменилось: ' || changed, '') || facts || E'\n\n'
+      || case when f.deadline > clock_timestamp() then 'Прежний ответ больше не действует. Ответьте ' else '' end || answer
+    when 'removed' then 'Приглашение на соревнование отозвано: ' || f.name || E'\nКого оно касалось: ' || names || E'\nКогда: ' || days || E'\nОтвечать больше не нужно.'
+    when 'cancel' then 'Соревнование отменено: ' || f.name || E'\nКто был приглашен: ' || names || E'\nБыло назначено: ' || days || coalesce(E'\nПричина: ' || nullif(btrim(f.cancel_reason), ''), '')
+    when 'restore' then 'Соревнование снова состоится: ' || f.name || E'\nКто приглашен: ' || names || facts || E'\n\nПроверьте свой ответ в приложении: «Матчи», затем «Приглашения на соревнования».'
+  end, 4000);
+  return next;
+end $$;
+
+create or replace function public.competition_notice_put(p_id uuid, p_user uuid, p_notice jsonb, p_pids uuid[]) returns void
+language sql security definer set search_path = '' as $$
+  insert into public.notifications (user_id, kind, text, player_ids, competition_id, competition_notice)
+    select p_user, case p_notice ->> 'what' when 'removed' then 'competition_removed' when 'cancel' then 'competition_cancel' when 'invite' then 'competition_invite' else 'competition_update' end,
+      t.body, t.pids, p_id, p_notice from public.competition_notice_text(p_id, p_user, p_notice, p_pids) t
+$$;
+
+create or replace function public.competition_notice_actual(n public.notifications) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.competition_notice_text(n.competition_id, n.user_id, n.competition_notice, n.player_ids) t where t.body = n.text and t.pids @> n.player_ids)
+$$;
+
+-- Событие соревнования: каждой семье одно сообщение обо всех ее детях. Сначала снимаются ее прежние неотправленные сообщения, ставшие неверными,
+-- в том числе уже выданные отправителю (перед отправкой он обязан продлить строку, снятая не продлевается); если часть детей они еще касаются, вместо них ставится верное.
+create or replace function public.competition_notice(p_id uuid, p_what text, p_changed text[] default null) returns void
+language plpgsql security definer set search_path = '' as $$
+declare r record; n public.notifications; changed text[]; fresh uuid[];
+begin
+  if not public.competition_notify_enabled((select x.club_id from public.competitions x where x.id = p_id and x.status <> 'draft')) then return; end if;
   for r in
-    select k.user_id, string_agg(k.full_name, ', ' order by k.full_name, k.pid) as names, array_agg(k.pid order by k.full_name, k.pid) as pids
-      from (select g.user_id, p.id as pid, p.full_name
-              from public.competition_invites i join public.players p on p.id = i.player_id and p.status <> 'inactive' join public.player_guardians g on g.player_id = p.id
-             where i.competition_id = p_id and public.parent_access_ok(g.user_id, p.id)
-               and case p_what when 'invite' then i.status = 'active' and i.invited_at = now() when 'removed' then i.status = 'revoked' and i.revoked_at = now() else i.status = 'active' end) k
-     group by k.user_id
-    having p_player is null or p_player = (array_agg(k.pid order by k.pid))[1]
+    select g.user_id, array_agg(g.player_id) as pids from public.competition_invites i join public.player_guardians g on g.player_id = i.player_id
+     where i.competition_id = p_id and case p_what when 'invite' then i.status = 'active' and i.invited_at = now() when 'removed' then i.status = 'revoked' and i.revoked_at = now() else i.status = 'active' end
+     group by g.user_id order by g.user_id
   loop
-    t := case p_what
-      when 'invite' then 'Приглашение на соревнование: ' || f.name || E'\nКого приглашают: ' || r.names || facts || E'\n\n' || case when f.deadline > clock_timestamp() then 'Ответьте ' else '' end || answer
-      when 'update' then 'Изменились условия соревнования: ' || f.name || E'\nКто приглашен: ' || r.names || coalesce(E'\nИзменилось: ' || array_to_string(p_changed, ', '), '') || facts || E'\n\n'
-        || case when f.deadline > clock_timestamp() then 'Прежний ответ больше не действует. Ответьте ' else '' end || answer
-      when 'removed' then 'Приглашение на соревнование отозвано: ' || f.name || E'\nКого оно касалось: ' || r.names || E'\nКогда: ' || days || E'\nОтвечать больше не нужно.'
-      when 'cancel' then 'Соревнование отменено: ' || f.name || E'\nКто был приглашен: ' || r.names || E'\nБыло назначено: ' || days || coalesce(E'\nПричина: ' || nullif(btrim(f.cancel_reason), ''), '')
-      when 'restore' then 'Соревнование снова состоится: ' || f.name || E'\nКто приглашен: ' || r.names || facts || E'\n\nПроверьте свой ответ в приложении: «Матчи», затем «Приглашения на соревнования».'
-    end;
-    -- отозвали или отменили до отправки: прежние сообщения об этих детях уже неверны (выданные отправителю не отзываем)
-    if p_what in ('removed', 'cancel') then
-      update public.notifications n set state = 'skipped', last_error = 'superseded'
-       where n.user_id = r.user_id and n.competition_id = p_id and n.player_ids <@ r.pids and n.state = 'pending' and (n.claimed_at is null or n.claimed_at < now() - interval '2 minutes');
-    end if;
-    insert into public.notifications (user_id, kind, text, player_ids, competition_id)
-      select r.user_id, case p_what when 'removed' then 'competition_removed' when 'cancel' then 'competition_cancel' when 'invite' then 'competition_invite' else 'competition_update' end, left(t, 4000), r.pids, p_id
-       where exists (select 1 from public.users u where u.id = r.user_id and u.notifications_enabled);
+    changed := p_changed;
+    for n in select * from public.notifications x where x.user_id = r.user_id and x.competition_id = p_id and x.state = 'pending' order by x.created_at, x.id for update loop
+      if p_what = 'update' and n.competition_notice ->> 'what' = 'update' then
+        -- два изменения подряд: одно сообщение, в нем все, что изменилось
+        changed := changed || array(select jsonb_array_elements_text(coalesce(n.competition_notice -> 'changed', '[]')));
+      elsif public.competition_notice_actual(n) then continue;
+      else perform public.competition_notice_put(p_id, r.user_id, n.competition_notice, n.player_ids);
+      end if;
+      update public.notifications x set state = 'skipped', last_error = 'superseded' where x.id = n.id;
+    end loop;
+    -- о новых условиях уже скажет неотправленное приглашение
+    fresh := case when p_what = 'update' then array(select unnest(x.player_ids) from public.notifications x
+      where x.user_id = r.user_id and x.competition_id = p_id and x.state = 'pending' and x.competition_notice ->> 'what' in ('invite', 'restore')) else '{}' end;
+    perform public.competition_notice_put(p_id, r.user_id, jsonb_strip_nulls(jsonb_build_object('what', p_what, 'changed',
+      (select jsonb_agg(w.v order by w.n) from unnest(array['дата', 'время', 'место', 'стоимость', 'условия участия']) with ordinality w(v, n) where w.v = any (changed)))),
+      array(select x from unnest(r.pids) x where x <> all (fresh)));
   end loop;
 end $$;
 
@@ -76,20 +112,50 @@ declare changed text[];
 begin
   begin
     if new.action in ('invited', 'revoked') then
-      perform public.competition_notice(new.competition_id, case new.action when 'invited' then 'invite' else 'removed' end, new.player_id);
+      -- строк журнала столько, сколько детей: рассылает строка первого из них
+      if new.player_id = (select i.player_id from public.competition_invites i where i.competition_id = new.competition_id
+          and case new.action when 'invited' then i.status = 'active' and i.invited_at = now() else i.status = 'revoked' and i.revoked_at = now() end order by i.player_id limit 1) then
+        perform public.competition_notice(new.competition_id, case new.action when 'invited' then 'invite' else 'removed' end);
+      end if;
     elsif new.action = 'cancelled' then
       perform public.competition_notice(new.competition_id, 'cancel');
     else
       -- название, вид и срок ответа ответы не сбрасывают, о них не пишем (как в 0478)
-      changed := array(select w.name from (values (1, 'starts_on', 'дата'), (1, 'ends_on', 'дата'), (2, 'starts_time', 'время'), (3, 'place', 'место'), (4, 'fee', 'стоимость'), (5, 'terms', 'условия участия')) w(n, k, name)
-        where new.details -> 'before' -> w.k is distinct from new.details -> 'after' -> w.k group by w.n, w.name order by w.n);
-      if cardinality(changed) > 0 then perform public.competition_notice(new.competition_id, 'update', null, changed); end if;
+      changed := array(select w.name from (values ('starts_on', 'дата'), ('ends_on', 'дата'), ('starts_time', 'время'), ('place', 'место'), ('fee', 'стоимость'), ('terms', 'условия участия')) w(k, name)
+        where new.details -> 'before' -> w.k is distinct from new.details -> 'after' -> w.k);
+      if cardinality(changed) > 0 then perform public.competition_notice(new.competition_id, 'update', changed); end if;
     end if;
   exception when others then
     raise warning 'competition_notice_log: %', sqlerrm; -- сообщение не отменяет действие администратора
   end;
   return null;
 end $$;
+
+-- Последняя проверка: строку о соревновании выдают отправителю (claim_notifications) или продлевают прямо перед отправкой (renew_notifications).
+-- Неверное сообщение не уходит; если часть детей оно еще касается, вместо него ставится верное. Остальные виды сообщений триггер не видит.
+create or replace function public.competition_notice_gate() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare renewal boolean := new.claim_token is not distinct from old.claim_token;
+begin
+  begin
+    if new.state = 'pending' then
+      if public.competition_notice_actual(new) then return new; end if;
+      if renewal then return null; end if; -- не продлена, значит не отправлена; строку закроет следующая выдача
+      new.state := 'skipped'; new.last_error := 'superseded';
+    end if;
+    -- сюда же приходит строка, закрытая выдачей из-за доступа к одному из детей
+    perform public.competition_notice_put(new.competition_id, new.user_id, new.competition_notice, new.player_ids);
+  exception when others then
+    raise warning 'competition_notice_gate: %', sqlerrm; -- очередь остальных сообщений не останавливается
+    if new.state = 'pending' and renewal then return null; end if;
+    new.state := 'skipped'; new.last_error := 'competition_check_error';
+  end;
+  return new;
+end $$;
+drop trigger if exists competition_notice_gate on public.notifications;
+create trigger competition_notice_gate before update on public.notifications for each row
+  when (new.competition_id is not null and old.state = 'pending' and (new.state = 'pending' and new.claimed_at is not null and new.claimed_at is distinct from old.claimed_at
+    or new.state = 'skipped' and new.last_error = 'consent')) execute function public.competition_notice_gate();
 
 -- Турнир отменяют и возвращают в «Матчах», в журнале соревнований строки об этом нет
 create or replace function public.competition_notice_tournament() returns trigger
@@ -113,8 +179,7 @@ declare c uuid := case when tg_op = 'DELETE' then old.club_id else new.club_id e
 begin
   if not public.competition_notify_enabled(c) then
     update public.notifications n set state = 'skipped', last_error = 'competitions_off'
-     where n.state = 'pending' and (n.claimed_at is null or n.claimed_at < now() - interval '2 minutes')
-       and exists (select 1 from public.competitions x where x.id = n.competition_id and x.club_id = c);
+     where n.state = 'pending' and exists (select 1 from public.competitions x where x.id = n.competition_id and x.club_id = c);
   end if;
   return null;
 end $$;
@@ -133,6 +198,7 @@ drop trigger if exists competition_notice_tournament on public.tournaments;
 create constraint trigger competition_notice_tournament after update on public.tournaments deferrable initially deferred
   for each row when (old.status is distinct from new.status and 'cancelled' in (old.status, new.status)) execute function public.competition_notice_tournament();
 
-revoke all on function public.competition_notify_enabled(uuid), public.competition_notice(uuid, text, uuid, text[]), public.competition_notice_log(), public.competition_notice_tournament(),
+revoke all on function public.competition_notify_enabled(uuid), public.competition_notice(uuid, text, text[]), public.competition_notice_text(uuid, uuid, jsonb, uuid[]),
+  public.competition_notice_put(uuid, uuid, jsonb, uuid[]), public.competition_notice_actual(public.notifications), public.competition_notice_gate(), public.competition_notice_log(), public.competition_notice_tournament(),
   public.competition_notify_off() from public, anon, authenticated, service_role;
 commit;

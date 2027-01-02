@@ -152,7 +152,7 @@ export const EN: Record<string, string> = {
   "Изменение условий соревнования": "Competition terms changed",
   "Отзыв приглашения на соревнование": "Competition invitation withdrawn",
   "Отмена соревнования": "Competition cancelled",
-  "Если в «Настройках клуба» включены сообщения о соревнованиях, семьи с доступом к ребенку получат сообщение в Telegram.": "If competition messages are enabled in Club settings, families with access to the child will get a Telegram message.",
+  "Если в «Настройках клуба» включены сообщения о соревнованиях, родители с доступом к ребенку, не отключившие уведомления, могут получить сообщение в Telegram.": "If competition messages are enabled in Club settings, parents with access to the child who have not turned notifications off may get a Telegram message.",
   "Приглашения появятся в приложении. Сообщения в Telegram уходят, если они включены в «Настройках клуба».": "Invitations will appear in the app. Telegram messages are sent if they are enabled in Club settings.",
   "Приглашено: {x}": "Invited: {x}",
   "Соревнование завершено": "Competition finished",

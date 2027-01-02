@@ -5,7 +5,7 @@
 -- Ограничение: динамический SQL (execute) страж не видит; отдельная проверка требует, чтобы такого обращения к notifications не было.
 begin;
 create extension if not exists pgtap;
-select plan(60);
+select plan(62);
 
 -- ===== разбор исходника =====
 -- g_clean: убирает комментарии (-- и /* */) и содержимое строк '...', чтобы текст в них не давал ложных срабатываний.
@@ -61,6 +61,7 @@ insert into g_direct values
   ('camp_broadcast_send(uuid,text,text,integer,text)'), -- reminder адресный, info общий: столбец player_ids в INSERT обязателен
   ('booking_weekend_remind(timestamptz)'),             -- 0464: свободные места на выходных, адресное
   ('debt_notice_send(text[],uuid[],text[],text,uuid[],uuid)'), -- 0455: напоминание по всем видам долгов, адресное
+  ('competition_notice_put(uuid,uuid,jsonb,uuid[])'),   -- 0490 (#987): о приглашении на соревнование, адресное; единственное место вставки этих сообщений
   ('debt_reminder_send(date,text,text,uuid[],uuid)');   -- 0288 (#988): напоминание должникам, адресное, с детьми в player_ids
 -- Прямой INSERT без player_ids допустим (общий путь: администраторы, тренеры, link_decided, data_request_done, гости, camp_document):
 create temp table g_direct_exempt (sig regprocedure primary key) on commit drop;
@@ -121,7 +122,7 @@ create function g_unclassified_general_callers() returns text language sql stabl
 $$;
 
 -- ===== 1. классификация согласована с базой =====
-select is((select count(*)::int from pg_proc p join g_direct d on p.oid = d.sig::oid where p.pronamespace = 'public'::regnamespace), 8, 'К2. прямых адресных функций 8, все в схеме public');
+select is((select count(*)::int from pg_proc p join g_direct d on p.oid = d.sig::oid where p.pronamespace = 'public'::regnamespace), 9, 'К2. прямых адресных функций 9, все в схеме public');
 select is((select count(*)::int from g_indirect i join pg_proc p on p.oid = i.sig::oid), 3, 'К3. косвенных адресных функций 3');
 select is((select count(*)::int from g_general_callers i join pg_proc p on p.oid = i.sig::oid), 17, 'К4. функций с сознательным общим вызовом 17');
 select is((select count(*)::int from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('enqueue_notification', 'enqueue_direction_notification')), 4, 'К5. перегрузок enqueue_notification и enqueue_direction_notification две и две: новая перегрузка требует пересмотра стража');
@@ -146,6 +147,7 @@ select is((g_inserts(p.prosrc)).bad, 0, 'Ф2. rsvp_notify_parent: player_ids в 
 select is((g_inserts(p.prosrc)).bad, 0, 'Ф2б. rsvp_notify_series: player_ids в списке столбцов') from pg_proc p where p.oid = 'rsvp_notify_series(uuid[])'::regprocedure;
 select is((g_inserts(p.prosrc)).bad, 0, 'Ф3. waitlist_notify: player_ids в списке столбцов') from pg_proc p where p.oid = 'waitlist_notify(text,uuid,boolean)'::regprocedure;
 select is((g_inserts(p.prosrc)).bad, 0, 'Ф4. camp_broadcast_send: player_ids в списке столбцов') from pg_proc p where p.oid = 'camp_broadcast_send(uuid,text,text,integer,text)'::regprocedure;
+select is((g_inserts(p.prosrc))::text, '(1,0)', 'Ф4б. competition_notice_put: один INSERT, player_ids в списке столбцов') from pg_proc p where p.oid = 'competition_notice_put(uuid,uuid,jsonb,uuid[])'::regprocedure;
 select is(g_calls(p.prosrc, 'enqueue_notification'), array[4], 'Ф5. enqueue_to_guardians: единственный вызов enqueue_notification с 4 аргументами') from pg_proc p where p.oid = 'enqueue_to_guardians(uuid,text,text)'::regprocedure;
 select is((select array_agg(c order by c) from unnest(g_calls((select prosrc from pg_proc where oid = 'booking_family_notice(uuid,text,text,uuid,uuid[],text,text)'::regprocedure), 'enqueue_notification')) c), array[4], 'Ф6. booking_family_notice: enqueue_notification с 4 аргументами');
 select is((select array_agg(c order by c) from unnest(g_calls((select prosrc from pg_proc where oid = 'booking_family_notice(uuid,text,text,uuid,uuid[],text,text)'::regprocedure), 'enqueue_direction_notification')) c), array[5], 'Ф7. booking_family_notice: enqueue_direction_notification с 5 аргументами');
@@ -197,6 +199,7 @@ select alike(g_sub($d$select g_break('enqueue_notification(uuid,text,text,uuid[]
 select alike(g_sub($d$select g_break('rsvp_notify_parent(uuid,uuid,text,uuid[],text)', '(user_id, kind, text, buttons, player_ids)', '(user_id, kind, text, buttons)')$d$, 'select g_direct_violations()'), '%rsvp_notify_parent%', 'Д2. дефект: rsvp_notify_parent без player_ids: страж падает');
 select alike(g_sub($d$select g_break('waitlist_notify(text,uuid,boolean)', '(user_id, kind, text, buttons, player_ids)', '(user_id, kind, text, buttons)')$d$, 'select g_direct_violations()'), '%waitlist_notify%', 'Д3. дефект: waitlist_notify без player_ids: страж падает');
 select alike(g_sub($d$select g_break('camp_broadcast_send(uuid,text,text,integer,text)', '(user_id, kind, text, player_ids)', '(user_id, kind, text)')$d$, 'select g_direct_violations()'), '%camp_broadcast_send%', 'Д4. дефект: camp_broadcast_send без player_ids: страж падает');
+select alike(g_sub($d$set local check_function_bodies = off; select g_break('competition_notice_put(uuid,uuid,jsonb,uuid[])', '(user_id, kind, text, player_ids, competition_id, competition_notice)', '(user_id, kind, text, competition_id, competition_notice)')$d$, 'select g_direct_violations()'), '%competition_notice_put%', 'Д4б. дефект: competition_notice_put без player_ids: страж падает');
 select alike(g_sub($d$select g_break('enqueue_to_guardians(uuid,text,text)', 'enqueue_notification(g, k, t, array[p])', 'enqueue_notification(g, k, t)')$d$, 'select g_indirect_violations()'), '%enqueue_to_guardians%', 'Д5. дефект: enqueue_to_guardians вызывает короткую форму: страж падает');
 select alike(g_sub($d$select g_break('booking_family_notice(uuid,text,text,uuid,uuid[],text,text)', 'enqueue_notification(r.user_id, nk, head || r.names || tail, r.pids)', 'enqueue_notification(r.user_id, nk, head || r.names || tail)')$d$, 'select g_indirect_violations()'), '%booking_family_notice%', 'Д6. дефект: booking_family_notice вызывает короткую форму: страж падает');
 select alike(g_sub($d$select g_break('enqueue_direction_notification(uuid,text,text,text,uuid[])', 'enqueue_notification(u, k, t, pls)', 'enqueue_notification(u, k, t)')$d$, 'select g_indirect_violations()'), '%enqueue_direction_notification(uuid,text,text,text,uuid[])%', 'Д7. дефект: enqueue_direction_notification(…uuid[]) теряет pls: страж падает');

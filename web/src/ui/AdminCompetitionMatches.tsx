@@ -109,7 +109,7 @@ export function AdminCompetitionFeed({back}:{back:()=>void}){
    </div>;
  };
  // 0490 (#987): публикация, смена условий, списка и отмена могут уйти семьям в Telegram
- const notice=<p className="muted ci-form-hint">{tr('Если в «Настройках клуба» включены сообщения о соревнованиях, семьи с доступом к ребенку получат сообщение в Telegram.')}</p>;
+ const notice=<p className="muted ci-form-hint">{tr('Если в «Настройках клуба» включены сообщения о соревнованиях, родители с доступом к ребенку, не отключившие уведомления, могут получить сообщение в Telegram.')}</p>;
  return <main className="page ci-page ci-production"><div className="ci-back-wrap" inert={busy||uncertain}><BackNav onBack={goBack}/></div><h1>{tr(form?(card?.state==='open'?'Изменить условия':'Новое приглашение'):'Приглашения на соревнования')}</h1>
  {validation&&<p className="ks-card ci-alert" role="alert">{tr('Проверьте поля приглашения и сохраните снова.')}</p>}
  {failed&&<div className="ks-card ci-alert" role="alert">{tr('Не удалось сохранить изменения. Повторите попытку.')}<button className="ks-btn secondary" disabled={busy} onClick={()=>void run(recover)}>{tr('Повторить')}</button></div>}
