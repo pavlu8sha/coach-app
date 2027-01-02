@@ -4,7 +4,6 @@
     "screens/ClubArticles.tsx",
     "screens/GuestHome.tsx",
     "screens/ParentCamps.tsx",
-    "screens/ParentEquipmentCatalog.tsx",
     "screens/ParentOrderForm.tsx",
     "screens/RemoteCoach.tsx",
     "screens/RoleSelect.tsx",
@@ -232,7 +231,6 @@
   "screens/EquipmentCatalog.tsx": [
     "screens/EquipmentProductPhotoEditor.tsx",
     "screens/Message.tsx",
-    "screens/ParentEquipmentCatalog.tsx",
     "screens/ParentOrderForm.tsx",
     "screens/equipmentOrder.ts"
   ],
@@ -248,9 +246,6 @@
     "screens/ParentEquipmentCatalog.tsx",
     "screens/equipmentOrder.ts",
     "screens/useEquipmentPayments.tsx"
-  ],
-  "screens/EquipmentProductPhotoEditor.tsx": [
-    "screens/ParentEquipmentCatalog.tsx"
   ],
   "screens/EquipmentSewing.tsx": [
     "screens/Message.tsx"
@@ -447,7 +442,6 @@
     "screens/Message.tsx",
     "screens/NoChildEmpty.tsx",
     "screens/OrderLinePhoto.tsx",
-    "screens/ParentEquipmentCatalog.tsx",
     "screens/ParentOrderForm.tsx"
   ],
   "screens/ParentEvents.tsx": [
@@ -460,11 +454,7 @@
   ],
   "screens/ParentOrderReview.tsx": [
     "screens/OrderLinePhoto.tsx",
-    "screens/ParentEquipmentCatalog.tsx",
     "screens/ParentOrderForm.tsx"
-  ],
-  "screens/ParentProductDetail.tsx": [
-    "screens/ParentEquipmentCatalog.tsx"
   ],
   "screens/ParentSchedule.tsx": [
     "screens/Booking.tsx",

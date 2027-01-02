@@ -9,7 +9,7 @@ import { useClub, useClubContent } from '../lib/clubProfile';
 import { currency } from '../lib/currency';
 import { ClubLink, useClubUrl } from '../ui/ClubLinks';
 import { Photo } from '../lib/photos';
-import { equipmentPhotoKey } from './ParentEquipmentCatalog';
+import { equipmentPhotoKey } from '../lib/equipmentPhotoDefaults';
 import { ONE_SIZE } from './ParentOrderForm';
 import { useOrderCatalog } from '../lib/useOrderCatalog';
 import { Gallery, ZoomPhoto } from '../ui/Lightbox';
