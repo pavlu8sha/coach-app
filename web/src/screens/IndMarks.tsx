@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { coachError, DAYS, fmtShort, hm, isoDow } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { useTodayMutations } from '../lib/todayMutationScope';
+import { useDirtyGuard } from '../nav';
 import { EmptyState } from '../ui/components';
 import { BackNav, useMainButton } from '../ui/nav';
 import { tr } from '../i18n';
@@ -70,6 +71,10 @@ export default function IndMarks({ session, onBack, managed }: { session: IndSes
   const set = (id: string, m: Mark) => { setMarks(s => ({ ...s, [id]: m })); setMsg(null); };
   const changes = (players ?? []).filter(p => fromMark(marks[p.player_id] ?? null) !== p.attended)
     .map(p => ({ player_id: p.player_id, version: p.version, was: fromMark(marks[p.player_id] ?? null) }));
+  // Keep the local draft protected while awaiting or reconciling a save.
+  // Leaving does not cancel an issued request; an unknown outcome still needs
+  // the existing server verification. Nothing is persisted on the device.
+  useDirtyGuard(changes.length > 0 || pending !== null, 'attendance-draft');
 
   const reconcile = async (op: Pending, run: number) => {
     try {

@@ -1,5 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
+import { clubDay as today } from '../lib/clubTime';
+import { DirtyGuardHost, dirtyGuard, NavProvider, NavRoot } from '../nav';
+import { BottomNav } from '../ui/components';
+import Sessions from './Sessions';
 import { fake } from '../test/fakeSupabase';
 import IndMarks, { type IndSession } from './IndMarks';
 
@@ -26,6 +31,183 @@ const markPair = async () => {
   return save;
 };
 
+// The real Sessions route uses managed BackNav; this harness keeps the actual
+// shared nav/confirmation/bottom tabs, with synthetic RPCs and no App boot.
+function JournalRoute() {
+  const [section, setSection] = useState<'marks' | 'other'>('marks');
+  return <NavProvider initial="marks">
+    {section === 'marks'
+      ? <NavRoot root="marks"><Sessions groups={[]} /></NavRoot>
+      : <p>Другой раздел</p>}
+    <BottomNav label="Разделы" value={section} onChange={setSection}
+      items={[{ value: 'marks', label: 'Отметки', icon: 'user' }, { value: 'other', label: 'Другой раздел', icon: 'user' }]} />
+    <DirtyGuardHost />
+  </NavProvider>;
+}
+
+const openJournal = async (kind: 'ind' | 'goalkeepers' | 'extra') => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  const d = today();
+  fake.rpc.ind_roster_list = () => kind === 'extra' ? [] : baseline.map(p => ({
+    session_id: session.id, starts_at: d + 'T18:00:00', topic: 'Тестовое занятие',
+    goalkeepers: kind === 'goalkeepers', player_id: p.player_id, full_name: p.full_name, attended: p.attended,
+  }));
+  fake.rpc.extra_roster_list = () => kind !== 'extra' ? [] : baseline.map(p => ({
+    session_id: session.id, starts_on: d, place: 'Тестовое занятие',
+    player_id: p.player_id, full_name: p.full_name, attended: p.attended,
+  }));
+  render(<JournalRoute />);
+  fireEvent.click(await screen.findByRole('tab', { name: 'Индивидуальные' }));
+  fireEvent.click(await screen.findByText('Записано: 2'));
+  await screen.findByRole('group', { name: 'Посещаемость: Иванов Петр' });
+  expect(dirtyGuard.isDirty()).toBe(false);
+};
+
+const guardDialog = async () => {
+  const dialog = await screen.findByRole('dialog', { name: 'Уйти?' });
+  expect(dialog).toHaveTextContent('При уходе локальный ввод будет потерян. Если отметки уже отправлены, после возврата проверьте, сохранились ли они.');
+  expect(dialog).not.toHaveTextContent('Введенные изменения не сохранятся.');
+  return dialog;
+};
+const cancelLeave = async () => {
+  fireEvent.click(within(await guardDialog()).getByRole('button', { name: 'Отмена' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+};
+const confirmLeave = async () => fireEvent.click(within(await guardDialog()).getByRole('button', { name: 'Уйти' }));
+const attempts = () => fake.rpcCalls('training_attendance_save_batch');
+const expectDraft = () => {
+  expect(present('Иванов Петр')).toHaveAttribute('aria-pressed', 'true');
+  expect(within(screen.getByRole('group', { name: 'Посещаемость: Сидоров Ян' })).getByRole('button', { name: 'Не был' })).toHaveAttribute('aria-pressed', 'true');
+};
+
+describe('unsaved individual marks in the real journal route', () => {
+  it('ordinary Back cancellation retains edits, system Back discard leaves and reopening reads server, no write', async () => {
+    fake.rpc.training_attendance_snapshot = () => baseline;
+    await openJournal('ind');
+    await markPair();
+    expect(dirtyGuard.isDirty()).toBe(true);
+    const unload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
+    await cancelLeave();
+    expectDraft();
+    expect(attempts()).toHaveLength(0);
+    act(() => { window.history.back(); });
+    await confirmLeave();
+    await screen.findByText('Записано: 2');
+    await waitFor(() => expect(dirtyGuard.isDirty()).toBe(false));
+    fireEvent.click(screen.getByText('Записано: 2'));
+    await screen.findByRole('group', { name: 'Посещаемость: Иванов Петр' });
+    expect(present('Иванов Петр')).toHaveAttribute('aria-pressed', 'false');
+    expect(fake.rpcCalls('training_attendance_snapshot')).toEqual([
+      { p_kind: 'ind', p_session: 's1' }, { p_kind: 'ind', p_session: 's1' },
+    ]);
+    expect(attempts()).toHaveLength(0);
+  });
+
+  it('unknown result stays pending on canceled tab change; fresh unchanged versions enable only explicit retry, success clears guard', async () => {
+    let reads = 0;
+    fake.rpc.training_attendance_snapshot = () => ++reads === 2 ? { data: null, error: { message: 'offline' } } : baseline;
+    fake.rpc.training_attendance_save_batch = () => ({ data: null, error: { message: 'lost response' } });
+    await openJournal('goalkeepers');
+    fireEvent.click(await markPair());
+    const retry = await screen.findByRole('button', { name: 'Повторить проверку' });
+    expect(screen.getByRole('alert')).toHaveTextContent('Не удалось проверить сохранение.');
+    expect(dirtyGuard.isDirty()).toBe(true);
+    expect(attempts()).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Другой раздел' }));
+    await cancelLeave();
+    expectDraft();
+    expect(retry).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Сохранить отметки' })).toBeDisabled();
+    expect(attempts()).toHaveLength(1);
+    fireEvent.click(retry);
+    await screen.findByText(/Сохранение не подтверждено/);
+    expectDraft();
+    expect(dirtyGuard.isDirty()).toBe(true);
+    expect(attempts()).toHaveLength(1);
+    const original = attempts()[0];
+    fake.rpc.training_attendance_save_batch = () => saved;
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить отметки' }));
+    expect(await screen.findByText('Отметки сохранены.')).toBeVisible();
+    await waitFor(() => expect(dirtyGuard.isDirty()).toBe(false));
+    expect(attempts()).toEqual([original, original]);
+    fireEvent.click(screen.getByRole('button', { name: 'Другой раздел' }));
+    expect(await screen.findByText('Другой раздел', { selector: 'p' })).toBeVisible();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('fresh version conflict clears guard and leaves authoritative rows without a replay', async () => {
+    const other = [{ ...baseline[0], attended: false, version: 'concurrent' }, baseline[1]];
+    let reads = 0;
+    fake.rpc.training_attendance_snapshot = () => ++reads === 1 ? baseline : other;
+    fake.rpc.training_attendance_save_batch = () => ({ data: null, error: { message: 'attendance snapshot conflict', code: '40001' } });
+    await openJournal('extra');
+    fireEvent.click(await markPair());
+    expect(await screen.findByRole('alert')).toHaveTextContent('Отметки изменились');
+    await waitFor(() => expect(dirtyGuard.isDirty()).toBe(false));
+    expect(present('Иванов Петр')).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
+    expect(await screen.findByText('Записано: 2')).toBeVisible();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(attempts()).toHaveLength(1);
+    expect(attempts()[0]).toMatchObject({ p_kind: 'extra' });
+  });
+
+  it('leave after cancel during an in-flight save drops local draft, not a promise about server outcome; no replay or late read', async () => {
+    let deliver!: (data: unknown) => void;
+    const response = new Promise(done => { deliver = done; });
+    fake.rpc.training_attendance_snapshot = () => baseline;
+    fake.rpc.training_attendance_save_batch = () => response;
+    await openJournal('ind');
+    fireEvent.click(await markPair());
+    await waitFor(() => expect(attempts()).toHaveLength(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
+    await cancelLeave();
+    expectDraft();
+    expect(screen.getByRole('button', { name: 'Сохранить отметки' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Другой раздел' }));
+    await confirmLeave();
+    expect(await screen.findByText('Другой раздел', { selector: 'p' })).toBeVisible();
+    await waitFor(() => expect(dirtyGuard.isDirty()).toBe(false));
+    await act(async () => deliver({ data: null, error: { message: 'lost response' } }));
+    expect(attempts()).toHaveLength(1);
+    expect(fake.rpcCalls('training_attendance_snapshot')).toHaveLength(1);
+    expect(screen.queryByText('Отметки сохранены.')).toBeNull();
+  });
+
+  it('native Telegram Back on unknown result cancels or discards local pending without another batch', async () => {
+    let back: (() => void) | null = null;
+    const enableClosingConfirmation = vi.fn(), disableClosingConfirmation = vi.fn();
+    const BackButton = { onClick: vi.fn((fn: () => void) => { back = fn; }), offClick: vi.fn(), show: vi.fn(), hide: vi.fn() };
+    // No App/auth boot and no MainButton; only inert local Telegram Back methods.
+    vi.stubGlobal('Telegram', { WebApp: { initData: 'synthetic-navigation-only', BackButton, enableClosingConfirmation, disableClosingConfirmation } });
+    let reads = 0;
+    fake.rpc.training_attendance_snapshot = () => ++reads === 1 ? baseline : { data: null, error: { message: 'offline' } };
+    fake.rpc.training_attendance_save_batch = () => ({ data: null, error: { message: 'lost response' } });
+    await openJournal('extra');
+    fireEvent.click(await markPair());
+    await screen.findByRole('button', { name: 'Повторить проверку' });
+    expect(screen.getByRole('alert')).toHaveTextContent('Не удалось проверить сохранение.');
+    expect(screen.queryByRole('button', { name: 'Назад' })).toBeNull();
+    expect(enableClosingConfirmation).toHaveBeenCalled();
+    expect(BackButton.onClick).toHaveBeenCalledTimes(1);
+    act(() => back?.());
+    await cancelLeave();
+    expectDraft();
+    expect(screen.getByRole('button', { name: 'Повторить проверку' })).toBeVisible();
+    expect(attempts()).toHaveLength(1);
+    act(() => back?.());
+    await confirmLeave();
+    expect(await screen.findByText('Записано: 2')).toBeVisible();
+    await waitFor(() => expect(dirtyGuard.isDirty()).toBe(false));
+    expect(disableClosingConfirmation).toHaveBeenCalled();
+    expect(attempts()).toHaveLength(1);
+    expect(fake.rpcCalls('training_attendance_snapshot')).toHaveLength(2);
+  });
+});
+
 describe('Отметки индивидуального занятия', () => {
   it('#1309: строки и кнопки «Был / Не был» с разметкой общих групповых отметок', async () => {
     fake.rpc.training_attendance_snapshot = () => baseline;
@@ -39,9 +221,11 @@ describe('Отметки индивидуального занятия', () => {
     fireEvent.click(was);
     expect(was).toHaveClass('on');
     expect(was).toHaveAttribute('aria-pressed', 'true');
+    expect(dirtyGuard.isDirty()).toBe(true);
     // Повторное нажатие снимает отметку, как раньше
     fireEvent.click(was);
     expect(was).toHaveAttribute('aria-pressed', 'false');
+    expect(dirtyGuard.isDirty()).toBe(false);
   });
 
   it('все отметки отправляются одним пакетом, результат берется из ответа сервера', async () => {
@@ -93,6 +277,7 @@ describe('Отметки индивидуального занятия', () => {
     expect(present('Иванов Петр')).toBeDisabled();
     fireEvent.click(retry);
     expect(await screen.findByText('Отметки совпадают с сохраненными на сервере.')).toBeInTheDocument();
+    await waitFor(() => expect(dirtyGuard.isDirty()).toBe(false));
     expect(fake.rpcCalls('training_attendance_save_batch')).toHaveLength(1);
     expect(fake.rpcCalls('training_attendance_save_batch')[0]).toMatchObject({ p_kind: 'extra' });
   });
