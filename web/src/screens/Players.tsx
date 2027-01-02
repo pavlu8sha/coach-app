@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useGroupOrder } from '../lib/groupOrder';
 import { errMsg, fmtDate, groupHasSubscription, today } from '../lib/coach';
+import { useUpcomingBirthdays, type BirthdayScope } from '../lib/upcomingBirthdays';
 import { useClubSettings } from '../lib/clubSettings';
 import { nextMonthDueFor } from '../lib/nextMonth';
 import { isMissingColumn, perVisitMonth, type PayMode } from '../lib/payMode';
@@ -106,6 +107,27 @@ export function VerifiedPlayers({ coverageBack }: { coverageBack?: () => void } 
     : <Players key={access.epoch} memoScope={access} />;
   if (coverageBack) return <main className="page guardian-coverage">{coverageReturn}<h1>{tr('Игроки · Привязки родителей')}</h1><CoverageLoading /></main>;
   return <Loading title={tr('Игроки')} />;
+}
+
+// Read-only, transient Players view opened by the Attention signal. Do not
+// mount the ordinary Players/payment list (it has a different cap and purpose).
+export function UpcomingBirthdays({ scope, groups }: { scope?: BirthdayScope; groups: { id: string; name: string }[] }) {
+  const [reload, setReload] = useState(0);
+  const result = useUpcomingBirthdays(scope, true, reload);
+  const title = tr('Дни рождения на неделю');
+  if (!scope || !scope.current() || scope.signal.aborted) return <Failure title={title} text={tr('Нет прав на это действие.')} onRetry={() => setReload(n => n + 1)} />;
+  if (!result) return <Loading title={title} />;
+  if ('error' in result) return <Failure title={title} text={tr('Не удалось загрузить данные')} onRetry={() => setReload(n => n + 1)} />;
+  const { start, end, rows } = result.week;
+  const names = new Map(groups.map(g => [g.id, g.name]));
+  return <main className="page">
+    <h1>{title}</h1>
+    <p className="muted">{tr('С {from} по {to} · 7 дней', { from: fmtDate(start), to: fmtDate(end) })}</p>
+    <p className="ks-label">{tr('Игроков с днем рождения: {n}', { n: rows.length })}</p>
+    {rows.length === 0 ? <EmptyState icon="users" title={tr('В этот период нет дней рождения')} /> : rows.map(row =>
+      <ListRow key={row.id} title={row.name!} sub={[fmtDate(row.day), ...(row.groupId && names.get(row.groupId) ? [names.get(row.groupId)!] : [])]} />
+    )}
+  </main>;
 }
 
 export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope } = {}) {

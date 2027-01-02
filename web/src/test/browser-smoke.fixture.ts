@@ -28,12 +28,27 @@ fake.db.clubs = [{ id: club }];
 fake.db.groups = [];
 fake.rpc.owner_me = () => ({ is_owner: false, club_ids: [] });
 fake.rpc.club_profile = () => [{ club_id: club, title: 'Synthetic Football Club', short_title: 'Synthetic FC', logo_url: null, branches: [], time_zone: 'Asia/Tbilisi' }];
+fake.rpc.club_currency = () => ({ currency: 'GEL', time_zone: 'Asia/Tbilisi' });
 fake.rpc.my_children = () => role === 'parent' ? [a, b] : [];
 fake.rpc.my_link_requests = () => [];
 fake.rpc.my_pending_consents = () => [];
 fake.rpc.parent_match_totals = () => [];
 fake.rpc.player_photo_get = () => null;
+// Calendar fixture is relative to the club day; tomorrow remains in the window
+// even if the smoke starts immediately before midnight. 2012 admits Feb 29.
+const clubDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tbilisi', year: 'numeric', month: '2-digit', day: '2-digit' })
+  .formatToParts(new Date());
+const datePart = (type: Intl.DateTimeFormatPartTypes) => clubDate.find(x => x.type === type)!.value;
+const midnight = Date.parse([datePart('year'), datePart('month'), datePart('day')].join('-') + 'T00:00:00Z');
+const dayAt = (offset: number) => new Date(midnight + offset * 86400000).toISOString().slice(0, 10);
+const birthdayDay = dayAt(1);
 if (role === 'admin') {
+  fake.db.players = [
+    { id: 'synthetic-birthday', club_id: club, status: 'active', group_id: null, full_name: 'Synthetic Browser Birthday', birth_date: '2012-' + birthdayDay.slice(5) },
+    { id: 'synthetic-nonbirthday', club_id: club, status: 'active', group_id: null, full_name: 'Synthetic Browser Nonbirthday', birth_date: '2012-' + dayAt(15).slice(5) },
+    { id: 'synthetic-paused-birthday', club_id: club, status: 'paused', group_id: null, full_name: 'Synthetic Browser Paused Birthday', birth_date: '2012-' + birthdayDay.slice(5) },
+    { id: 'synthetic-foreign-birthday', club_id: '22222222-2222-4222-8222-222222222222', status: 'active', group_id: null, full_name: 'Synthetic Browser Foreign Birthday', birth_date: '2012-' + birthdayDay.slice(5) },
+  ];
   const trial = { club_id: club, revision: 0, birth_year: null, phone: null, username: null, parent_name: null, note: null, source: 'app', status: 'trial',
     created_at: '2026-12-01T12:00:00Z', updated_at: '2026-12-14T12:00:00Z', starts_at: '2026-12-13T12:00:00Z', instructions: null };
   fake.db.trials = [
@@ -81,6 +96,7 @@ if (native === '1') {
 Object.defineProperty(window, '__coachBrowserSmoke', { value: {
   rpcCalls: (name: string) => fake.rpcCalls(name),
   calls: () => fake.calls.slice(),
+  birthdayDay: () => birthdayDay,
   networkStatus: network.status,
   allowJournal: () => { journalReady = true; },
   nativeBack: () => {

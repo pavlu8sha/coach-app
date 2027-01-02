@@ -35,7 +35,7 @@ import OwnerSalaries from './OwnerSalaries';
 import ClubExport from './ClubExport';
 import OwnerIncome from './OwnerIncome';
 import PaymentInfoEditor from './PaymentInfoEditor';
-import { VerifiedPlayers } from './Players';
+import { VerifiedPlayers, UpcomingBirthdays } from './Players';
 import PointsCheck from './PointsCheck';
 import PointsStart from './PointsStart';
 import Schedule from './Schedule';
@@ -52,7 +52,10 @@ export default function AdminSection({ id, groups, mine, onMenuChanged, onGroups
     (nav.root === 'more' && nav.top.screen === 'section' && nav.top.params.id === 'cmatches');
   switch (id) {
     case 'sessions': return <Sessions groups={groups} admin intro={<FirstSteps />} />;
-    case 'players': return <VerifiedPlayers />;
+    case 'players': return nav.root === 'more' && nav.entries[1]?.screen === 'section' &&
+      nav.entries[1].params.id === 'players' && nav.entries[1].ui['pl.origin'] === 'birthdays'
+      ? <UpcomingBirthdays scope={clubEventActor ? { uid: clubEventActor.id, clubId: previewClubId, current: clubEventActor.current, signal: clubEventActor.signal } : undefined} groups={groups} />
+      : <VerifiedPlayers />;
     case 'journal': return <NotificationJournal />;
     case 'money': return <Money />;
     case 'cmatches': return <AdminCompetitionMatches admin atBase={matchesBase}>{entry=><CoachMatches groups={groups} mine={mine} admin competitionEntry={entry} isActorCurrent={clubEventActor?.current}/>}</AdminCompetitionMatches>;

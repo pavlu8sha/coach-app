@@ -138,6 +138,11 @@ function query(table: string): any {
   q.lt = (c: string, v: any) => (filters.push(r => val(r, c) < v), q);
   q.lte = (c: string, v: any) => (filters.push(r => val(r, c) <= v), q);
   q.is = (c: string, v: any) => (filters.push(r => (r[c] ?? null) === v), q);
+  q.not = (c: string, op: string, v: any) => {
+    if (op !== 'is' || v !== null) throw new Error('Unsupported fake not filter');
+    filters.push(r => val(r, c) != null);
+    return q;
+  };
   q.in = (c: string, vs: any[]) => (filters.push(r => vs.includes(r[c])), q);
   q.ilike = (c: string, p: string) => {
     const needle = p.replace(/%/g, '').toLowerCase();
