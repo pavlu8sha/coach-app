@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# #1322 (0442, С6, С7), #1325 (0491, Г13): правка способа одновременно с отменой, второй правкой и передачей кассы. Только одноразовая локальная база.
+# #1322 (0442, С6, С7), #1325 (0491, Г13): правка способа одновременно с отменой, второй правкой и передачей кассы. Своя одноразовая копия базы: вымышленные оплаты не остаются в общей.
 set -euo pipefail
-DB="${DB_NAME:-kickstart_test}"; PSQL="${PSQL:-psql}"
+SRC="${DB_NAME:-kickstart_test}"; DB="${SRC}_pmrace"; PSQL="${PSQL:-psql}"
 . scripts/lib/local-db-guard.sh
 local_db_guard "$PSQL" || exit 2
 q() { $PSQL -XqAt -v ON_ERROR_STOP=1 -d "$DB" "$@"; }
 i() { printf "md5('1322-race/%s')::uuid" "$1"; }
 as="select set_config('role','authenticated',false), set_config('request.jwt.claims', json_build_object('sub',$(i admin),'role','authenticated')::text, false);"
 fail=0; ok() { echo "ok - $1"; }; bad() { echo "not ok - $1"; fail=1; }
-N=25; out=$(mktemp -d); trap 'rm -rf -- "$out"' EXIT
+N=25; out=$(mktemp -d); trap 'rm -rf -- "$out"; $PSQL -q -d postgres -c "drop database if exists \"$DB\"" >/dev/null 2>&1' EXIT
+$PSQL -q -v ON_ERROR_STOP=1 -d postgres -c "drop database if exists \"$DB\"" -c "create database \"$DB\" template \"$SRC\"" 2>/dev/null
 q <<SQL
 insert into clubs (id, name) values ($(i club), 'Гонка способов');
 insert into users (id, telegram_id, is_admin, club_id) values ($(i admin), 9132201, true, $(i club)), ($(i owner), 9132202, false, $(i club));

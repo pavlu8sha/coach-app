@@ -1580,6 +1580,9 @@ for t in db/tests/*_test.sql; do
   echo "$out" | grep -E '^ *(ok|not ok) ' || true
   if echo "$out" | grep -qE 'not ok|Looks like you (failed|planned)'; then echo "$out"; fail=1; fi
 done
+# 0491: до тестов конкурентности, три из них оставляют в общей базе вымышленные гостевые оплаты, а откат 0491 с ними отказывает.
+echo "== db/tests/migration_0491_camp_guest_cash.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0491_camp_guest_cash.sh || fail=1
 echo "== db/tests/concurrency_homework_pilot.sh"
 DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_homework_pilot.sh || fail=1
 echo "== db/tests/concurrency_homework.sh"
@@ -1756,8 +1759,6 @@ DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0472_equipment_product_photo.sh ||
 # 0479 (#1228, возврат за мероприятие): обе проверки работают на своей копии базы, в "$DB" возвратов не остается.
 echo "== db/tests/concurrency_club_event_refund.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_club_event_refund.sh || fail=1
-echo "== db/tests/migration_0491_camp_guest_cash.sh"
-DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0491_camp_guest_cash.sh || fail=1
 echo "== db/tests/migration_0479_club_event_refunds.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0479_club_event_refunds.sh || fail=1
 # 0484 (#1228, закрытие ключа возврата): тоже на своих копиях.
@@ -1858,7 +1859,7 @@ echo "== rollback 0359 (db/ops/rollback-0359-club-profile.sql)"
 st359() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0359_club_profile" {print $3}'; }
 st360() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0360_club_profile_short_logo" {print $3}'; }
 st362() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0362_club_invite_login" {print $3}'; }
-# 0491 (#1325) правит функции кассы и поступлений и снимается первой; вымышленные гостевые оплаты остались от теста конкурентности. Сам откат проверен в migration_0491_camp_guest_cash.sh.
+# 0491 (#1325) правит функции кассы и поступлений и снимается первой. Гостевые оплаты здесь вымышленные, от тестов конкурентности, поэтому сверка подтверждена явно. Сам откат проверен в migration_0491_camp_guest_cash.sh.
 $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -c "set rollback_0491.reviewed = 'guest-payments'" -f db/ops/rollback-0491-camp-guest-cash.sql >/dev/null 2>&1 || { echo "not ok - rollback 0491 перед остальными"; fail=1; }
 # 0489 (#1308) снимается следом: откат и повтор проверены здесь же.
 st489() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0489_payment_income_branch" {print $3}'; }

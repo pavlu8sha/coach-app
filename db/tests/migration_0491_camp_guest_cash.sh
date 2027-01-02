@@ -18,8 +18,6 @@ olds() { q -f db/ops/preflight.sql | awk -F'|' -v l="$OLD" 'BEGIN {n = split(l, 
 state() { q -c "select md5(string_agg(x, '|' order by x)) from (select p.oid::regprocedure || replace(pg_get_functiondef(p.oid), chr(13), '') || coalesce((select string_agg(a::text, ',' order by a::text) from unnest(p.proacl) a), '') as x
   from pg_proc p where p.prokind = 'f' and p.pronamespace in ('public'::regnamespace, 'owner_private'::regnamespace) and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')) s"; }
 [ "$(st $M)$(olds)" = APPLIEDok ] && ok "0491 APPLIED, прежние строки кассы и поступлений APPLIED" || bad "preflight на полной базе: $(st $M) $(olds)"
-# Гостевые оплаты от тестов конкурентности в этой копии не нужны: откат с ними проверяется ниже на своих данных
-q -c "set session_replication_role = replica; delete from camp_payments where player_id is null"
 full=$(state)
 q -f $MIG && [ "$(state)" = "$full" ] && ok "повторное применение ничего не меняет" || bad "повторное применение"
 q -f $RB && [ "$(st $M)$(olds)" = NOT_APPLIEDok ] && ok "откат: 0491 NOT_APPLIED, прежние строки APPLIED" || bad "откат: $(st $M) $(olds)"
