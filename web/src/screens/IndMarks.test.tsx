@@ -329,7 +329,7 @@ it('после восстановления связи проверяет сос
   expect(fake.rpcCalls('training_attendance_save_batch')).toHaveLength(1);
 });
 
-it('после изменения на другом устройстве сохраняет остальные правки и ждёт решения тренера', async () => {
+it('после изменения на другом устройстве сохраняет остальные правки и ждет решения тренера', async () => {
   let reads = 0;
   fake.rpc.training_attendance_snapshot = () => ++reads === 1 ? baseline : [
     { ...baseline[0], attended: false, version: 'new' }, baseline[1],
