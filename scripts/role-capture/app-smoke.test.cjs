@@ -30,6 +30,10 @@ const configs = [
   { lang: 'en', width: 320, theme: 'dark', native: false },
   { lang: 'en', width: 390, theme: 'light', native: true },
 ];
+const coachLabels = {
+  ru: { tabs: ['Отметки', 'Матчи', 'Посещаемость', 'Группа', 'Еще'], group: 'Группа', profile: 'Мой профиль', groups: 'Мои группы', log: 'Учет', mine: 'Мои', emptyLog: 'За этот месяц записей нет', earnings: 'Мой заработок' },
+  en: { tabs: ['Roll call', 'Matches', 'Attendance', 'Group', 'More'], group: 'Group', profile: 'My profile', groups: 'My groups', log: 'Log', mine: 'Mine', emptyLog: 'No records for this month', earnings: 'My earnings' },
+};
 const rolling = { from_day: null, to_day: null, p_state: 'failed', p_kind: null, recipient_id: null, old_only: false, p_cursor: null };
 const noticeId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const kit = 'Synthetic kit A';
@@ -220,6 +224,64 @@ for (const config of configs) {
     // Returning from detail must leave the same rolling filter and not open a different screen.
     await shown(page.getByText(t.period, { exact: false }));
     if (config.native) assert.equal((await page.evaluate(() => window.__coachBrowserSmoke.nativeStatus())).presses, beforeJournalBack + 1);
+  }));
+
+  test(`actual App coach current capture navigation: ${suffix}`, { timeout: 90000 }, async () => scenario(config, 'coach', async (page, t) => {
+    const coach = coachLabels[config.lang];
+    const nav = page.getByRole('navigation', exact(t.nav));
+    const buttons = nav.locator(':scope > div > button[type=button]');
+    assert.deepEqual(await buttons.evaluateAll(items => items.map(item => item.getAttribute('aria-label') || item.querySelector('span').textContent.trim())), coach.tabs);
+    const main = page.locator('main.page');
+    // Match only the exact direct ListRow title, as the capture tool does.
+    const row = title => main.locator(':scope > button.ks-row[type=button]').filter({ has: page.locator('.ks-row-main > .ks-row-title').filter({ hasText: new RegExp('^' + title + '$') }) });
+    const heading = title => main.getByRole('heading', { ...exact(title), level: 1 });
+    const back = async (from, to) => {
+      await systemBack(page, main.filter({ has: page.getByRole('heading', { ...exact(from), level: 1 }) }), t, config.native);
+      await shown(heading(to));
+      assert.equal(await heading(from).count(), 0);
+    };
+    await nav.getByRole('button', exact(coach.group)).click();
+    await shown(page.locator('main.ks-group-roster'));
+    assert.equal(await nav.getByRole('button', exact(coach.group)).getAttribute('aria-current'), 'page');
+    assert.equal(await page.getByRole('button', { name: new RegExp('^' + coach.profile) }).count(), 0);
+    await nav.getByRole('button', exact(t.more)).click();
+    await shown(heading(t.more));
+    assert.equal(await nav.getByRole('button', exact(t.more)).getAttribute('aria-current'), 'page');
+    const profile = row(coach.profile);
+    await layout(page, config, profile);
+    assert.equal(await profile.count(), 1);
+    assert.equal(await row(coach.groups).count(), 0);
+    await profile.click();
+    await shown(heading(coach.profile));
+    const groups = row(coach.groups);
+    await layout(page, config, groups);
+    assert.equal(await groups.count(), 1);
+    await shown(groups.getByText('Synthetic Coach Group', { exact: true }));
+    await groups.click();
+    await shown(heading(coach.groups));
+    await layout(page, config, main.getByText('Synthetic Coach Group', { exact: true }));
+    assert.ok((await rpc(page, 'coach_workspace')).length >= 2);
+    assert.ok((await rpc(page, 'coach_workspace')).every(args => args.p_audit === false));
+    await back(coach.groups, coach.profile);
+    await shown(groups);
+    await back(coach.profile, t.more);
+    await shown(profile);
+    const log = row(coach.log);
+    await layout(page, config, log);
+    assert.equal(await log.count(), 1);
+    assert.equal(await row(coach.earnings).count(), 0);
+    await log.click();
+    await shown(heading(coach.log));
+    assert.equal(await main.getByRole('tab', exact(coach.mine)).getAttribute('aria-selected'), 'true');
+    await shown(main.getByText(coach.emptyLog, { exact: true }));
+    const history = await rpc(page, 'coach_history');
+    assert.ok(history.length >= 1 && history.every(args => args.p_month === null));
+    await back(coach.log, t.more);
+    await shown(profile);
+    if (config.native) assert.equal((await page.evaluate(() => window.__coachBrowserSmoke.nativeStatus())).presses, 3);
+    const calls = await page.evaluate(() => window.__coachBrowserSmoke.calls());
+    const coachMutations = new Set(['open_session', 'session_special_open', 'mark_attendance', 'training_attendance_save_batch', 'points_manual_award', 'points_manual_cancel', 'notify_pref_set', 'set_notifications', 'auth.signOut', 'save_match']);
+    assert.deepEqual(calls.filter(call => coachMutations.has(call.name)), [], 'No coach operations or preference changes');
   }));
 
   test(`actual App parent product draft: ${suffix}`, { timeout: 90000 }, async () => scenario(config, 'parent', async (page, t) => {
