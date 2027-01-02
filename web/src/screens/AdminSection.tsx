@@ -68,7 +68,7 @@ export default function AdminSection({ id, groups, mine, onMenuChanged, onGroups
     case 'camps': return <Camps />;
     case 'photos': return <AdminPhotos />;
     case 'content': return <AdminArticles />;
-    case 'leads': return <Leads />;
+    case 'leads': return <Leads historyScope={clubEventActor ? { uid: clubEventActor.id, clubId: previewClubId, current: clubEventActor.current, signal: clubEventActor.signal } : undefined} />;
     case 'stats': return <Stats />;
     case 'tlog': return <TrainerLog />;
     case 'points': return <Group groups={groups} />;

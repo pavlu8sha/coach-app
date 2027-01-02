@@ -1,5 +1,5 @@
 import { leadStage, readLeadQueue, waitingOverDay } from '../lib/leadQueue';
-import LeadHistory from './LeadHistory';
+import LeadHistory, { type HistoryScope } from './LeadHistory';
 import { errorText, TrialJourney, type Trial } from './TrialJourney';
 import { useEffect, useState } from 'react';
 import { useNavState } from '../nav';
@@ -74,7 +74,7 @@ function LeadContacts({ username, phone }: Pick<Lead, 'username' | 'phone'>) {
 }
 
 // Заявки новых родителей из бота (кнопка «Хочу в <клуб>») (миграция 0039). Видит только администратор.
-export default function Leads() {
+export default function Leads({ historyScope }: { historyScope?: HistoryScope } = {}) {
   const [filter, setFilter] = useNavState<'open' | 'all'>('ld.filter', 'open', { persist: { kind: 'enum', values: ['open', 'all'] } });
   const [status, setStatusFilter] = useNavState<Status | 'any'>('ld.status', 'any', { persist: { kind: 'enum', values: ['any', ...STATUSES] } });
   // Transient on this section entry, initialized by Attention; never stored on disk.
@@ -216,7 +216,7 @@ export default function Leads() {
             reload={() => { setRows(null); setReload(n => n + 1); }} />}
           {l.status === 'declined' && <button type="button" className="ks-btn secondary" disabled={busy === l.id} onClick={() => void reopen(l)}>{tr('Открыть заявку снова')}</button>}
           {cardError?.id === l.id && <p role="alert" className="error">{cardError.text}</p>}
-          <LeadHistory id={l.id} />
+          <LeadHistory id={l.id} trialClubId={l.club_id} scope={historyScope} />
           <details>
             <summary className="ks-disclosure">{changed ? tr('Заметка · черновик') : tr('Заметка')}{!changed && note && <span aria-hidden="true"> •</span>}</summary>
             <input className="ks-input" aria-label={tr('Заметка')} placeholder={tr('Заметка')} maxLength={300} value={note}
