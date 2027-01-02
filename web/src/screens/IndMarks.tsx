@@ -1,4 +1,4 @@
-import AttendanceDraft from './AttendanceDraft';
+import AttendanceDraft from '../ui/AttendanceDraft';
 import { DraftOwner } from '../lib/attendanceDraft';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { coachError, DAYS, fmtShort, hm, isoDow } from '../lib/coach';
