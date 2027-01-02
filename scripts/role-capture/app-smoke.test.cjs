@@ -104,10 +104,15 @@ for (const config of configs) {
     await layout(page, config, pending);
     await pending.click();
     await shown(page.getByRole('heading', exact(t.requests)));
-    const stage = page.getByLabel(t.requestStage, { exact: true });
-    await shown(stage);
-    assert.equal(await stage.inputValue(), 'present');
     await shown(page.getByText(t.oneRequest, { exact: true }));
+    // Leads wraps the select and its option texts inside an implicit label.
+    // Match the actual unique label/select and verify the label's own text.
+    const stage = page.locator('label.field').filter({ hasText: new RegExp('^' + t.requestStage) }).locator('select');
+    assert.equal(await stage.count(), 1);
+    await shown(stage);
+    assert.equal(await stage.evaluate(select => [...select.parentElement.childNodes]
+      .filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join('').trim()), t.requestStage);
+    assert.equal(await stage.inputValue(), 'present');
     await shown(page.getByText('Synthetic attended trial', { exact: true }));
     assert.equal(await page.getByText('Synthetic accepted trial', { exact: true }).count(), 0);
     await layout(page, config, stage);
