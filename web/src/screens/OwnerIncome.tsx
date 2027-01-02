@@ -8,6 +8,7 @@ import { Loading } from './Message';
 import OwnerSubsGroups from './OwnerSubsGroups';
 import { formatGroupedClubAmount as gel } from '../lib/currency';
 import { monthIso, monthName } from '../lib/monthFormat';
+import { payerName } from '../lib/payerName';
 import { tr } from '../i18n';
 import { monthYearInText } from '../lib/monthYear';
 
@@ -23,7 +24,7 @@ interface Summary {
   branch_unknown: boolean;
   legacy_without_recorded_at: number;
 }
-interface IncomeRow { source: string; source_id: string; club_id: string; player_name: string | null; kind: string | null; direction: 'receipt' | 'reversal'; amount: number; paid_on: string; method: string | null }
+interface IncomeRow { source: string; source_id: string; club_id: string; player_id?: string | null; player_name: string | null; kind: string | null; direction: 'receipt' | 'reversal'; amount: number; paid_on: string; method: string | null }
 interface Page { total_count: number; rows: IncomeRow[] }
 
 interface Slice { receipts_count: number; receipts_sum: number; reversals_count: number; reversals_sum: number; total_sum: number }
@@ -434,7 +435,7 @@ export default function OwnerIncome() {
           <h2 className="ks-list-head"><span>{tr('Операции')}</span><span>{page.total_count}</span></h2>
           {page.rows.length === 0 && <EmptyState icon="box" title={tr('За период поступлений нет')} />}
           {page.rows.map(r => (
-            <ListRow key={`${r.source}:${r.source_id}`} title={r.player_name ?? tr('Без имени')}
+            <ListRow key={`${r.source}:${r.source_id}`} title={payerName({ player_name: r.player_name, guest: r.source === 'camp' && !r.player_id }, tr('Без имени'))}
               sub={[[r.direction === 'reversal' ? tr('Отмена') : null, rowKind(r), fmtDate(r.paid_on), r.method && tr(r.method)].filter(Boolean).join(' · ')]}
               end={<Pill tone={r.direction === 'reversal' ? 'danger' : 'success'}>{gel(r.amount)}</Pill>} />
           ))}

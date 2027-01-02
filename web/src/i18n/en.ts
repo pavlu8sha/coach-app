@@ -3402,6 +3402,7 @@ export const EN: Record<string, string> = {
   'Новая категория': 'New category',
   'Добавить категорию': 'Add category',
   'по этой оплате был возврат. Способ оплаты менять нельзя.': 'this payment was refunded. Its payment method cannot be changed.',
+  'неизвестно, кто принял эту оплату гостя. Способ оплаты менять нельзя.': 'it is unknown who accepted this guest payment. The payment method cannot be changed.',
   'способ оплаты гостя пока не меняется.': 'a guest payment method cannot be changed yet.',
   'правка способа для этого вида оплаты еще не установлена в базе (нужна миграция 0442).': 'changing the method for this kind of payment isn\'t installed in the database yet (migration 0442 is needed).',
   'Название категории': 'Category name',

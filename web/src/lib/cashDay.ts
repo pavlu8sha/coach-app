@@ -103,7 +103,7 @@ export function buildCashDay(day: string, data: CashDayData, failed: string[]): 
     const id = order.player_id;
     kits.set(id, kits.has(id) ? undefined : order.equipment_order_lines?.map(l => l.kit).join(' + '));
   }
-  // cash_report has a different scope for location admins and omits guests from its row join.
+  // cash_report has a different scope for location admins; before 0491 it also omits guests from its rows.
   // It is optional author metadata only, never the monetary source. Typed keys prevent collisions.
   const staff = new Map<string, string | null>();
   const legacyStaff = new Map<string, string | null>();
@@ -146,8 +146,8 @@ export function buildCashDay(day: string, data: CashDayData, failed: string[]): 
     const sk = sourceKey(x.what, String(x.id));
     const author = (staff.has(sk) ? staff.get(sk) : idCounts.get(x.id) === 1 ? legacyStaff.get(String(x.id)) : undefined) ?? undefined;
     const canCorrect = data.paymentActionsReady && x.what === 'Абонемент' && amount > 0 && !x.cancelled && !consumeCancellation(x);
-    // оплата гостя сбора (нет игрока) пока не правится (#1325); отмену и возврат остальных видов проверяет база
-    const source = x.what === 'Абонемент' ? (canCorrect ? 'payments' : null) : data.paymentActionsReady && amount > 0 && pid ? SOURCE[x.what] ?? null : null;
+    // у гостя сбора игрока нет, но оплата правится (#1325, 0491): право, держателя денег, отмену и возврат проверяет база
+    const source = x.what === 'Абонемент' ? (canCorrect ? 'payments' : null) : data.paymentActionsReady && amount > 0 && (pid || x.what === 'Сбор') ? SOURCE[x.what] ?? null : null;
     return { ...x, canCorrect, source, staff: author, sub: [
       x.recorded_at ? whenOf(x.recorded_at, day) : null, payLine(x, group, detail),
       author ? tr('внес {name}', { name: author }) : null,

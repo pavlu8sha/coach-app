@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { fmtDate } from '../lib/coach';
 import { supabase } from '../lib/supabase';
+import { payerName } from '../lib/payerName';
 import { clearOwnerRequestKey, ownerRequestKey } from '../lib/ownerRequestKey';
 import { BackNav } from '../ui/nav';
 import { EmptyState, ListRow, Pill } from '../ui/components';
@@ -11,13 +12,13 @@ import { tr } from '../i18n';
 // Передача собранных наличных владельцу (#719, этап 1). Условия: docs/acceptance/cash-handover-719-2026-12-12.md (Н1–Н14).
 // Права решает сервер (0284): администратор видит свои платежи и передачи, владелец (Дима) подтверждает, отклоняет и назначает ответственного.
 // Ошибка любого источника показывает ошибку и «Повторить», а не нулевой или неполный остаток (Н12).
-interface BItem { type: string; id: string; player_name: string | null; kind: string | null; paid_on: string | null; amount: number; confirmed: number; reserved: number; available: number; disputed: boolean }
+interface BItem { type: string; id: string; player_name: string | null; guest?: boolean | null; kind: string | null; paid_on: string | null; amount: number; confirmed: number; reserved: number; available: number; disputed: boolean }
 interface Balance { items: BItem[]; totals: { unhanded: number; reserved: number; available: number; disputed_count: number } }
-interface HItem { id: string; type: string; source_id: string; declared: number; confirmed: number | null; player_name: string | null; paid_on: string | null; kind: string | null }
+interface HItem { id: string; type: string; source_id: string; declared: number; confirmed: number | null; player_name: string | null; guest?: boolean | null; paid_on: string | null; kind: string | null }
 interface Handover { id: string; status: 'pending' | 'confirmed' | 'rejected' | 'cancelled'; comment: string | null; created_at: string | null; decided_at: string | null; decision_comment: string | null; sender_name: string | null; declared_total: number; confirmed_total: number; items: HItem[] }
 interface Overview {
   holders: { user_id: string; name: string; unhanded: number; reserved: number; available: number; disputed_count: number }[];
-  unattributed: { type: string; id: string; player_name: string | null; kind: string | null; paid_on: string | null; amount: number; location: string | null }[];
+  unattributed: { type: string; id: string; player_name: string | null; guest?: boolean | null; kind: string | null; paid_on: string | null; amount: number; location: string | null }[];
   locations: string[]; admins: { id: string; name: string }[];
 }
 type Data = { role: 'admin'; balance: Balance; list: Handover[] } | { role: 'owner'; overview: Overview; pending: Handover[]; all: Handover[] };
@@ -75,11 +76,11 @@ async function call<T>(p: PromiseLike<{ data: unknown; error: { message: string;
   return r.data as T;
 }
 
-interface RReturn { type: string; id: string; player_name: string | null; amount: number; funded: number; unfunded: number; class: string; reason: string | null; paid_on: string | null }
+interface RReturn { type: string; id: string; player_name: string | null; guest?: boolean | null; amount: number; funded: number; unfunded: number; class: string; reason: string | null; paid_on: string | null }
 interface RFunding { id: string; refund_type: string; refund_id: string; holder_kind: 'admin' | 'receiver'; holder_name: string | null; amount: number; status: 'issued' | 'voided'; comment: string | null; issued_at: string | null; void_reason: string | null }
 interface Registry { free: number; open_obligation: number | null; returns: RReturn[]; fundings: RFunding[] }
 
-interface SEntry { id: string; kind: 'obligation' | 'void' | 'repayment' | 'repayment_void'; amount: number; comment: string | null; created_at: string | null; by: string | null; player_name: string | null; voided: boolean }
+interface SEntry { id: string; kind: 'obligation' | 'void' | 'repayment' | 'repayment_void'; amount: number; comment: string | null; created_at: string | null; by: string | null; player_name: string | null; guest?: boolean | null; voided: boolean }
 interface Settlement { open: number; obligations: number; repaid: number; entries: SEntry[] }
 const SKIND: Record<SEntry['kind'], string> = { obligation: tr('Обязательство'), void: tr('Обязательство отменено'), repayment: tr('Погашение'), repayment_void: tr('Погашение отменено') };
 
@@ -150,7 +151,7 @@ function SettlementBlock({ bump, onChanged }: { bump: number; onChanged: () => v
       {st.entries.length === 0 && <p className="ks-muted">{tr('Записей пока нет.')}</p>}
       {st.entries.map(e => (
         <ListRow key={e.id} title={`${day(e.created_at)} · ${SKIND[e.kind]}`}
-          sub={[e.player_name, e.comment, e.voided ? tr('Отменено') : null].filter((x): x is string => !!x)}
+          sub={[e.player_name && payerName(e), e.comment, e.voided ? tr('Отменено') : null].filter((x): x is string => !!x)}
           end={<span className="ks-btns"><Pill tone="neutral">{gel(e.amount)}</Pill>{e.kind === 'repayment' && !e.voided && <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => { setMode('void'); setTarget(e); setCom(''); setMsg(null); }}>{tr('Отменить погашение')}</button>}</span>} />
       ))}
       {mode === 'void' && target && (
@@ -232,7 +233,7 @@ function Refunds({ bump, onChanged }: { bump: number; onChanged: () => void }) {
       {reg.open_obligation !== null && <ListRow title={tr('Обязательство перед клубом')} sub={[tr('Выдано из ваших наличных сверх переданного клубу')]} end={<Pill tone="neutral">{gel(reg.open_obligation)}</Pill>} />}
       {reg.returns.length === 0 && <p className="ks-muted">{tr('Возвратов, ждущих выдачи, нет.')}</p>}
       {reg.returns.map(r => {
-        const name = r.player_name ?? tr('Игрок');
+        const name = payerName(r);
         const fundable = r.class === 'A' && r.unfunded > 0;
         const sub = [tr('{d} · возврат {x}', { d: day(r.paid_on), x: gel(r.amount) }), r.funded > 0 ? tr('Выдано {x}', { x: gel(r.funded) }) : null, fundable ? tr('Осталось выдать {x}', { x: gel(r.unfunded) }) : tr('Нельзя выдать из наличных: решает владелец')].filter((x): x is string => !!x);
         return (
@@ -242,7 +243,7 @@ function Refunds({ bump, onChanged }: { bump: number; onChanged: () => void }) {
       })}
       {open && (
         <div style={{ marginTop: 8 }}>
-          <label className="field">{tr('Выдано, ₾: {name}', { name: open.player_name ?? tr('Игрок') })}
+          <label className="field">{tr('Выдано, ₾: {name}', { name: payerName(open) })}
             <input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} />
             {badAmt && <span className="ks-muted" role="alert">{tr('Сумма: больше нуля и не больше {x}', { x: gel(max) })}</span>}
           </label>
@@ -377,7 +378,7 @@ export default function CashHandover() {
         {usable.length > 1 && <div className="ks-btns"><button type="button" className="ks-btn secondary" onClick={() => setSel(Object.fromEntries(usable.map(i => [`${i.type}:${i.id}`, String(i.available)])))}>{tr('Передать все')}</button></div>}
         {byPaidOn(balance.items).map(i => {
           const k = `${i.type}:${i.id}`;
-          const name = i.player_name ?? tr('Игрок');
+          const name = payerName(i);
           const sub = [`${day(i.paid_on)} · ${KIND[i.type] ?? ''}`, i.disputed ? tr('Есть возврат: проверьте с владельцем') : tr('Доступно {x}', { x: gel(i.available) })];
           if (i.disputed || i.available <= 0) return <ListRow key={k} title={name} sub={i.available <= 0 && !i.disputed ? [sub[0], tr('Все в ожидании подтверждения')] : sub} end={<Pill tone="neutral">{gel(i.amount)}</Pill>} />;
           const on = k in sel;
@@ -430,8 +431,8 @@ export default function CashHandover() {
         <p className="ks-muted">{day(open.created_at)} · {tr('заявлено {x}', { x: gel(open.declared_total) })}{open.comment ? ` · ${open.comment}` : ''}</p>
         {byPaidOn(open.items).map(it => (
           <div key={it.id}>
-            <ListRow title={it.player_name ?? tr('Игрок')} sub={[`${day(it.paid_on)} · ${KIND[it.type] ?? ''}`, tr('Заявлено {x}', { x: gel(it.declared) })]} />
-            <label className="field">{tr('Получено, ₾: {x}', { x: it.player_name ?? tr('Игрок') })}
+            <ListRow title={payerName(it)} sub={[`${day(it.paid_on)} · ${KIND[it.type] ?? ''}`, tr('Заявлено {x}', { x: gel(it.declared) })]} />
+            <label className="field">{tr('Получено, ₾: {x}', { x: payerName(it) })}
               <input inputMode="decimal" value={a(it)} onChange={e => setActuals(s => ({ ...s, [it.id]: e.target.value }))} />
               {badA(it) && <span className="ks-muted" role="alert">{tr('От нуля до {x}', { x: gel(it.declared) })}</span>}
             </label>
@@ -476,7 +477,7 @@ export default function CashHandover() {
         const active = assign?.type === u.type && assign.id === u.id;
         return (
           <div key={`${u.type}:${u.id}`}>
-            <ListRow title={u.player_name ?? tr('Игрок')} sub={[`${day(u.paid_on)} · ${KIND[u.type] ?? ''}${u.location ? ` · ${u.location}` : ''}`]}
+            <ListRow title={payerName(u)} sub={[`${day(u.paid_on)} · ${KIND[u.type] ?? ''}${u.location ? ` · ${u.location}` : ''}`]}
               end={<span className="ks-btns"><Pill tone="neutral">{gel(u.amount)}</Pill><button type="button" className="ks-btn secondary" disabled={busy} aria-expanded={active} onClick={e => {
                 assignTrigger.current = e.currentTarget;
                 setAssign(active ? null : { type: u.type, id: u.id }); setHolder(''); setReason(''); setFormErr(null);

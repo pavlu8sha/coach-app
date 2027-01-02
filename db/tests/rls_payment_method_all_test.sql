@@ -102,7 +102,7 @@ select ok(exists (select 1 from owner_private.cash_sources(pg_temp.id('club')) c
 -- С5, С6: отказы
 select pg_temp.actor('admin');
 select throws_ok(format('select pg_temp.chg(%L, %L)', s, k), c, e, 'С5. ' || e || ': ' || k) from (values
-  ('camp_payments', 'campg', '22023', 'guest payment'), ('camp_payments', 'campr', '55000', 'payment refunded'), ('camp_payments', 'campr-', '22023', 'not a payment'),
+  ('camp_payments', 'campr', '55000', 'payment refunded'), ('camp_payments', 'campr-', '22023', 'not a payment'),
   ('service_payments', 'eqx', '55000', 'payment refunded'), ('service_payments', 'open', '22023', 'not a payment'), ('service_payments', 'hand', '55000', 'payment cash handover'),
   ('service_payments', 'alloc', '55000', 'payment cash refund allocation'), ('service_payments', 'held', '55000', 'payment cash holder assigned'),
   ('service_payments', 'rev', '22023', 'payment cancelled'), ('service_payments', 'rev-', '22023', 'not a payment'),

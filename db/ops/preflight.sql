@@ -157,7 +157,7 @@ with m(migration, applied) as (values
   ('0107_equipment_status_backfill', coalesce((to_regprocedure('public.eq_order_fully_issued(uuid)') is not null), false)),
   ('0108_location_admin_equipment_issue', coalesce((exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'equipment_issues' and policyname = 'equipment_issues_location_read')), false)),
   ('0109_fee_discount_reason',     coalesce((to_regclass('public.fee_discount_log') is not null and to_regprocedure('public.event_discount(uuid,uuid,numeric,text)') is not null and to_regprocedure('public.match_discount(uuid,uuid,numeric,text)') is not null), false)),
-  ('0110_location_admin_report_own', coalesce((pg_get_functiondef(to_regprocedure('public.cash_report(date,date,text,uuid,text)')) like '%recorded_by = current_user_id()%'), false)),
+  ('0110_location_admin_report_own', coalesce((pg_get_functiondef(to_regprocedure('public.cash_report(date,date,text,uuid,text)')) ~ 'recorded_by = (public\.)?current_user_id\(\)'), false)),
   ('0111_club_articles',           coalesce((to_regclass('public.club_articles') is not null and to_regproc('public.club_article_save') is not null and exists (select 1 from pg_trigger where tgname = 'club_articles_stamp' and not tgisinternal)), false)),
   ('0112_lead_not_for_child',      coalesce((pg_get_functiondef(to_regprocedure('public.lead_submit_app(text,text,integer,text,text,boolean)')) like '%child_links%'), false)),
   ('0113_club_articles_admin_only', coalesce((pg_get_functiondef(to_regproc('public.club_article_save')) not like '%is_any_coach%'), false)),
@@ -1597,7 +1597,7 @@ with m(migration, applied) as (values
       exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.cash_handover_decide(uuid,boolean,jsonb,text,uuid)') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='e1cd29558f5acf906a5912e6fc5096e3' and p.prosecdef and p.proconfig=array['search_path=""']) and
       exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.cash_handover_assign(text,uuid,uuid,text)') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='726dab396c29e6f526757eb45a1c344e' and p.prosecdef and p.proconfig=array['search_path=""']) and
       exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.cash_refund_void(uuid,text,uuid)') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='f16c43d1030f8c33b34e5685fe3eac29' and p.prosecdef and p.proconfig=array['search_path=""']) and
-      exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.cash_settlement_overview()') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='3662c38aa69176c65017d0703b4557e3' and p.prosecdef and p.proconfig=array['search_path=""']) and
+      exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.cash_settlement_overview()') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10))) in ('3662c38aa69176c65017d0703b4557e3', 'a61ae71343799585354434a8123ec7aa' /* 0491: имя гостя сбора */) and p.prosecdef and p.proconfig=array['search_path=""']) and
       exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.club_event_current_club()') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='498ec5ee8bd2fdee12e40f8adf20946b' and p.prosecdef and p.proconfig=array['search_path=""']) and
       pg_catalog.to_regclass('owner_private.cash_handover_items') is not null and
       pg_catalog.to_regclass('owner_private.cash_holder_assignments') is not null and
@@ -1983,6 +1983,19 @@ with m(migration, applied) as (values
       'points_trg_start_changed', 'rsvp_invitations_stage', 'rsvp_matches_details_notify', 'rsvp_matches_notify', 'rsvp_notice_flush',
       'tournament_fee_delete_guard', 'waitlist_trg_booked', 'waitlist_trg_extra_session', 'waitlist_trg_freed', 'waitlist_trg_ind_session']) x(fn)
     join pg_proc p on p.oid = to_regprocedure('public.' || x.fn || '()')
+  ), false)),
+  -- 0491: оплаты гостей сборов в кассе, возвратах и поступлениях (#1325)
+  ('0491_camp_guest_cash', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('owner_private.camp_guest_name(uuid)') and p.prosecdef and p.proconfig = array['search_path=""']
+      and not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r where has_function_privilege(r, p.oid, 'execute')))
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('owner_private.cash_sources(uuid)'), to_regprocedure('owner_private.income_rows(uuid[],date,date)'), to_regprocedure('public.cash_report(date,date,text,uuid,text)'),
+        to_regprocedure('public.cash_refund_registry()'), to_regprocedure('public.cash_settlement_overview()'))
+        and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%owner_private.camp_guest_name(%' and p.prosrc like '%left join public.players pl%') = 5
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('owner_private.cash_handover_json(owner_private.cash_handovers)'), to_regprocedure('public.cash_handover_my_balance()'), to_regprocedure('public.cash_handover_owner_overview(text)'))
+        and p.prosrc like '%''guest'', %') = 3
+    and (select p.prosrc not like '%cp.player_id is not null%' from pg_proc p where p.oid = to_regprocedure('owner_private.cash_sources(uuid)'))
+    and (select p.prosrc like '%when r.player_id is not null then (select c.location%' and p.prosrc like '%left join public.players pl%' from pg_proc p where p.oid = to_regprocedure('owner_private.income_dims(uuid[],date,date)'))
+    and (select p.prosrc like '%guest payment unconfirmed%' from pg_proc p where p.oid = to_regprocedure('public.payment_method_change(text,uuid,text,text)'))
   ), false)),
   -- 0489: филиал дохода в форме оплаты (#1308)
   ('0489_payment_income_branch', coalesce((
@@ -2469,6 +2482,10 @@ overrides(migration, status) as (
     when coalesce((select applied from m where migration = '0365_guardian_coverage'), false) then 'APPLIED'
     when exists (select from pg_catalog.pg_proc where pronamespace = 'public'::pg_catalog.regnamespace and proname = 'guardian_coverage') then 'UNKNOWN'
     else 'NOT_APPLIED' end
+  union all select '0491_camp_guest_cash', case
+    when coalesce((select applied from m where migration = '0491_camp_guest_cash'), false) then 'APPLIED'
+    when to_regprocedure('owner_private.camp_guest_name(uuid)') is not null then 'UNKNOWN'
+    else 'NOT_APPLIED' end
   union all select '0489_payment_income_branch', case
     when coalesce((select applied from m where migration = '0489_payment_income_branch'), false) then 'APPLIED'
     when to_regprocedure('public.payment_income_branch(uuid,text,text,date)') is not null then 'UNKNOWN'
@@ -2547,7 +2564,7 @@ overrides(migration, status) as (
       exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.cash_handover_decide(uuid,boolean,jsonb,text,uuid)') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='e1cd29558f5acf906a5912e6fc5096e3' and p.prosecdef and p.proconfig=array['search_path=""']) and
       exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.cash_handover_assign(text,uuid,uuid,text)') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='726dab396c29e6f526757eb45a1c344e' and p.prosecdef and p.proconfig=array['search_path=""']) and
       exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.cash_refund_void(uuid,text,uuid)') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='f16c43d1030f8c33b34e5685fe3eac29' and p.prosecdef and p.proconfig=array['search_path=""']) and
-      exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.cash_settlement_overview()') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='3662c38aa69176c65017d0703b4557e3' and p.prosecdef and p.proconfig=array['search_path=""']) and
+      exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.cash_settlement_overview()') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10))) in ('3662c38aa69176c65017d0703b4557e3', 'a61ae71343799585354434a8123ec7aa' /* 0491: имя гостя сбора */) and p.prosecdef and p.proconfig=array['search_path=""']) and
       exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.club_event_current_club()') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='498ec5ee8bd2fdee12e40f8adf20946b' and p.prosecdef and p.proconfig=array['search_path=""']) and
       pg_catalog.to_regclass('owner_private.cash_handover_items') is not null and
       pg_catalog.to_regclass('owner_private.cash_holder_assignments') is not null and

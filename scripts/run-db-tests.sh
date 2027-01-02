@@ -85,12 +85,13 @@ $PSQL -q -d postgres -c "drop database if exists $db429"
 # Пакет второго клуба (#1236: 0359-0363, 0367, 0368, 0376-0384, 0387) пересоздаёт функции многих старых миграций.
 # Откат идёт от новых миграций к старым, поэтому откат старой миграции проверяется на базе без этого пакета;
 # откаты самого пакета проверяются ниже своими блоками.
-club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421|0423|0429|0425|0430|0431|0432|0426|0439|0440|0446|0447|0450|0451|0452|0454|0455|0457|0461|0462|0463|0470|0479|0483|0484|0485|0486|0487|0488|0489|0492)_ ]]; }
+club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421|0423|0429|0425|0430|0431|0432|0426|0439|0440|0446|0447|0450|0451|0452|0454|0455|0457|0461|0462|0463|0470|0479|0483|0484|0485|0486|0487|0488|0489|0491|0492)_ ]]; }
 preflight_partial() {  # $1 метка, $2 шаблон пропускаемых файлов (egrep), остальные аргументы: ожидаемые NOT_APPLIED строки
   local label=$1 skip=$2; shift 2
   local pdb="${DB}_pre"
   $PSQL -q -d postgres -c "drop database if exists $pdb" -c "create database $pdb"
   $PSQL -q -v ON_ERROR_STOP=1 -d "$pdb" -f db/tests/setup_local.sql
+  local ran=" "
   for f in db/migrations/*.sql; do
     # 0351 validates its exact full predecessor; deliberately incomplete fixtures stop before it.
     # 0406 требует тела parent_dues из 0351, поэтому пропускается вместе с ней.
@@ -127,6 +128,10 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     if [ "$f" = db/migrations/0484_club_event_refund_key.sql ] && [[ "$skip" =~ 0479_club_event_refunds ]]; then continue; fi
     # 0489 правит income_dims из 0473 (со всей цепочкой) и «По группам» 0444 и без них отказывает.
     if [ "$f" = db/migrations/0489_payment_income_branch.sql ] && [[ "$skip" =~ (0202_club_events|0204_club_event_participants|0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0276_owner_income_import_not_money|0444_owner_subscription_groups|0456_income_sub_month_group|0460_camp_branch_snapshot|0465_match_fee_branch_snapshot|0466_event_branch_snapshot|0467_order_branch_snapshot|0468_training_branch_snapshot|0469_tournament_fee_branch_snapshot|0473_visit_branch_snapshot) ]]; then continue; fi
+    # 0491 сверяет целиком тела, настройки и права 10 функций кассы и поступлений: применяется, только если прошли все миграции, которые их меняют.
+    if [ "$f" = db/migrations/0491_camp_guest_cash.sql ]; then
+      local need; for need in 0001 0078 0084 0085 0110 0178 0188 0200 0210 0242 0243 0247 0276 0284 0313 0325 0326 0379 0430 0442 0456 0460 0465 0466 0467 0468 0469 0473 0479 0489; do [[ "$ran" == *" $need "* ]] || continue 2; done
+    fi
     # 0488 закрывает функции 0485 и без них отказывает.
     if [ "$f" = db/migrations/0488_app_club_color_off.sql ] && [[ "$skip" =~ 0485_app_club_color ]]; then continue; fi
     # 0487 правит сообщение о серии матчей 0274 и список ключей настроек 0321 и без них отказывает.
@@ -169,6 +174,7 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     [ "$f" = db/migrations/0430_remote_coach.sql ] && [[ "$skip" =~ (0210_club_event_payments|0429_club_time_zone) ]] && continue
     if echo "$f" | grep -Eq "$skip"; then continue; fi
     $PSQL -q -v ON_ERROR_STOP=1 -d "$pdb" -f "$f" >/dev/null 2>&1 || { echo "not ok - preflight ($label): миграция $f не применилась"; fail=1; }
+    f="${f##*/}"; ran="$ran${f%%_*} "
   done
   local out
   if ! out=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$pdb" -f db/ops/preflight.sql 2>&1); then
@@ -634,6 +640,8 @@ preflight_partial "без 0470" '0470_event_create_copy_roster' 0470_event_creat
 preflight_partial "без 0471" '0471_manual_parent_telegram' 0471_manual_parent_telegram
 # 0472 (#1329, фото товара экипировки по ID из 0405): без нее строка NOT_APPLIED, preflight не падает.
 preflight_partial "без 0479 и 0484" '0479_club_event_refunds|0484_club_event_refund_key' 0479_club_event_refunds 0484_club_event_refund_key
+# 0491 (#1325, гости сборов в кассе): без нее строка NOT_APPLIED, прежние строки кассы и поступлений остаются APPLIED.
+preflight_partial "без 0491" '0491_camp_guest_cash' 0491_camp_guest_cash
 # 0489 (#1308, филиал дохода в форме оплаты): без нее строка NOT_APPLIED.
 preflight_partial "без 0489" '0489_payment_income_branch' 0489_payment_income_branch
 # 0488 (#1647, цвет чужих клубов закрыт): без нее строка NOT_APPLIED, 0485 остается APPLIED.
@@ -1275,7 +1283,7 @@ rb386="${DB}_rb386"
 $PSQL -q -d postgres -c "drop database if exists $rb386" -c "create database $rb386"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb386" -f db/tests/setup_local.sql
 for f in db/migrations/*.sql; do
-  [[ "$f" == */0386_* || "$f" == */0429_* || "$f" == */0430_* || "$f" == */046[123]_* || "$f" == */0439_* || "$f" == */0440_* ]] && continue # 0430, 0439 и 0440 требуют 0429; 0429 меняет пояс в tl_add и tl_confirm, откат возвращает точные прежние тела
+  [[ "$f" == */0386_* || "$f" == */0429_* || "$f" == */0430_* || "$f" == */046[123]_* || "$f" == */0439_* || "$f" == */0440_* || "$f" == */0491_* ]] && continue # 0430, 0439 и 0440 требуют 0429; 0429 меняет пояс в tl_add и tl_confirm, откат возвращает точные прежние тела
   [[ "$f" == */0393_* || "$f" == */0452_* ]] && continue  # зависят от 0386
   $PSQL -q -v ON_ERROR_STOP=1 -d "$rb386" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0386: миграция $f не применилась"; fail=1; }
 done
@@ -1338,7 +1346,7 @@ rb353="${DB}_rb353"
 $PSQL -q -d postgres -c "drop database if exists $rb353" -c "create database $rb353"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f db/tests/setup_local.sql
 # без 0429: она меняет пояс в parent_calendar, и сверка точного тела не сойдется
-for f in db/migrations/*.sql; do [[ "$f" == */0422_* || "$f" == */047[45]_* || "$f" == */0429_* || "$f" == */0430_* || "$f" == */046[123]_* || "$f" == */0432_* || "$f" == */0439_* || "$f" == */0440_* || "$f" == */0435_* || "$f" == */0436_* || "$f" == */0452_* ]] && continue; $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0353: миграция $f не применилась"; fail=1; }; done
+for f in db/migrations/*.sql; do [[ "$f" == */0422_* || "$f" == */047[45]_* || "$f" == */0429_* || "$f" == */0430_* || "$f" == */046[123]_* || "$f" == */0432_* || "$f" == */0439_* || "$f" == */0440_* || "$f" == */0491_* || "$f" == */0435_* || "$f" == */0436_* || "$f" == */0452_* ]] && continue; $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0353: миграция $f не применилась"; fail=1; }; done
 st353() { $PSQL -q -At -d "$rb353" -f db/ops/preflight.sql | awk -F'|' '$1 == "0353_parent_calendar_invited_matches" {print $3}'; }
 if [ "$(st353)" = "APPLIED" ] \
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f db/ops/rollback-0353-parent-calendar-invited-matches.sql >/dev/null 2>&1 \
@@ -1574,6 +1582,9 @@ for t in db/tests/*_test.sql; do
   echo "$out" | grep -E '^ *(ok|not ok) ' || true
   if echo "$out" | grep -qE 'not ok|Looks like you (failed|planned)'; then echo "$out"; fail=1; fi
 done
+# 0491: до тестов конкурентности, три из них оставляют в общей базе вымышленные гостевые оплаты, а откат 0491 с ними отказывает.
+echo "== db/tests/migration_0491_camp_guest_cash.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0491_camp_guest_cash.sh || fail=1
 echo "== db/tests/concurrency_homework_pilot.sh"
 DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_homework_pilot.sh || fail=1
 echo "== db/tests/concurrency_homework.sh"
@@ -1869,6 +1880,8 @@ if [ "$(st492)" = APPLIED ] && [ "$(cfg492)" = "1 0" ] \
   echo "ok - rollback 0492 вернул прежний search_path, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
 else echo "${out492:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0492 не отработал ($(st492), $(cfg492))"; fail=1; fi
 $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0492-definer-triggers.sql >/dev/null 2>&1 || { echo "not ok - rollback 0492 перед остальными"; fail=1; }
+# 0491 (#1325) правит функции кассы и поступлений и снимается следом за 0492. Гостевые оплаты здесь вымышленные, от тестов конкурентности, поэтому сверка подтверждена явно. Сам откат проверен в migration_0491_camp_guest_cash.sh.
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -c "set rollback_0491.reviewed = 'guest-payments'" -f db/ops/rollback-0491-camp-guest-cash.sql >/dev/null 2>&1 || { echo "not ok - rollback 0491 перед остальными"; fail=1; }
 # 0489 (#1308) снимается следом: откат и повтор проверены здесь же.
 st489() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0489_payment_income_branch" {print $3}'; }
 if [ "$(st489)" = APPLIED ] && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0489-payment-income-branch.sql >/dev/null 2>&1 && [ "$(st489)" = NOT_APPLIED ] \
@@ -2270,7 +2283,7 @@ rb422="${DB}_rb422"
 $PSQL -q -d postgres -c "drop database if exists $rb422" -c "create database $rb422"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb422" -f db/tests/setup_local.sql
 for f in db/migrations/*.sql; do
-  [[ "$f" == */0429_* || "$f" == */0430_* || "$f" == */046[123]_* || "$f" == */0439_* || "$f" == */0440_* || "$f" == */0452_* || "$f" == */047[45]_* ]] && continue # 0430, 0439 и 0440 требуют 0429, 0452, 0474 и 0475 требуют 0422; откат 0422 сверяет точные тела, а 0429 меняет в них пояс
+  [[ "$f" == */0429_* || "$f" == */0430_* || "$f" == */046[123]_* || "$f" == */0439_* || "$f" == */0440_* || "$f" == */0491_* || "$f" == */0452_* || "$f" == */047[45]_* ]] && continue # 0430, 0439 и 0440 требуют 0429, 0452, 0474 и 0475 требуют 0422; откат 0422 сверяет точные тела, а 0429 меняет в них пояс
   $PSQL -q -v ON_ERROR_STOP=1 -d "$rb422" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0422: миграция $f не применилась"; fail=1; }
 done
 if [ "$(st422)" = APPLIED ] \
