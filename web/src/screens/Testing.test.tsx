@@ -86,7 +86,9 @@ it('from staff entry: two custom definitions, past date, explicit zero / comma /
   expect(screen.queryByRole('textbox')).toBeNull();
   render(<PlayerProgress playerId="0" />);
   const history = within(await screen.findByRole('region', { name: 'История тестирований' }));
-  await history.findByText('Control square: 0 s');
+  expect(await history.findByRole('heading', { name: 'Control square · s' })).toBeVisible();
+  expect(history.getByText('0 s')).toBeVisible();
+  expect(history.getByText('1 lap')).toBeVisible();
 });
 
 it('exact decimal limits and both separators; empty is never zero', () => {
@@ -162,8 +164,9 @@ it.each(['ru','en','ka'] as const)('shows literal zero and a skipped result in %
   ];
   render(<PlayerProgress playerId="p-fixture" />);
   const history=within(await screen.findByRole('region',{name:tr('История тестирований')}));
-  expect(await history.findByText('Synthetic measurement: 0 s')).toBeVisible();
-  expect(history.getByText('Synthetic measurement: '+tr('Пропуск теста'))).toBeVisible();
+  expect(await history.findByRole('heading', { name: 'Synthetic measurement · s' })).toBeVisible();
+  expect(history.getByText('0 s')).toBeVisible();
+  expect(history.getByText(tr('Пропуск теста'))).toBeVisible();
   expect(await screen.findByRole('region',{name:tr('Оценки матчей')})).toBeVisible();
   expect(await screen.findByRole('region',{name:tr('Посещаемость')})).toBeVisible();
 });
