@@ -1,5 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
+import { DiaryActorScope, type DiaryActor } from '../lib/diaryAuthorization';
+import { createShellActor } from '../lib/shellActor';
+import { setLangForTests, tr } from '../i18n';
 import { NavProvider, NavRoot, useNavStore } from '../nav';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
@@ -17,6 +20,16 @@ afterEach(() => { delete auth.onAuthStateChange; });
 
 const start = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 16);
 const board = (mine: unknown[] = [], booked: string[] = []) => [{ kind: 'individual', session_id: 's1', starts_at: start, title: 'Индивидуальная тренировка', place: null, capacity: 3, amount: 50, booked, mine }];
+
+const bannerScope = (uid = 'u'): DiaryActor => {
+  fake.db.users ??= [];
+  if (!fake.db.users.some(u => u.id === uid)) fake.db.users.push({id:uid,club_id:null});
+  const actor = createShellActor();
+  actor.confirm(uid, 0);
+  return { actor, epoch: 0, enabled: true };
+};
+const scopedBooking = (scope: DiaryActor) =>
+  <DiaryActorScope.Provider value={scope}><Booking key={scope.epoch} /></DiaryActorScope.Provider>;
 
 describe('Запись на занятия', () => {
   it('родитель видит места и записавшихся и записывает ребенка', async () => {
@@ -203,13 +216,21 @@ describe('Запись на занятия', () => {
   it('информационный баннер при первом входе: «Понятно» отмечает показанным', async () => {
     fake.db.player_guardians = [{ user_id: 'u', consent_revoked_at: null, players: { id: 'p1', full_name: 'Аня Первая' } }];
     fake.rpc.booking_board = () => board();
-    fake.rpc.booking_info_pending = () => true;
-    fake.rpc.booking_info_seen = () => null;
-    render(<Booking />);
+    let saved = false;
+    fake.rpc.booking_info_pending = () => !saved;
+    fake.rpc.booking_info_seen = () => { saved = true; return null; };
+    const scope = bannerScope();
+    const app = render(scopedBooking(scope));
     expect(await screen.findByText('Запись на тренировки теперь здесь')).toBeInTheDocument();
+    expect(fake.rpcCalls('booking_info_seen')).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'Понятно' }));
-    await waitFor(() => expect(fake.rpcCalls('booking_info_seen')).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByText('Запись на тренировки теперь здесь')).toBeNull());
+    expect(fake.rpcCalls('booking_info_seen')).toHaveLength(1);
+    app.unmount();
+    render(scopedBooking(scope));
+    await screen.findByRole('button', { name: 'Записать: Аня Первая' });
     expect(screen.queryByText('Запись на тренировки теперь здесь')).toBeNull();
+    expect(fake.rpcCalls('booking_info_seen')).toHaveLength(1);
   });
 });
 
@@ -783,14 +804,13 @@ describe('#1516: параллельная начальная загрузка б
     fake.rpc.booking_board = () => slots.promise;
     fake.rpc.booking_info_pending = () => banner.promise;
     fake.rpc.waitlist_board = () => waitlist.promise;
-    render(<Booking />);
+    render(scopedBooking(bannerScope()));
     expect(fake.calls).toEqual([]);
     await act(async () => me.ok({ data: { user: { id: 'u' } } }));
     await waitFor(() => { for (const name of reads) expect(fake.rpcCalls(name)).toHaveLength(1); });
     await act(async () => {
       children.ok(kids);
       slots.ok(board([], ['А', 'Б', 'В']));
-      banner.ok(true);
     });
     expect(screen.getByRole('status', { name: 'Загрузка' })).toBeInTheDocument();
     noActions();
@@ -799,7 +819,9 @@ describe('#1516: параллельная начальная загрузка б
     expect(screen.getByText('В очереди: 2 из 3')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Выйти из очереди: Аня Первая' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Встать в очередь: Аня Первая' })).toBeNull();
-    expect(screen.getByText('Запись на тренировки теперь здесь')).toBeInTheDocument();
+    expect(screen.queryByText('Запись на тренировки теперь здесь')).toBeNull();
+    await act(async()=>banner.ok(true));
+    expect(await screen.findByText('Запись на тренировки теперь здесь')).toBeInTheDocument();
   });
 
   it('ошибка доски показана даже если другие чтения еще ожидаются; их поздние ответы не меняют результат повтора', async () => {
@@ -844,4 +866,285 @@ describe('#1516: параллельная начальная загрузка б
     expect(screen.queryByText('Запись на тренировки теперь здесь')).toBeNull();
     expect(fake.rpcCalls('booking_info_seen')).toEqual([]);
   });
+});
+
+
+describe('#1727 acknowledgement reliability', () => {
+  beforeEach(() => {
+    fake.db.player_guardians = [ANYA];
+    fake.rpc.booking_board = () => board();
+    fake.rpc.booking_info_pending = () => true;
+    fake.rpc.booking_info_seen = () => null;
+  });
+  afterEach(() => setLangForTests(null));
+
+  const note = () => screen.queryByText(tr('Запись на тренировки теперь здесь'));
+  const clickAck = async () => fireEvent.click(await screen.findByRole('button', { name: tr('Понятно') }));
+  const retry = () => fireEvent.click(within(screen.getByRole('note')).getByRole('button', { name: tr('Повторить') }));
+
+  it.each(['ru','en','ka'] as const)('keeps booking usable, blocks duplicate click, waits for result and retries an error in %s', async language => {
+    setLangForTests(language);
+    const reply = deferred<unknown>();
+    fake.rpc.booking_info_seen = () => reply.promise;
+    render(scopedBooking(bannerScope()));
+    const ack = await screen.findByRole('button', { name: tr('Понятно') });
+    fireEvent.click(ack); fireEvent.click(ack);
+    await waitFor(() => expect(fake.rpcCalls('booking_info_seen')).toHaveLength(1));
+    expect(within(screen.getByRole('note')).getByRole('button')).toBeDisabled();
+    expect(note()).toBeVisible();
+    expect(screen.getByRole('button', { name: tr('Записать: {name}', { name:'Аня Первая' }) })).toBeEnabled();
+    await act(async () => reply.ok({ error: { message: 'raw-private-marker' } }));
+    expect(within(screen.getByRole('note')).getByRole('alert')).toHaveTextContent(tr('Не удалось сохранить изменения. Повторите попытку.'));
+    expect(screen.queryByText('raw-private-marker')).toBeNull();
+    expect(fake.rpcCalls('booking_info_seen')).toHaveLength(1);
+    fake.rpc.booking_info_seen = () => null;
+    retry();
+    await waitFor(() => expect(note()).toBeNull());
+    expect(fake.rpcCalls('booking_info_seen')).toHaveLength(2);
+    expect(fake.calls.filter(c => c.kind !== 'rpc' || !['my_children','booking_board','booking_info_pending','waitlist_board','booking_info_seen'].includes(c.name))).toEqual([]);
+  });
+
+  it.each([false,true])('lost answer after %s committed: explicit retry rechecks the server without automatic or duplicate write', async committed => {
+    let saved = false;
+    fake.rpc.booking_info_pending = () => !saved;
+    fake.rpc.booking_info_seen = () => {
+      if (committed) saved = true;
+      return Promise.reject(new Error('lost response'));
+    };
+    const scope = bannerScope();
+    render(scopedBooking(scope));
+    await clickAck();
+    expect(await screen.findByRole('alert')).toHaveTextContent(tr('Не удалось сохранить изменения. Повторите попытку.'));
+    expect(note()).toBeVisible();
+    expect(fake.rpcCalls('booking_info_seen')).toHaveLength(1);
+    fake.rpc.booking_info_seen = () => { saved = true; return null; };
+    retry();
+    await waitFor(() => expect(note()).toBeNull());
+    expect(fake.rpcCalls('booking_info_seen')).toHaveLength(committed ? 1 : 2);
+  });
+
+  it.each(['error','reject','unknown'] as const)('fresh pending %s prevents acknowledgement and leaves explicit retry', async mode => {
+    render(scopedBooking(bannerScope()));
+    await screen.findByRole('button', { name:'Понятно' });
+    fake.rpc.booking_info_pending = () => mode === 'error' ? {error:{message:'boom'}} :
+      mode === 'reject' ? Promise.reject(new Error('offline')) : null;
+    await clickAck();
+    await screen.findByRole('alert');
+    expect(fake.rpcCalls('booking_info_seen')).toHaveLength(0);
+    fake.rpc.booking_info_pending = () => true;
+    retry();
+    await waitFor(() => expect(note()).toBeNull());
+    expect(fake.rpcCalls('booking_info_seen')).toHaveLength(1);
+  });
+
+  it('no action in preview; normal booking board still renders', async () => {
+    render(scopedBooking({...bannerScope(),enabled:false}));
+    await screen.findByRole('button', { name:signupBtn });
+    expect(note()).toBeNull();
+    expect(fake.rpcCalls('booking_info_pending')).toHaveLength(0);
+    expect(fake.rpcCalls('booking_info_seen')).toHaveLength(0);
+  });
+
+  it('a different verified token is not allowed to acknowledge this account', async () => {
+    render(scopedBooking(bannerScope()));
+    await screen.findByRole('button', { name:'Понятно' });
+    vi.spyOn(auth,'getUser').mockResolvedValueOnce({data:{user:{id:'foreign'}}});
+    await clickAck();
+    await screen.findByRole('alert');
+    expect(fake.rpcCalls('booking_info_seen')).toHaveLength(0);
+    expect(fake.rpcCalls('booking_info_pending')).toHaveLength(2);
+  });
+
+  it.each(['unmount','account','same-account club'] as const)('retirement during fresh pending check (%s) prevents the write', async mode => {
+    const scope = bannerScope();
+    const app = render(scopedBooking(scope));
+    await screen.findByRole('button', { name:'Понятно' });
+    const pending = deferred<unknown>();
+    fake.rpc.booking_info_pending = () => pending.promise;
+    await clickAck();
+    await waitFor(() => expect(fake.rpcCalls('booking_info_pending')).toHaveLength(3));
+    if (mode === 'unmount') app.unmount();
+    else {
+      if (mode === 'same-account club') scope.actor.renew(scope.epoch);
+      else { scope.actor.observe('SIGNED_IN',{user:{id:'other'}}); scope.actor.observe('SIGNED_IN',{user:{id:'u'}}); }
+      fake.rpc.booking_info_pending = () => true;
+      app.rerender(scopedBooking({...scope,epoch:scope.actor.version()}));
+      await screen.findByRole('button', { name:'Понятно' });
+    }
+    await act(async () => pending.ok(true));
+    expect(fake.rpcCalls('booking_info_seen')).toHaveLength(0);
+    if (mode !== 'unmount') expect(note()).toBeVisible();
+  });
+
+  it('a late successful acknowledgement from a prior account epoch cannot close the new banner', async () => {
+    const scope = bannerScope();
+    const app = render(scopedBooking(scope));
+    const reply = deferred<unknown>();
+    fake.rpc.booking_info_seen = () => reply.promise;
+    await clickAck();
+    await waitFor(() => expect(fake.rpcCalls('booking_info_seen')).toHaveLength(1));
+    scope.actor.observe('SIGNED_IN',{user:{id:'other'}});
+    scope.actor.observe('SIGNED_IN',{user:{id:'u'}});
+    app.rerender(scopedBooking({...scope,epoch:scope.actor.version()}));
+    await screen.findByRole('button', { name:'Понятно' });
+    await act(async () => reply.ok(null));
+    expect(note()).toBeVisible();
+    expect(fake.rpcCalls('booking_info_seen')).toHaveLength(1);
+  });
+
+  it('stale pending=true from an ordinary reload cannot restore a confirmed banner', async () => {
+    const ack = deferred<unknown>(), oldRead = deferred<unknown>();
+    fake.rpc.booking_info_seen = () => ack.promise;
+    const scope = bannerScope();
+    render(scopedBooking(scope));
+    await clickAck();
+    await waitFor(() => expect(fake.rpcCalls('booking_info_seen')).toHaveLength(1));
+    fake.rpc.booking_info_pending = () => oldRead.promise;
+    // Synthetic ordinary booking reload while the separate banner write waits.
+    fireEvent.click(screen.getByRole('button', { name:signupBtn }));
+    await waitFor(() => expect(fake.rpcCalls('booking_info_pending')).toHaveLength(4));
+    await act(async () => ack.ok(null));
+    expect(note()).toBeNull();
+    await act(async () => oldRead.ok(true));
+    expect(note()).toBeNull();
+    expect(fake.rpcCalls('booking_info_seen')).toHaveLength(1);
+    expect(fake.rpcCalls('booking_signup')).toHaveLength(1);
+  });
+
+  const clubA = '00000000-0000-4000-8000-000000000001';
+  const clubB = '00000000-0000-4000-8000-000000000002';
+
+  it('optional authoritative club check never holds normal booking rendering', async () => {
+    const held = fake.hold('users');
+    render(scopedBooking(bannerScope()));
+    expect(await screen.findByRole('button',{name:signupBtn})).toBeEnabled();
+    expect(note()).toBeNull();
+    await act(async () => held.release());
+    expect(await screen.findByRole('button',{name:'Понятно'})).toBeEnabled();
+    expect(fake.rpcCalls('booking_info_seen')).toHaveLength(0);
+  });
+
+  it.each([null,clubA])('known current club %s is compared before ACK; a new club cannot inherit the old acknowledgement', async original => {
+    fake.db.users=[{id:'u',club_id:original}];
+    render(scopedBooking(bannerScope()));
+    await screen.findByRole('button',{name:'Понятно'});
+    fake.db.users=[{id:'u',club_id:clubB}];
+    await clickAck();
+    expect(await screen.findByRole('alert')).toHaveTextContent(tr('Не удалось подтвердить вход. Закройте приложение и откройте его заново.'));
+    expect(fake.rpcCalls('booking_info_seen')).toHaveLength(0);
+    expect(screen.queryByRole('button',{name:'Понятно'})).toBeNull();
+  });
+
+  it('club change while the fresh pinned pending check waits cannot write new club timestamp', async () => {
+    fake.db.users=[{id:'u',club_id:clubA}];
+    render(scopedBooking(bannerScope()));
+    await screen.findByRole('button',{name:'Понятно'});
+    const fresh=deferred<unknown>();
+    fake.rpc.booking_info_pending=()=>fresh.promise;
+    await clickAck();
+    await waitFor(()=>expect(fake.rpcCalls('booking_info_pending')).toHaveLength(3));
+    fake.db.users=[{id:'u',club_id:clubB}];
+    await act(async()=>fresh.ok(true));
+    expect(await screen.findByRole('alert')).toHaveTextContent(tr('Не удалось подтвердить вход. Закройте приложение и откройте его заново.'));
+    expect(fake.rpcCalls('booking_info_seen')).toHaveLength(0);
+  });
+
+  it('club changed during already-sent ACK keeps result unconfirmed and requires reopening', async () => {
+    fake.db.users=[{id:'u',club_id:clubA}];
+    render(scopedBooking(bannerScope()));
+    const ack=deferred<unknown>();
+    fake.rpc.booking_info_seen=()=>ack.promise;
+    await clickAck();
+    await waitFor(()=>expect(fake.rpcCalls('booking_info_seen')).toHaveLength(1));
+    fake.db.users=[{id:'u',club_id:clubB}];
+    await act(async()=>ack.ok(null));
+    expect(await screen.findByRole('alert')).toHaveTextContent(tr('Не удалось подтвердить вход. Закройте приложение и откройте его заново.'));
+    expect(fake.rpcCalls('booking_info_seen')).toHaveLength(1);
+    expect(note()).toBeNull();
+  });
+
+  it.each([{id:'u'}, {id:'u',club_id:'malformed'}, {id:'different',club_id:clubA}])('unknown/malformed own club is not a legacy null and cannot acknowledge', async row => {
+    const scope=bannerScope();
+    fake.db.users=[row];
+    render(scopedBooking(scope));
+    expect(await screen.findByRole('alert')).toHaveTextContent(tr('Не удалось загрузить данные'));
+    expect(note()).toBeNull();
+    expect(fake.rpcCalls('booking_info_seen')).toHaveLength(0);
+    fake.db.users=[{id:'u',club_id:null}];
+    fireEvent.click(screen.getByRole('button',{name:'Повторить'}));
+    expect(await screen.findByRole('button',{name:'Понятно'})).toBeEnabled();
+    expect(fake.rpcCalls('booking_info_seen')).toHaveLength(0);
+  });
+
+
+  it('all new scope/ack requests use the verified token and only the own minimal club projection', async () => {
+    const readLog: string[][] = [], headers: string[][] = [], signals: AbortSignal[] = [];
+    // The test alias is the in-memory builder, not the SDK overloads.
+    const transport = supabase as any;
+    const fromReal = transport.from.bind(transport), rpcReal = transport.rpc.bind(transport);
+    vi.spyOn(transport,'from').mockImplementation((table: unknown) => {
+      const q=fromReal(table);
+      if (table==='users') {
+        const select=q.select.bind(q), header=q.setHeader.bind(q), signal=q.abortSignal.bind(q);
+        q.select=(columns:string)=>{readLog.push([String(table),columns]);return select(columns);};
+        q.setHeader=(name:string,value:string)=>{headers.push([String(table),name,value]);return header(name,value);};
+        q.abortSignal=(s:AbortSignal)=>{signals.push(s);return signal(s);};
+      }
+      return q;
+    });
+    vi.spyOn(transport,'rpc').mockImplementation((name:unknown,args?:unknown)=>{
+      const q=rpcReal(name,args);
+      if (name==='booking_info_pending'||name==='booking_info_seen') {
+        const header=q.setHeader.bind(q), signal=q.abortSignal.bind(q);
+        q.setHeader=(n:string,v:string)=>{headers.push([String(name),n,v]);return header(n,v);};
+        q.abortSignal=(s:AbortSignal)=>{signals.push(s);return signal(s);};
+      }
+      return q;
+    });
+    fake.db.users=[{id:'u',club_id:clubA,private_field:'not read'}];
+    render(scopedBooking(bannerScope()));
+    await clickAck();
+    await waitFor(()=>expect(note()).toBeNull());
+    expect(readLog).toEqual(Array.from({length:5},()=>['users','id, club_id']));
+    expect(headers.filter(h=>h[0]==='booking_info_seen')).toEqual([['booking_info_seen','Authorization','Bearer test-token']]);
+    expect(headers.filter(h=>h[0]==='booking_info_pending')).toHaveLength(2);
+    expect(headers.every(h=>h[1]==='Authorization'&&h[2]==='Bearer test-token')).toBeTruthy();
+    expect(signals).toHaveLength(8);
+    expect(signals.every(s=>s instanceof AbortSignal)).toBeTruthy();
+    expect(fake.calls.filter(c=>c.kind!=='rpc')).toEqual([]);
+  });
+
+
+  it('pending banner may never answer but ordinary booking controls are already usable', async () => {
+    const held=deferred<unknown>();
+    fake.rpc.booking_info_pending=()=>held.promise;
+    render(scopedBooking(bannerScope()));
+    expect(await screen.findByRole('button',{name:signupBtn})).toBeEnabled();
+    expect(screen.queryByRole('status',{name:'Загрузка'})).toBeNull();
+    expect(note()).toBeNull();
+    expect(fake.rpcCalls('booking_info_seen')).toHaveLength(0);
+    await act(async()=>held.ok({error:{message:'offline'}}));
+    expect(screen.getByRole('button',{name:signupBtn})).toBeEnabled();
+    expect(note()).toBeNull();
+    expect(screen.queryByText('offline')).toBeNull();
+  });
+
+  it('initial optional read from a retired account cannot expose the notice after A→B→A', async () => {
+    const held=deferred<unknown>();
+    fake.rpc.booking_info_pending=()=>held.promise;
+    const scope=bannerScope();
+    const app=render(scopedBooking(scope));
+    await screen.findByRole('button',{name:signupBtn});
+    expect(fake.rpcCalls('booking_info_pending')).toHaveLength(1);
+    scope.actor.observe('SIGNED_IN',{user:{id:'other'}});
+    scope.actor.observe('SIGNED_IN',{user:{id:'u'}});
+    fake.rpc.booking_info_pending=()=>false;
+    app.rerender(scopedBooking({...scope,epoch:scope.actor.version()}));
+    await screen.findByRole('button',{name:signupBtn});
+    await act(async()=>held.ok(true));
+    expect(note()).toBeNull();
+    expect(fake.rpcCalls('booking_info_seen')).toHaveLength(0);
+    expect(fake.rpcCalls('booking_info_pending')).toHaveLength(2);
+  });
+
 });
