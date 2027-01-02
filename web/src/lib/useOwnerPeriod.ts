@@ -4,12 +4,19 @@ import { monthIso } from './monthFormat';
 import { monthYear } from './monthYear';
 import { supabase } from './supabase';
 
+const ERR: [string, string][] = [
+  ['bad period', tr('Период указан неверно.')],
+  ['ambiguous club', tr('У владельца несколько клубов: раздел пока не поддерживает такой случай.')],
+  ['network', tr('Нет связи. Попробуйте еще раз.')],
+];
+export const repErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? tr('Не получилось. Попробуйте еще раз.');
+
 type Report = 'owner_direction_report' | 'owner_report_summary';
 type Result<T> = { data?: T; err?: string; denied?: boolean };
 
 /** Only read reports. Writes and explicit refreshes must never be delayed. */
 export function useOwnerPeriod<T>(rpc: Report, from: string, to: string, valid: boolean,
-  message: (reason: string) => string, revision = 0): Result<T> {
+  revision = 0): Result<T> {
   const request = useMemo(() => ({ rpc, from, to, valid, revision }), [rpc, from, to, valid, revision]);
   const previous = useRef(request);
   const [snapshot, setSnapshot] = useState<{ request: typeof request; result: Result<T> }>();
@@ -29,12 +36,12 @@ export function useOwnerPeriod<T>(rpc: Report, from: string, to: string, valid: 
         if (error?.code === '42501' || (error && /forbidden/i.test(error.message))) {
           publish({ denied: true });
         } else if (error || !data) {
-          publish({ err: message(error?.message ?? 'network') });
+          publish({ err: error ? repErr(error.message) : repErr('network') });
         } else {
           publish({ data: data as T });
         }
       } catch {
-        publish({ err: message('network') });
+        publish({ err: repErr('network') });
       }
     }
     // A pair of quick date edits should not query the intermediate range.
@@ -46,7 +53,7 @@ export function useOwnerPeriod<T>(rpc: Report, from: string, to: string, valid: 
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [request, message]);
+  }, [request]);
 
   // Hide the old period even on the render before effect cleanup.
   return snapshot?.request === request ? snapshot.result : {};

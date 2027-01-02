@@ -26,12 +26,6 @@ interface Report {
 const SERVICE: Record<string, string> = { equipment: tr('Экипировка'), individual: tr('Индивидуальные занятия'), extra: tr('Доп. занятия'), visit: tr('Доп. посещения'), own_visit: tr('Оплата за визит'), event: tr('Мероприятия'), remote: tr('Дистанционный тренер') };
 const SOURCE: Record<string, string> = { subscription: tr('Абонементы'), camp: tr('Сборы'), match: tr('Взносы за матчи'), tournament: tr('Взносы за турниры') };
 const dirLabel = (d: Dir) => (d.source === 'service' ? SERVICE[d.kind ?? ''] ?? tr('Услуги') : SOURCE[d.source] ?? tr('Прочее'));
-const ERR: [string, string][] = [
-  ['bad period', tr('Период указан неверно.')],
-  ['ambiguous club', tr('У владельца несколько клубов: раздел пока не поддерживает такой случай.')],
-  ['network', tr('Нет связи. Попробуйте еще раз.')],
-];
-const dirErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? tr('Не получилось. Попробуйте еще раз.');
 /** Складывает суммы сервера по каноническому названию филиала (разные написания одного филиала); без названия отдельной строкой. */
 const byBranch = <T extends { location: string | null }>(rows: T[], val: (r: T) => number, none: string) => {
   const m = new Map<string, number>();
@@ -47,7 +41,7 @@ export default function OwnerDirections() {
   const pickMonth = (m: string) => { setFrom(m); setTo(lastDay(m)); };
   const choose = (p: 'month' | 'custom') => { setPreset(p); if (p === 'month') pickMonth(from.slice(0, 8) + '01'); };
 
-  const { data, err, denied } = useOwnerPeriod<Report>('owner_direction_report', from, to, periodOk, dirErr);
+  const { data, err, denied } = useOwnerPeriod<Report>('owner_direction_report', from, to, periodOk);
 
   const months = useOwnerMonths(tbilisiToday(), from);
   const empty = data && data.directions.length === 0 && data.items.length === 0 && Number(data.expenses_total) === 0 && Number(data.other_income_total ?? 0) === 0;

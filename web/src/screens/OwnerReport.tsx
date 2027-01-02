@@ -1,4 +1,4 @@
-import { useOwnerMonths, useOwnerPeriod } from '../lib/useOwnerPeriod';
+import { repErr, useOwnerMonths, useOwnerPeriod } from '../lib/useOwnerPeriod';
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useNavState } from '../nav';
@@ -22,13 +22,6 @@ interface Summary {
   sources_complete: boolean; net: number | null;
 }
 
-const ERR: [string, string][] = [
-  ['bad period', tr('Период указан неверно.')],
-  ['ambiguous club', tr('У владельца несколько клубов: раздел пока не поддерживает такой случай.')],
-  ['network', tr('Нет связи. Попробуйте еще раз.')],
-];
-const repErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? tr('Не получилось. Попробуйте еще раз.');
-
 export default function OwnerReport() {
   const [preset, setPreset] = useNavState<'month' | 'custom'>('or.preset', 'month');
   const [from, setFrom] = useNavState('or.from', tbilisiToday().slice(0, 8) + '01');
@@ -40,7 +33,7 @@ export default function OwnerReport() {
   const pickMonth = (m: string) => { setFrom(m); setTo(lastDay(m)); };
   const choose = (p: 'month' | 'custom') => { setPreset(p); if (p === 'month') pickMonth(from.slice(0, 8) + '01'); };
 
-  const { data, err, denied } = useOwnerPeriod<Summary>('owner_report_summary', from, to, periodOk, repErr, bump);
+  const { data, err, denied } = useOwnerPeriod<Summary>('owner_report_summary', from, to, periodOk, bump);
 
   const mark = async (complete: boolean) => {
     if (busy) return;
