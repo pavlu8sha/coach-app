@@ -15,6 +15,8 @@ rest() { q -f db/ops/preflight.sql | grep -v '^0490_' | md5sum; }
 M=0490_competition_notices; MIG=db/migrations/$M.sql; RB=db/ops/rollback-0490-competition-notices.sql
 state() { q -c "select md5(string_agg(p.oid::regprocedure || pg_get_functiondef(p.oid) || coalesce((select string_agg(a::text, ',' order by a::text) from unnest(p.proacl) a), ''), '|' order by p.oid::regprocedure::text))
   from pg_proc p where p.prokind = 'f' and p.pronamespace = 'public'::regnamespace and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')"; }
+# В полном прогоне в очереди лежат сообщения прошлых проверок: выдача берет старые первыми и не больше 50 за раз
+q -c "delete from notifications where state = 'pending'"
 k() { echo "04900000-0000-0000-0002-0000000000$1"; }
 q -c "insert into clubs (id, name) values ('$(k 01)', 'Миграция 0490')" -c "insert into club_settings (club_id, key, value) values ('$(k 01)', 'competitions.notify', 'on')" \
   -c "insert into users (id, telegram_id, display_name, is_admin, club_id) values ('$(k 11)', 9490211, 'Админ', true, '$(k 01)'), ('$(k 12)', 9490212, 'Мама', false, '$(k 01)')" \
