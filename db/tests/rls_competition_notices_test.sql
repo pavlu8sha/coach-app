@@ -96,7 +96,7 @@ select pg_temp.as_user(11);
 select competition_save(pg_temp.k(51), pg_temp.rv(51), pg_temp.det('{"name":"Кубок города","place":"Стадион","fee":0,"starts_time":null,"terms":null}'));
 select pg_temp.flush();
 select is(pg_temp.seen(), '13:competition_update:1 14:competition_update:1 17:competition_update:1', 'У5: существенное изменение получают все приглашенные');
-select ok((select body like 'Изменились условия соревнования: Кубок города%Изменилось: время, место, стоимость, условия участия%Где: Стадион%Стоимость: бесплатно%Прежний ответ больше не действует. Ответьте до%' from got where u = 17), 'У5: что изменилось и что нужен новый ответ');
+select ok((select body like 'Изменились условия соревнования: Кубок города%Изменилось: время, место, стоимость, условия участия%Где: Стадион%Стоимость: бесплатно%Ответьте до%' and body not like '%Прежний ответ%' from got where u = 17), 'У5: что изменилось и что нужен ответ; прежнего ответа не было, о нем не пишем');
 
 -- ===== У6: отмена =====
 select pg_temp.as_user(11);
@@ -163,7 +163,7 @@ begin
   perform pg_temp.end_op();
 end $$;
 create function pg_temp.invite(n int, kids int[]) returns void language plpgsql as $$ begin perform pg_temp.as_user(11); perform public.competition_invites_set(pg_temp.k(n), pg_temp.rv(n), array(select pg_temp.k(x) from unnest(kids) x)); perform pg_temp.end_op(); end $$;
-create function pg_temp.change(n int, over jsonb) returns void language plpgsql as $$ begin perform pg_temp.as_user(11); perform public.competition_save(pg_temp.k(n), pg_temp.rv(n), pg_temp.det(over)); perform pg_temp.end_op(); end $$;
+create function pg_temp.change(n int, over jsonb) returns void language plpgsql as $$ begin perform pg_temp.as_user(11); perform public.competition_save(pg_temp.k(n), pg_temp.rv(n), pg_temp.det(over), true); perform pg_temp.end_op(); end $$;
 create function pg_temp.cancel(n int) returns void language plpgsql as $$ begin perform pg_temp.as_user(11); perform public.competition_cancel(pg_temp.k(n), pg_temp.rv(n), 'Дождь'); perform pg_temp.end_op(); end $$;
 
 -- У10: отзыв до отправки
@@ -285,6 +285,43 @@ select is(finish_notification(x.id, true, null, false, x.token), true, 'У14: и
 update notifications set claimed_at = null where competition_id = pg_temp.k(63) and state = 'pending';
 select pg_temp.claim();
 select is((select count(*)::int from taken x join notifications n on n.id = x.id where n.user_id = pg_temp.k(14)), 0, 'У14: повтора нет');
+
+-- Пометку нельзя потерять: не записалась она, не меняется и клуб
+select pg_temp.start(66, array[31]);
+select pg_temp.claim();
+create function pg_temp.no_mark() returns trigger language plpgsql as $$ begin raise exception 'no mark'; end $$;
+create trigger no_mark before update on notifications for each row when (new.competition_notice ? 'moved') execute function pg_temp.no_mark();
+select throws_ok(format('update public.users set club_id = %L where id = %L', pg_temp.k(2), pg_temp.k(14)), 'P0001', 'no mark', 'У14: пометка не записалась, клуб не сменился');
+select is((select club_id from users where id = pg_temp.k(14)), pg_temp.k(1), 'У14: клуб прежний, сообщение уйдет через его бота');
+drop trigger no_mark on notifications;
+
+-- У16: об ответе пишем то, что верно сейчас
+create function pg_temp.answer(n int, u int, kid int) returns void language plpgsql as $$
+declare i record;
+begin
+  perform pg_temp.as_user(u);
+  select * into i from public.my_competition_invitations() x where x.competition_id = pg_temp.k(n) and x.player_id = pg_temp.k(kid);
+  perform public.competition_answer(pg_temp.k(n), pg_temp.k(kid), 'yes', i.terms_token, i.rev);
+  perform pg_temp.end_op();
+end $$;
+create function pg_temp.tail(u int) returns text language sql as $$ select string_agg(split_part(x.text, E'\n\n', 2), ' | ') from public.notifications x where x.user_id = pg_temp.k(u) and x.competition_id is not null and x.state = 'pending' $$;
+select pg_temp.start(67, array[31, 32]);
+select pg_temp.claim();
+select pg_temp.answer(67, 14, 31);
+select is(pg_temp.sent(), '', 'У16: ответ дали после выдачи, прежний призыв ответить не уходит никому из семьи');
+update notifications set claimed_at = null where competition_id = pg_temp.k(67) and state = 'pending';
+select pg_temp.claim();
+select is(pg_temp.queue(), '13:invite:Аня+Боря 14:invite:Аня', 'У16: вместо него собрано верное');
+select matches(pg_temp.tail(14), '^Ответ уже получен\. Изменить его можно до ', 'У16: ответ есть, второй раз не просим');
+select matches(pg_temp.tail(13), '^Нужен ответ: Боря\. Ответьте до ', 'У16: из двух детей просим ответить о том, о ком ответа нет');
+delete from notifications where competition_id = pg_temp.k(67);
+select pg_temp.change(67, '{"place":"Стадион"}');
+select matches(pg_temp.tail(14), '^Прежний ответ больше не действует\. Ответьте до ', 'У16: условия изменились, прежний ответ не действует');
+select pg_temp.answer(67, 14, 31);
+select pg_temp.answer(67, 13, 32);
+select pg_temp.claim();
+select matches(pg_temp.tail(13) || pg_temp.tail(14), '^Ответ уже получен.*Ответ уже получен', 'У16: успели ответить на новые условия до отправки, ответ не просим');
+select ok(pg_temp.tail(13) || pg_temp.tail(14) !~ 'не действует|Ответьте', 'У16: и не пишем, что он не действует');
 
 -- У15: право дает связь с ребенком и согласие, как в самом приложении. Выбранный вид приложения (chosen_role) права не дает и не отнимает
 select pg_temp.start(64, array[31]);

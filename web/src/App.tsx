@@ -415,6 +415,8 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
   // Состояния разных пользователей и режимов (предпросмотр, «Родитель») не смешиваются
   // Разделы, доступные роли сейчас: после перезагрузки сохраненный раздел поднимается, только если он в этом списке (права проверяются заново)
   const guestOnly = !admin && !coach && !locAdmin && !hasKids;
+  // Приглашения на соревнования видит каждый, кто видит разделы родителя, и сюда же ведет сообщение бота (0490): выбранная роль «Гость» их не прячет
+  const familyInvites = !preview && !admin && !coach && !locAdmin && (asParent || role === 'parent' || hasKids);
   const fallbackOwnerClubId = menuClub && menuClub.uid === uid && menuClub.profileClubId === clubId && menuClub.menuKey === menuKey && menuClub.epoch === epoch ? menuClub.id : null;
   const ownerClubId = clubId ?? fallbackOwnerClubId;
   const ownerAccessScope = useMemo<OwnerAccessScope>(() => ({
@@ -609,11 +611,11 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
     : coach && tab === 'group' ? <Group key={uid} groups={coachGroups} coach />
     : coach && tab === 'attendance' ? <Stats own />
     : coach && tab === 'more' ? <CoachMore key={uid} />
-    : tab === 'schedule' ? (admin || coach || !hasKids ? <Schedule all={admin} results={!guestOnly} linkCta={!admin && !coach && !locAdmin && !hasKids} /> : <ParentSchedule competitionInvitesEnabled={!preview && !locAdmin && (asParent || role === 'parent')} />)
-    : !admin && !coach && tab === 'matches' ? (!preview && (asParent || role === 'parent') ? <FamilyCompetitionMatches>{entry=><Matches competitionEntry={entry}/>}</FamilyCompetitionMatches> : <Matches />)
+    : tab === 'schedule' ? (admin || coach || !hasKids ? <Schedule all={admin} results={!guestOnly} linkCta={!admin && !coach && !locAdmin && !hasKids} /> : <ParentSchedule competitionInvitesEnabled={familyInvites} />)
+    : !admin && !coach && tab === 'matches' ? (familyInvites ? <FamilyCompetitionMatches>{entry=><Matches competitionEntry={entry}/>}</FamilyCompetitionMatches> : <Matches />)
     : !admin && !coach && tab === 'profile' ? <Profile />
     : !admin && !coach && tab === 'payments' ? <Payments />
-    : <Home isAdmin={admin} competitionInvitesEnabled={!preview && !admin && !coach && !locAdmin && (asParent || role === 'parent')} onKids={onKids} onGuest={admin || coach || preview ? undefined : becomeGuest} onChangeRole={admin || coach || locAdmin || hasKids || preview ? undefined : () => setChangingRole(true)} />;
+    : <Home isAdmin={admin} competitionInvitesEnabled={familyInvites} onKids={onKids} onGuest={admin || coach || preview ? undefined : becomeGuest} onChangeRole={admin || coach || locAdmin || hasKids || preview ? undefined : () => setChangingRole(true)} />;
   return (
     <>
       {canSwitch && (

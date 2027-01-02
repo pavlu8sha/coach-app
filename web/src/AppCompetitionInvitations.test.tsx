@@ -19,6 +19,15 @@ describe('competition invitations use the existing real parent mode only',()=>{
     expect(fake.rpcCalls('my_competition_invitations').length).toBeGreaterThan(0);
     expect(fake.rpcCalls('competition_answer')).toHaveLength(0);
   });
+  it('guest role with an actual family has parent sections and can read invitations',async()=>{
+    fake.db.users=[{id:'u',is_admin:false,chosen_role:'guest'}];
+    fake.db.player_guardians=[{user_id:'u',player_id:'p1',consent_revoked_at:null,players:{id:'p1',full_name:'Demo Child'}}];
+    fake.rpc.my_competition_invitations=()=>[];
+    render(<App/>);
+    await matches();fireEvent.click(await screen.findByRole('button',{name:entry}));
+    await screen.findByText('Пока нет приглашений');
+    expect(fake.rpcCalls('my_competition_invitations').length).toBeGreaterThan(0);
+  });
   it('admin parent preview does not mount an invitation entry or call its RPC',async()=>{
     fake.db.users=[{id:'u',is_admin:true,chosen_role:null,club_id:'c1'}];
     render(<App/>);
