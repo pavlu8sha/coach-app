@@ -85,7 +85,7 @@ $PSQL -q -d postgres -c "drop database if exists $db429"
 # Пакет второго клуба (#1236: 0359-0363, 0367, 0368, 0376-0384, 0387) пересоздаёт функции многих старых миграций.
 # Откат идёт от новых миграций к старым, поэтому откат старой миграции проверяется на базе без этого пакета;
 # откаты самого пакета проверяются ниже своими блоками.
-club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421|0423|0429|0425|0430|0431|0432|0426|0439|0440|0446|0447|0450|0451|0452|0454|0455|0457|0461|0462|0463|0470|0479|0483|0484|0485|0486|0487|0488|0489|0491)_ ]]; }
+club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421|0423|0429|0425|0430|0431|0432|0426|0439|0440|0446|0447|0450|0451|0452|0454|0455|0457|0461|0462|0463|0470|0479|0483|0484|0485|0486|0487|0488|0489|0491|0492)_ ]]; }
 preflight_partial() {  # $1 метка, $2 шаблон пропускаемых файлов (egrep), остальные аргументы: ожидаемые NOT_APPLIED строки
   local label=$1 skip=$2; shift 2
   local pdb="${DB}_pre"
@@ -624,6 +624,8 @@ preflight_partial "без 0467" '0467_order_branch_snapshot' 0467_order_branch_s
 preflight_partial "без 0468" '0468_training_branch_snapshot' 0468_training_branch_snapshot
 # 0469 (#1308, снимок филиала у взноса за турнир): без нее строка NOT_APPLIED, preflight не падает.
 preflight_partial "без 0469" '0469_tournament_fee_branch_snapshot' 0469_tournament_fee_branch_snapshot
+# 0492 (#951, функции триггеров): без нее строка NOT_APPLIED, preflight не падает.
+preflight_partial "без 0492" '0492_definer_triggers' 0492_definer_triggers
 # 0483 (#951, внутренние функции на языке SQL): без нее строка NOT_APPLIED, preflight не падает.
 preflight_partial "без 0483" '0483_definer_sql_helpers' 0483_definer_sql_helpers
 # 0482 (#951, проверки доступа на пустом search_path): без нее строка NOT_APPLIED, preflight не падает.
@@ -1859,7 +1861,26 @@ echo "== rollback 0359 (db/ops/rollback-0359-club-profile.sql)"
 st359() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0359_club_profile" {print $3}'; }
 st360() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0360_club_profile_short_logo" {print $3}'; }
 st362() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0362_club_invite_login" {print $3}'; }
-# 0491 (#1325) правит функции кассы и поступлений и снимается первой. Гостевые оплаты здесь вымышленные, от тестов конкурентности, поэтому сверка подтверждена явно. Сам откат проверен в migration_0491_camp_guest_cash.sh.
+# Откат 0492 (#951, функции триггеров): прежний search_path у каждой функции, строка NOT_APPLIED, остальные строки прежние; повторное применение дважды дает APPLIED
+# и тест проходит. Затем 0492 снимается первой, перед остальными откатами.
+echo "== rollback 0492 (db/ops/rollback-0492-definer-triggers.sql)"
+st492() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0492_definer_triggers" {print $3}'; }
+rest492() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | grep -v '^0492_' | md5sum; }
+# конфигурация 58 функций триггеров, которую откат обязан вернуть: прежний путь не пустой; payment_history_audit не менялась
+cfg492() { $PSQL -q -At -d "$DB" -c "select count(*) filter (where p.proconfig = array['search_path=public']) || ' ' || count(*) filter (where p.proconfig = array['search_path=public, pg_temp']) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosecdef and p.prorettype = 'trigger'::regtype and p.proconfig <> array['search_path=\"\"']"; }
+out492=; ref492=$(rest492)
+if [ "$(st492)" = APPLIED ] && [ "$(cfg492)" = "1 0" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0492-definer-triggers.sql >/dev/null 2>&1 \
+   && [ "$(st492)" = NOT_APPLIED ] && [ "$(rest492)" = "$ref492" ] && [ "$(cfg492)" = "43 15" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0492_definer_triggers.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0492_definer_triggers.sql >/dev/null 2>&1 \
+   && [ "$(st492)" = APPLIED ] && [ "$(rest492)" = "$ref492" ] \
+   && out492=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_definer_triggers_951_test.sql 2>&1) \
+   && ! printf '%s\n' "$out492" | grep '^not ok' >/dev/null && printf '%s\n' "$out492" | grep '^ok' >/dev/null; then
+  echo "ok - rollback 0492 вернул прежний search_path, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
+else echo "${out492:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0492 не отработал ($(st492), $(cfg492))"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0492-definer-triggers.sql >/dev/null 2>&1 || { echo "not ok - rollback 0492 перед остальными"; fail=1; }
+# 0491 (#1325) правит функции кассы и поступлений и снимается следом за 0492. Гостевые оплаты здесь вымышленные, от тестов конкурентности, поэтому сверка подтверждена явно. Сам откат проверен в migration_0491_camp_guest_cash.sh.
 $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -c "set rollback_0491.reviewed = 'guest-payments'" -f db/ops/rollback-0491-camp-guest-cash.sql >/dev/null 2>&1 || { echo "not ok - rollback 0491 перед остальными"; fail=1; }
 # 0489 (#1308) снимается следом: откат и повтор проверены здесь же.
 st489() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0489_payment_income_branch" {print $3}'; }

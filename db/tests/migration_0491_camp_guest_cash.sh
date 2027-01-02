@@ -20,6 +20,8 @@ state() { q -c "select md5(string_agg(x, '|' order by x)) from (select p.oid::re
 [ "$(st $M)$(olds)" = APPLIEDok ] && ok "0491 APPLIED, прежние строки кассы и поступлений APPLIED" || bad "preflight на полной базе: $(st $M) $(olds)"
 full=$(state)
 q -f $MIG && [ "$(state)" = "$full" ] && ok "повторное применение ничего не меняет" || bad "повторное применение"
+q -c "grant execute on function public.cash_report(date,date,text,uuid,text) to service_role"
+[ "$(state)" != "$full" ] && q -f $MIG && [ "$(state)" = "$full" ] && ok "повтор снимает право service_role и у нового тела cash_report" || bad "право service_role у нового тела"
 q -f $RB && [ "$(st $M)$(olds)" = NOT_APPLIEDok ] && ok "откат: 0491 NOT_APPLIED, прежние строки APPLIED" || bad "откат: $(st $M) $(olds)"
 back=$(state)
 q -f $RB && [ "$(state)" = "$back" ] && ok "повторный откат ничего не меняет" || bad "повторный откат"

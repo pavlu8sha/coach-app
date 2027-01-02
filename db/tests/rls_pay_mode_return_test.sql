@@ -112,7 +112,7 @@ select ok(not has_function_privilege('authenticated', 'public.player_per_visit_d
 
 -- Ч14: безопасная конфигурация (стандарт ревью, search_path = public, pg_temp, security definer) у всех изменённых функций
 select is((select count(*)::int from pg_proc p where p.oid in (to_regprocedure('public.player_per_visit_month(uuid,date)'), to_regprocedure('public.player_per_visit_day(uuid,date)'), to_regprocedure('public.own_visits_backfill(uuid)'), to_regprocedure('public.attendance_own_visit_sync()'), to_regprocedure('public.player_set_pay_mode(uuid,text,date)'), to_regprocedure('public.session_guest_add(uuid,uuid)'), to_regprocedure('public.player_visit_month(uuid,date)'))
-  and p.prosecdef and p.proconfig @> array['search_path=public, pg_temp']), 7, 'Ч14: 7 функций 0229: security definer и search_path = public, pg_temp');
+  and p.prosecdef and (p.proconfig @> array['search_path=public, pg_temp'] or (p.proname = 'attendance_own_visit_sync' and p.proconfig = array['search_path=""']))), 7, 'Ч14: 7 функций 0229: security definer и search_path = public, pg_temp (триггер отметок после 0492: пустой)');
 
 -- Ч15: подмена таблицы через pg_temp не меняет результат: временная players говорит, что Дима «за визит», настоящая — нет
 insert into public.players (id, club_id, group_id, full_name, status) values ('00000000-0000-0000-0000-00000000d004', '00000000-0000-0000-0000-00000000c001', '00000000-0000-0000-0000-0000000000e1', 'Дима', 'active');

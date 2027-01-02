@@ -95,7 +95,7 @@ select is((select count(*) from payments)::text || '/' || (select count(*) from 
 select is(has_function_privilege('authenticated', 'public.own_visits_backfill(uuid)', 'execute') or has_function_privilege('anon', 'public.own_visits_backfill(uuid)', 'execute'), false, 'У4: own_visits_backfill закрыта для authenticated и anon');
 
 -- У6: SECURITY DEFINER с search_path = public, pg_temp (pg_temp последним, ревью #855)
-select is((select count(*)::int from pg_proc p where p.oid in (to_regprocedure('public.own_visits_backfill(uuid)'), to_regprocedure('public.attendance_own_visit_sync()'), to_regprocedure('public.player_set_pay_mode(uuid, text, date)')) and p.prosecdef and p.proconfig @> array['search_path=public, pg_temp']), 3, 'У6: три функции 0228 с search_path = public, pg_temp');
+select is((select count(*)::int from pg_proc p where p.oid in (to_regprocedure('public.own_visits_backfill(uuid)'), to_regprocedure('public.attendance_own_visit_sync()'), to_regprocedure('public.player_set_pay_mode(uuid, text, date)')) and p.prosecdef and (p.proconfig @> array['search_path=public, pg_temp'] or (p.proname = 'attendance_own_visit_sync' and p.proconfig = array['search_path=""']))), 3, 'У6: три функции 0228 с search_path = public, pg_temp (триггер отметок после 0492: пустой)');
 
 -- У7: откат 0228 не возвращает search_path = public (ревью #855): функции после отката остаются с public, pg_temp и security definer
 \i db/ops/rollback-0228-own-visits-boundaries.sql

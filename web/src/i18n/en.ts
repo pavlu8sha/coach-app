@@ -6139,4 +6139,10 @@ export const EN: Record<string, string> = {
   'Зачисление связано с карточкой игрока.': 'Enrollment is linked to the player record.',
   'Связь зачисления с карточкой игрока не подтверждена.': 'The link between enrollment and the player record is unconfirmed.',
   'Это не подтверждает оплату или доступ семьи.': 'This does not confirm payment or family access.',
+  'Предстоящие пробные': 'Upcoming trial sessions',
+  'Проверить предстоящие пробные': 'Check upcoming trial sessions',
+  'По состоянию на момент проверки. Это заявки, а не занятые места в группе.': 'As of the check. These are applications, not reserved group places.',
+  'Нет предстоящих пробных.': 'No upcoming trial sessions.',
+  'Подтвержденные пробные: {n}': 'Confirmed trial sessions: {n}',
+  'Приглашения ждут ответа: {n}': 'Invitations awaiting a reply: {n}',
 };

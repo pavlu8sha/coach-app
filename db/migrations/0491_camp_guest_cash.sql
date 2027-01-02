@@ -23,7 +23,7 @@ do $m$
 declare r record; h text; service_ok boolean;
 begin
   for r in select * from m0491 loop
-    -- 0078, 0084 и 0276 не снимали у cash_report право service_role, которое Supabase выдает по умолчанию; его снимает конец этой миграции
+    -- 0078, 0084 и 0276 не снимали у cash_report право service_role, которое Supabase выдает по умолчанию; конец этой миграции снимает его и при первом, и при повторном применении
     service_ok := r.sig like 'public.cash_report(%';
     select md5(replace(p.prosrc, chr(13), '')) into h from pg_proc p
      where p.oid = to_regprocedure(r.sig) and p.prosecdef and p.provolatile = r.vol
