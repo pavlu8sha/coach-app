@@ -1,7 +1,8 @@
 import { currencySign } from '../lib/currency';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { coachError, errMsg } from '../lib/coach';
 import { isFormerChild, loadMyChildren } from '../lib/myChildren';
+import { DiaryActorScope, diaryRequest, useDiaryAuthorization, type DiaryAuthorization } from '../lib/diaryAuthorization';
 import { telegramHaptic } from '../lib/telegram';
 import { supabase } from '../lib/supabase';
 import { EmptyState, Pill } from '../ui/components';
@@ -49,6 +50,121 @@ function sessionDate(r: Row) {
   return { date: label({ day: 'numeric', month: 'short' }), weekday: label({ weekday: 'long' }), time };
 }
 
+// Only an explicit acknowledgement can write the existing account flag. The
+// shell generation also retires it on an observed club change or preview.
+type BannerPhase = 'checking' | 'read-error' | 'ready' | 'saving' | 'error' | 'closed' | 'changed';
+type BannerState = { generation: object; phase: BannerPhase; clubId?: string | null };
+class BannerClubChanged extends Error {}
+
+async function readBannerClub(pin: DiaryAuthorization): Promise<string | null> {
+  const r = await diaryRequest(pin, () => supabase.from('users').select('id, club_id').eq('id', pin.actor)).maybeSingle();
+  if (r.error || r.data?.id !== pin.actor ||
+      (r.data.club_id !== null && (typeof r.data.club_id !== 'string' ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(r.data.club_id)))) throw new Error('Banner scope unavailable');
+  return r.data.club_id;
+}
+async function checkBannerClub(pin: DiaryAuthorization, expected: string | null) {
+  if (await readBannerClub(pin) !== expected) throw new BannerClubChanged();
+}
+async function readBannerPending(pin: DiaryAuthorization): Promise<boolean> {
+  const r = await diaryRequest(pin, () => supabase.rpc('booking_info_pending'));
+  if (r.error || typeof r.data !== 'boolean') throw new Error('Pending state unavailable');
+  return r.data;
+}
+
+function BookingInfo({ pending }: { pending: boolean }) {
+  const scope = useContext(DiaryActorScope);
+  const actorId = scope?.actor.expected() ?? '';
+  const generation = useMemo(() => ({}), [scope, actorId]);
+  const auth = useDiaryAuthorization(actorId, generation, () => true);
+  const ticket = useRef<object | null>(null);
+  const [state, setState] = useState<BannerState | null>(null);
+  useLayoutEffect(() => () => { ticket.current = null; }, [generation]);
+  const active = state?.generation === generation ? state : null;
+  const phase = active?.phase;
+  const allowed = Boolean(scope?.enabled && actorId && scope.actor.isCurrent(scope.epoch) && !scope.actor.signal().aborted);
+
+  // Only a positive legacy pending read needs these additional scope checks.
+  // The normal board is already rendered and never waits for this panel.
+  const inspect = async () => {
+    if (ticket.current || !auth.current()) return;
+    const operation = {};
+    ticket.current = operation;
+    setState({ generation, phase: 'checking' });
+    const current = () => ticket.current === operation && auth.current();
+    try {
+      const pin = await auth.start();
+      if (!current() || !pin.current()) return;
+      const clubId = await readBannerClub(pin);
+      if (!current() || !pin.current()) return;
+      const waiting = await readBannerPending(pin);
+      if (!current() || !pin.current()) return;
+      await checkBannerClub(pin, clubId);
+      if (current() && pin.current()) setState({ generation, phase: waiting ? 'ready' : 'closed', clubId });
+    } catch (e) {
+      if (current()) setState({ generation, phase: e instanceof BannerClubChanged ? 'changed' : 'read-error' });
+    } finally {
+      if (ticket.current === operation) ticket.current = null;
+    }
+  };
+
+  useEffect(() => {
+    if (allowed && pending && !phase) void inspect();
+    // The inspection is scoped to this shell generation. A later board reload
+    // must not replace a successful acknowledgement with its earlier read.
+  }, [allowed, pending, phase, generation, inspect]);
+
+  if (!allowed || !pending || !phase || phase === 'checking' || phase === 'closed') return null;
+  if (phase === 'changed') return <p className="error" role="alert">{tr('Не удалось подтвердить вход. Закройте приложение и откройте его заново.')}</p>;
+  if (phase === 'read-error') return <section className="ks-card">
+    <p className="error" role="alert">{tr('Не удалось загрузить данные')}</p>
+    <button type="button" className="ks-btn secondary" onClick={() => void inspect()}>{tr('Повторить')}</button>
+  </section>;
+
+  const acknowledge = async () => {
+    const clubId = active?.clubId;
+    if (clubId === undefined || ticket.current || !auth.current()) return;
+    const operation = {};
+    ticket.current = operation;
+    setState({ generation, phase: 'saving', clubId });
+    const current = () => ticket.current === operation && auth.current();
+    try {
+      const pin = await auth.start();
+      if (!current() || !pin.current()) return;
+      await checkBannerClub(pin, clubId);
+      if (!current() || !pin.current()) return;
+      // A lost successful response may already have saved the flag.
+      const waiting = await readBannerPending(pin);
+      if (!current() || !pin.current()) return;
+      await checkBannerClub(pin, clubId);
+      if (!current() || !pin.current()) return;
+      if (waiting) {
+        // The existing RPC is account-scoped, not an atomic
+        // compare-and-set for a club; do not claim that guarantee.
+        const r = await diaryRequest(pin, () => supabase.rpc('booking_info_seen'));
+        if (!current() || !pin.current()) return;
+        if (r.error) throw r.error;
+        await checkBannerClub(pin, clubId);
+      }
+      // false can also mean no longer an eligible parent, not a saved stamp.
+      if (current() && pin.current()) setState({ generation, phase: 'closed', clubId });
+    } catch (e) {
+      if (current()) setState({ generation, phase: e instanceof BannerClubChanged ? 'changed' : 'error', clubId });
+    } finally {
+      if (ticket.current === operation) ticket.current = null;
+    }
+  };
+
+  return <section className="ks-card" role="note">
+    <b>{tr('Запись на тренировки теперь здесь')}</b>
+    <p style={{ margin: '6px 0' }}>{tr('Индивидуальные, вратарские и дополнительные тренировки: записывайте ребенка на свободные места. Уведомления о новых тренировках включаются и выключаются в профиле.')}</p>
+    {phase === 'error' && <p className="error" role="alert">{tr('Не удалось сохранить изменения. Повторите попытку.')}</p>}
+    <button type="button" className="ks-btn secondary" disabled={phase === 'saving'} onClick={() => void acknowledge()}>
+      {phase === 'saving' ? tr('Загрузка…') : phase === 'error' ? tr('Повторить') : tr('Понятно')}
+    </button>
+  </section>;
+}
+
 // Запись детей на индивидуальные, вратарские и дополнительные тренировки (миграция 0045). Оплату вносит администратор.
 export default function Booking() {
   const [child, setChild] = useNavState('booking.child', '', { entry: 0 });
@@ -65,6 +181,7 @@ export default function Booking() {
   const [waitsError, setWaitsError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [info, setInfo] = useState(false); // однократное информационное сообщение (миграция 0151)
+  const bannerScope = useContext(DiaryActorScope);
   // Только предупреждение о пересечении или неудачная проверка: запись родитель подтверждает сам
   const [clash, setClash] = useState<{ key: string; list: Clash[] | null } | null>(null); // list === null: проверка не удалась
   const seq = useRef(0); // номер последней загрузки: ответы более ранних не применяются
@@ -88,7 +205,7 @@ export default function Booking() {
       user.current = me ?? null;
       if (!me) return setError(errMsg({ message: 'not authenticated' })); // как сервер: без пользователя booking_board отвечает forbidden
       // После подтверждения пользователя четыре независимых чтения не ждут друг друга.
-      // Ошибки обрабатываем отдельно, но применяем успешную доску и состояние очереди разом.
+      // Доска, дети и очередь применяются разом; необязательная подсказка отдельно.
       const kidsRequest = (async () => {
         let kidsNext: Kid[] | null = null;
         let kidsErr: string | null = null;
@@ -105,9 +222,21 @@ export default function Booking() {
         return { kidsNext, kidsErr, formerNext };
       })();
       const infoRequest = (async () => {
-        try { const ip = await supabase.rpc('booking_info_pending'); return !ip.error && ip.data === true; }
-        catch { return false; }
+        const current = () => live() && (!bannerScope || (bannerScope.enabled &&
+          bannerScope.actor.isCurrent(bannerScope.epoch) && bannerScope.actor.expected() === me &&
+          !bannerScope.actor.signal().aborted));
+        if (!current()) return null;
+        try {
+          const ip = await supabase.rpc('booking_info_pending');
+          return current() && !ip.error && typeof ip.data === 'boolean' ? ip.data : null;
+        } catch { return null; }
       })();
+      // Optional information is never a prerequisite for booking controls.
+      void infoRequest.then(infoNext => {
+        if (live() && infoNext !== null && (!bannerScope ||
+            (bannerScope.enabled && bannerScope.actor.isCurrent(bannerScope.epoch) &&
+             bannerScope.actor.expected() === me && !bannerScope.actor.signal().aborted))) setInfo(infoNext);
+      });
       const waitsRequest = (async () => {
         let waitsNext: Wait[] | null = null;
         let waitsErr: string | null = null;
@@ -128,12 +257,11 @@ export default function Booking() {
         if (live()) setError(errMsg(e));
         return;
       }
-      const [{ kidsNext, kidsErr, formerNext }, infoNext, { waitsNext, waitsErr }] = await Promise.all([kidsRequest, infoRequest, waitsRequest]);
+      const [{ kidsNext, kidsErr, formerNext }, { waitsNext, waitsErr }] = await Promise.all([kidsRequest, waitsRequest]);
       if (!live()) return;
       // все применяется разом: экран не показывает промежуточное «очереди нет»
       setKids(kidsNext); setKidsError(kidsErr); setFormerOnly(formerNext);
       setWaits(waitsNext); setWaitsError(waitsErr);
-      setInfo(infoNext);
       setRows(board);
       if (kidsNext) {
         const ids = kidsNext.map(k => k.id);
@@ -143,8 +271,9 @@ export default function Booking() {
     } finally {
       if (live()) setLoading(false);
     }
-  }, [setChild]);
+  }, [bannerScope, setChild]);
   useEffect(() => {
+    setInfo(false);
     void load();
     // смена пользователя: прежнее состояние сбрасывается, ответы прежних загрузок отбрасываются; обновление токена того же пользователя не перезагружает
     const sub = supabase.auth.onAuthStateChange?.((_ev: string, session: { user?: { id?: string } } | null) => {
@@ -152,7 +281,7 @@ export default function Booking() {
       if (user.current === undefined || id === user.current) return;
       user.current = id;
       lock.current = null;
-      setChild(''); setSelected(''); setBusy(null);
+      setChild(''); setSelected(''); setBusy(null); setInfo(false);
       setRows(null); setKids(null); setKidsError(null); setWaits(null); setWaitsError(null); setClash(null); setMsg(null); setError(null);
       void load();
     });
@@ -236,13 +365,7 @@ export default function Booking() {
   const picked = rows.find(r => rowKey(r) === selected) ?? rows[0];
   return (
     <>
-      {info && (
-        <section className="ks-card" role="note">
-          <b>{tr('Запись на тренировки теперь здесь')}</b>
-          <p style={{ margin: '6px 0' }}>{tr('Индивидуальные, вратарские и дополнительные тренировки: записывайте ребенка на свободные места. Уведомления о новых тренировках включаются и выключаются в профиле.')}</p>
-          <button type="button" className="ks-btn secondary" onClick={() => { setInfo(false); void supabase.rpc('booking_info_seen').then(() => undefined); }}>{tr('Понятно')}</button>
-        </section>
-      )}
+      <BookingInfo pending={info} />
       <p className="muted">{tr('Запишите ребенка на свободное место. Оплату вносит администратор клуба, статус виден здесь.')}</p>
       {kids && kids.length > 1 && (
         <div className="booking-kids" role="group" aria-label={tr('Выбор ребенка')}>
