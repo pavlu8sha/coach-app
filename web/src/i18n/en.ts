@@ -3,6 +3,12 @@
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
  */
 export const EN: Record<string, string> = {
+  'Проверьте восстановленные отметки. Автоматической отправки нет.': 'Review restored attendance. Nothing is sent automatically.',
+  'Защита черновика включена': 'Draft protection enabled',
+  'Черновик на устройстве. Проверьте отметки и сохраните занятие.': 'Draft on device. Check attendance and save the session.',
+  'Восстановить черновик через интернет': 'Restore draft online',
+  'Личное устройство · хранить черновик до 12 часов': 'Personal device · keep draft for up to 12 hours',
+  'Черновик недоступен. Не закрывайте экран.': 'Draft unavailable. Keep this screen open.',
   'На сервере — {value}. Подтвердите выбор.': 'On the server — {value}. Confirm your choice.',
   'Нет сети. Отметки остаются на этом экране. После подключения проверьте их перед выходом.': 'Offline. Your marks remain on this screen. Check them after reconnecting before you leave.',
   'Цена за единицу': 'Unit price',
