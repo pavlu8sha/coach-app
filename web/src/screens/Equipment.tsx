@@ -14,7 +14,7 @@ import { Catalog, RequirementEditor, useCatalog } from './EquipmentCatalog';
 import { NewOrder } from './EquipmentNewOrder';
 import { useEquipmentExport } from './useEquipmentExport';
 import { OrderView } from './EquipmentOrderView';
-import { readReadyEquipment, type NumberHint } from './equipmentReady';
+import { readReadyEquipment, type NumberHint } from '../lib/equipmentReady';
 import { useClub } from '../lib/clubProfile';
 import { equipmentLink } from '../lib/equipmentLink';
 

@@ -1,5 +1,5 @@
-import { supabase } from '../lib/supabase';
-import { ORDER_COLS, type Order } from './equipmentOrder';
+import { supabase } from './supabase';
+import { ORDER_COLS, type Order } from './equipment';
 
 export type NumberHint = Pick<Order, 'id' | 'player_id' | 'number' | 'ordered_on'>;
 const PAGE = 200;

@@ -36,6 +36,14 @@ export const orderOverpaid = (o: { status?: string | null; total: number | strin
 
 export interface StatusEvent { status: string; changed_at: string; changed_by_name: string | null }
 
+export interface Line { id?: string; kit: string; size: string | null; quantity: number; unit_price?: number | string | null }
+export interface Order {
+  id: string; player_id: string | null; ordered_on: string | null; total: number; paid: number; installment: boolean; number: string | null; inscription: string | null; location: string | null;
+  status: string; cancel_reason?: string | null; cancelled_at?: string | null; equipment_order_status_history: StatusEvent[];
+  players: { full_name: string; groups?: { name: string } | null } | null; equipment_order_lines: Line[]; equipment_issues: { kit: string; issued_on: string; issued_by: string | null }[];
+}
+export const ORDER_COLS = 'id, player_id, ordered_on, total, paid, installment, number, inscription, location, status, cancel_reason, cancelled_at, equipment_order_status_history(status, changed_at, changed_by_name), equipment_order_lines(id, kit, size, quantity, unit_price), equipment_issues(kit, issued_on, issued_by)';
+
 /** Дата последней смены статуса (YYYY-MM-DD) или null, если истории нет. */
 export const lastStatusDate = (h: StatusEvent[] | null | undefined) => {
   const t = [...(h ?? [])].sort((a, b) => b.changed_at.localeCompare(a.changed_at))[0]?.changed_at;

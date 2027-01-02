@@ -5,7 +5,7 @@ import { fake, supabase } from './test/fakeSupabase';
 import { mockShellAuth } from './test/shellAuth';
 import { setLangForTests, tr, type Lang } from './i18n';
 import { loadSignals } from './screens/Attention';
-import { readReadyEquipment } from './screens/equipmentReady';
+import { readReadyEquipment } from './lib/equipmentReady';
 
 const adminA = 'synthetic-eq-admin-a', adminB = 'synthetic-eq-admin-b';
 const clubA = '11111111-1111-4111-8111-111111111111', clubB = '22222222-2222-4222-8222-222222222222';
