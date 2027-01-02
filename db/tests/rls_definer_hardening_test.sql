@@ -375,6 +375,18 @@ select is(
         'club_event_refund_sources', 'club_event_record_refund', 'club_event_refund_state', 'service_payments_event_refund_guard', 'club_event_refund_finalize', 'club_event_refund_key', 'club_event_participant_set_price',
         -- 0482 (#951): проверки доступа и публичная карточка
         'camp_assert_admin', 'camp_documents_can_read', 'camp_is_confirmed', 'camp_participant_mine', 'club_event_assert_admin', 'consent_current_version', 'consent_new_model_for', 'eq_assert_admin', 'event_assert_admin', 'event_assert_staff', 'has_consent', 'ind_assert_admin', 'match_assert_fees', 'parent_access_ok', 'parental_consent_link_check', 'pcl_parent_ok', 'player_team_of', 'public_player_card', 'rsvp_assert_staff', 'sdc_check_access', 'tl_assert_admin',
+        -- 0492 (#951): функции триггеров
+        'attendance_own_visit_sync', 'camp_change_log_write', 'camp_notify_application', 'camp_participants_log', 'camp_participants_seat_guard',
+        'camps_capacity_guard', 'club_articles_stamp', 'consent_doc_versions_guard', 'consent_doc_versions_keep_open', 'consent_doc_versions_no_delete',
+        'consent_links_lock', 'consent_mode_guard', 'consent_on_link_delete', 'consent_versions_lock', 'eq_notify_each_order', 'eq_paid_sync',
+        'eq_sewing_lines_reset', 'eq_sync_status_with_issues', 'event_cancelled_guard', 'fee_player_cascade_guard', 'match_invitations_former_guard',
+        'match_rating_trg_matches', 'match_rating_trg_players', 'match_revisions_log_match', 'match_revisions_log_player', 'notify_bonus', 'notify_points_ledger',
+        'parental_consent_event_guard', 'parental_consent_state_guard', 'player_delete_audit', 'player_profiles_after_write', 'player_profiles_before_write',
+        'player_profiles_close_jersey', 'player_profiles_create', 'players_clear_jersey_on_team_change', 'players_group_history_sync', 'points_trg_extra',
+        'points_trg_extra_row', 'points_trg_group_session', 'points_trg_group_session_row', 'points_trg_individual', 'points_trg_individual_row',
+        'points_trg_match_players', 'points_trg_matches', 'points_trg_series_attendance', 'points_trg_series_session', 'points_trg_session_guest',
+        'points_trg_start_changed', 'rsvp_invitations_stage', 'rsvp_matches_details_notify', 'rsvp_matches_notify', 'rsvp_notice_flush',
+        'tournament_fee_delete_guard', 'waitlist_trg_booked', 'waitlist_trg_extra_session', 'waitlist_trg_freed', 'waitlist_trg_ind_session',
         -- 0483 (#951): внутренние функции на языке SQL; eq_bundle_run сюда не входит: ее вариант с шестью аргументами еще не переведен
         'booking_notify_enabled', 'booking_tg_kind', 'camp_broadcast_participant_ids', 'camp_broadcast_player_ids', 'camp_broadcast_targets', 'camp_broadcast_unreachable', 'camp_broadcast_unreachable_participants', 'camp_document_is_current', 'camp_notify_enabled', 'camp_tariff_reprice_counts', 'champ_guest_eligible', 'champ_guest_scope', 'club_event_isolation_ok', 'club_event_log_add', 'club_event_snapshot', 'debt_reminder_plan', 'eq_bundle_setting', 'eq_number_taken', 'eq_price', 'event_fee_recalc', 'event_player_covered', 'extra_eligible', 'extra_log', 'extra_recipients', 'extra_session_cap', 'first_wave_has_booking', 'ind_price', 'match_fee_recalc', 'mp_paid', 'notify_direction_enabled', 'notify_pref_default', 'player_added_day', 'player_added_month', 'player_paused_month', 'points_group_at', 'points_rules_for', 'rsvp_fee_allowed', 'rsvp_log', 'rule_for', 'sdc_notify_enabled', 'sdc_recipients', 'service_payment_original', 'tariff_for', 'tp_paid')
       and not (p.prosecdef and p.proconfig = array['search_path=""'])),
@@ -400,9 +412,21 @@ select is(
         'club_event_refund_sources', 'club_event_record_refund', 'club_event_refund_state', 'service_payments_event_refund_guard', 'club_event_refund_finalize', 'club_event_refund_key', 'club_event_participant_set_price',
         -- 0482 (#951): проверки доступа и публичная карточка
         'camp_assert_admin', 'camp_documents_can_read', 'camp_is_confirmed', 'camp_participant_mine', 'club_event_assert_admin', 'consent_current_version', 'consent_new_model_for', 'eq_assert_admin', 'event_assert_admin', 'event_assert_staff', 'has_consent', 'ind_assert_admin', 'match_assert_fees', 'parent_access_ok', 'parental_consent_link_check', 'pcl_parent_ok', 'player_team_of', 'public_player_card', 'rsvp_assert_staff', 'sdc_check_access', 'tl_assert_admin',
+        -- 0492 (#951): функции триггеров
+        'attendance_own_visit_sync', 'camp_change_log_write', 'camp_notify_application', 'camp_participants_log', 'camp_participants_seat_guard',
+        'camps_capacity_guard', 'club_articles_stamp', 'consent_doc_versions_guard', 'consent_doc_versions_keep_open', 'consent_doc_versions_no_delete',
+        'consent_links_lock', 'consent_mode_guard', 'consent_on_link_delete', 'consent_versions_lock', 'eq_notify_each_order', 'eq_paid_sync',
+        'eq_sewing_lines_reset', 'eq_sync_status_with_issues', 'event_cancelled_guard', 'fee_player_cascade_guard', 'match_invitations_former_guard',
+        'match_rating_trg_matches', 'match_rating_trg_players', 'match_revisions_log_match', 'match_revisions_log_player', 'notify_bonus', 'notify_points_ledger',
+        'parental_consent_event_guard', 'parental_consent_state_guard', 'player_delete_audit', 'player_profiles_after_write', 'player_profiles_before_write',
+        'player_profiles_close_jersey', 'player_profiles_create', 'players_clear_jersey_on_team_change', 'players_group_history_sync', 'points_trg_extra',
+        'points_trg_extra_row', 'points_trg_group_session', 'points_trg_group_session_row', 'points_trg_individual', 'points_trg_individual_row',
+        'points_trg_match_players', 'points_trg_matches', 'points_trg_series_attendance', 'points_trg_series_session', 'points_trg_session_guest',
+        'points_trg_start_changed', 'rsvp_invitations_stage', 'rsvp_matches_details_notify', 'rsvp_matches_notify', 'rsvp_notice_flush',
+        'tournament_fee_delete_guard', 'waitlist_trg_booked', 'waitlist_trg_extra_session', 'waitlist_trg_freed', 'waitlist_trg_ind_session',
         -- 0483 (#951): внутренние функции на языке SQL; eq_bundle_run сюда не входит: ее вариант с шестью аргументами еще не переведен
         'booking_notify_enabled', 'booking_tg_kind', 'camp_broadcast_participant_ids', 'camp_broadcast_player_ids', 'camp_broadcast_targets', 'camp_broadcast_unreachable', 'camp_broadcast_unreachable_participants', 'camp_document_is_current', 'camp_notify_enabled', 'camp_tariff_reprice_counts', 'champ_guest_eligible', 'champ_guest_scope', 'club_event_isolation_ok', 'club_event_log_add', 'club_event_snapshot', 'debt_reminder_plan', 'eq_bundle_setting', 'eq_number_taken', 'eq_price', 'event_fee_recalc', 'event_player_covered', 'extra_eligible', 'extra_log', 'extra_recipients', 'extra_session_cap', 'first_wave_has_booking', 'ind_price', 'match_fee_recalc', 'mp_paid', 'notify_direction_enabled', 'notify_pref_default', 'player_added_day', 'player_added_month', 'player_paused_month', 'points_group_at', 'points_rules_for', 'rsvp_fee_allowed', 'rsvp_log', 'rule_for', 'sdc_notify_enabled', 'sdc_recipients', 'service_payment_original', 'tariff_for', 'tp_paid')),
-  210, 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272, 0275, 0277, 0284, 0287, 0289, 0312, 0323, 0325, 0326, 0334, 0336) на месте');
+  267, 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272, 0275, 0277, 0284, 0287, 0289, 0312, 0323, 0325, 0326, 0334, 0336) на месте');
 
 -- Синтетическая функция не читает данные и исчезает при откате теста.
 create function public.service_waive_state(text) returns jsonb
