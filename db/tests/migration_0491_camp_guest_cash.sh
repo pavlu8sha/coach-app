@@ -49,6 +49,8 @@ for f in "${FNS[@]}"; do
   alien 'чужой хвост тела' "$f" "$(printf "$tail" "b || chr(10) || '-- x'")" "$(printf "$tail" "left(b, length(b) - 5)")"
   alien 'чужая настройка' "$f" "alter function $f set work_mem = '8MB'" "alter function $f reset work_mem"
   alien 'чужое право' "$f" "grant execute on function $f to service_role" "revoke execute on function $f from service_role"
+  alien 'чужой владелец' "$f" "alter function $f owner to service_role" "alter function $f owner to current_user"
+  case "$f" in public.*) alien 'право с передачей' "$f" "grant execute on function $f to authenticated with grant option" "revoke grant option for execute on function $f from authenticated";; esac
 done
 [ "$(state)" = "$back" ] || bad "чужие правки не сняты"
 # На рабочей базе тела с CRLF; права Supabase по умолчанию действуют уже во время применения

@@ -22,7 +22,10 @@ begin
     select md5(replace(p.prosrc, chr(13), '')) into h from pg_proc p
      where p.oid = to_regprocedure(r.sig) and p.prosecdef and p.provolatile = r.vol
        and p.proconfig = array[case when r.sig like 'public.cash_report(%' and md5(replace(p.prosrc, chr(13), '')) = r.old_h then 'search_path=public' else 'search_path=""' end]
-       and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee <> p.proowner and not (r.app and a.grantee = 'authenticated'::regrole))
+       and p.proowner = current_user::regrole
+       and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+         where a.grantor <> p.proowner or a.is_grantable or (a.grantee <> p.proowner and not (r.app and a.grantee = 'authenticated'::regrole)))
+       and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute')
        and has_function_privilege('authenticated', p.oid, 'execute') = r.app;
     if h is null or h not in (r.old_h, r.new_h) then raise exception 'rollback 0491: неизвестное тело, настройка или право %, ничего не изменено', r.sig using errcode = '55000'; end if;
   end loop;
@@ -173,7 +176,10 @@ begin
     select md5(replace(p.prosrc, chr(13), '')) into h from pg_proc p
      where p.oid = to_regprocedure(r.sig) and p.prosecdef and p.provolatile = r.vol
        and p.proconfig = array[case when r.sig like 'public.cash_report(%' and md5(replace(p.prosrc, chr(13), '')) = r.old_h then 'search_path=public' else 'search_path=""' end]
-       and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee <> p.proowner and not (r.app and a.grantee = 'authenticated'::regrole))
+       and p.proowner = current_user::regrole
+       and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+         where a.grantor <> p.proowner or a.is_grantable or (a.grantee <> p.proowner and not (r.app and a.grantee = 'authenticated'::regrole)))
+       and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute')
        and has_function_privilege('authenticated', p.oid, 'execute') = r.app;
     if h is distinct from r.old_h then raise exception 'rollback 0491: после правки тело или настройки % не те, ничего не изменено', r.sig using errcode = '55000'; end if;
   end loop;
