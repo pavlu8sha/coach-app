@@ -1,11 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useOwnerMonths, useOwnerPeriod } from '../lib/useOwnerPeriod';
 import { canonicalLocation } from '../lib/branches';
-import { supabase } from '../lib/supabase';
 import { useNavState } from '../nav';
 import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
 import { Loading } from './Message';
 import { formatGroupedClubAmount as gel } from '../lib/currency';
-import { monthIso, monthName } from '../lib/monthFormat';
 import { tbilisiToday } from './OwnerExpenses';
 import { lastDay } from './OwnerIncome';
 import { tr } from '../i18n';
@@ -28,19 +26,6 @@ interface Report {
 const SERVICE: Record<string, string> = { equipment: tr('Экипировка'), individual: tr('Индивидуальные занятия'), extra: tr('Доп. занятия'), visit: tr('Доп. посещения'), own_visit: tr('Оплата за визит'), event: tr('Мероприятия'), remote: tr('Дистанционный тренер') };
 const SOURCE: Record<string, string> = { subscription: tr('Абонементы'), camp: tr('Сборы'), match: tr('Взносы за матчи'), tournament: tr('Взносы за турниры') };
 const dirLabel = (d: Dir) => (d.source === 'service' ? SERVICE[d.kind ?? ''] ?? tr('Услуги') : SOURCE[d.source] ?? tr('Прочее'));
-const ERR: [string, string][] = [
-  ['bad period', tr('Период указан неверно.')],
-  ['ambiguous club', tr('У владельца несколько клубов: раздел пока не поддерживает такой случай.')],
-  ['network', tr('Нет связи. Попробуйте еще раз.')],
-];
-const dirErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? tr('Не получилось. Попробуйте еще раз.');
-const isForbidden = (e: { message: string; code?: string }) => e.code === '42501' || /forbidden/i.test(e.message);
-const monthsBack = () => {
-  const out: string[] = [];
-  const [y, m] = tbilisiToday().split('-').map(Number);
-  for (let i = 0; i < 13; i++) out.push(monthIso(new Date(y, m - 1 - i, 1)));
-  return out;
-};
 /** Складывает суммы сервера по каноническому названию филиала (разные написания одного филиала); без названия отдельной строкой. */
 const byBranch = <T extends { location: string | null }>(rows: T[], val: (r: T) => number, none: string) => {
   const m = new Map<string, number>();
@@ -52,29 +37,13 @@ export default function OwnerDirections() {
   const [preset, setPreset] = useNavState<'month' | 'custom'>('od.preset', 'month');
   const [from, setFrom] = useNavState('od.from', tbilisiToday().slice(0, 8) + '01');
   const [to, setTo] = useNavState('od.to', lastDay(tbilisiToday().slice(0, 8) + '01'));
-  const [data, setData] = useState<Report | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [denied, setDenied] = useState(false);
-  const token = useRef(0);
   const periodOk = Boolean(from) && Boolean(to) && to >= from && days(from, to) <= MAX_DAYS;
   const pickMonth = (m: string) => { setFrom(m); setTo(lastDay(m)); };
   const choose = (p: 'month' | 'custom') => { setPreset(p); if (p === 'month') pickMonth(from.slice(0, 8) + '01'); };
 
-  useEffect(() => {
-    const my = ++token.current;
-    setErr(null); setDenied(false); setData(null);
-    if (!periodOk) return;
-    void (async () => {
-      try {
-        const r = await supabase.rpc('owner_direction_report', { p_from: from, p_to: to });
-        if (my !== token.current) return;
-        if (r.error) { if (isForbidden(r.error)) setDenied(true); else setErr(dirErr(r.error.message)); return; }
-        setData(r.data as Report);
-      } catch { if (my === token.current) setErr(dirErr('network')); }
-    })();
-  }, [from, to, periodOk]);
+  const { data, err, denied } = useOwnerPeriod<Report>('owner_direction_report', from, to, periodOk);
 
-  const months = [...new Set([...monthsBack(), from.slice(0, 8) + '01'])].sort().reverse();
+  const months = useOwnerMonths(tbilisiToday(), from);
   const empty = data && data.directions.length === 0 && data.items.length === 0 && Number(data.expenses_total) === 0 && Number(data.other_income_total ?? 0) === 0;
   const branchIn = data ? byBranch(data.branches, r => Number(r.received), tr('Филиал не определен')) : [];
   const branchOut = data ? byBranch(data.expenses_by_location, r => Number(r.total), tr('Расходы без филиала')) : [];
@@ -86,7 +55,7 @@ export default function OwnerDirections() {
       {preset === 'month' && (
         <label className="field">{tr('Месяц')}
           <select value={from.slice(0, 8) + '01'} onChange={e => pickMonth(e.target.value)}>
-            {months.map(m => <option key={m} value={m}>{monthName(m)}</option>)}
+            {months.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
       )}

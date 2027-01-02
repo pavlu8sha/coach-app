@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { repErr, useOwnerMonths, useOwnerPeriod } from '../lib/useOwnerPeriod';
+import { useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useNavState } from '../nav';
 import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
 import { Loading } from './Message';
 import { formatGroupedClubAmount as gel } from '../lib/currency';
-import { monthIso, monthName } from '../lib/monthFormat';
 import { tbilisiToday } from './OwnerExpenses';
 import { lastDay } from './OwnerIncome';
 import { tr } from '../i18n';
@@ -22,50 +22,18 @@ interface Summary {
   sources_complete: boolean; net: number | null;
 }
 
-const ERR: [string, string][] = [
-  ['bad period', tr('Период указан неверно.')],
-  ['ambiguous club', tr('У владельца несколько клубов: раздел пока не поддерживает такой случай.')],
-  ['network', tr('Нет связи. Попробуйте еще раз.')],
-];
-const repErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? tr('Не получилось. Попробуйте еще раз.');
-const isForbidden = (e: { message: string; code?: string }) => e.code === '42501' || /forbidden/i.test(e.message);
-const monthsBack = () => {
-  const out: string[] = [];
-  const [y, m] = tbilisiToday().split('-').map(Number); // месяцы по календарю клуба, как и сервер
-  for (let i = 0; i < 13; i++) out.push(monthIso(new Date(y, m - 1 - i, 1)));
-  return out;
-};
-
 export default function OwnerReport() {
   const [preset, setPreset] = useNavState<'month' | 'custom'>('or.preset', 'month');
   const [from, setFrom] = useNavState('or.from', tbilisiToday().slice(0, 8) + '01');
   const [to, setTo] = useNavState('or.to', lastDay(tbilisiToday().slice(0, 8) + '01'));
-  const [data, setData] = useState<Summary | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [denied, setDenied] = useState(false);
   const [bump, setBump] = useState(0);
   const [busy, setBusy] = useState(false);
   const [markErr, setMarkErr] = useState<string | null>(null);
-  const token = useRef(0);
   const periodOk = Boolean(from) && Boolean(to) && to >= from && days(from, to) <= MAX_DAYS;
   const pickMonth = (m: string) => { setFrom(m); setTo(lastDay(m)); };
   const choose = (p: 'month' | 'custom') => { setPreset(p); if (p === 'month') pickMonth(from.slice(0, 8) + '01'); };
 
-  useEffect(() => {
-    const my = ++token.current; // ответ на прежний месяц не затирает свежий
-    setErr(null); setDenied(false); setData(null);
-    if (!periodOk) return;
-    void (async () => {
-      try {
-        const r = await supabase.rpc('owner_report_summary', { p_from: from, p_to: to });
-        if (my !== token.current) return;
-        if (r.error) { if (isForbidden(r.error)) setDenied(true); else setErr(repErr(r.error.message)); return; }
-        setData(r.data as Summary);
-      } catch {
-        if (my === token.current) setErr(repErr('network'));
-      }
-    })();
-  }, [from, to, bump, periodOk]);
+  const { data, err, denied } = useOwnerPeriod<Summary>('owner_report_summary', from, to, periodOk, bump);
 
   const mark = async (complete: boolean) => {
     if (busy) return;
@@ -76,7 +44,7 @@ export default function OwnerReport() {
     } catch { setMarkErr(repErr('network')); } finally { setBusy(false); }
   };
 
-  const months = [...new Set([...monthsBack(), from.slice(0, 8) + '01'])].sort().reverse();
+  const months = useOwnerMonths(tbilisiToday(), from);
   const empty = data && [data.received, data.other_income ?? 0, data.expenses, data.salary_paid, data.salary_accrued, data.salary_balance_end].every(v => Number(v) === 0);
   const bal = data?.salary_balance_end ?? 0;
 
@@ -87,7 +55,7 @@ export default function OwnerReport() {
       {preset === 'month' && (
         <label className="field">{tr('Месяц')}
           <select value={from.slice(0, 8) + '01'} onChange={e => pickMonth(e.target.value)}>
-            {months.map(m => <option key={m} value={m}>{monthName(m)}</option>)}
+            {months.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
       )}
