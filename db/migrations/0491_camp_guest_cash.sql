@@ -5,6 +5,33 @@
 begin;
 set local lock_timeout = '5s';
 
+-- Сверка всех 10 функций до и после правки: тело целиком (без учета CRLF), search_path, SECURITY DEFINER, изменчивость и права.
+-- Принимаем только прежнее или уже установленное состояние; иначе не меняется ничего.
+create temp table m0491 (sig text, old_h text, new_h text, vol "char", app boolean) on commit drop;
+insert into m0491 values
+  ('owner_private.cash_sources(uuid)', '22877f664c9e4f8583c3845c2e869a1e', '33eaf88c652aedff532f899955c51af1', 's', false),
+  ('owner_private.cash_handover_json(owner_private.cash_handovers)', '0e6fd0e805e6bff24e2258909b132d90', '90e286bd4a4dc00f5213c01bbba91148', 's', false),
+  ('owner_private.income_rows(uuid[],date,date)', '0ee6f2277ebf20f29dcebd64600e3578', '328645ac220b99a0d0d749861a0ac2c7', 's', false),
+  ('owner_private.income_dims(uuid[],date,date)', '98f6a93b470b7e370562c31cee2ff94e', 'f0868785b937b55e55aeacb9eb99c6e1', 's', false),
+  ('public.cash_handover_my_balance()', '4f1f09ed7e3c0ec2a238915f90539fdb', 'f10e098f1db10ca56839114a11de64bb', 's', true),
+  ('public.cash_handover_owner_overview(text)', '5c31e3e7d2a08709256348f29587c55e', '0910079779cdc2cae122b9eea4c80b77', 's', true),
+  ('public.cash_refund_registry()', 'c18f0190d68c6094f486c7a84438f540', '9b242da8483db3f9d6b91809e96e5be0', 's', true),
+  ('public.cash_settlement_overview()', '3662c38aa69176c65017d0703b4557e3', 'a61ae71343799585354434a8123ec7aa', 's', true),
+  ('public.payment_method_change(text,uuid,text,text)', 'ed77fea9d7eb4ffbc4f267d22992450d', '28fb8c059b669a79b7929dedcdf7c9b5', 'v', true),
+  ('public.cash_report(date,date,text,uuid,text)', '840d1b3db92cd4846f3ecb029770da8a', 'b44a9653cc4cc33771ef73ac8874baa8', 's', true);
+do $m$
+declare r record; h text;
+begin
+  for r in select * from m0491 loop
+    select md5(replace(p.prosrc, chr(13), '')) into h from pg_proc p
+     where p.oid = to_regprocedure(r.sig) and p.prosecdef and p.provolatile = r.vol
+       and p.proconfig = array[case when r.sig like 'public.cash_report(%' and md5(replace(p.prosrc, chr(13), '')) = r.old_h then 'search_path=public' else 'search_path=""' end]
+       and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee <> p.proowner and not (r.app and a.grantee = 'authenticated'::regrole))
+       and has_function_privilege('authenticated', p.oid, 'execute') = r.app;
+    if h is null or h not in (r.old_h, r.new_h) then raise exception '0491: неизвестное тело, настройка или право %, ничего не изменено', r.sig using errcode = '55000'; end if;
+  end loop;
+end $m$;
+
 -- Имя гостя по проводке сбора; у проводки игрока и у других журналов null
 create or replace function owner_private.camp_guest_name(p_payment uuid) returns text
 language sql stable security definer set search_path = '' as $$
@@ -14,11 +41,6 @@ revoke all on function owner_private.camp_guest_name(uuid) from public, anon, au
 do $m$
 declare r record; def text;
 begin
-  -- отчет оплат ниже заменяется целиком: принимаем только тело из 0430 или уже установленное
-  if coalesce((select md5(replace(p.prosrc, chr(13), '')) from pg_proc p where p.oid = to_regprocedure('public.cash_report(date,date,text,uuid,text)')), '')
-     not in ('840d1b3db92cd4846f3ecb029770da8a', 'b44a9653cc4cc33771ef73ac8874baa8') then
-    raise exception '0491: неизвестное тело cash_report, ничего не изменено' using errcode = '55000';
-  end if;
   for r in select * from (values
     ('owner_private.cash_sources(uuid)',
      $q$cp.amount > 0 and cp.player_id is not null$q$,
@@ -145,4 +167,17 @@ begin
 end $f$;
 revoke all on function public.cash_report(date, date, text, uuid, text) from public, anon, authenticated, service_role;
 grant execute on function public.cash_report(date, date, text, uuid, text) to authenticated;
+
+do $m$
+declare r record; h text;
+begin
+  for r in select * from m0491 loop
+    select md5(replace(p.prosrc, chr(13), '')) into h from pg_proc p
+     where p.oid = to_regprocedure(r.sig) and p.prosecdef and p.provolatile = r.vol
+       and p.proconfig = array[case when r.sig like 'public.cash_report(%' and md5(replace(p.prosrc, chr(13), '')) = r.old_h then 'search_path=public' else 'search_path=""' end]
+       and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee <> p.proowner and not (r.app and a.grantee = 'authenticated'::regrole))
+       and has_function_privilege('authenticated', p.oid, 'execute') = r.app;
+    if h is distinct from r.new_h then raise exception '0491: после правки тело или настройки % не те, ничего не изменено', r.sig using errcode = '55000'; end if;
+  end loop;
+end $m$;
 commit;

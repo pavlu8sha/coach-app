@@ -166,6 +166,34 @@ select is((select sum((r->>'amount')::numeric) from jsonb_array_elements(public.
 select pg_temp.actor('owner');
 select is((select sum((x->>'total_sum')::numeric) from jsonb_array_elements(public.owner_income_summary('2026-12-01', current_date + 1)->'sources') x), 920::numeric, 'Г6: поступления владельца совпадают с отчетом');
 
+-- Г5, сквозной: оплата гостя уже передана и подтверждена, затем возврат выдает тот, у кого деньги
+select pg_temp.actor('admin');
+insert into ids select 'g4', public.camp_register_guest(pg_temp.id('camp'), 'Гость Переданный', null, pg_temp.id('tar'), null, null, null);
+-- повтор гостевого запроса: одна проводка, тот же ответ; чужие данные под тем же ключом отклоняются
+insert into ids select 'gone', (public.camp_pay(pg_temp.v('g4'), 250, 'payment', '2026-12-12', 'Наличные', null, pg_temp.id('rp'))->>'id')::uuid;
+select is((public.camp_pay(pg_temp.v('g4'), 250, 'payment', '2026-12-12', 'Наличные', null, pg_temp.id('rp'))->>'id')::uuid, pg_temp.v('gone'), 'Повтор: та же оплата гостя по тому же запросу');
+select throws_ok($$select public.camp_pay(pg_temp.v('g4'), 260, 'payment', '2026-12-12', 'Наличные', null, pg_temp.id('rp'))$$, '22023', 'request id reused', 'Повтор: другая сумма под тем же запросом отклонена');
+select is((select count(*) from jsonb_array_elements(public.cash_handover_my_balance()->'items') i where i->>'player_name' = 'Гость Переданный'), 1::bigint, 'Повтор: в наличных одна строка гостя');
+insert into ids select 'h4', (public.cash_handover_create(jsonb_build_array(jsonb_build_object('type', 'camp_payments', 'id', pg_temp.v('gone'), 'amount', 250)), null, pg_temp.id('rh'))->>'id')::uuid;
+select is((public.cash_handover_create(jsonb_build_array(jsonb_build_object('type', 'camp_payments', 'id', pg_temp.v('gone'), 'amount', 250)), null, pg_temp.id('rh'))->>'id')::uuid, pg_temp.v('h4'), 'Повтор: та же передача гостевой оплаты');
+select pg_temp.actor('owner');
+select lives_ok($$select public.cash_handover_decide(pg_temp.v('h4'), true, (select jsonb_agg(jsonb_build_object('item_id', i->>'id', 'amount', 250)) from jsonb_array_elements(public.cash_handover_list('pending')) h, jsonb_array_elements(h->'items') i where h->>'id' = pg_temp.v('h4')::text), null, pg_temp.id('rd'))$$, 'Г5, сквозной: получатель подтвердил оплату гостя');
+select pg_temp.actor('admin');
+insert into ids select 'ret4', (public.camp_refund(pg_temp.v('g4'), 100, '2026-12-13', null, pg_temp.id('rr'), 'Наличные')->>'id')::uuid;
+select is((public.camp_refund(pg_temp.v('g4'), 100, '2026-12-13', null, pg_temp.id('rr'), 'Наличные')->>'id')::uuid, pg_temp.v('ret4'), 'Повтор: тот же возврат гостю');
+create temp table adm_before as select public.cash_handover_my_balance()->'totals'->>'unhanded' u, public.cash_refund_registry()->>'free' f;
+select pg_temp.actor('owner');
+create temp table own_before as select (public.cash_refund_registry()->>'free')::numeric f, (public.cash_settlement_overview()->>'open')::numeric o;
+select lives_ok($$select public.cash_refund_issue('camp_payments', pg_temp.v('ret4'), 100, null, pg_temp.id('ri'))$$, 'Г5, сквозной: возврат выдал фактический держатель (получатель)');
+select lives_ok($$select public.cash_refund_issue('camp_payments', pg_temp.v('ret4'), 100, null, pg_temp.id('ri'))$$, 'Повтор: та же выдача не падает');
+select is((select (public.cash_refund_registry()->>'free')::numeric - f from own_before), -100::numeric, 'Г5, сквозной: у получателя стало ровно на 100 меньше, повтор не списал второй раз');
+select is((select (public.cash_settlement_overview()->>'open')::numeric - o from own_before), 100::numeric, 'Г5, сквозной: обязательство перед получателем выросло ровно на 100');
+select is((select string_agg(e->>'player_name' || ' ' || (e->>'guest'), ', ') from jsonb_array_elements(public.cash_settlement_overview()->'entries') e where (e->>'amount')::numeric = 100), 'Гость Переданный true', 'Г5, сквозной: в расчетах одна запись с именем гостя');
+select pg_temp.actor('admin');
+select is((select (public.cash_handover_my_balance()->'totals'->>'unhanded') || '/' || (public.cash_refund_registry()->>'free')), (select u || '/' || f from adm_before), 'Г5, сквозной: наличные администратора выдача не изменила');
+select is(pg_temp.bal('gone'), null, 'Г5, сквозной: переданная оплата на руки администратору не вернулась');
+select throws_ok($$select pg_temp.chg('gone')$$, '55000', null, 'Г8: переданная и частично возвращенная оплата способ не меняет');
+
 -- Г10: права
 reset role;
 select is((select string_agg(r || ':' || f, ', ') from unnest(array['anon', 'authenticated', 'service_role']) r, unnest(array['owner_private.camp_guest_name(uuid)', 'owner_private.cash_sources(uuid)', 'owner_private.income_rows(uuid[],date,date)', 'owner_private.income_dims(uuid[],date,date)']) f where has_function_privilege(r, f, 'execute')), null, 'Г10: служебные функции закрыты');

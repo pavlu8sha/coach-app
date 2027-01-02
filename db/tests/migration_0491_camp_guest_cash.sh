@@ -35,6 +35,21 @@ foreign() { swap "$1" "$2" "$3"; local c; c=$(state)
 foreign 'public.payment_method_change(text,uuid,text,text)' 'if s.player is null then' 'if (s.player is null) then'
 foreign 'owner_private.income_dims(uuid[],date,date)' 'join public.players pl on pl.id = r.player_id' 'join public.players pl on (pl.id = r.player_id)'
 foreign 'public.cash_report(date,date,text,uuid,text)' "raise exception 'bad period'" "raise exception 'wrong period'"
+# Правка вне заменяемых мест, настройка или право тоже считаются чужими: у каждой из 10 функций
+FN="owner_private.cash_sources(uuid)|owner_private.cash_handover_json(owner_private.cash_handovers)|owner_private.income_rows(uuid[],date,date)|owner_private.income_dims(uuid[],date,date)|public.cash_handover_my_balance()|public.cash_handover_owner_overview(text)|public.cash_refund_registry()|public.cash_settlement_overview()|public.payment_method_change(text,uuid,text,text)|public.cash_report(date,date,text,uuid,text)"
+alien() { # что, функция, правка, снятие
+  q -c "$3"; local c; c=$(state)
+  if [ "$c" = "$back" ]; then bad "$1 $2: правка не внеслась"
+  elif q -f $MIG; then bad "$1 $2: 0491 применилась"
+  else grep -q '0491: неизвестн' "$T/err" && [ "$(state)" = "$c" ] && ok "$1 $2: отказ без изменений" || bad "$1 $2: другая причина"; fi
+  q -c "$4"; }
+IFS='|' read -ra FNS <<< "$FN"
+for f in "${FNS[@]}"; do
+  tail="do \$\$ declare d text := pg_get_functiondef('$f'::regprocedure); b text := (select prosrc from pg_proc where oid = '$f'::regprocedure); begin execute replace(d, b, %s); end \$\$"
+  alien 'чужой хвост тела' "$f" "$(printf "$tail" "b || chr(10) || '-- x'")" "$(printf "$tail" "left(b, length(b) - 5)")"
+  alien 'чужая настройка' "$f" "alter function $f set work_mem = '8MB'" "alter function $f reset work_mem"
+  alien 'чужое право' "$f" "grant execute on function $f to service_role" "revoke execute on function $f from service_role"
+done
 [ "$(state)" = "$back" ] || bad "чужие правки не сняты"
 # На рабочей базе тела с CRLF; права Supabase по умолчанию действуют уже во время применения
 q -c "do \$\$ declare r record; begin for r in select p.oid from pg_proc p where p.oid in ('owner_private.cash_sources(uuid)'::regprocedure, 'owner_private.cash_handover_json(owner_private.cash_handovers)'::regprocedure, 'owner_private.income_rows(uuid[],date,date)'::regprocedure,
@@ -59,5 +74,8 @@ before=$(state)
 q -c "insert into owner_private.cash_holder_assignments (source_type, source_id, club_id, holder_id, assigned_by, reason) values ('camp_payments', $(i p), $(i c), $(i u), $(i u), 'тест')"
 if q -f $RB; then bad "откат прошел при гостевой оплате в кассе"
 else grep -q 'уже в кассовых операциях' "$T/err" && [ "$(state)" = "$before" ] && ok "откат с гостевой оплатой в кассе отказывает, ничего не изменено" || bad "откат: другая причина"; fi
-q -c "set session_replication_role = replica; delete from owner_private.cash_holder_assignments where source_id = $(i p)" && q -f $RB && [ "$(state)" = "$back" ] && ok "без кассовых операций откат проходит" || bad "откат после снятия"
+q -c "set session_replication_role = replica; delete from owner_private.cash_holder_assignments where source_id = $(i p)"
+if q -f $RB; then bad "откат прошел при обычной гостевой оплате"
+else grep -q 'есть оплаты гостей' "$T/err" && [ "$(state)" = "$before" ] && ok "откат с обычной гостевой оплатой отказывает без сверки" || bad "откат: другая причина"; fi
+q -c "set rollback_0491.reviewed = 'guest-payments'" -f $RB && [ "$(state)" = "$back" ] && ok "после явного подтверждения сверки откат проходит" || bad "откат после сверки"
 exit $fail

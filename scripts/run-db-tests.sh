@@ -91,6 +91,7 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
   local pdb="${DB}_pre"
   $PSQL -q -d postgres -c "drop database if exists $pdb" -c "create database $pdb"
   $PSQL -q -v ON_ERROR_STOP=1 -d "$pdb" -f db/tests/setup_local.sql
+  local ran=" "
   for f in db/migrations/*.sql; do
     # 0351 validates its exact full predecessor; deliberately incomplete fixtures stop before it.
     # 0406 требует тела parent_dues из 0351, поэтому пропускается вместе с ней.
@@ -127,8 +128,10 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     if [ "$f" = db/migrations/0484_club_event_refund_key.sql ] && [[ "$skip" =~ 0479_club_event_refunds ]]; then continue; fi
     # 0489 правит income_dims из 0473 (со всей цепочкой) и «По группам» 0444 и без них отказывает.
     if [ "$f" = db/migrations/0489_payment_income_branch.sql ] && [[ "$skip" =~ (0202_club_events|0204_club_event_participants|0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0276_owner_income_import_not_money|0444_owner_subscription_groups|0456_income_sub_month_group|0460_camp_branch_snapshot|0465_match_fee_branch_snapshot|0466_event_branch_snapshot|0467_order_branch_snapshot|0468_training_branch_snapshot|0469_tournament_fee_branch_snapshot|0473_visit_branch_snapshot) ]]; then continue; fi
-    # 0491 правит функции кассы, поступлений и способа оплаты и принимает только их готовые тела.
-    if [ "$f" = db/migrations/0491_camp_guest_cash.sql ] && [[ "$skip" =~ (0202_club_events|0204_club_event_participants|0210_club_event_payments|0216_payment_set_method|0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0247_definer_batch1|0276_owner_income_import_not_money|0284_cash_handover|0313_payment_intake_snapshot|0325_cash_refund_issue|0326_cash_settlement|0379_club_isolation_payments|0430_remote_coach|0442_payment_method_all|0456_income_sub_month_group|0460_camp_branch_snapshot|0465_match_fee_branch_snapshot|0466_event_branch_snapshot|0467_order_branch_snapshot|0468_training_branch_snapshot|0469_tournament_fee_branch_snapshot|0473_visit_branch_snapshot) ]]; then continue; fi
+    # 0491 сверяет целиком тела, настройки и права 10 функций кассы и поступлений: применяется, только если прошли все миграции, которые их меняют.
+    if [ "$f" = db/migrations/0491_camp_guest_cash.sql ]; then
+      local need; for need in 0001 0078 0084 0085 0110 0178 0188 0200 0210 0242 0243 0247 0276 0284 0313 0325 0326 0379 0430 0442 0456 0460 0465 0466 0467 0468 0469 0473 0479 0489; do [[ "$ran" == *" $need "* ]] || continue 2; done
+    fi
     # 0488 закрывает функции 0485 и без них отказывает.
     if [ "$f" = db/migrations/0488_app_club_color_off.sql ] && [[ "$skip" =~ 0485_app_club_color ]]; then continue; fi
     # 0487 правит сообщение о серии матчей 0274 и список ключей настроек 0321 и без них отказывает.
@@ -171,6 +174,7 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     [ "$f" = db/migrations/0430_remote_coach.sql ] && [[ "$skip" =~ (0210_club_event_payments|0429_club_time_zone) ]] && continue
     if echo "$f" | grep -Eq "$skip"; then continue; fi
     $PSQL -q -v ON_ERROR_STOP=1 -d "$pdb" -f "$f" >/dev/null 2>&1 || { echo "not ok - preflight ($label): миграция $f не применилась"; fail=1; }
+    f="${f##*/}"; ran="$ran${f%%_*} "
   done
   local out
   if ! out=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$pdb" -f db/ops/preflight.sql 2>&1); then
