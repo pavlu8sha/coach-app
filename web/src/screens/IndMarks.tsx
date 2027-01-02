@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import AttendanceDraft from './AttendanceDraft';
+import { DraftOwner } from '../lib/attendanceDraft';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { coachError, DAYS, fmtShort, hm, isoDow } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { useTodayMutations } from '../lib/todayMutationScope';
@@ -28,6 +30,7 @@ export const indTitle = (s: IndSession) =>
 // Отметка посещения индивидуального или вратарского занятия: только записавшиеся на это занятие (не вся «группа»).
 export default function IndMarks({ session, onBack, managed }: { session: IndSession; onBack: () => void; managed?: boolean }) {
   const { isCurrent, mutate } = useTodayMutations();
+  const owner = useContext(DraftOwner);
   const kind = session.kind ?? 'ind';
   const sessionId = session.id;
   const [players, setPlayers] = useState<SnapshotRow[] | null>(null);
@@ -192,6 +195,17 @@ export default function IndMarks({ session, onBack, managed }: { session: IndSes
         <EmptyState icon="users" title={tr('На занятие никто не записан')} text={tr('Запись ведется у администратора: «Еще → Индивидуальные» или «Дополнительные».')} />
       ) : (
         <>
+          {owner && <AttendanceDraft key={owner + kind + sessionId} kind={kind} session={sessionId}
+            changes={changes.map(c => review.has(c.player_id) ? { ...c, version: 'review' } : c)} blocked={busy || !!pending}
+            restore={previous => {
+              if (!isCurrent() || inFlight.current) throw Error('scope');
+              const current = new Map(players.map(p => [p.player_id, p]));
+              const edits = previous.filter(c => current.has(c.player_id) && current.get(c.player_id)?.attended !== c.was);
+              setReview(new Set(edits.filter(c => current.get(c.player_id)?.version !== c.version).map(c => c.player_id)));
+              needsCheck.current = true;
+              show(players, edits);
+              setMsg({ ok: false, text: tr('Проверьте восстановленные отметки. Автоматической отправки нет.') });
+            }} />}
           {offline && dirty && <p role="status">{tr('Нет сети. Отметки остаются на этом экране. После подключения проверьте их перед выходом.')}</p>}
           <div className="ks-progress" aria-hidden="true">{players.map(p => <span key={p.player_id} className={marks[p.player_id] ?? ''} />)}</div>
           <p className="ks-counts"><span><b>{was}</b> {tr('были')}</span><span><b>{absent}</b> {tr('не были')}</span><span><b>{left}</b> {tr('осталось')}</span></p>

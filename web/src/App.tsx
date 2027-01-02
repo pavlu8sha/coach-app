@@ -1,3 +1,4 @@
+import { cleanDrafts, DraftOwner, draftsEnabled } from './lib/attendanceDraft';
 import ClubEntry from './ui/ClubEntry';
 import { sharedBotAddress } from './lib/sharedBotAddress';
 import { settingsClub } from './lib/settingWrite';
@@ -118,6 +119,7 @@ export function Shell({ onReenter = closeApp, onOpenLost }: { onReenter?: () => 
   useEffect(() => {
     const sub = supabase.auth.onAuthStateChange?.((ev: string, session: ShellSession) => {
       if (actor.observe(ev, session)) clearNavStorage();
+      if (ev === 'SIGNED_OUT') void cleanDrafts().catch(() => {});
       resetUserCaches(ev, session);
     });
     return () => sub?.data?.subscription?.unsubscribe();
@@ -313,6 +315,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
         setLoaded(true);
         return;
       }
+      if (draftsEnabled) void cleanDrafts(r.data.club_id ? userId + '/' + r.data.club_id : undefined).catch(() => {});
       setClubId(r.data.club_id ?? null);
       setRole((r.data.chosen_role as Role | null) ?? null);
       const isAdm = Boolean(r.data.is_admin);
@@ -645,7 +648,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
                   { value: 'profile', label: tr('Профиль'), icon: 'user' },
                 ]
         }
-      ><OwnerAccessContext.Provider value={ownerAccessScope}><CashMutationScope.Provider value={cashScope}><GroupOrderContext.Provider value={source}>{screen}</GroupOrderContext.Provider></CashMutationScope.Provider></OwnerAccessContext.Provider></MobileTabs>
+      ><OwnerAccessContext.Provider value={ownerAccessScope}><CashMutationScope.Provider value={cashScope}><GroupOrderContext.Provider value={source}><DraftOwner.Provider value={draftsEnabled && !preview && (admin || coach) && uid && clubId ? uid + '/' + clubId : ''}>{screen}</DraftOwner.Provider></GroupOrderContext.Provider></CashMutationScope.Provider></OwnerAccessContext.Provider></MobileTabs>
     </>
   );
 }
