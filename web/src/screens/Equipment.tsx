@@ -14,8 +14,10 @@ import { Catalog, RequirementEditor, useCatalog } from './EquipmentCatalog';
 import { NewOrder } from './EquipmentNewOrder';
 import { useEquipmentExport } from './useEquipmentExport';
 import { OrderView } from './EquipmentOrderView';
+import { readReadyEquipment, type NumberHint } from '../lib/equipmentReady';
 import { useClub } from '../lib/clubProfile';
 import { equipmentLink } from '../lib/equipmentLink';
+import { ERR_GENERIC, userError } from '../lib/userError';
 
 const issueState = (o: Order) => issueStateLabel(o.equipment_order_lines, o.equipment_issues);
 
@@ -63,29 +65,51 @@ export default function Equipment() {
   const { compareGroups, groupByGroupName } = useGroupOrder();
   // Каталог, требование к форме, новый заказ и заказ — записи стека; фильтры списка живут в записи списка (entry: 0)
   const nav = useNav();
-  const [tab, setTab] = useNavState<Tab>('eq.tab', 'all', { entry: 0, persist: { kind: 'enum', values: ['all', 'unpaid', 'noissue', 'incomplete'] } });
+  // Attention opens this existing section with its own transient list filters.
+  // The ordinary Equipment root's persisted filters are not changed.
+  const readyOnly = nav.root === 'more' && nav.entries[1]?.screen === 'section' &&
+    nav.entries[1]?.params.id === 'equip' && nav.entries[1]?.ui['eq.origin'] === 'ready';
+  const listEntry = readyOnly ? 1 : 0;
+  const [tab, setTab] = useNavState<Tab>('eq.tab', 'all', { entry: listEntry, ...(readyOnly ? {} : { persist: { kind: 'enum', values: ['all', 'unpaid', 'noissue', 'incomplete'] } }) });
   const [orders, setOrders] = useState<Order[] | null>(null);
-  const [q, setQ] = useNavState('eq.q', '', { entry: 0 }); // поиск на диск не пишем: в нем имена детей
-  const [fGroup, setFGroup] = useNavState('eq.group', '', { entry: 0 });
-  const [fKit, setFKit] = useNavState('eq.kit', '', { entry: 0 });
-  const [fLoc, setFLoc] = useNavState('eq.loc', '', { entry: 0 });
-  const [fIssue, setFIssue] = useNavState<'' | 'yes' | 'no'>('eq.issue', '', { entry: 0, persist: { kind: 'enum', values: ['', 'yes', 'no'] } });
-  const [fOrd, setFOrd] = useNavState<'' | 'no'>('eq.ord', '', { entry: 0, persist: { kind: 'enum', values: ['', 'no'] } });
-  const [fStatus, setFStatus] = useNavState('eq.status', '', { entry: 0 });
+  const [q, setQ] = useNavState('eq.q', '', { entry: listEntry }); // поиск на диск не пишем: в нем имена детей
+  const [fGroup, setFGroup] = useNavState('eq.group', '', { entry: listEntry });
+  const [fKit, setFKit] = useNavState('eq.kit', '', { entry: listEntry });
+  const [fLoc, setFLoc] = useNavState('eq.loc', '', { entry: listEntry });
+  const [fIssue, setFIssue] = useNavState<'' | 'yes' | 'no'>('eq.issue', '', { entry: listEntry, ...(readyOnly ? {} : { persist: { kind: 'enum', values: ['', 'yes', 'no'] } }) });
+  const [fOrd, setFOrd] = useNavState<'' | 'no'>('eq.ord', '', { entry: listEntry, ...(readyOnly ? {} : { persist: { kind: 'enum', values: ['', 'no'] } }) });
+  const [fStatus, setFStatus] = useNavState('eq.status', readyOnly ? 'ready' : '', { entry: listEntry });
+  const [numberHints, setNumberHints] = useState<NumberHint[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
+    let live = true;
+    if (readyOnly) { setOrders(null); setNumberHints(null); }
     void (async () => {
-      const r = await supabase
-        .from('equipment_orders')
-        .select(`${ORDER_COLS}, players(full_name, groups(name))`)
-        .order('ordered_on', { ascending: false, nullsFirst: false })
-        .limit(500);
-      if (r.error) return setError(errText(r.error.message));
-      setOrders(((r.data ?? []) as unknown as Order[]).map(o => ({ ...o, total: Number(o.total), paid: Number(o.paid) })));
+      try {
+        if (readyOnly) {
+          const result = await readReadyEquipment(() => live);
+          if (live && result) { setNumberHints(result.hints); setOrders(result.orders); }
+          return;
+        }
+        const r = await supabase
+          .from('equipment_orders')
+          .select(`${ORDER_COLS}, players(full_name, groups(name))`)
+          .order('ordered_on', { ascending: false, nullsFirst: false })
+          .limit(500);
+        if (!live) return;
+        if (r.error) return setError(errText(r.error.message));
+        setOrders(((r.data ?? []) as unknown as Order[]).map(o => ({ ...o, total: Number(o.total), paid: Number(o.paid) })));
+      } catch (e) {
+        if (live) {
+          const text = userError(e, errText);
+          setError(text === ERR_GENERIC ? tr('Не удалось выполнить действие. Попробуйте еще раз.') : text);
+        }
+      }
     })();
-  }, [reload]);
+    return () => { live = false; };
+  }, [reload, readyOnly]);
 
   const matches = useCallback((o: Order) => {
     const t = q.trim().toLowerCase();
@@ -95,9 +119,9 @@ export default function Equipment() {
       && (!fGroup || o.players?.groups?.name === fGroup)
       && (!fKit || o.equipment_order_lines.some(l => l.kit === fKit))
       && (!fLoc || (o.location ?? '') === fLoc)
-      && (!fStatus || o.status === fStatus)
+      && (readyOnly ? o.status === 'ready' : !fStatus || o.status === fStatus)
       && (!fIssue || orderMatchesIssue(o.equipment_order_lines, o.equipment_issues, fIssue === 'yes', fKit));
-  }, [q, tab, fGroup, fKit, fLoc, fIssue, fStatus]);
+  }, [q, tab, fGroup, fKit, fLoc, fIssue, fStatus, readyOnly]);
   // Для CSV: строка файла = вещь, поэтому состояние выдачи проверяется по самой вещи, а не по заказу.
   const lineOk = useCallback((o: { equipment_issues?: { kit: string }[] }, kit: string) => {
     const done = kitIssued(o.equipment_issues ?? [], kit);
@@ -113,7 +137,7 @@ export default function Equipment() {
       locs: uniq((orders ?? []).map(o => o.location)),
     };
   }, [orders, catalogKits, compareGroups]);
-  const numbers = useMemo(() => knownNumbers(orders ?? []), [orders]);
+  const numbers = useMemo(() => knownNumbers(readyOnly ? numberHints ?? [] : orders ?? []), [readyOnly, numberHints, orders]);
   const sums = useMemo(() => {
     const live = shown.filter(o => !isCancelled(o)); // отмененные не входят ни в заказано, ни в долг
     const total = live.reduce((s, o) => s + o.total, 0), paid = live.reduce((s, o) => s + Math.min(o.paid, o.total), 0);
@@ -188,17 +212,25 @@ export default function Equipment() {
   if (screen === 'catalog') return <Catalog onBack={() => nav.back()} />;
   if (screen === 'text') return <RequirementEditor onBack={() => nav.back()} />;
   const open = screen === 'order' ? orders?.find(o => o.id === nav.top.params.id) : undefined;
-  if (open) return <OrderView order={open} knownNumber={open.player_id ? numbers.get(open.player_id) : undefined} onBack={done} onChanged={d => setOrders(prev => prev && prev.map(x => x.id === d.id ? { ...x, ...d, players: { ...(x.players ?? {}), ...(d.players ?? {}) } as Order['players'] } : x))} />;
+  if (open) return <OrderView order={open} knownNumber={open.player_id ? numbers.get(open.player_id) : undefined} onBack={done} onChanged={d => {
+      setOrders(prev => prev && prev.map(x => x.id === d.id ? { ...x, ...d, players: { ...(x.players ?? {}), ...(d.players ?? {}) } as Order['players'] } : x));
+      if (readyOnly) setNumberHints(prev => prev && prev.map(x => x.id === d.id ? { id: d.id, player_id: d.player_id, number: d.number, ordered_on: d.ordered_on } : x));
+    }} />;
 
   return (
     <main className="page">
       <h1>{tr('Экипировка')}</h1>
+      {readyOnly ? <section className="ks-card" aria-label={tr('Экипировка готова к выдаче')}>
+        <b>{tr('Готов к выдаче')}</b>
+        {orders && <p role="status" className="ks-muted">{tr('Заказов к выдаче: {n}', { n: shown.length })}</p>}
+      </section> : <>
       <Segmented mode="filter" label={tr('Раздел')} value={tab} onChange={v => (v === 'catalog' || v === 'text' ? nav.push(v) : setTab(v))} items={[{ value: 'all', label: tr('Все') }, { value: 'unpaid', label: tr('Не оплачены') }, { value: 'noissue', label: tr('Не выданы') }, { value: 'incomplete', label: tr('Неполные') }, { value: 'catalog', action: true, label: tr('Каталог') }, { value: 'text', action: true, label: tr('Текст') }]} />
       <div style={{ height: 10 }} />
       <button type="button" className="ks-btn" onClick={() => nav.push('new')}>{tr('Новый заказ')}</button>
       <div style={{ height: 10 }} />
       <ParentLink />
       <SewingEntry onOpen={() => nav.push('sewing')} />
+      </>}
       <div style={{ height: 10 }} />
       <SearchInput label={tr('Найти игрока')} placeholder={tr('Фамилия или имя')} value={q} onChange={setQ} suggestions={q.trim().length >= 2 ? shown.slice(0, 8).map(o => o.players?.full_name ?? "") .filter(Boolean) : []} />
       <div className="ks-pair">
@@ -209,11 +241,11 @@ export default function Equipment() {
         <select className="ks-select" aria-label={tr('Локация')} disabled={notMode} value={fLoc} onChange={e => setFLoc(e.target.value)}><option value="">{tr('Все локации')}</option>{options.locs.map(l => <option key={l}>{l}</option>)}</select>
         <select className="ks-select" aria-label={tr('Выдача')} disabled={notMode} value={fIssue} onChange={e => setFIssue(e.target.value as '' | 'yes' | 'no')}><option value="">{tr('Выдача: любая')}</option><option value="yes">{tr('Выдано')}</option><option value="no">{tr('Не выдано')}</option></select>
       </div>
-      <div className="ks-pair">
+      {!readyOnly && <div className="ks-pair">
         <select className="ks-select" aria-label={tr('Заказ')} disabled={!fKit} value={fKit ? fOrd : ''} onChange={e => setFOrd(e.target.value as '' | 'no')}><option value="">{tr('Заказ: любой')}</option><option value="no">{tr('Не заказан')}</option></select>
         <select className="ks-select" aria-label={tr('Статус')} disabled={notMode} value={fStatus} onChange={e => setFStatus(e.target.value)}><option value="">{tr('Статус: любой')}</option>{ORDER_STATUSES.map(x => <option key={x.value} value={x.value}>{x.label}</option>)}<option value="cancelled">{tr('Отменен')}</option></select>
-      </div>
-      {orders && !notMode && (
+      </div>}
+      {!readyOnly && orders && !notMode && (
         <div className="ks-tiles" style={{ marginBottom: 12, gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
           <div className="ks-tile"><b>{sums.players}</b>{tr('игроков в списке')}</div>
           <div className="ks-tile"><b>{gel(sums.total)}</b>{tr('заказано')}</div>
@@ -221,19 +253,19 @@ export default function Equipment() {
           <div className="ks-tile"><b style={{ color: sums.debt > 0 ? 'var(--ks-danger, #b3261e)' : undefined }}>{gel(sums.debt)}</b>{tr('долг')}</div>
         </div>
       )}
-      <div className="ks-pair" style={{ marginBottom: 12 }}>
+      {!readyOnly && <div className="ks-pair" style={{ marginBottom: 12 }}>
         <button type="button" className="ks-btn secondary" disabled={exporting || !orders} onClick={() => void exportCsv('file')}>{tr('Скачать CSV')}</button>
         <button type="button" className="ks-btn secondary" disabled={exporting || !orders} onClick={() => void exportCsv('copy')}>{tr('Скопировать')}</button>
-      </div>
-      {exportMsg && <div role="status" className={exportMsg.ok ? 'ks-muted' : 'ks-error'} style={{ marginBottom: 12, fontSize: 13 }}>{exportMsg.text}</div>}
-      {stepMsg && <div role={stepMsg.ok ? 'status' : 'alert'} className={stepMsg.ok ? 'ks-muted' : 'ks-error'} style={{ marginBottom: 12, fontSize: 13 }}>{stepMsg.text}</div>}
-      {pickedOrders.length > 0 && (
+      </div>}
+      {!readyOnly && exportMsg && <div role="status" className={exportMsg.ok ? 'ks-muted' : 'ks-error'} style={{ marginBottom: 12, fontSize: 13 }}>{exportMsg.text}</div>}
+      {!readyOnly && stepMsg && <div role={stepMsg.ok ? 'status' : 'alert'} className={stepMsg.ok ? 'ks-muted' : 'ks-error'} style={{ marginBottom: 12, fontSize: 13 }}>{stepMsg.text}</div>}
+      {!readyOnly && pickedOrders.length > 0 && (
         <div className="ks-card" style={{ marginBottom: 12 }}>
           <div className="ks-line"><b>{tr('Выбрано: {pickedOrdersN}', { pickedOrdersN: pickedOrders.length })}</b><button type="button" className="ks-btn secondary" disabled={!!stepBusy} onClick={() => setPicked(new Set())}>{tr('Снять выбор')}</button></div>
           <button type="button" className="ks-btn" style={{ marginTop: 8 }} disabled={!!stepBusy} onClick={() => void stepMany()}>{tr('Перевести на шаг вперед')}</button>
         </div>
       )}
-      {notMode ? (
+      {!readyOnly && notMode ? (
         !notOrdered ? <Loading /> : notOrdered.length === 0 ? (
           <EmptyState icon="box" title={tr('Все заказали')} text={tr('Нет активных игроков без заказа: {fKit}.', { fKit })} />
         ) : (
@@ -248,7 +280,7 @@ export default function Equipment() {
           </>
         )
       ) : !orders ? <Loading /> : shown.length === 0 ? (
-        <EmptyState icon="box" title={tr('Заказов нет')} text={tr('Измените фильтр или создайте заказ.')} />
+        <EmptyState icon="box" title={tr('Заказов нет')} text={readyOnly ? tr('Измените фильтр или проверьте позже.') : tr('Измените фильтр или создайте заказ.')} />
       ) : (
         groupByGroupName(shown, o => o.players?.groups?.name ?? tr('Без группы')).map(([group, items]) => (
           <details className="ks-group" key={group} open={!!fGroup || !!q.trim()}>
@@ -264,7 +296,7 @@ export default function Equipment() {
                   : <Pill tone={o.paid >= o.total ? 'success' : 'danger'} dot>{o.paid >= o.total ? tr('Оплачен') : tr('{paid} из {x}', { paid: o.paid, x: gel(o.total) })}</Pill>}
                 onClick={() => nav.push('order', { id: o.id })}
               />
-              {(canStep(o) || needIssue(o)) && (
+              {!readyOnly && (canStep(o) || needIssue(o)) && (
                 <div className="ks-line" style={{ margin: '0 0 12px', padding: '0 4px' }}>
                   {canStep(o) ? (
                     <>

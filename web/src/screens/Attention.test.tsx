@@ -40,7 +40,7 @@ beforeEach(() => {
 describe('loadSignals: счет из уже хранимых данных', () => {
   it('новые заявки, отмены «ждет решения», игроки с долгом и сумма, недошедшие уведомления', async () => {
     const s = await loadSignals();
-    expect(s.map(x => [x.id, x.count, x.error])).toEqual([['leads', 2, null], ['cancel', 1, null], ['debts', 2, null], ['notify', 3, null], ['missed', 1, null], ['trialDecision', 0, null]]);
+    expect(s.map(x => [x.id, x.count, x.error])).toEqual([['leads', 2, null], ['cancel', 1, null], ['debts', 2, null], ['notify', 3, null], ['missed', 1, null], ['trialDecision', 0, null], ['equipmentReady', 0, null]]);
     expect(s[2].sum).toBe(180.5);
   });
 
