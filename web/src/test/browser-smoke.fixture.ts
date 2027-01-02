@@ -9,7 +9,7 @@ const role = query.get('role');
 const language = query.get('lang');
 const theme = query.get('theme');
 const native = query.get('native');
-if ((role !== 'admin' && role !== 'parent') || (language !== 'ru' && language !== 'en') || (theme !== 'light' && theme !== 'dark') || (native !== '0' && native !== '1')) throw new Error('Invalid synthetic smoke mode');
+if ((role !== 'admin' && role !== 'parent' && role !== 'coach') || (language !== 'ru' && language !== 'en') || (theme !== 'light' && theme !== 'dark') || (native !== '0' && native !== '1')) throw new Error('Invalid synthetic smoke mode');
 localStorage.setItem('ks-theme', theme);
 // Install before main.tsx imports: the real App's username-only startup sync
 // receives exactly one in-memory answer; every other non-loopback fetch fails.
@@ -23,7 +23,7 @@ const b: MyChild = { player_id: 'synthetic-child-b', full_name: 'Synthetic Child
 const notice = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', recipient: 'synthetic-notice-recipient', name: 'Synthetic recipient', kind: 'rsvp_invite', state: 'failed', created: '2026-12-14T12:00:00Z', sent: null, attempts: 1, reason: 'blocked', hidden: false, preview: 'Synthetic failed preview', old: false, stalled: false };
 let journalReady = false;
 fake.user = { id: user };
-fake.db.users = [{ id: user, club_id: club, is_admin: role === 'admin', chosen_role: 'parent' }];
+fake.db.users = [{ id: user, club_id: club, is_admin: role === 'admin', chosen_role: role === 'coach' ? 'coach' : 'parent' }];
 fake.db.clubs = [{ id: club }];
 fake.db.groups = [];
 fake.rpc.owner_me = () => ({ is_owner: false, club_ids: [] });
@@ -76,12 +76,30 @@ if (role === 'admin') {
     rows: [notice], kinds: ['rsvp_invite'], people: [], next_cursor: null,
   } : { error: { code: '500', message: 'Synthetic private diagnostic' } };
   fake.rpc.notification_journal_detail = ({ notification_id }) => notification_id === notice.id ? { ...notice, body: 'Synthetic journal detail' } : null;
-} else {
+} else if (role === 'parent') {
   fake.db.players = [a, b, { ...a, player_id: 'synthetic-unrelated', full_name: 'Synthetic Unrelated' }].map(c => ({ id: c.player_id, full_name: c.full_name, group_id: c.group_id, groups: { name: c.group_name }, status: c.status }));
   fake.rpc.eq_parent_orders = () => ({ enabled: true, orders: [] });
   fake.rpc.eq_product_list = () => [];
   fake.rpc.eq_kit_sizes = () => [{ kit: 'Synthetic kit A', size: '128', sort: 1 }, { kit: 'Synthetic kit A', size: '140', sort: 2 }];
   fake.db.equipment_catalog = [{ kit: 'Synthetic kit A', price: 125, valid_from: '2026-01-01' }];
+} else {
+  // A real coach route requires an assigned group, not only chosen_role.
+  const group = { id: '33333333-3333-4333-8333-333333333333', club_id: club, name: 'Synthetic Coach Group', plays_matches: true };
+  fake.db.groups = [group];
+  fake.db.coach_groups = [{ user_id: user, groups: group }];
+  fake.db.players = [];
+  fake.rpc.my_locations = () => [];
+  const today = dayAt(0);
+  const mondayOffset = (new Date(midnight).getUTCDay() + 6) % 7;
+  fake.rpc.coach_today_club = ({ p_club, p_block }) => p_club === club && p_block === 'context'
+    ? { club_id: club, day: today, week_start: dayAt(-mondayOffset), week_end: dayAt(6-mondayOffset), time_zone: 'Asia/Tbilisi', assigned: true, items: [] }
+    : { error: { code: '42501', message: 'Unexpected synthetic coach block' } };
+  fake.rpc.coach_workspace = ({ p_audit }) => p_audit === false
+    ? { day: today, review: false, rows: [{ name: group.name, start: '2026-09-01', end: null }] }
+    : { error: { code: '42501', message: 'Unexpected synthetic coach audit' } };
+  fake.rpc.coach_earnings = () => ({ state: 'off' });
+  fake.rpc.camp_diary_list = () => [];
+  fake.rpc.coach_history = () => ({ state: 'ready', day: today, month: today.slice(0, 7) + '-01', trainings: [], matches: [] });
 }
 
 const handlers = new Set<() => void>();
