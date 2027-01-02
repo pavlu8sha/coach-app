@@ -160,6 +160,36 @@ describe('расписание: ограниченная параллельно�
     expect(await screen.findByText('Synthetic place 4')).toBeInTheDocument();
   });
 
+  it('отменяет чтение слотов и матчей при уходе или ошибке соседнего запроса', async () => {
+    seed();
+    const pending = fake.hold('weekly_schedule');
+    const signals: AbortSignal[] = [];
+    const original = supabase.from;
+    const spy = vi.spyOn(supabase, 'from').mockImplementation((name: unknown) => {
+      const query = original(name);
+      query.abortSignal = (signal: AbortSignal) => { signals.push(signal); return query; };
+      return query;
+    });
+    try {
+      const view = render(<Schedule all editable={false} />);
+      await waitFor(() => expect(signals.length).toBeGreaterThanOrEqual(5));
+      expect(signals.every(s => !s.aborted)).toBe(true);
+      await act(async () => pending.release({ error: { message: 'offline' } }));
+      expect(await screen.findByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+      expect(signals.every(s => s.aborted)).toBe(true);
+      const count = signals.length;
+      const retry = fake.hold('weekly_schedule');
+      fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+      await waitFor(() => expect(signals.length).toBeGreaterThan(count + 1));
+      expect(signals.slice(count).every(s => !s.aborted)).toBe(true);
+      view.unmount();
+      expect(signals.every(s => s.aborted)).toBe(true);
+      retry.release();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('после ухода с экрана завершение запросов не начинает новые чтения', async () => {
     seed();
     const slots = fake.hold('weekly_schedule');
