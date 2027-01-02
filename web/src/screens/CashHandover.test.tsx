@@ -488,3 +488,36 @@ describe('Передача наличных: расчеты с клубом (э�
     await screen.findByText('Не удалось загрузить расчеты с клубом.');
   });
 });
+
+// #1325 (0491): docs/acceptance/camp-guest-cash-0491.md
+describe('Оплата гостя сбора в передаче наличных', () => {
+  const g = { player_name: 'Нино', guest: true };
+
+  it('администратор: платеж гостя подписан «(гость)» и передается как обычный; возврат гостя подписан так же', async () => {
+    asAdmin();
+    fake.rpc.cash_handover_my_balance = () => balance([item({ ...g, type: 'camp_payments', id: 'c1' }), item({ guest: false })]);
+    fake.rpc.cash_refund_registry = () => reg({ returns: [retA({ ...g, type: 'camp_payments', id: 'cr', player_name: 'Лука' })] });
+    fake.rpc.cash_handover_create = () => ({ data: handover(), error: null });
+    open();
+    fireEvent.click(await screen.findByText('Нино (гость)'));
+    expect(screen.getByLabelText('Сумма, ₾: Нино (гость)')).toBeInTheDocument();
+    expect(screen.getByText('Игрок Один')).toBeInTheDocument();
+    expect(await screen.findByText('Лука (гость)')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Выдать'));
+    expect(screen.getByLabelText('Выдано, ₾: Лука (гость)')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Отправить Диме'));
+    await waitFor(() => expect(fake.rpcCalls('cash_handover_create')[0]).toMatchObject({ p_items: [{ type: 'camp_payments', id: 'c1', amount: 100 }] }));
+  });
+
+  it('владелец: гость подписан в передаче, среди платежей без ответственного и в расчетах с клубом', async () => {
+    asOwner([handover({ items: [{ id: 'i1', type: 'camp_payments', source_id: 'c1', declared: 130, confirmed: null, paid_on: '2026-11-05', kind: null, ...g }] })]);
+    fake.rpc.cash_handover_owner_overview = () => overview({ unattributed: [{ type: 'camp_payments', id: 'u1', kind: null, paid_on: null, amount: 70, location: null, player_name: 'Гиорги', guest: true }] });
+    fake.rpc.cash_refund_registry = () => reg({ open_obligation: 50 });
+    fake.rpc.cash_settlement_overview = () => ({ open: 50, obligations: 50, repaid: 0, entries: [{ id: 'e1', kind: 'obligation', amount: 50, comment: null, created_at: '2026-12-13T08:00:00Z', by: null, player_name: 'Лука', guest: true, voided: false }] });
+    open();
+    expect(await screen.findByText('Гиорги (гость)')).toBeInTheDocument();
+    expect(await screen.findByText(/Лука \(гость\)/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/Админ Один · 130/));
+    expect(await screen.findByLabelText('Получено, ₾: Нино (гость)')).toBeInTheDocument();
+  });
+});

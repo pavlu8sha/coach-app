@@ -42,7 +42,7 @@ select camp_pay((select id from ids where k = 'g' || i), 1000, 'payment', curren
 insert into ids select 'p1', camp_register('00000000-0000-0000-0000-0000000000ca', '00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-0000000000e1', null, null, null);
 select camp_pay((select id from ids where k = 'p1'), 1000, 'payment', current_date, 'Наличные', null);
 reset role;
-select is((select count(*)::int from owner_private.cash_sources('00000000-0000-0000-0000-00000000c001') where stype = 'camp_payments' and not disputed), 1, '11: до возврата платёж игрока наличными есть в источниках и не спорный');
+select is((select count(*)::int from owner_private.cash_sources('00000000-0000-0000-0000-00000000c001') where stype = 'camp_payments' and player_id is not null and not disputed), 1, '11: до возврата платёж игрока наличными есть в источниках и не спорный');
 select as_user('00000000-0000-0000-0000-0000000000a1');
 
 -- 9. объект: одна функция, права на базе с привилегиями Supabase по умолчанию
@@ -128,9 +128,9 @@ select is((select count(*)::int from public.camp_payments where request_id = '00
 reset role;
 select camp_refund((select id from ids where k = 'p1'), 200, current_date, 'Нал', '00000000-0000-0000-0000-000000000061', 'Наличные');
 reset role;
-select is((select count(*)::int from owner_private.cash_sources('00000000-0000-0000-0000-00000000c001') where stype = 'camp_payments' and amount < 0), 0, '11: возврат наличными не входит в наличные источники (только положительные суммы)');
-select is((select count(*)::int from owner_private.cash_sources('00000000-0000-0000-0000-00000000c001') where stype = 'camp_payments'), 1, '11: число строк источника не изменилось от самого возврата');
-select is((select disputed from owner_private.cash_sources('00000000-0000-0000-0000-00000000c001') where stype = 'camp_payments'), true, '11: платёж участника с возвратом помечен спорным');
+select is((select count(*)::int from owner_private.cash_sources('00000000-0000-0000-0000-00000000c001') where stype = 'camp_payments' and player_id is not null and amount < 0), 0, '11: возврат наличными не входит в наличные источники (только положительные суммы)');
+select is((select count(*)::int from owner_private.cash_sources('00000000-0000-0000-0000-00000000c001') where stype = 'camp_payments' and player_id is not null), 1, '11: число строк источника не изменилось от самого возврата');
+select is((select disputed from owner_private.cash_sources('00000000-0000-0000-0000-00000000c001') where stype = 'camp_payments' and player_id is not null), true, '11: платёж участника с возвратом помечен спорным');
 select is((select count(*)::int from camp_payments where kind = 'refund' and method = 'Наличные'), 4, '11: возвратов наличными четыре (g1: 100 и 10 с пробелами, g3: 1000, p1: 200)');
 
 -- 13. откат 0331 и повторное применение

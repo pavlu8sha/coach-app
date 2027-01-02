@@ -1,0 +1,148 @@
+-- 0491 (#1325): оплаты гостей сборов в кассе. У гостя нет карточки игрока, поэтому функции, которые искали имя через игрока, теряли его проводку.
+-- Теперь она есть в наличных к передаче, в реестре возвратов, в расчетах с клубом, в строках отчета оплат и в поступлениях владельца; имя берется из записи на сбор.
+-- Филиал гостя не угадывается. Способ оплаты гостя меняется на условиях 0442, если известно, кто принял оплату; иначе отказ.
+-- Платежи не меняются и не заполняются. Условия: docs/acceptance/camp-guest-cash-0491.md. Повтор безопасен; при незнакомом теле функции не меняется ничего.
+begin;
+set local lock_timeout = '5s';
+
+-- Имя гостя по проводке сбора; у проводки игрока и у других журналов null
+create or replace function owner_private.camp_guest_name(p_payment uuid) returns text
+language sql stable security definer set search_path = '' as $$
+  select g.guest_name from public.camp_payments x join public.camp_participants g on g.id = x.participant_id where x.id = p_payment and x.player_id is null $$;
+revoke all on function owner_private.camp_guest_name(uuid) from public, anon, authenticated, service_role;
+
+do $m$
+declare r record; def text;
+begin
+  -- отчет оплат ниже заменяется целиком: принимаем только тело из 0430 или уже установленное
+  if coalesce((select md5(replace(p.prosrc, chr(13), '')) from pg_proc p where p.oid = to_regprocedure('public.cash_report(date,date,text,uuid,text)')), '')
+     not in ('840d1b3db92cd4846f3ecb029770da8a', 'b44a9653cc4cc33771ef73ac8874baa8') then
+    raise exception '0491: неизвестное тело cash_report, ничего не изменено' using errcode = '55000';
+  end if;
+  for r in select * from (values
+    ('owner_private.cash_sources(uuid)',
+     $q$cp.amount > 0 and cp.player_id is not null$q$,
+     $q$cp.amount > 0 -- 0491: и гость сбора без игрока$q$),
+    ('owner_private.cash_sources(uuid)',
+     $q$s.player_id, pl.full_name, s.kind$q$,
+     $q$s.player_id, coalesce(pl.full_name, owner_private.camp_guest_name(s.sid)), s.kind$q$),
+    ('owner_private.cash_sources(uuid)',
+     $q$    join public.players pl on pl.id = s.player_id$q$,
+     $q$    left join public.players pl on pl.id = s.player_id$q$),
+    ('owner_private.cash_handover_json(owner_private.cash_handovers)',
+     $q$        'paid_on', (select s.paid_on$q$,
+     $q$        'guest', (select s.player_id is null from owner_private.cash_sources(h.club_id) s where s.stype = i.source_type and s.sid = i.source_id),
+        'paid_on', (select s.paid_on$q$),
+    ('public.cash_handover_my_balance()',
+     $q$'player_name', s.player_name, 'kind'$q$,
+     $q$'player_name', s.player_name, 'guest', s.player_id is null, 'kind'$q$),
+    ('public.cash_handover_owner_overview(text)',
+     $q$'player_name', s.player_name, 'kind'$q$,
+     $q$'player_name', s.player_name, 'guest', s.player_id is null, 'kind'$q$),
+    ('public.cash_refund_registry()',
+     $q$'player_name', pl.full_name,$q$,
+     $q$'player_name', coalesce(pl.full_name, owner_private.camp_guest_name(r.rid)), 'guest', r.player_id is null,$q$),
+    ('public.cash_refund_registry()',
+     $q$owner_private.cash_returns(club) r join public.players pl$q$,
+     $q$owner_private.cash_returns(club) r left join public.players pl$q$),
+    ('public.cash_settlement_overview()',
+     $q$'player_name', (select pl.full_name from owner_private.cash_refund_fundings f join public.players pl on pl.id = (select r.player_id from owner_private.cash_returns(club) r where r.rtype = f.refund_type and r.rid = f.refund_id limit 1) where f.id = t.funding_id),$q$,
+     $q$'player_name', (select coalesce(pl.full_name, owner_private.camp_guest_name(f.refund_id)) from owner_private.cash_refund_fundings f left join public.players pl on pl.id = (select r.player_id from owner_private.cash_returns(club) r where r.rtype = f.refund_type and r.rid = f.refund_id limit 1) where f.id = t.funding_id),
+        'guest', coalesce((select owner_private.camp_guest_name(f.refund_id) is not null from owner_private.cash_refund_fundings f where f.id = t.funding_id and f.refund_type = 'camp_payments'), false),$q$),
+    ('owner_private.income_rows(uuid[],date,date)',
+     $q$select 'camp', cp.id, c.club_id, cp.player_id, pl.full_name,$q$,
+     $q$select 'camp', cp.id, c.club_id, cp.player_id, coalesce(pl.full_name, owner_private.camp_guest_name(cp.id)),$q$),
+    ('owner_private.income_rows(uuid[],date,date)',
+     $q$c.id = cp.camp_id join public.players pl$q$,
+     $q$c.id = cp.camp_id left join public.players pl$q$),
+    ('owner_private.income_dims(uuid[],date,date)',
+     $q$then cpt.branch else (select c.location from public.camps c where c.id = r.event_id) end$q$,
+     $q$then cpt.branch when r.player_id is not null then (select c.location from public.camps c where c.id = r.event_id) end$q$),
+    ('owner_private.income_dims(uuid[],date,date)',
+     $q$    join public.players pl on pl.id = r.player_id$q$,
+     $q$    left join public.players pl on pl.id = r.player_id$q$),
+    ('public.payment_method_change(text,uuid,text,text)',
+     $q$if s.player is null then raise exception 'guest payment' using errcode = '22023'; end if;$q$,
+     $q$if s.player is null and s.recorded_by is null then raise exception 'guest payment unconfirmed' using errcode = '55000'; end if;$q$)
+  ) v(sig, old_s, new_s) loop
+    if to_regprocedure(r.sig) is null then raise exception '0491: нет функции %', r.sig using errcode = '55000'; end if;
+    def := replace(pg_get_functiondef(to_regprocedure(r.sig)), chr(13), ''); -- на рабочей базе часть тел хранится с CRLF
+    continue when position(r.new_s in def) > 0;
+    if length(def) - length(replace(def, r.old_s, '')) <> length(r.old_s) then
+      raise exception '0491: неизвестное тело %, ничего не изменено', r.sig using errcode = '55000';
+    end if;
+    execute replace(def, r.old_s, r.new_s);
+  end loop;
+end $m$;
+
+-- Отчет оплат: строка гостя не теряется; search_path пуст, имена полные
+create or replace function public.cash_report(p_from date, p_to date, p_location text DEFAULT NULL::text, p_staff uuid DEFAULT NULL::uuid, p_method text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $f$
+declare res jsonb;
+begin
+  if not public.is_admin() and not public.has_location_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
+  if p_from is null or p_to is null or p_to < p_from then raise exception 'bad period' using errcode = '22023'; end if;
+
+  with src as (
+    select 'Абонемент' as kind, p.id, p.player_id, p.amount, p.paid_on, p.method, p.recorded_by, p.recorded_at, p.intake_branch as location
+      from public.payments p join public.players pl on pl.id = p.player_id
+     where pl.club_id = public.club_event_current_club()  -- 0379: и администратору только свой клуб
+    union all
+    select 'Сбор', c.id, c.player_id, c.amount, c.paid_on, c.method, c.recorded_by, c.recorded_at, cm.location
+      from public.camp_payments c left join public.camps cm on cm.id = c.camp_id
+     where cm.club_id = public.my_club()  -- 0379: только свой клуб (гость сбора без игрока тоже)
+    union all
+    select 'Взнос матча', m.id, m.player_id, m.amount, m.paid_on, m.method, m.recorded_by, m.recorded_at, null
+      from public.match_payments m
+     where exists (select 1 from public.matches mx where mx.id = m.match_id and mx.club_id = public.my_club())  -- 0379: только свой клуб
+       and m.method is distinct from 'import' -- 0276 (#1025): техническая строка 0071 не деньги
+    union all
+    select 'Взнос события', t.id, t.player_id, t.amount, t.paid_on, t.method, t.recorded_by, t.recorded_at, null
+      from public.tournament_payments t
+     where exists (select 1 from public.tournaments tx where tx.id = t.tournament_id and tx.club_id = public.my_club())  -- 0379: только свой клуб
+       and t.method is distinct from 'import' -- 0276 (#1025)
+    union all
+    select case sp.kind when 'equipment' then 'Экипировка' when 'individual' then 'Индивидуальное' when 'visit' then 'Доп. посещение' when 'own_visit' then 'Оплата за визит' when 'event' then 'Мероприятие' when 'remote' then 'Дистанционный тренер' else 'Доп. занятие' end,
+           sp.id, sp.player_id, sp.amount, sp.paid_on, sp.method, sp.recorded_by, sp.recorded_at,
+           case sp.kind when 'equipment' then (select eo.location from public.equipment_orders eo where eo.id = sp.ref_id)
+                        when 'extra' then (select es.place from public.extra_sessions es where es.id = sp.ref_id)
+                        when 'visit' then (select vg.location from public.sessions vs join public.groups vg on vg.id = vs.group_id where vs.id = sp.ref_id)
+                        when 'own_visit' then (select vg.location from public.sessions vs join public.groups vg on vg.id = vs.group_id where vs.id = sp.ref_id) end
+      from public.service_payments sp
+     where exists (select 1 from public.players px where px.id = sp.player_id and px.club_id = public.my_club())  -- 0379: только свой клуб
+       and sp.op <> 'opening_balance' and (sp.kind <> 'event' or exists (select 1 from public.club_events ce where ce.id = sp.ref_id and ce.club_id = public.club_event_current_club())) -- 0188: остатки до начала учёта не деньги периода; 0210: платежи мероприятий только своего клуба
+  ), rows_f as (
+    select s.*, case when s.method in ('Наличные', 'Перевод') then s.method else 'не указан' end as method_key
+      from src s
+     where s.paid_on between p_from and p_to
+       and (p_location is null or s.location = p_location)
+       and (p_staff is null or s.recorded_by = p_staff)
+       and (public.is_admin() or (s.recorded_by = public.current_user_id()
+                           and s.location in (select la.location from public.location_admins la where la.user_id = public.current_user_id())))
+  ), rows_m as (
+    select * from rows_f where p_method is null or method_key = p_method
+  )
+  select jsonb_build_object(
+    'total', coalesce((select sum(amount) from rows_m), 0),
+    'by_method', coalesce((select jsonb_agg(jsonb_build_object('method', method_key, 'sum', sm) order by method_key)
+                             from (select method_key, sum(amount) sm from rows_m group by method_key) x), '[]'::jsonb),
+    'by_staff', coalesce((select jsonb_agg(jsonb_build_object('staff_id', staff_id, 'name', staff_name, 'sum', sm) order by staff_name)
+                            from (select r.recorded_by as staff_id, coalesce(u.display_name, 'не указан') as staff_name, sum(r.amount) sm
+                                    from rows_m r left join public.users u on u.id = r.recorded_by
+                                   group by r.recorded_by, u.display_name) x), '[]'::jsonb),
+    'rows', coalesce((select jsonb_agg(jsonb_build_object(
+                        'id', r.id, 'kind', r.kind, 'player', coalesce(pl.full_name, owner_private.camp_guest_name(r.id)), 'guest', r.player_id is null, 'amount', r.amount, 'paid_on', r.paid_on,
+                        'method', r.method_key, 'staff', coalesce(u.display_name, 'не указан'), 'recorded_at', r.recorded_at,
+                        'location', r.location)
+                       order by r.paid_on, r.recorded_at nulls last, r.id)
+                     from rows_m r left join public.players pl on pl.id = r.player_id left join public.users u on u.id = r.recorded_by), '[]'::jsonb)
+  ) into res;
+  return res;
+end $f$;
+revoke all on function public.cash_report(date, date, text, uuid, text) from public, anon, authenticated, service_role;
+grant execute on function public.cash_report(date, date, text, uuid, text) to authenticated;
+commit;

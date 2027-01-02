@@ -10,11 +10,12 @@ import { formatGroupedClubAmount as gel } from '../lib/currency';
 import { monthIso, monthName } from '../lib/monthFormat';
 import { ledgerStart } from '../lib/debtSeason';
 import { useNavState } from '../nav';
+import { payerName } from '../lib/payerName';
 import { tr } from '../i18n';
 
 interface StaffSum { staff_id: string | null; name: string; sum: number }
 interface MethodSum { method: string; sum: number }
-interface Row { id: string; kind: string; player: string; amount: number; paid_on: string; method: string; staff: string; recorded_at: string | null; location: string | null }
+interface Row { id: string; kind: string; player: string; guest?: boolean | null; amount: number; paid_on: string; method: string; staff: string; recorded_at: string | null; location: string | null }
 interface Report { total: number; by_method: MethodSum[]; by_staff: StaffSum[]; rows: Row[] }
 
 type Preset = 'today' | 'day' | 'month' | 'custom';
@@ -161,7 +162,7 @@ export default function CashReport() {
           <h2 className="ks-list-head"><span>{tr('Операции')}</span><span>{shown.rows.length}</span></h2>
           {shown.rows.length === 0 && <EmptyState icon="box" title={tr('За период платежей нет')} />}
           {shown.rows.map(x => (
-            <ListRow key={x.id} title={x.player}
+            <ListRow key={x.id} title={payerName({ player_name: x.player, guest: x.guest }, '')}
               sub={[[from !== to ? fmtDate(x.paid_on) : null, whenOf(x), x.kind, x.method && tr(x.method), x.staff, x.location].filter(Boolean).join(' · ')]}
               end={<Pill tone={x.amount < 0 ? 'danger' : 'success'}>{gel(x.amount)}</Pill>} />
           ))}

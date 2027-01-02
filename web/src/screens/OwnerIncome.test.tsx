@@ -559,3 +559,11 @@ describe('Экран «Поступления»: разрезы (PR-D)', () => {
     expect(screen.getByText('Поступления', { selector: 'h1' })).toBeTruthy();
   });
 });
+
+it('#1325: оплата гостя сбора в журнале подписана «(гость)», запись без имени и игрок без пометки', async () => {
+  setup([row(1, { source: 'camp', player_id: null, player_name: 'Нино' }), row(2), row(3, { source: 'camp', player_id: null, player_name: null })]);
+  open();
+  expect(await screen.findByText('Нино (гость)')).toBeInTheDocument();
+  expect(screen.getByText('Игрок 2')).toBeInTheDocument();
+  expect(screen.getByText('Без имени')).toBeInTheDocument();
+});

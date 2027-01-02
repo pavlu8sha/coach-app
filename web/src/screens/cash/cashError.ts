@@ -7,6 +7,7 @@ export const errText = (m: string) => (m.includes('paid above total') ? tr('Оп
 export const methodError = (m: string) =>
   /payment changed|payment cancelled|not a payment|payment not found/.test(m) ? tr('оплата уже изменена или отменена. Список обновлен.')
     : /payment refunded/.test(m) ? tr('по этой оплате был возврат. Способ оплаты менять нельзя.')
+    : /guest payment unconfirmed/.test(m) ? tr('неизвестно, кто принял эту оплату гостя. Способ оплаты менять нельзя.')
     : /guest payment/.test(m) ? tr('способ оплаты гостя пока не меняется.')
     : /payment cash handover|payment cash refund allocation|payment cash holder assigned/.test(m) ? tr('эта оплата связана с кассовыми операциями. Способ оплаты менять нельзя.')
     : /forbidden/.test(m) ? tr('нет прав на это действие.')

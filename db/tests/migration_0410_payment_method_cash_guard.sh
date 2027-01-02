@@ -19,6 +19,8 @@ old='ff4c5f375fe8d417e2f06db6008c4d74|0053caa5ac45202b237f888661b31d2a'
 new='2df96570f62785f4ce3f4ac959301536|9efa6eba6b485fa0396aee9e350a7c87'
 expect "$(st)" APPLIED 'full candidate applied'
 expect "$(pair)" "$new" 'exact new body pair'
+# 0491 (#1325) changes cash_settlement_overview, which 0410 pins: roll back newer migrations first.
+if [ "$(q -c "select to_regprocedure('owner_private.camp_guest_name(uuid)') is not null")" = t ]; then q -f db/ops/rollback-0491-camp-guest-cash.sql; expect "$(st)" APPLIED '0410 stays applied after rollback 0491'; fi
 q -f "$rollback"; expect "$(st)" NOT_APPLIED 'rollback returns NOT_APPLIED'; expect "$(pair)" "$old" 'exact old pair restored'
 old_cancel=$(q -c "select pg_get_functiondef('public.payments_check_cancel()'::regprocedure)")
 # Unknown grants are rejected, without mutating either body.

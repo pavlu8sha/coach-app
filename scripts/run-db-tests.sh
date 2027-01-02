@@ -85,7 +85,7 @@ $PSQL -q -d postgres -c "drop database if exists $db429"
 # Пакет второго клуба (#1236: 0359-0363, 0367, 0368, 0376-0384, 0387) пересоздаёт функции многих старых миграций.
 # Откат идёт от новых миграций к старым, поэтому откат старой миграции проверяется на базе без этого пакета;
 # откаты самого пакета проверяются ниже своими блоками.
-club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421|0423|0429|0425|0430|0431|0432|0426|0439|0440|0446|0447|0450|0451|0452|0454|0455|0457|0461|0462|0463|0470|0479|0483|0484|0485|0486|0487|0488|0489)_ ]]; }
+club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0422|0388|0421|0423|0429|0425|0430|0431|0432|0426|0439|0440|0446|0447|0450|0451|0452|0454|0455|0457|0461|0462|0463|0470|0479|0483|0484|0485|0486|0487|0488|0489|0491)_ ]]; }
 preflight_partial() {  # $1 метка, $2 шаблон пропускаемых файлов (egrep), остальные аргументы: ожидаемые NOT_APPLIED строки
   local label=$1 skip=$2; shift 2
   local pdb="${DB}_pre"
@@ -127,6 +127,8 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     if [ "$f" = db/migrations/0484_club_event_refund_key.sql ] && [[ "$skip" =~ 0479_club_event_refunds ]]; then continue; fi
     # 0489 правит income_dims из 0473 (со всей цепочкой) и «По группам» 0444 и без них отказывает.
     if [ "$f" = db/migrations/0489_payment_income_branch.sql ] && [[ "$skip" =~ (0202_club_events|0204_club_event_participants|0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0276_owner_income_import_not_money|0444_owner_subscription_groups|0456_income_sub_month_group|0460_camp_branch_snapshot|0465_match_fee_branch_snapshot|0466_event_branch_snapshot|0467_order_branch_snapshot|0468_training_branch_snapshot|0469_tournament_fee_branch_snapshot|0473_visit_branch_snapshot) ]]; then continue; fi
+    # 0491 правит функции кассы, поступлений и способа оплаты и принимает только их готовые тела.
+    if [ "$f" = db/migrations/0491_camp_guest_cash.sql ] && [[ "$skip" =~ (0202_club_events|0204_club_event_participants|0210_club_event_payments|0216_payment_set_method|0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0247_definer_batch1|0276_owner_income_import_not_money|0284_cash_handover|0313_payment_intake_snapshot|0325_cash_refund_issue|0326_cash_settlement|0379_club_isolation_payments|0430_remote_coach|0442_payment_method_all|0456_income_sub_month_group|0460_camp_branch_snapshot|0465_match_fee_branch_snapshot|0466_event_branch_snapshot|0467_order_branch_snapshot|0468_training_branch_snapshot|0469_tournament_fee_branch_snapshot|0473_visit_branch_snapshot) ]]; then continue; fi
     # 0488 закрывает функции 0485 и без них отказывает.
     if [ "$f" = db/migrations/0488_app_club_color_off.sql ] && [[ "$skip" =~ 0485_app_club_color ]]; then continue; fi
     # 0487 правит сообщение о серии матчей 0274 и список ключей настроек 0321 и без них отказывает.
@@ -632,6 +634,8 @@ preflight_partial "без 0470" '0470_event_create_copy_roster' 0470_event_creat
 preflight_partial "без 0471" '0471_manual_parent_telegram' 0471_manual_parent_telegram
 # 0472 (#1329, фото товара экипировки по ID из 0405): без нее строка NOT_APPLIED, preflight не падает.
 preflight_partial "без 0479 и 0484" '0479_club_event_refunds|0484_club_event_refund_key' 0479_club_event_refunds 0484_club_event_refund_key
+# 0491 (#1325, гости сборов в кассе): без нее строка NOT_APPLIED, прежние строки кассы и поступлений остаются APPLIED.
+preflight_partial "без 0491" '0491_camp_guest_cash' 0491_camp_guest_cash
 # 0489 (#1308, филиал дохода в форме оплаты): без нее строка NOT_APPLIED.
 preflight_partial "без 0489" '0489_payment_income_branch' 0489_payment_income_branch
 # 0488 (#1647, цвет чужих клубов закрыт): без нее строка NOT_APPLIED, 0485 остается APPLIED.
@@ -1748,6 +1752,8 @@ DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0472_equipment_product_photo.sh ||
 # 0479 (#1228, возврат за мероприятие): обе проверки работают на своей копии базы, в "$DB" возвратов не остается.
 echo "== db/tests/concurrency_club_event_refund.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_club_event_refund.sh || fail=1
+echo "== db/tests/migration_0491_camp_guest_cash.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0491_camp_guest_cash.sh || fail=1
 echo "== db/tests/migration_0479_club_event_refunds.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0479_club_event_refunds.sh || fail=1
 # 0484 (#1228, закрытие ключа возврата): тоже на своих копиях.
@@ -1848,7 +1854,9 @@ echo "== rollback 0359 (db/ops/rollback-0359-club-profile.sql)"
 st359() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0359_club_profile" {print $3}'; }
 st360() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0360_club_profile_short_logo" {print $3}'; }
 st362() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0362_club_invite_login" {print $3}'; }
-# 0489 (#1308) снимается первой: откат и повтор проверены здесь же.
+# 0491 (#1325) правит функции кассы и поступлений и снимается первой. Сам откат проверен в migration_0491_camp_guest_cash.sh.
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0491-camp-guest-cash.sql >/dev/null 2>&1 || { echo "not ok - rollback 0491 перед остальными"; fail=1; }
+# 0489 (#1308) снимается следом: откат и повтор проверены здесь же.
 st489() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0489_payment_income_branch" {print $3}'; }
 if [ "$(st489)" = APPLIED ] && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0489-payment-income-branch.sql >/dev/null 2>&1 && [ "$(st489)" = NOT_APPLIED ] \
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0489_payment_income_branch.sql >/dev/null 2>&1 && [ "$(st489)" = APPLIED ] \

@@ -333,3 +333,14 @@ it('#1016: после фильтра по виду неизвестный спо
     expect(screen.getByText(method, { selector: '.ks-tile b' }).closest('.ks-tile')).toHaveTextContent(amount + ' ₾');
   }
 });
+
+describe('#1325: гость сбора в отчете кассы', () => {
+  it('подписан «(гость)», игрок без пометки', async () => {
+    fake.reset();
+    const r = { kind: 'Сбор', amount: 10, paid_on: today(), method: 'Наличные', staff: 'Дима', recorded_at: null, location: null };
+    fake.rpc.cash_report = () => ({ data: { ...report, rows: [{ ...r, id: 'g', player: 'Нино', guest: true }, { ...r, id: 'p', player: 'Аня', guest: false }] }, error: null });
+    render(<CashReport />);
+    expect(await screen.findByText('Нино (гость)')).toBeInTheDocument();
+    expect(screen.getByText('Аня')).toBeInTheDocument();
+  });
+});
