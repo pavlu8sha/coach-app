@@ -11,6 +11,9 @@
     },
     "public.notifications": {
       "test": "rls_competition_notices_test.sql"
+    },
+    "public.users": {
+      "test": "rls_competition_notices_test.sql"
     }
   },
   "exceptions": []
