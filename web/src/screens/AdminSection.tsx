@@ -75,7 +75,7 @@ export default function AdminSection({ id, groups, mine, onMenuChanged, onGroups
     case 'missed': return <MissedTrainings />; // право проверяет сервер (0391)
     case 'homework': return <HomeworkStaff groups={groups} />;
     case 'coaches': return <Coaches />;
-    case 'groups': return <ClubGroups onChanged={onGroupsChanged} />; // право проверяет сервер (0421)
+    case 'groups': return <ClubGroups onChanged={onGroupsChanged} trialScope={clubEventActor ? { ...clubEventActor, clubId: previewClubId } : undefined} />; // право проверяет сервер (0421)
     case 'prices': return <AdminPrices />;
     case 'payinfo': return <PaymentInfoEditor />;
     case 'club': return <ClubSettings />;
