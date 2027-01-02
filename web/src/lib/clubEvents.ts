@@ -7,7 +7,7 @@ import { tr } from '../i18n';
 export type EventStatus = 'draft' | 'active' | 'finished' | 'cancelled';
 
 export interface ClubEvent {
-  id: string; name: string; description?: string | null; starts_on: string; starts_time: string | null; place: string | null; base_price: number | string;
+  id: string; club_id?: string; name: string; description?: string | null; starts_on: string; starts_time: string | null; place: string | null; base_price: number | string;
   signup_deadline: string | null; capacity: number | null; status: EventStatus; active_count?: number; free_places?: number | null; over_limit?: boolean;
   club_wide?: boolean; group_ids?: string[]; group_names?: string[];
   finance?: { counted: number | string; debt: number | string; overpay: number | string };

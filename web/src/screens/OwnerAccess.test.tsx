@@ -105,8 +105,8 @@ describe('«Доступ»', () => {
   });
 
   it.each([[true], [false]])('Д1: пункт «Доступ» в «Еще» только у владельца (%s)', async owner => {
-    fake.rpc.owner_me = () => ({ is_owner: owner, club_ids: [] });
-    render(<NavProvider initial="more"><NavRoot root="more"><More groups={[]} bar={[]} onMenuChanged={() => {}} /></NavRoot></NavProvider>);
+    fake.rpc.owner_me = () => ({ is_owner: owner, club_ids: owner ? ['11111111-1111-4111-8111-111111111111'] : [] });
+    render(<NavProvider initial="more"><NavRoot root="more"><More groups={[]} bar={[]} previewClubId="11111111-1111-4111-8111-111111111111" onMenuChanged={() => {}} /></NavRoot></NavProvider>);
     if (owner) expect(await screen.findByText('Администраторы и касса филиалов')).toBeInTheDocument();
     else {
       await waitFor(() => expect(fake.rpcCalls('owner_me')).toHaveLength(1));

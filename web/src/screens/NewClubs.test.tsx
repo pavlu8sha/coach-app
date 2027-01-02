@@ -200,9 +200,9 @@ describe('«Новые клубы»', () => {
   });
 
   it('0450 П3: в разделе «Владелец» пункта нет и у владельца Kickstart', async () => {
-    fake.rpc.owner_me = () => ({ is_owner: true });
-    fake.rpc.club_profile = () => [{ club_id: 'c', title: 'Клуб', bot_username: 'kicksapp', branches: [] }];
-    render(<NavProvider initial="more"><NavRoot root="more"><More groups={[]} bar={[]} onMenuChanged={() => undefined} /></NavRoot></NavProvider>);
+    fake.rpc.owner_me = () => ({ is_owner: true, club_ids: ['11111111-1111-4111-8111-111111111111'] });
+    fake.rpc.club_profile = () => [{ club_id: '11111111-1111-4111-8111-111111111111', title: 'Клуб', bot_username: 'kicksapp', branches: [] }];
+    render(<NavProvider initial="more"><NavRoot root="more"><More groups={[]} bar={[]} previewClubId="11111111-1111-4111-8111-111111111111" onMenuChanged={() => undefined} /></NavRoot></NavProvider>);
     await screen.findByText('Администраторы и касса филиалов');
     expect(screen.queryByText('Новые клубы')).toBeNull();
   });

@@ -8,7 +8,7 @@ import { formatGroupedClubAmount } from './lib/currency';
 
 const owner = 'synthetic-owner';
 const admin = 'synthetic-admin';
-const club = 'synthetic-club';
+const club = '11111111-1111-4111-8111-111111111111';
 const category = 'Synthetic expense category';
 const reportButton = () => screen.queryByRole('button', { name: new RegExp('^' + tr('Итоги за период')) });
 const accessButton = () => screen.queryByRole('button', { name: new RegExp('^' + tr('Доступ') + ' ') });

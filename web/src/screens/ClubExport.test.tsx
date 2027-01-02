@@ -76,13 +76,13 @@ describe('«Выгрузка данных»', () => {
   });
 
   it('В1: пункт в «Еще» только у владельца', async () => {
-    fake.rpc.owner_me = () => ({ is_owner: true });
-    const view = render(<NavProvider initial="more"><NavRoot root="more"><More groups={[]} bar={[]} onMenuChanged={() => {}} /></NavRoot></NavProvider>);
+    fake.rpc.owner_me = () => ({ is_owner: true, club_ids: ['11111111-1111-4111-8111-111111111111'] });
+    const view = render(<NavProvider initial="more"><NavRoot root="more"><More groups={[]} bar={[]} previewClubId="11111111-1111-4111-8111-111111111111" onMenuChanged={() => {}} /></NavRoot></NavProvider>);
     fireEvent.click(await screen.findByText('Выгрузка данных'));
     expect(await screen.findByRole('button', { name: 'Подготовить файл' })).toBeInTheDocument();
     view.unmount(); resetOwnerAccess(); sessionStorage.clear(); localStorage.clear();
     fake.rpc.owner_me = () => ({ is_owner: false });
-    render(<NavProvider initial="more"><NavRoot root="more"><More groups={[]} bar={[]} onMenuChanged={() => {}} /></NavRoot></NavProvider>);
+    render(<NavProvider initial="more"><NavRoot root="more"><More groups={[]} bar={[]} previewClubId="11111111-1111-4111-8111-111111111111" onMenuChanged={() => {}} /></NavRoot></NavProvider>);
     await waitFor(() => expect(fake.rpcCalls('owner_me').length).toBeGreaterThan(1));
     expect(screen.queryByText('Выгрузка данных')).toBeNull();
   });

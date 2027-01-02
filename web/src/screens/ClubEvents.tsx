@@ -17,7 +17,7 @@ import { MoreMenu, type MoreItem } from '../ui/MoreMenu';
 import { useConfirm } from '../ui/ConfirmSheet';
 import EventParentSignup from './EventParentSignup';
 import { BackNav } from '../ui/nav';
-import { useIsOwner } from '../lib/ownerAccess';
+import { useOwnsClub } from '../lib/ownerAccess';
 import { Failure, Loading } from './Message';
 import OwnerBudget from './OwnerBudget';
 
@@ -294,11 +294,11 @@ function EventView({ id, index, ver, onBack }: { id: string; index: number; ver:
   const access = useEventAccess();
   const { current, rpc } = access;
   const nav = useNav();
-  const owner = useIsOwner(); // блок «Бюджет» (#269, шаг 4а): только если сервер подтвердил роль владельца
   const [tab, setTab] = useNavState<Tab>('ce.tab', 'people', { entry: index, persist: { kind: 'enum', values: ['people', 'finance', 'list'] } });
   const [rec, setRec] = useState<'active' | 'cancelled'>('active');
   const [addOpen, setAddOpen] = useState(false);
   const [ev, setEv] = useState<ClubEvent | null>(cache.ev.get(id)?.ev ?? null);
+  const owner = useOwnsClub(ev?.club_id); // бюджет только собственного мероприятия (#269)
   const [parts, setParts] = useState<Participant[] | null>(cache.ev.get(id)?.parts ?? null);
   const [error, setError] = useState<string | null>(null);
   const [actErr, setActErr] = useState<string | null>(null);

@@ -189,6 +189,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
   // локальный администратор (#321): свои локации, только касса
   const [locations, setLocations] = useState<string[]>([]);
   const [clubId, setClubId] = useState<string | null>(null);
+  const [menuClub, setMenuClub] = useState<{ id: string; uid: string; profileClubId: string | null; menuKey: number; epoch: number } | null>(null);
   const orderActorCurrent = useCallback(() => actor.isCurrent(epoch), [actor, epoch]);
   const source = useGroupOrderSource(loaded && !profileError && (adminReal || assigned.length || locations.length) ? uid : null, clubId, orderActorCurrent);
   const { sortGroups } = source.order;
@@ -374,14 +375,19 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
   }), [actor, epoch]);
   useEffect(() => {
     if (!adminReal) return;
+    let active = true;
+    const current = () => active && !!uid && actor.isCurrent(epoch) && actor.expected() === uid;
+    setMenuClub(null);
     void (async () => {
       const { id: cid, error: clubError } = await settingsClub();
-      if (clubError || !cid || !actor.isCurrent(epoch)) return;
+      if (!current() || !uid || clubError || !cid) return;
+      setMenuClub({ id: cid, uid, profileClubId: clubId, menuKey, epoch }); // тот же серверный my_club(), включая прежний fallback единственного клуба
       const st = await supabase.from('club_settings').select('value').eq('club_id', cid).eq('key', MENU_KEY).maybeSingle();
-      if (!actor.isCurrent(epoch)) return;
+      if (!current()) return;
       if (!st.error) setBar(parseBar((st.data as { value: string } | null)?.value));
     })();
-  }, [adminReal, menuKey, actor, epoch]);
+    return () => { active = false; };
+  }, [adminReal, menuKey, uid, clubId, actor, epoch]);
   useEffect(() => {
     if (role !== 'child') return;
     void (async () => {
@@ -409,9 +415,11 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
   // Состояния разных пользователей и режимов (предпросмотр, «Родитель») не смешиваются
   // Разделы, доступные роли сейчас: после перезагрузки сохраненный раздел поднимается, только если он в этом списке (права проверяются заново)
   const guestOnly = !admin && !coach && !locAdmin && !hasKids;
+  const fallbackOwnerClubId = menuClub && menuClub.uid === uid && menuClub.profileClubId === clubId && menuClub.menuKey === menuKey && menuClub.epoch === epoch ? menuClub.id : null;
+  const ownerClubId = clubId ?? fallbackOwnerClubId;
   const ownerAccessScope = useMemo<OwnerAccessScope>(() => ({
     current: () => Boolean(uid && loaded && !profileError && !preview && actor.isCurrent(epoch) && actor.expected() === uid),
-  }), [uid, clubId, role, preview, admin, coach, locAdmin, loaded, profileError, actor, epoch]);
+  }), [uid, ownerClubId, role, preview, admin, coach, locAdmin, loaded, profileError, actor, epoch]);
   const allowedRoots: string[] =
     guestOnly && role === 'child' ? ['home', 'matches', 'schedule', 'about', 'profile']
     : guestOnly && role !== 'parent' ? ['about', 'schedule']
@@ -593,7 +601,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
   }
   const screen =
     locAdmin && tab === 'cash' ? <LocationCash locations={locations} />
-    : admin && tab === 'more' ? <More groups={allGroups} mine={coachGroups} bar={bar} canOpenGuardianCoverage={Boolean(clubId)} previewClubId={clubId} onMenuChanged={() => setMenuKey(k => k + 1)} onGroupsChanged={reloadGroups} onPreview={startPreview} clubEventActor={{ id: uid, current: isTodayActorCurrent, signal: actor.signal() }} />
+    : admin && tab === 'more' ? <More groups={allGroups} mine={coachGroups} bar={bar} canOpenGuardianCoverage={Boolean(clubId)} previewClubId={clubId} ownerClubId={ownerClubId} onMenuChanged={() => setMenuKey(k => k + 1)} onGroupsChanged={reloadGroups} onPreview={startPreview} clubEventActor={{ id: uid, current: isTodayActorCurrent, signal: actor.signal() }} />
     : admin && isSection(tab) ? <AdminSection key={tab} id={tab} groups={allGroups} mine={coachGroups} canOpenGuardianCoverage={Boolean(clubId)} previewClubId={clubId} onMenuChanged={() => setMenuKey(k => k + 1)} onGroupsChanged={reloadGroups} clubEventActor={{ id: uid, current: isTodayActorCurrent, signal: actor.signal() }} />
     : coach && tab === 'sessions' ? <CoachMarks groups={coachGroups} journalGroups={allGroups.length ? allGroups : coachGroups} isActorCurrent={isTodayActorCurrent} actorId={uid} actorSignal={actor.signal()} clubId={clubId} onClubChanged={onClubChanged} />
     : admin && tab === 'sessions' ? <Sessions groups={allGroups.length ? allGroups : coachGroups} admin={admin} />
