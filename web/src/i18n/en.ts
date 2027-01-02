@@ -3,6 +3,8 @@
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
  */
 export const EN: Record<string, string> = {
+  'На сервере — {value}. Подтвердите выбор.': 'On the server — {value}. Confirm your choice.',
+  'Нет сети. Отметки остаются на этом экране. После подключения проверьте их перед выходом.': 'Offline. Your marks remain on this screen. Check them after reconnecting before you leave.',
   'Цена за единицу': 'Unit price',
   'Уменьшить количество': 'Decrease quantity',
   'Увеличить количество': 'Increase quantity',

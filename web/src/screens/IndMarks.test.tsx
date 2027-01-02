@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { dirtyGuard } from '../nav';
 import { fake } from '../test/fakeSupabase';
 import IndMarks, { type IndSession } from './IndMarks';
 
@@ -55,6 +56,7 @@ describe('Отметки индивидуального занятия', () => {
       ],
     }]));
     expect(await screen.findByText('Отметки сохранены.')).toBeInTheDocument();
+    expect(dirtyGuard.isDirty()).toBe(false);
     expect(session.individual_bookings.every(b => b.attended == null)).toBe(true);
     expect(screen.getByRole('button', { name: 'Сохранить отметки' })).toBeDisabled();
   });
@@ -91,9 +93,78 @@ describe('Отметки индивидуального занятия', () => {
     const retry = await screen.findByRole('button', { name: 'Повторить проверку' });
     expect(save).toBeDisabled();
     expect(present('Иванов Петр')).toBeDisabled();
+    expect(dirtyGuard.isDirty()).toBe(true);
     fireEvent.click(retry);
     expect(await screen.findByText('Отметки совпадают с сохраненными на сервере.')).toBeInTheDocument();
+    expect(dirtyGuard.isDirty()).toBe(false);
     expect(fake.rpcCalls('training_attendance_save_batch')).toHaveLength(1);
     expect(fake.rpcCalls('training_attendance_save_batch')[0]).toMatchObject({ p_kind: 'extra' });
   });
+});
+
+it('защищает частичный ввод при возврате и снимает защиту при отмене правки', async () => {
+  fake.rpc.training_attendance_snapshot = () => baseline;
+  const back = vi.fn();
+  const ask = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  dirtyGuard.setAsker(ask);
+  try {
+    const view = render(<IndMarks session={{ ...session, goalkeepers: true }} onBack={back} />);
+    await screen.findByText('Иванов Петр');
+    expect(dirtyGuard.isDirty()).toBe(false);
+    fireEvent.click(present('Иванов Петр'));
+    const leave = screen.getByRole('button', { name: 'Назад' });
+    fireEvent.click(leave);
+    expect(await dirtyGuard.confirmLeave()).toBe(false);
+    expect(back).not.toHaveBeenCalled();
+    expect(present('Иванов Петр')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(present('Иванов Петр'));
+    expect(dirtyGuard.isDirty()).toBe(false);
+    fireEvent.click(present('Иванов Петр'));
+    fireEvent.click(leave);
+    await waitFor(() => expect(back).toHaveBeenCalledTimes(1));
+    view.unmount();
+    expect(dirtyGuard.isDirty()).toBe(false);
+    expect(fake.rpcCalls('training_attendance_save_batch')).toHaveLength(0);
+  } finally { dirtyGuard.setAsker(null); }
+});
+
+it('после восстановления связи проверяет состав только вручную и не пишет при ошибке чтения', async () => {
+  let reads = 0;
+  fake.rpc.training_attendance_snapshot = () => ++reads === 2 ? { data: null, error: { message: 'offline' } } : baseline;
+  fake.rpc.training_attendance_save_batch = () => saved;
+  render(<IndMarks session={session} onBack={() => {}} />);
+  fireEvent(window, new Event('offline'));
+  const save = await markPair();
+  expect(screen.getByText(/Нет сети/)).toBeVisible();
+  fireEvent(window, new Event('online'));
+  expect(reads).toBe(1);
+  fireEvent.click(save);
+  await screen.findByText('Не удалось загрузить отметки.');
+  expect(dirtyGuard.isDirty()).toBe(true);
+  expect(fake.rpcCalls('training_attendance_save_batch')).toHaveLength(0);
+  fireEvent.click(save);
+  await screen.findByText('Отметки сохранены.');
+  expect(reads).toBe(3);
+  expect(fake.rpcCalls('training_attendance_save_batch')).toHaveLength(1);
+});
+
+it('после изменения на другом устройстве сохраняет остальные правки и ждёт решения тренера', async () => {
+  let reads = 0;
+  fake.rpc.training_attendance_snapshot = () => ++reads === 1 ? baseline : [
+    { ...baseline[0], attended: false, version: 'new' }, baseline[1],
+  ];
+  render(<IndMarks session={session} onBack={() => {}} />);
+  const save = await markPair();
+  fireEvent(window, new Event('offline'));
+  fireEvent(window, new Event('online'));
+  fireEvent.click(save);
+  await screen.findByText(/Отметки изменились/);
+  expect(present('Иванов Петр')).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText(/На сервере — Не был/)).toBeVisible();
+  expect(save).toBeDisabled();
+  fireEvent.click(present('Иванов Петр'));
+  expect(save).toBeEnabled();
+  expect(screen.getAllByRole('button', { name: 'Не был' })[1]).toHaveAttribute('aria-pressed', 'true');
+  expect(dirtyGuard.isDirty()).toBe(true);
+  expect(fake.rpcCalls('training_attendance_save_batch')).toHaveLength(0);
 });

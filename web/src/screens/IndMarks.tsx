@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useTodayMutations } from '../lib/todayMutationScope';
 import { EmptyState } from '../ui/components';
 import { BackNav, useMainButton } from '../ui/nav';
+import { useDirtyGuard } from '../nav';
 import { tr } from '../i18n';
 import AttendanceMarkButtons from '../ui/AttendanceMarkButtons';
 
@@ -31,6 +32,7 @@ export default function IndMarks({ session, onBack, managed }: { session: IndSes
   const sessionId = session.id;
   const [players, setPlayers] = useState<SnapshotRow[] | null>(null);
   const [marks, setMarks] = useState<Record<string, Mark>>({});
+  const [review, setReview] = useState<Set<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -55,6 +57,7 @@ export default function IndMarks({ session, onBack, managed }: { session: IndSes
     const run = ++token.current;
     setPlayers(null);
     setMarks({});
+    setReview(new Set());
     setPending(null);
     setBusy(false);
     setMsg(null);
@@ -67,9 +70,33 @@ export default function IndMarks({ session, onBack, managed }: { session: IndSes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, sessionId, loadAttempt]);
 
-  const set = (id: string, m: Mark) => { setMarks(s => ({ ...s, [id]: m })); setMsg(null); };
+  const set = (id: string, m: Mark) => {
+    setMarks(s => ({ ...s, [id]: m }));
+    setReview(previous => {
+      if (!previous.has(id)) return previous;
+      const next = new Set(previous);
+      next.delete(id);
+      return next;
+    });
+    setMsg(null);
+  };
   const changes = (players ?? []).filter(p => fromMark(marks[p.player_id] ?? null) !== p.attended)
     .map(p => ({ player_id: p.player_id, version: p.version, was: fromMark(marks[p.player_id] ?? null) }));
+
+  const dirty = changes.length > 0 || pending !== null;
+  useDirtyGuard(dirty);
+  const [offline, setOffline] = useState(!navigator.onLine);
+  const needsCheck = useRef(offline);
+  useEffect(() => {
+    const disconnect = () => { needsCheck.current = true; setOffline(true); };
+    const reconnect = () => setOffline(false);
+    window.addEventListener('offline', disconnect);
+    window.addEventListener('online', reconnect);
+    return () => {
+      window.removeEventListener('offline', disconnect);
+      window.removeEventListener('online', reconnect);
+    };
+  }, []);
 
   const reconcile = async (op: Pending, run: number) => {
     try {
@@ -105,8 +132,31 @@ export default function IndMarks({ session, onBack, managed }: { session: IndSes
     }
   };
   const save = async () => {
-    if (!players || pending || !changes.length || players.some(p => marks[p.player_id] == null)) return;
+    if (!players || review.size || pending || !changes.length || players.some(p => marks[p.player_id] == null)) return;
     await withLock(async run => {
+      // Connectivity is advisory. Only an explicit save can trigger a write.
+      if (needsCheck.current) {
+        let rows: SnapshotRow[];
+        try { rows = await observe(); } catch {
+          if (isCurrent() && token.current === run) setMsg({ ok: false, text: tr('Не удалось загрузить отметки.') });
+          return;
+        }
+        if (!isCurrent() || token.current !== run) return;
+        const fresh = new Map(rows.map(row => [row.player_id, row]));
+        const unchanged = (p: SnapshotRow) => {
+          const row = fresh.get(p.player_id);
+          return row && row.version === p.version && row.attended === p.attended;
+        };
+        if (rows.length !== players.length || !players.every(unchanged)) {
+          const safe = new Set(players.filter(unchanged).map(p => p.player_id));
+          const retained = changes.filter(c => fresh.has(c.player_id));
+          setReview(new Set(retained.filter(c => !safe.has(c.player_id) &&
+            fresh.get(c.player_id)?.attended !== c.was).map(c => c.player_id)));
+          show(rows, retained);
+          setMsg({ ok: false, text: tr('Отметки изменились. Загружены актуальные данные. Проверьте набор и сохраните снова.') });
+          return;
+        }
+      }
       let conflict = false;
       let reason: string | undefined;
       try {
@@ -128,7 +178,7 @@ export default function IndMarks({ session, onBack, managed }: { session: IndSes
   };
   const count = (m: Mark) => (players ?? []).filter(p => marks[p.player_id] === m).length;
   const was = count('present'), absent = count('absent'), left = (players?.length ?? 0) - was - absent;
-  const canSave = changes.length > 0 && !pending && !busy && (players?.length ?? 0) > 0 && left === 0; // как в групповых: сохранить можно, когда отмечены все
+  const canSave = !review.size && changes.length > 0 && !pending && !busy && (players?.length ?? 0) > 0 && left === 0; // как в групповых: сохранить можно, когда отмечены все
   const native = useMainButton({ text: tr('Сохранить отметки'), visible: true, enabled: canSave, loading: busy, onClick: () => void save() });
   return (
     <main className="page has-bar">
@@ -142,12 +192,19 @@ export default function IndMarks({ session, onBack, managed }: { session: IndSes
         <EmptyState icon="users" title={tr('На занятие никто не записан')} text={tr('Запись ведется у администратора: «Еще → Индивидуальные» или «Дополнительные».')} />
       ) : (
         <>
+          {offline && dirty && <p role="status">{tr('Нет сети. Отметки остаются на этом экране. После подключения проверьте их перед выходом.')}</p>}
           <div className="ks-progress" aria-hidden="true">{players.map(p => <span key={p.player_id} className={marks[p.player_id] ?? ''} />)}</div>
           <p className="ks-counts"><span><b>{was}</b> {tr('были')}</span><span><b>{absent}</b> {tr('не были')}</span><span><b>{left}</b> {tr('осталось')}</span></p>
           {players.map(p => (
             <div className="ks-mark ks-coach-attendance-mark" key={p.player_id} role="group" aria-label={tr('Посещаемость: {x}', { x: p.full_name })}>
-              <b>{p.full_name || tr('Игрок')}</b>
-              <AttendanceMarkButtons value={marks[p.player_id] ?? null} disabled={busy || Boolean(pending)} onSelect={m => set(p.player_id, marks[p.player_id] === m ? null : m)} />
+              <b>{p.full_name || tr('Игрок')}
+                {review.has(p.player_id) && <small className="ks-absence">
+                  {tr('На сервере — {value}. Подтвердите выбор.', {
+                    value: p.attended === null ? tr('Нет отметки') : p.attended ? tr('Был') : tr('Не был'),
+                  })}
+                </small>}
+              </b>
+              <AttendanceMarkButtons value={marks[p.player_id] ?? null} disabled={busy || Boolean(pending)} onSelect={m => set(p.player_id, !review.has(p.player_id) && marks[p.player_id] === m ? null : m)} />
             </div>
           ))}
           {msg && <p role={msg.ok ? 'status' : 'alert'} className={msg.ok ? 'ks-ok' : 'error'}>{msg.text}</p>}
