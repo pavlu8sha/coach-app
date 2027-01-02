@@ -21,8 +21,8 @@ after(async () => {
 });
 
 const labels = {
-  ru: { nav: 'Разделы', more: 'Еще', failed: 'Уведомления не дошли', journal: 'Журнал уведомлений', loadError: 'Не удалось загрузить журнал', retry: 'Повторить загрузку', period: 'Последние 7 дней', stateFailed: 'Ошибка', all: 'Все', back: 'Назад', profile: 'Профиль', equipment: 'Экипировка', order: 'Заказать экипировку', form: 'Новый заказ', child: 'Ребенок', item: 'Позиция 1', catalog: 'Каталог: Позиция 1', size: 'Размер 1', qty: 'Количество 1', increase: 'Увеличить количество', add: 'Добавить в заказ', review: 'Оформить заказ', confirmation: 'Подтверждение', confirm: 'Подтвердить' },
-  en: { nav: 'Sections', more: 'More', failed: 'Notifications not delivered', journal: 'Notification journal', loadError: "Couldn't load the log", retry: 'Retry loading', period: 'Last 7 days', stateFailed: 'Error', all: 'All', back: 'Back', profile: 'Profile', equipment: 'Equipment', order: 'Order equipment', form: 'New order', child: 'Child', item: 'Item 1', catalog: 'Catalog: Item 1', size: 'Size 1', qty: 'Quantity 1', increase: 'Increase quantity', add: 'Add to order', review: 'Place order', confirmation: 'Confirmation', confirm: 'Confirm' },
+  ru: { nav: 'Разделы', more: 'Еще', trialDecision: 'После пробной ждут решения', requests: 'Заявки', requestStage: 'Этап заявки', oneRequest: 'Найдено заявок: 1', failed: 'Уведомления не дошли', journal: 'Журнал уведомлений', loadError: 'Не удалось загрузить журнал', retry: 'Повторить загрузку', period: 'Последние 7 дней', stateFailed: 'Ошибка', all: 'Все', back: 'Назад', profile: 'Профиль', equipment: 'Экипировка', order: 'Заказать экипировку', form: 'Новый заказ', child: 'Ребенок', item: 'Позиция 1', catalog: 'Каталог: Позиция 1', size: 'Размер 1', qty: 'Количество 1', increase: 'Увеличить количество', add: 'Добавить в заказ', review: 'Оформить заказ', confirmation: 'Подтверждение', confirm: 'Подтвердить' },
+  en: { nav: 'Sections', more: 'More', trialDecision: 'Awaiting decision after trial', requests: 'Requests', requestStage: 'Request stage', oneRequest: 'Matching requests: 1', failed: 'Notifications not delivered', journal: 'Notification journal', loadError: "Couldn't load the log", retry: 'Retry loading', period: 'Last 7 days', stateFailed: 'Error', all: 'All', back: 'Back', profile: 'Profile', equipment: 'Equipment', order: 'Order equipment', form: 'New order', child: 'Child', item: 'Item 1', catalog: 'Catalog: Item 1', size: 'Size 1', qty: 'Quantity 1', increase: 'Increase quantity', add: 'Add to order', review: 'Place order', confirmation: 'Confirmation', confirm: 'Confirm' },
 };
 const configs = [
   { lang: 'ru', width: 320, theme: 'light', native: false },
@@ -55,7 +55,7 @@ async function noWrites(page) {
   const calls = await page.evaluate(() => window.__coachBrowserSmoke.calls());
   assert.deepEqual(calls.filter(c => c.kind !== 'rpc'), [], 'No synthetic table writes');
   const reads = new Set(['notifications_failed_recent', 'notification_journal_page', 'notification_journal_detail', 'notify_prefs_get']);
-  assert.deepEqual(calls.filter(c => c.kind === 'rpc' && /notification|notify|broadcast|send|enqueue|eq_parent_(create|edit|cancel)|payment_add|mark_attendance|auth\.verifyOtp/i.test(c.name) && !reads.has(c.name)), [], 'No order, auth, payment or notification mutations');
+  assert.deepEqual(calls.filter(c => c.kind === 'rpc' && /notification|notify|broadcast|send|enqueue|eq_parent_(create|edit|cancel)|payment_add|mark_attendance|trial_move|lead_set_status|auth\.verifyOtp/i.test(c.name) && !reads.has(c.name)), [], 'No order, trial, auth, payment or notification mutations');
 }
 async function systemBack(page, scope, t, native) {
   const visibleBack = scope.getByRole('button', exact(t.back));
@@ -96,6 +96,34 @@ for (const config of configs) {
   test(`actual App admin journal recovery: ${suffix}`, { timeout: 90000 }, async () => scenario(config, 'admin', async (page, t) => {
     const nav = page.getByRole('navigation', exact(t.nav));
     await nav.getByRole('button', exact(t.more)).click();
+    // New #1615 positive signal and exact list. Keep the full journal
+    // recovery path below; its Back assertions still require one press.
+    const pending = page.getByRole('button').filter({ hasText: t.trialDecision });
+    await shown(pending);
+    assert.equal(await pending.getByText('1', { exact: true }).count(), 1);
+    await layout(page, config, pending);
+    await pending.click();
+    await shown(page.getByRole('heading', exact(t.requests)));
+    await shown(page.getByText(t.oneRequest, { exact: true }));
+    // Leads wraps the select and its option texts inside an implicit label.
+    // Match the actual unique label/select and verify the label's own text.
+    const stage = page.locator('label.field').filter({ hasText: new RegExp('^' + t.requestStage) }).locator('select');
+    assert.equal(await stage.count(), 1);
+    await shown(stage);
+    assert.equal(await stage.evaluate(select => [...select.parentElement.childNodes]
+      .filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join('').trim()), t.requestStage);
+    assert.equal(await stage.inputValue(), 'present');
+    await shown(page.getByText('Synthetic attended trial', { exact: true }));
+    assert.equal(await page.getByText('Synthetic accepted trial', { exact: true }).count(), 0);
+    await layout(page, config, stage);
+    if (config.native) {
+      await page.waitForFunction(() => { const s = window.__coachBrowserSmoke.nativeStatus(); return s.visible && s.handlers === 1; });
+      await page.evaluate(() => window.__coachBrowserSmoke.nativeBack());
+      assert.equal((await page.evaluate(() => window.__coachBrowserSmoke.nativeStatus())).presses, 1);
+    } else await page.locator('button.ks-back').filter({ hasText: t.more }).click();
+    await shown(page.getByRole('heading', exact(t.more)));
+    await shown(pending);
+    const beforeJournalBack = config.native ? (await page.evaluate(() => window.__coachBrowserSmoke.nativeStatus())).presses : 0;
     const failed = page.getByRole('button').filter({ hasText: t.failed });
     await shown(failed);
     assert.equal(await failed.getByText('1', { exact: true }).count(), 1);
@@ -130,7 +158,7 @@ for (const config of configs) {
     assert.deepEqual(await rpc(page, 'notification_journal_page'), [...first, rolling]);
     // Returning from detail must leave the same rolling filter and not open a different screen.
     await shown(page.getByText(t.period, { exact: false }));
-    if (config.native) assert.equal((await page.evaluate(() => window.__coachBrowserSmoke.nativeStatus())).presses, 1);
+    if (config.native) assert.equal((await page.evaluate(() => window.__coachBrowserSmoke.nativeStatus())).presses, beforeJournalBack + 1);
   }));
 
   test(`actual App parent product draft: ${suffix}`, { timeout: 90000 }, async () => scenario(config, 'parent', async (page, t) => {

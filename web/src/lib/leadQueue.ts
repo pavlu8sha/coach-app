@@ -2,6 +2,9 @@
 export function leadStage(row: { stage?: string; status: string }) {
   if (row.status === 'declined') return 'declined';
   if (row.status === 'joined') return 'joined';
+  // A recorded trial awaiting a decision has both exact fields (0319/0481).
+  // Do not count a contradictory legacy row in the administrator's decision queue.
+  if (row.stage === 'present' && row.status !== 'trial') return row.status;
   return row.stage && row.stage !== 'initial' ? row.stage : row.status;
 }
 

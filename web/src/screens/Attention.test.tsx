@@ -40,7 +40,7 @@ beforeEach(() => {
 describe('loadSignals: счет из уже хранимых данных', () => {
   it('новые заявки, отмены «ждет решения», игроки с долгом и сумма, недошедшие уведомления', async () => {
     const s = await loadSignals();
-    expect(s.map(x => [x.id, x.count, x.error])).toEqual([['leads', 2, null], ['cancel', 1, null], ['debts', 2, null], ['notify', 3, null], ['missed', 1, null]]);
+    expect(s.map(x => [x.id, x.count, x.error])).toEqual([['leads', 2, null], ['cancel', 1, null], ['debts', 2, null], ['notify', 3, null], ['missed', 1, null], ['trialDecision', 0, null]]);
     expect(s[2].sum).toBe(180.5);
   });
 
@@ -152,7 +152,7 @@ describe('блок в «Еще»', () => {
     fake.rpc.missed_trainings_list = () => [missed('m2', '2027-01-10')]; // предупредивший в число не входит (ДН-05)
     more();
     const b = await block();
-    expect(await within(b).findByText('Новых заявок, отмен без решения, долгов, недошедших уведомлений и долгих пропусков нет')).toBeInTheDocument();
+    expect(await within(b).findByText('Нет дел, требующих внимания')).toBeInTheDocument();
   });
 
   it('ошибка источника видна, нажатие повторяет загрузку', async () => {
@@ -304,7 +304,8 @@ it('отделяет старые новые заявки от обработа�
 
 it('при сбое детализации сохраняет число заявок и позволяет обновить сводку', async () => {
   fake.db.trials = [{ id: 't1', status: 'new', created_at: '2020-01-01T00:00:00Z' }];
-  const failure = failNth('trials', 2);
+  // Two independent head counts (new and trial decision), then age detail.
+  const failure = failNth('trials', 3);
   try {
     more();
     const b = within(await block());
