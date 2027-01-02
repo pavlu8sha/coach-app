@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { errMsg } from '../lib/coach';
+import { errMsg, fmtDate } from '../lib/coach';
+import { useUpcomingBirthdays, type BirthdayScope, type BirthdayWeek } from '../lib/upcomingBirthdays';
 import { supabase } from '../lib/supabase';
 import { isSection, type SectionId } from '../lib/adminMenu';
 import { hasContact, loadMissed } from './MissedTrainings';
-import { ListRow, Pill } from '../ui/components';
+import { ListRow, Pill, SkeletonRows } from '../ui/components';
 import { formatGroupedClubAmount as gel } from '../lib/currency';
 import { tr } from '../i18n';
 
@@ -17,10 +18,10 @@ import { tr } from '../i18n';
 // Без прыжка при загрузке (18.12.2026): первое открытие — заглушка из строк геометрии ListRow вместо однострочного
 // текста; повторное — последний показанный набор строк сразу, с тихим обновлением (урок 2026-11-26 в CLAUDE.md).
 
-export type SignalId = 'leads' | 'cancel' | 'debts' | 'notify' | 'missed' | 'trialDecision' | 'equipmentReady';
+export type SignalId = 'leads' | 'cancel' | 'debts' | 'notify' | 'missed' | 'trialDecision' | 'equipmentReady' | 'birthdays';
 /** Куда ведет строка: раздел и состояние его экрана (вкладка), как если бы администратор открыл его сам. */
 export interface SignalTarget { section: SectionId; ui: { key: string; value: string; entry: 'list' | 'section' }[] }
-interface Signal { id: SignalId; title: string; count: number | null; sum?: number; overdue?: number; unreachable?: number; error: string | null }
+interface Signal { id: SignalId; title: string; count: number | null; sum?: number; overdue?: number; unreachable?: number; week?: Pick<BirthdayWeek, 'start' | 'end'>; error: string | null }
 
 /** Переход для недошедших уведомлений: журнал (#712), если его раздел уже есть в меню. */
 export const notifyTarget = (has: (id: string) => boolean = isSection): SignalTarget | undefined =>
@@ -36,6 +37,7 @@ export const TARGETS: Partial<Record<SignalId, SignalTarget>> = {
     { key: 'ld.stage', value: 'present', entry: 'section' },
   ] },
   equipmentReady: { section: 'equip', ui: [{ key: 'eq.origin', value: 'ready', entry: 'section' }] },
+  birthdays: { section: 'players', ui: [{ key: 'pl.origin', value: 'birthdays', entry: 'section' }] },
   cancel: { section: 'ind', ui: [{ key: 'ind.tab', value: 'cancel', entry: 'list' }] },
   debts: { section: 'money', ui: [{ key: 'sub', value: 'debtors', entry: 'list' }, { key: 'db.view', value: 'all', entry: 'section' }] },
   missed: { section: 'missed', ui: [] },
@@ -165,6 +167,7 @@ const subOf = (s: Signal): string => {
   if (s.id === 'leads' && s.overdue === undefined) return tr('Срок ожидания неизвестен. Обновите сводку.');
   if (s.id === 'leads' && s.overdue) return tr('Ждут первого контакта более суток: {n}', { n: s.overdue });
   if (s.id === 'leads') return tr('Ждут первого контакта');
+  if (s.id === 'birthdays' && s.week) return tr('С {from} по {to} · 7 дней', { from: fmtDate(s.week.start), to: fmtDate(s.week.end) });
   if (s.id === 'equipmentReady') return tr('Откройте заказы в статусе «Готов к выдаче»');
   if (s.id === 'trialDecision') return tr('Пробная состоялась. Решите, что дальше.');
   if (s.id === 'notify') return tr('За последние 7 дней: получатель не получил сообщение от бота');
@@ -197,9 +200,12 @@ function AttentionSkeleton() {
 }
 
 /** Блок «Требует внимания» вверху «Еще»: только строки, где есть что делать, или ошибка загрузки. */
-export default function Attention({ onOpen }: { onOpen: (t: SignalTarget) => void }) {
+export default function Attention({ onOpen, birthdayScope }: { onOpen: (t: SignalTarget) => void; birthdayScope?: BirthdayScope }) {
   const [signals, setSignals] = useState<Signal[] | null>(remembered);
   const [reload, setReload] = useState(0);
+  // Birthday reads are independent of the cached task signals: neither a slow
+  // roster nor last week's cached result blocks or changes the other rows.
+  const birthdays = useUpcomingBirthdays(birthdayScope, false, reload);
   useEffect(() => {
     let live = true;
     const gen = generation;
@@ -211,12 +217,16 @@ export default function Attention({ onOpen }: { onOpen: (t: SignalTarget) => voi
   }, [reload]);
 
   const refresh = () => { setSignals(null); setReload(n => n + 1); };
-  const shown = (signals ?? []).filter(s => s.error || (s.count ?? 0) > 0);
+  const birthdaySignal: Signal | null = birthdays ? ('error' in birthdays
+    ? { id: 'birthdays', title: tr('Дни рождения на неделю'), count: null, error: tr('Не удалось загрузить данные') }
+    : { id: 'birthdays', title: tr('Дни рождения на неделю'), count: birthdays.week.rows.length, week: birthdays.week, error: null }) : null;
+  const birthdayPending = !!birthdayScope && !birthdays;
+  const shown = [...(signals ?? []), ...(birthdaySignal ? [birthdaySignal] : [])].filter(s => s.error || (s.count ?? 0) > 0);
   return (
     <div className="ks-attention">
       <p className="ks-label">{tr('Требует внимания')}</p>
       {!signals ? <AttentionSkeleton />
-        : shown.length === 0 ? <p className="muted">{tr('Нет дел, требующих внимания')}</p>
+        : shown.length === 0 && !birthdayPending ? <p className="muted">{tr('Нет дел, требующих внимания')}</p>
         : shown.map(s => (
           <ListRow
             key={s.id}
@@ -226,6 +236,7 @@ export default function Attention({ onOpen }: { onOpen: (t: SignalTarget) => voi
             onClick={s.error ? refresh : TARGETS[s.id] ? () => onOpen(TARGETS[s.id]!) : undefined}
           />
         ))}
+      {signals && birthdayPending && <SkeletonRows count={1} />}
       {signals && <button type="button" className="ks-btn secondary" onClick={refresh}>{tr('Обновить сводку')}</button>}
     </div>
   );
