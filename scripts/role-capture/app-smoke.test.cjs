@@ -21,8 +21,8 @@ after(async () => {
 });
 
 const labels = {
-  ru: { nav: 'Разделы', more: 'Еще', trialDecision: 'После пробной ждут решения', requests: 'Заявки', requestStage: 'Этап заявки', oneRequest: 'Найдено заявок: 1', equipmentReady: 'Экипировка готова к выдаче', oneReady: 'Заказов к выдаче: 1', findPlayer: 'Найти игрока', numberHint: 'Подставить номер 77 из другого заказа игрока', failed: 'Уведомления не дошли', journal: 'Журнал уведомлений', loadError: 'Не удалось загрузить журнал', retry: 'Повторить загрузку', period: 'Последние 7 дней', stateFailed: 'Ошибка', all: 'Все', back: 'Назад', profile: 'Профиль', equipment: 'Экипировка', order: 'Заказать экипировку', form: 'Новый заказ', child: 'Ребенок', item: 'Позиция 1', catalog: 'Каталог: Позиция 1', size: 'Размер 1', qty: 'Количество 1', increase: 'Увеличить количество', add: 'Добавить в заказ', review: 'Оформить заказ', confirmation: 'Подтверждение', confirm: 'Подтвердить' },
-  en: { nav: 'Sections', more: 'More', trialDecision: 'Awaiting decision after trial', requests: 'Requests', requestStage: 'Request stage', oneRequest: 'Matching requests: 1', equipmentReady: 'Equipment ready for pickup', oneReady: 'Orders ready for pickup: 1', findPlayer: 'Find a player', numberHint: "Use number 77 from the player's other order", failed: 'Notifications not delivered', journal: 'Notification journal', loadError: "Couldn't load the log", retry: 'Retry loading', period: 'Last 7 days', stateFailed: 'Error', all: 'All', back: 'Back', profile: 'Profile', equipment: 'Equipment', order: 'Order equipment', form: 'New order', child: 'Child', item: 'Item 1', catalog: 'Catalog: Item 1', size: 'Size 1', qty: 'Quantity 1', increase: 'Increase quantity', add: 'Add to order', review: 'Place order', confirmation: 'Confirmation', confirm: 'Confirm' },
+  ru: { nav: 'Разделы', more: 'Еще', trialDecision: 'После пробной ждут решения', requests: 'Заявки', requestStage: 'Этап заявки', oneRequest: 'Найдено заявок: 1', equipmentReady: 'Экипировка готова к выдаче', birthdays: 'Дни рождения на неделю', oneBirthday: 'Игроков с днем рождения: 1', sevenDays: '· 7 дней', oneReady: 'Заказов к выдаче: 1', findPlayer: 'Найти игрока', numberHint: 'Подставить номер 77 из другого заказа игрока', failed: 'Уведомления не дошли', journal: 'Журнал уведомлений', loadError: 'Не удалось загрузить журнал', retry: 'Повторить загрузку', period: 'Последние 7 дней', stateFailed: 'Ошибка', all: 'Все', back: 'Назад', profile: 'Профиль', equipment: 'Экипировка', order: 'Заказать экипировку', form: 'Новый заказ', child: 'Ребенок', item: 'Позиция 1', catalog: 'Каталог: Позиция 1', size: 'Размер 1', qty: 'Количество 1', increase: 'Увеличить количество', add: 'Добавить в заказ', review: 'Оформить заказ', confirmation: 'Подтверждение', confirm: 'Подтвердить' },
+  en: { nav: 'Sections', more: 'More', trialDecision: 'Awaiting decision after trial', requests: 'Requests', requestStage: 'Request stage', oneRequest: 'Matching requests: 1', equipmentReady: 'Equipment ready for pickup', birthdays: 'Upcoming birthdays', oneBirthday: 'Players with birthdays: 1', sevenDays: '· 7 days', oneReady: 'Orders ready for pickup: 1', findPlayer: 'Find a player', numberHint: "Use number 77 from the player's other order", failed: 'Notifications not delivered', journal: 'Notification journal', loadError: "Couldn't load the log", retry: 'Retry loading', period: 'Last 7 days', stateFailed: 'Error', all: 'All', back: 'Back', profile: 'Profile', equipment: 'Equipment', order: 'Order equipment', form: 'New order', child: 'Child', item: 'Item 1', catalog: 'Catalog: Item 1', size: 'Size 1', qty: 'Quantity 1', increase: 'Increase quantity', add: 'Add to order', review: 'Place order', confirmation: 'Confirmation', confirm: 'Confirm' },
 };
 const configs = [
   { lang: 'ru', width: 320, theme: 'light', native: false },
@@ -158,6 +158,32 @@ for (const config of configs) {
     } else await page.locator('button.ks-back').filter({ hasText: t.more }).click();
     await shown(page.getByRole('heading', exact(t.more)));
     await shown(ready);
+    // The rolling birthday signal uses the existing Players section with a
+    // transient read-only list. Check positive/negative and exact Back without
+    // weakening the earlier trial, ready-equipment or journal assertions.
+    const birthdays = page.getByRole('button').filter({ hasText: t.birthdays });
+    await shown(birthdays);
+    assert.equal(await birthdays.getByText('1', { exact: true }).count(), 1);
+    await shown(birthdays.getByText(t.sevenDays, { exact: false }));
+    await layout(page, config, birthdays);
+    const beforeBirthdayBack = config.native ? (await page.evaluate(() => window.__coachBrowserSmoke.nativeStatus())).presses : 0;
+    await birthdays.click();
+    await shown(page.getByText(t.oneBirthday, { exact: true }));
+    await shown(page.getByRole('heading', exact(t.birthdays)));
+    const birthdayRow = page.locator('main.page div.ks-row').filter({ hasText: 'Synthetic Browser Birthday' });
+    assert.equal(await birthdayRow.count(), 1);
+    const birthdayDay = await page.evaluate(() => window.__coachBrowserSmoke.birthdayDay());
+    await shown(birthdayRow.getByText(birthdayDay.split('-').reverse().join('.'), { exact: true }));
+    assert.equal(await page.getByText('Synthetic Browser Nonbirthday', { exact: true }).count(), 0);
+    assert.equal(await page.getByText('Synthetic Browser Paused Birthday', { exact: true }).count(), 0);
+    assert.equal(await page.getByText('Synthetic Browser Foreign Birthday', { exact: true }).count(), 0);
+    await layout(page, config, birthdayRow);
+    await systemBack(page, page, t, config.native);
+    if (config.native) {
+      assert.equal((await page.evaluate(() => window.__coachBrowserSmoke.nativeStatus())).presses, beforeBirthdayBack + 1);
+    }
+    await shown(page.getByRole('heading', exact(t.more)));
+    await shown(birthdays);
     const beforeJournalBack = config.native ? (await page.evaluate(() => window.__coachBrowserSmoke.nativeStatus())).presses : 0;
     const failed = page.getByRole('button').filter({ hasText: t.failed });
     await shown(failed);
