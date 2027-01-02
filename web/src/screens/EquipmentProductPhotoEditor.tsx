@@ -3,7 +3,7 @@ import {tr} from '../i18n';
 import {supabase} from '../lib/supabase';
 import {ConfirmSheet} from '../ui/ConfirmSheet';
 import {prepareEquipmentProductPhoto,ProductPhotoError,type PreparedProductPhoto} from '../lib/equipmentProductPhoto';
-import type {ProductPhotoView} from './useEquipmentProductPhotos';
+import type {ProductPhotoView} from '../lib/useEquipmentProductPhotos';
 import {ProductThumbnail} from './ParentEquipmentCatalog';
 
 export default function EquipmentProductPhotoEditor({product,productName,ready,fallback,onChanged,unavailableText}:{product?:ProductPhotoView;productName:string;ready:boolean;fallback?:string;onChanged:(id:string)=>void;unavailableText?:string;}){

@@ -11,7 +11,7 @@ import { ClubLink, useClubUrl } from '../ui/ClubLinks';
 import { Photo } from '../lib/photos';
 import { equipmentPhotoKey } from './ParentEquipmentCatalog';
 import { ONE_SIZE } from './ParentOrderForm';
-import { useOrderCatalog } from './useOrderCatalog';
+import { useOrderCatalog } from '../lib/useOrderCatalog';
 import { Gallery, ZoomPhoto } from '../ui/Lightbox';
 import { Art, CoverBanner, CoverTile, type CoverId } from '../ui/Cover';
 import { ListRow, Pill, Segmented } from '../ui/components';

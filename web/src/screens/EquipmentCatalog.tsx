@@ -11,7 +11,7 @@ import { useClubContent } from '../lib/clubProfile';
 import { tr } from '../i18n';
 import { ONE_SIZE } from './ParentOrderForm';
 import { gel, num, errText } from './equipmentOrder';
-import {useEquipmentProductPhotos} from './useEquipmentProductPhotos';
+import {useEquipmentProductPhotos} from '../lib/useEquipmentProductPhotos';
 import EquipmentProductPhotoEditor from './EquipmentProductPhotoEditor';
 import {equipmentPhotoKey,preloadDefaultProductPhotos,ProductThumbnail} from './ParentEquipmentCatalog';
 import {defaultPhoto} from '../lib/photos';

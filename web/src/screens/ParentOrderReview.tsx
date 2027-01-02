@@ -3,7 +3,7 @@ import { BackNav } from '../ui/nav';
 import { tr } from '../i18n';
 import { currentClubContent } from '../lib/clubProfile';
 import { equipmentPhotoKey, ProductThumbnail } from './ParentEquipmentCatalog';
-import type {ProductPhotoMap} from './useEquipmentProductPhotos';
+import type {ProductPhotoMap} from '../lib/useEquipmentProductPhotos';
 import {defaultPhoto} from '../lib/photos';
 import OrderLinePhoto from './OrderLinePhoto';
 import type { ExtraKid, FormLine } from './ParentOrderForm';
