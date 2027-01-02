@@ -10,7 +10,7 @@ import { Failure, Loading } from './Message';
 import { tr } from '../i18n';
 
 type Status = 'new' | 'contacted' | 'trial' | 'joined' | 'declined';
-interface Lead extends Trial { phone: string | null; parent_name: string | null; username: string | null; status: Status; note: string | null; created_at: string; source: string | null; groups?: { name: string; location?: string | null } }
+interface Lead extends Trial { phone: string | null; parent_name: string | null; username: string | null; status: Status; note: string | null; created_at: string; source: string | null; enrolled_player?: string | null; groups?: { name: string; location?: string | null } }
 
 const LABEL: Record<Status, string> = { new: tr('Новая'), contacted: tr('Связались'), trial: tr('Пробное'), joined: tr('В клубе'), declined: tr('Отказ') };
 const NEXT_STEP: Partial<Record<Status, string>> = {
@@ -31,6 +31,10 @@ const branchOf = (l: Lead) => l.groups?.location?.trim() || tr('Без данн�
 const options = (rows: Lead[], key: (l: Lead) => string, selected: string) =>
   [...new Set([...rows.map(key), selected].filter(Boolean))].sort().map(v => <option key={v} value={v}>{v}</option>);
 const STATUSES = Object.keys(LABEL) as Status[];
+// 0319/0481 record enrolment and the player FK together. A legacy joined status alone
+// proves neither the link to a player nor payment or the family's access.
+const recordedEnrollment = (l: Lead) => l.status === 'joined' && l.stage === 'enrolled' &&
+  typeof l.enrolled_player === 'string' && l.enrolled_player.length === 36 && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(l.enrolled_player);
 const digits = (v: string | null) => (v ?? '').replace(/\D/g, '');
 const matches = (l: Lead, q: string) => {
   const text = q.trim().toLowerCase().replace(/^@/, '');
@@ -92,7 +96,7 @@ export default function Leads() {
     let active = true;
     async function load() {
       const data = await readLeadQueue((start, end) => supabase.from('trials')
-        .select('id, full_name, phone, parent_name, username, birth_year, status, note, created_at, source, telegram_id, consent_at, stage, revision, club_id, trial_group, starts_at, instructions, applicant_name, applicant_birth, groups(name, location)', { count: 'exact' })
+        .select('id, full_name, phone, parent_name, username, birth_year, status, note, created_at, source, telegram_id, consent_at, stage, revision, club_id, trial_group, starts_at, instructions, applicant_name, applicant_birth, enrolled_player, groups(name, location)', { count: 'exact' })
         .order('updated_at', { ascending: false }).order('id').range(start, end), () => active);
       if (!active || !data) return;
       setAsOf(Date.now());
@@ -200,6 +204,10 @@ export default function Leads() {
             <Pill tone={l.status === 'new' ? 'danger' : l.status === 'joined' ? 'success' : 'neutral'} dot>{LABEL[l.status] ?? l.status}</Pill>
           </div>
           <div className="ks-muted lead-meta">{l.parent_name ?? tr('родитель')} · {fmt(l.created_at)}</div>
+          {l.status === 'joined' && <p className="ks-muted lead-meta">
+            {recordedEnrollment(l) ? tr('Зачисление связано с карточкой игрока.') : tr('Связь зачисления с карточкой игрока не подтверждена.')}
+            {' '}{tr('Это не подтверждает оплату или доступ семьи.')}
+          </p>}
           <LeadContacts key={JSON.stringify([l.username, l.phone])} username={l.username} phone={l.phone} />
           {initial && NEXT_STEP[l.status] && (l.status !== 'new' || l.phone?.trim() || l.username?.trim()) &&
             <p className="ks-muted lead-meta">{NEXT_STEP[l.status]}</p>}

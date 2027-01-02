@@ -6134,4 +6134,7 @@ export const EN: Record<string, string> = {
   'С {from} по {to} · 7 дней': '{from} to {to} · 7 days',
   'Игроков с днем рождения: {n}': 'Players with birthdays: {n}',
   'В этот период нет дней рождения': 'No birthdays in the next 7 days',
+  'Зачисление связано с карточкой игрока.': 'Enrollment is linked to the player record.',
+  'Связь зачисления с карточкой игрока не подтверждена.': 'The link between enrollment and the player record is unconfirmed.',
+  'Это не подтверждает оплату или доступ семьи.': 'This does not confirm payment or family access.',
 };
