@@ -8,6 +8,7 @@ const lead = (id: string, name: string, status: string, extra = {}) => ({
   id, stage: 'initial', revision: 3, full_name: name, phone: '+995 555 12 34 56', parent_name: 'Анна', username: 'anna', birth_year: 2017, status,
   note: null, created_at: '2026-10-20T10:00:00Z', source: 'bot', telegram_id: 99102, consent_at: '2026-10-20', club_id: 'c', ...extra,
 });
+const verifiedScope = () => ({ uid: 'u', clubId: 'c', current: () => true, signal: new AbortController().signal });
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const openHistory = () => {
   const d = screen.getByText('История').closest('details')!;
@@ -38,7 +39,7 @@ describe('«Заявки»: отказ, история, повторы (#793)', 
       { at: '2026-12-02T10:00:00Z', action: 'reject', by_family: false, actor_name: 'Павел', starts_at: null, group_name: null, reason: 'Далеко' },
       { at: '2026-12-01T10:00:00Z', action: 'reschedule', by_family: true, actor_name: 'Анна', starts_at: '2026-12-05T10:00:00Z', group_name: null, reason: null },
     ];
-    render(<Leads />);
+    render(<Leads historyScope={verifiedScope()} />);
     await screen.findByText('Лео, 2017 г.р.');
     expect(fake.rpcCalls('trial_history')).toEqual([]);
     openHistory();
@@ -52,7 +53,7 @@ describe('«Заявки»: отказ, история, повторы (#793)', 
   it('З2: до миграции история объясняет причину, сбой не выглядит пустой историей', async () => {
     fake.db.trials = [lead('a', 'Лео', 'contacted')];
     fake.rpc.trial_history = () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.trial_history(p_trial) in the schema cache' } });
-    render(<Leads />);
+    render(<Leads historyScope={verifiedScope()} />);
     await screen.findByText('Лео, 2017 г.р.');
     openHistory();
     expect(await screen.findByText(/миграция 0481/)).toBeInTheDocument();

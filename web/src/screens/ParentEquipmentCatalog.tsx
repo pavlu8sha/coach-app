@@ -1,35 +1,10 @@
 import { useState } from 'react';
 import { tr } from '../i18n';
 import { defaultPhoto } from '../lib/photos';
-import {NavSvg} from '../ui/components';
-import type {ProductPhotoMap,ProductPhotoView} from './useEquipmentProductPhotos';
+import { equipmentPhotoKey } from '../lib/equipmentPhotoDefaults';
+import { ProductThumbnail } from '../ui/ProductThumbnail';
+import type {ProductPhotoMap,ProductPhotoView} from '../lib/useEquipmentProductPhotos';
 
-// The size catalog (0237) uses «форма», while the club showcase also uses «комплект».
-// Match only these documented aliases. Never change the actual order or size lookup key.
-const PHOTO_BY_KIT = new Map([
-  ['тренировочная форма', 'kit-train'], ['тренировочный комплект', 'kit-train'],
-  ['игровая форма', 'kit-game'], ['игровой комплект', 'kit-game'],
-  ['вратарская форма', 'kit-gk'], ['вратарский комплект', 'kit-gk'],
-  ['спортивный костюм', 'suit'], ['дождевик', 'rain-front'],
-  ['термобелье', 'kit-thermal'], ['термобель\u0451', 'kit-thermal'], ['шапка', 'kit-beanie'],
-]);
-
-export const equipmentPhotoKey = (kit: string) => PHOTO_BY_KIT.get(kit.trim().replace(/\s+/g, ' ').toLowerCase());
-
-// Стандартные картинки грузятся, пока строк каталога еще нет: иначе строки появляются с пустыми местами.
-export function preloadDefaultProductPhotos():void{
-  for(const key of new Set(PHOTO_BY_KIT.values())){const img=new Image();img.src=defaultPhoto(key);}
-}
-
-// Без key от ID или версии фото: смена key удаляет готовую картинку, и на iPhone она моргает.
-export function ProductThumbnail({photo,fallback,size,label}:{photo?:ProductPhotoView;fallback?:string;size?:number;label?:string}){
-  const [failed,setFailed]=useState<string[]>([]);
-  const custom=photo?.src;
-  const src=custom&&!failed.includes(custom)?custom:fallback&&!failed.includes(fallback)?fallback:undefined;
-  return <span className="ks-shop-photo" style={size?{width:size,height:size,flex:'0 0 auto'}:undefined}>
-    {src?<img src={src} alt={label??''} loading={size?undefined:'lazy'} onError={()=>setFailed(prev=>[...prev,src])} style={src===custom?{objectFit:'contain'}:undefined}/>:size&&size<=56?<span aria-hidden="true"><NavSvg icon="package" size={24}/></span>:<small>{tr('Нет фото товара')}</small>}
-  </span>;
-}
 function ProductPhoto({kit,photo}:{kit:string;photo?:ProductPhotoView}){
   const key=equipmentPhotoKey(kit);
   return <ProductThumbnail photo={photo} fallback={key?defaultPhoto(key):undefined}/>;

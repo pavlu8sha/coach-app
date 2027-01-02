@@ -606,7 +606,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
     : coach && tab === 'sessions' ? <CoachMarks groups={coachGroups} journalGroups={allGroups.length ? allGroups : coachGroups} isActorCurrent={isTodayActorCurrent} actorId={uid} actorSignal={actor.signal()} clubId={clubId} onClubChanged={onClubChanged} />
     : admin && tab === 'sessions' ? <Sessions groups={allGroups.length ? allGroups : coachGroups} admin={admin} />
     : (admin || coach) && tab === 'cmatches' ? <CoachMatches groups={allGroups.length ? allGroups : coachGroups} admin={admin} allTeams={!admin} mine={coachGroups} isActorCurrent={isTodayActorCurrent} />
-    : coach && tab === 'group' ? <Group key={uid} groups={coachGroups} coach />
+    : coach && tab === 'group' ? <Group key={uid} groups={coachGroups} coach profileScope={{ actorId: uid, clubId, current: isTodayActorCurrent, signal: actor.signal() }} />
     : coach && tab === 'attendance' ? <Stats own />
     : coach && tab === 'more' ? <CoachMore key={uid} />
     : tab === 'schedule' ? (admin || coach || !hasKids ? <Schedule all={admin} results={!guestOnly} linkCta={!admin && !coach && !locAdmin && !hasKids} /> : <ParentSchedule competitionInvitesEnabled={!preview && !locAdmin && (asParent || role === 'parent')} />)

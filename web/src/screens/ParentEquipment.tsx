@@ -9,11 +9,12 @@ import { canonicalLocation } from '../lib/branches';
 import { orderStatusLabel } from '../lib/equipment';
 import { Failure, Loading } from './Message';
 import NoChildEmpty, { loadNoChildLink, type NoChildLink } from './NoChildEmpty';
-import ParentOrderForm, { ONE_SIZE, parentOrderError } from './ParentOrderForm';
+import ParentOrderForm, { parentOrderError } from './ParentOrderForm';
+import { ONE_SIZE } from '../lib/equipmentSizes';
 import { tr } from '../i18n';
 import { useClubContent } from '../lib/clubProfile';
 import OrderLinePhoto from './OrderLinePhoto';
-import { equipmentPhotoKey } from './ParentEquipmentCatalog';
+import { equipmentPhotoKey } from '../lib/equipmentPhotoDefaults';
 import { isFormerChild, loadMyChildren } from '../lib/myChildren';
 
 // Экран родителя «Экипировка» (#652, этап 7, AC-20; docs/acceptance/eq-652-stage7-parent-orders-history-2026-12-05.md, Р11–Р12).

@@ -4,8 +4,9 @@ import { tr } from '../i18n';
 import { defaultPhoto } from '../lib/photos';
 import { BackNav } from '../ui/nav';
 import { useBodyScrollLock } from '../ui/ConfirmSheet';
-import { equipmentPhotoKey, ProductThumbnail } from './ParentEquipmentCatalog';
-import type { ProductPhotoView } from './useEquipmentProductPhotos';
+import { equipmentPhotoKey } from '../lib/equipmentPhotoDefaults';
+import { ProductThumbnail } from '../ui/ProductThumbnail';
+import type { ProductPhotoView } from '../lib/useEquipmentProductPhotos';
 import './ParentProductDetail.css';
 
 export type ProductSelection = { kit: string; size: string; quantity: number };

@@ -2,16 +2,10 @@ import { currencySign } from '../lib/currency';
 import { useEffect, useState } from 'react';
 import { coachError } from '../lib/coach';
 import { supabase } from '../lib/supabase';
-import { type StatusEvent } from '../lib/equipment';
+import { type Order } from '../lib/equipment';
 import { tr } from '../i18n';
 
-export interface Line { id?: string; kit: string; size: string | null; quantity: number; unit_price?: number | string | null }
-export interface Order {
-  id: string; player_id: string | null; ordered_on: string | null; total: number; paid: number; installment: boolean; number: string | null; inscription: string | null; location: string | null;
-  status: string; cancel_reason?: string | null; cancelled_at?: string | null; equipment_order_status_history: StatusEvent[];
-  players: { full_name: string; groups?: { name: string } | null } | null; equipment_order_lines: Line[]; equipment_issues: { kit: string; issued_on: string; issued_by: string | null }[];
-}
-export const ORDER_COLS = 'id, player_id, ordered_on, total, paid, installment, number, inscription, location, status, cancel_reason, cancelled_at, equipment_order_status_history(status, changed_at, changed_by_name), equipment_order_lines(id, kit, size, quantity, unit_price), equipment_issues(kit, issued_on, issued_by)';
+export { ORDER_COLS, type Line, type Order } from '../lib/equipment';
 export const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ${currencySign()}`;
 export const num = (s: string) => Number(s.replace(',', '.'));
 export const errText = (m: string) =>

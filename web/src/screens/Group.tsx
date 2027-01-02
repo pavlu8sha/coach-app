@@ -22,7 +22,8 @@ interface ManualStatus { active: boolean; remaining?: Record<string, number>; mo
 interface Parent { player_id: string; parent_name: string | null; telegram_id: number }
 
 // «Группа»: игроки группы; карточка игрока с ручными баллами и контактами родителей.
-type GroupProps = { groups: CoachGroup[]; coach?: boolean };
+type CoachProfileScope = { actorId: string | null; clubId: string | null; current: () => boolean; signal: AbortSignal };
+type GroupProps = { groups: CoachGroup[]; coach?: boolean; profileScope?: CoachProfileScope };
 
 export default function Group(props: GroupProps) {
   const nav = useNav();
@@ -33,7 +34,7 @@ export default function Group(props: GroupProps) {
   return <GroupRoster {...props} />;
 }
 
-function GroupRoster({ groups, coach = false }: GroupProps) {
+function GroupRoster({ groups, coach = false, profileScope }: GroupProps) {
   // Выбранная группа возвращается при «Назад» из карточки игрока; карточка — запись стека раздела
   const nav = useNav();
   const [gidPick, setGid] = useNavState('gid', groups[0]?.id ?? '', { entry: 0, persist: { kind: 'uuid' } });
@@ -73,7 +74,7 @@ function GroupRoster({ groups, coach = false }: GroupProps) {
   const players = current?.players;
   const totals = current?.totals;
   const open = inPlayer ? players?.find(p => p.id === nav.top.params.id) : undefined;
-  if (open) return <PlayerCard key={open.id} gid={gid} player={open} onBack={() => nav.back()} />;
+  if (open) return <PlayerCard key={open.id} gid={gid} player={open} onBack={() => nav.back()} profileScope={coach ? profileScope : undefined} />;
   if (inPlayer && !current) return <main className="page"><BackNav onBack={() => nav.back()} managed /><h1>{tr('Игрок')}</h1><div role="status" aria-label={tr('Загрузка')}><PointsFormSkeleton /></div></main>;
 
   return (
@@ -129,7 +130,54 @@ function PointsFormSkeleton() {
   </div>;
 }
 
-function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBack: () => void }) {
+// #992: one fresh, read-only projection after opening a player in an assigned
+// group. Missing/denied embedded rows are not a confirmed empty position.
+function CoachPosition({ playerId, gid, scope }: { playerId: string; gid: string; scope: CoachProfileScope }) {
+  const { actorId, clubId, current, signal } = scope;
+  const [attempt, retry] = useState(0);
+  type Result = { attempt: number; signal: AbortSignal; current: () => boolean } & ({ position: string | null } | { error: true });
+  const [loaded, setLoaded] = useState<Result | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    const authorized = () => live && Boolean(actorId) && !signal.aborted && current();
+    if (!authorized()) return;
+    void (async () => {
+      try {
+        let query = supabase.from('players').select('id, group_id, status, player_profiles!inner(primary_position)')
+          .eq('id', playerId).eq('group_id', gid).eq('status', 'active');
+        // Old single-club accounts may not have club_id. The assigned group
+        // and restrictive my_club RLS still apply (0363).
+        if (clubId) query = query.eq('club_id', clubId);
+        const { data, error } = await query.abortSignal(signal).maybeSingle();
+        if (!authorized()) return;
+        const row = data as { id: string; group_id: string; status: string; player_profiles: { primary_position: unknown } | null } | null;
+        const position = row?.player_profiles?.primary_position;
+        if (error || row?.id !== playerId || row.group_id !== gid || row.status !== 'active'
+            || (position !== null && (typeof position !== 'string' || !position.trim() || [...position].length > 40))) {
+          setLoaded({ attempt, signal, current, error: true });
+          return;
+        }
+        setLoaded({ attempt, signal, current, position });
+      } catch {
+        if (authorized()) setLoaded({ attempt, signal, current, error: true });
+      }
+    })();
+    return () => { live = false; };
+  }, [actorId, clubId, current, signal, playerId, gid, attempt]);
+
+  if (!actorId || signal.aborted || !current()) return null;
+  const result = loaded?.attempt === attempt && loaded.signal === signal && loaded.current === current ? loaded : null;
+  return <p className="muted" style={{ margin: '0 0 8px', overflowWrap: 'anywhere' }}
+    role={!result ? 'status' : 'error' in result ? 'alert' : undefined}>
+    {!result ? tr('Позиция: {primary_position}', { primary_position: '…' })
+      : 'error' in result ? <>{tr('Не удалось загрузить позицию')}{' '}
+        <button type="button" className="ks-back" onClick={() => retry(n => n + 1)}>{tr('Повторить')}</button></>
+      : tr('Позиция: {primary_position}', { primary_position: result.position ?? tr('Не указана') })}
+  </p>;
+}
+
+function PlayerCard({ gid, player, onBack, profileScope }: { gid: string; player: Player; onBack: () => void; profileScope?: CoachProfileScope }) {
   const [ledger, setLedger] = useState<{ total: number; count: number } | null>(null);
   const [parents, setParents] = useState<Parent[] | null | 'na'>(null);
   const [nicks, setNicks] = useState<Record<string, string>>({}); // telegram_id → ник (0218); пока функции нет или она отказала, ников нет
@@ -216,6 +264,8 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
     <main className="page">
       <BackNav onBack={onBack} managed />
       <h1 style={{ overflowWrap: 'anywhere' }}>{player.full_name}</h1>
+      {profileScope && <CoachPosition key={JSON.stringify([profileScope.actorId, profileScope.clubId, gid, player.id])}
+        playerId={player.id} gid={gid} scope={profileScope} />}
       <p className="muted" style={{ marginBottom: 12 }}>{ledger
         ? <>{tr('Всего: {total} {word}', { total, word: plural(total) })}{ledger.count > 0 ? tr(' · начислений: {count}', { count: ledger.count }) : ''}</>
         : <span className="ks-points-line" role="status" aria-label={tr('Загрузка')} />}</p>

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { TodayMutationActor } from '../lib/todayMutationScope';
 import type { CoachGroup } from '../lib/coach';
 import { supabase } from '../lib/supabase';
+import { BackNav } from '../ui/nav';
 import { SECTIONS, isSection, type SectionId } from '../lib/adminMenu';
 import { ownsClub, useOwnerAccess } from '../lib/ownerAccess';
 import { NavEntry, dirtyGuard, useNav, useNavStore } from '../nav';
@@ -47,14 +48,16 @@ export default function More({ groups, mine = [], bar, onMenuChanged, onGroupsCh
   const subId = base?.screen === 'section' ? base.params.id : null;
   const sub: SectionId | 'owner' | 'owner-access' | 'owner-export' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | 'owner-directions' | 'owner-other-income' | 'cash-handover' | null = (subId === 'owner-access' || subId === 'owner-export') ? (ownerHere ? subId : null) : (subId === 'owner' || subId === 'owner-expenses' || subId === 'owner-salaries' || subId === 'owner-pay-rates' || subId === 'owner-report' || subId === 'owner-directions' || subId === 'owner-other-income') && owner ? subId : subId === 'cash-handover' ? subId : subId && isSection(subId) ? subId : null;
   if (sub) {
+    const birthdaySection = sub === 'players' && base?.ui['pl.origin'] === 'birthdays';
     return (
       <NavEntry index={nav.depth - 1}>
         {nav.depth === 2 && !(sub === 'cmatches' && store.getUi<boolean>(nav.root, 1, 'cm.competitionInvites')) && (
           <div style={{ maxWidth: 560, margin: '0 auto', padding: '8px 16px 0' }}>
-            <button type="button" className="ks-back" onClick={() => dirtyGuard.leave(() => nav.back())}>
-              <span className="ks-chev back" aria-hidden="true" />
-              {tr('Еще')}
-            </button>
+            {birthdaySection ? <BackNav managed onBack={() => nav.back()} /> :
+              <button type="button" className="ks-back" onClick={() => dirtyGuard.leave(() => nav.back())}>
+                <span className="ks-chev back" aria-hidden="true" />
+                {tr('Еще')}
+              </button>}
           </div>
         )}
         <AdminSection id={sub} groups={groups} mine={mine} onMenuChanged={onMenuChanged} onGroupsChanged={onGroupsChanged} canOpenGuardianCoverage={canOpenGuardianCoverage} previewClubId={previewClubId} clubEventActor={clubEventActor} />
@@ -66,7 +69,7 @@ export default function More({ groups, mine = [], bar, onMenuChanged, onGroupsCh
   return (
     <main className="page ks-menu">
       <h1>{tr('Еще')}</h1>
-      <Attention onOpen={openTarget} />
+      <Attention onOpen={openTarget} birthdayScope={clubEventActor ? { uid: clubEventActor.id, clubId: previewClubId, current: clubEventActor.current, signal: clubEventActor.signal } : undefined} />
       <section aria-label={tr('Тема')}>
         <ThemePreference />
       </section>
