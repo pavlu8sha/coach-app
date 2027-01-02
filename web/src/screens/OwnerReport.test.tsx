@@ -116,11 +116,14 @@ describe('Экран «Итоги за период» владельца', () =>
     await screen.findByText('Получено');
     fireEvent.click(screen.getByRole('button', { name: 'Период' }));
     const [a, b] = Array.from(container.querySelectorAll('input[type="date"]')) as HTMLInputElement[];
+    const initial = fake.rpcCalls('owner_report_summary').length;
     fireEvent.change(a, { target: { value: '2026-10-05' } });
+    expect(screen.queryByText('Получено')).toBeNull();
     fireEvent.change(b, { target: { value: '2026-11-20' } });
     await waitFor(() => expect((fake.rpcCalls('owner_report_summary').at(-1) as Record<string, unknown>).p_to).toBe('2026-11-20'));
     expect((fake.rpcCalls('owner_report_summary').at(-1) as Record<string, unknown>).p_from).toBe('2026-10-05');
     const n = fake.rpcCalls('owner_report_summary').length;
+    expect(n).toBe(initial + 1);
     fireEvent.change(b, { target: { value: '2026-10-01' } });
     await screen.findByText('Конец периода раньше начала.');
     expect(fake.rpcCalls('owner_report_summary').length).toBe(n);

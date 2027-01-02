@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useOwnerPeriod } from '../lib/useOwnerPeriod';
 import { canonicalLocation } from '../lib/branches';
-import { supabase } from '../lib/supabase';
 import { useNavState } from '../nav';
 import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
 import { Loading } from './Message';
@@ -34,7 +33,6 @@ const ERR: [string, string][] = [
   ['network', tr('Нет связи. Попробуйте еще раз.')],
 ];
 const dirErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? tr('Не получилось. Попробуйте еще раз.');
-const isForbidden = (e: { message: string; code?: string }) => e.code === '42501' || /forbidden/i.test(e.message);
 const monthsBack = () => {
   const out: string[] = [];
   const [y, m] = tbilisiToday().split('-').map(Number);
@@ -52,27 +50,11 @@ export default function OwnerDirections() {
   const [preset, setPreset] = useNavState<'month' | 'custom'>('od.preset', 'month');
   const [from, setFrom] = useNavState('od.from', tbilisiToday().slice(0, 8) + '01');
   const [to, setTo] = useNavState('od.to', lastDay(tbilisiToday().slice(0, 8) + '01'));
-  const [data, setData] = useState<Report | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [denied, setDenied] = useState(false);
-  const token = useRef(0);
   const periodOk = Boolean(from) && Boolean(to) && to >= from && days(from, to) <= MAX_DAYS;
   const pickMonth = (m: string) => { setFrom(m); setTo(lastDay(m)); };
   const choose = (p: 'month' | 'custom') => { setPreset(p); if (p === 'month') pickMonth(from.slice(0, 8) + '01'); };
 
-  useEffect(() => {
-    const my = ++token.current;
-    setErr(null); setDenied(false); setData(null);
-    if (!periodOk) return;
-    void (async () => {
-      try {
-        const r = await supabase.rpc('owner_direction_report', { p_from: from, p_to: to });
-        if (my !== token.current) return;
-        if (r.error) { if (isForbidden(r.error)) setDenied(true); else setErr(dirErr(r.error.message)); return; }
-        setData(r.data as Report);
-      } catch { if (my === token.current) setErr(dirErr('network')); }
-    })();
-  }, [from, to, periodOk]);
+  const { data, err, denied } = useOwnerPeriod<Report>('owner_direction_report', from, to, periodOk, dirErr);
 
   const months = [...new Set([...monthsBack(), from.slice(0, 8) + '01'])].sort().reverse();
   const empty = data && data.directions.length === 0 && data.items.length === 0 && Number(data.expenses_total) === 0 && Number(data.other_income_total ?? 0) === 0;
