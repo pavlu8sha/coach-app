@@ -9,8 +9,7 @@
     "screens/RemoteCoach.tsx",
     "screens/RoleSelect.tsx",
     "screens/TrialForm.tsx",
-    "screens/TrialJourney.tsx",
-    "screens/useOrderCatalog.ts"
+    "screens/TrialJourney.tsx"
   ],
   "screens/Admin.tsx": [
     "screens/Message.tsx",
@@ -235,27 +234,23 @@
     "screens/Message.tsx",
     "screens/ParentEquipmentCatalog.tsx",
     "screens/ParentOrderForm.tsx",
-    "screens/equipmentOrder.ts",
-    "screens/useEquipmentProductPhotos.ts"
+    "screens/equipmentOrder.ts"
   ],
   "screens/EquipmentNewOrder.tsx": [
     "screens/EquipmentSizeSuggestions.tsx",
     "screens/Message.tsx",
     "screens/ParentEquipmentCatalog.tsx",
     "screens/ParentOrderForm.tsx",
-    "screens/equipmentOrder.ts",
-    "screens/useOrderCatalog.ts"
+    "screens/equipmentOrder.ts"
   ],
   "screens/EquipmentOrderView.tsx": [
     "screens/EquipmentSizeSuggestions.tsx",
     "screens/ParentEquipmentCatalog.tsx",
     "screens/equipmentOrder.ts",
-    "screens/useEquipmentPayments.tsx",
-    "screens/useOrderCatalog.ts"
+    "screens/useEquipmentPayments.tsx"
   ],
   "screens/EquipmentProductPhotoEditor.tsx": [
-    "screens/ParentEquipmentCatalog.tsx",
-    "screens/useEquipmentProductPhotos.ts"
+    "screens/ParentEquipmentCatalog.tsx"
   ],
   "screens/EquipmentSewing.tsx": [
     "screens/Message.tsx"
@@ -455,27 +450,21 @@
     "screens/ParentEquipmentCatalog.tsx",
     "screens/ParentOrderForm.tsx"
   ],
-  "screens/ParentEquipmentCatalog.tsx": [
-    "screens/useEquipmentProductPhotos.ts"
-  ],
   "screens/ParentEvents.tsx": [
     "screens/Message.tsx"
   ],
   "screens/ParentOrderForm.tsx": [
     "screens/ParentEquipmentCatalog.tsx",
     "screens/ParentOrderReview.tsx",
-    "screens/ParentProductDetail.tsx",
-    "screens/useOrderCatalog.ts"
+    "screens/ParentProductDetail.tsx"
   ],
   "screens/ParentOrderReview.tsx": [
     "screens/OrderLinePhoto.tsx",
     "screens/ParentEquipmentCatalog.tsx",
-    "screens/ParentOrderForm.tsx",
-    "screens/useEquipmentProductPhotos.ts"
+    "screens/ParentOrderForm.tsx"
   ],
   "screens/ParentProductDetail.tsx": [
-    "screens/ParentEquipmentCatalog.tsx",
-    "screens/useEquipmentProductPhotos.ts"
+    "screens/ParentEquipmentCatalog.tsx"
   ],
   "screens/ParentSchedule.tsx": [
     "screens/Booking.tsx",
@@ -640,8 +629,5 @@
   ],
   "screens/useEquipmentPayments.tsx": [
     "screens/equipmentOrder.ts"
-  ],
-  "screens/useOrderCatalog.ts": [
-    "screens/useEquipmentProductPhotos.ts"
   ]
 }

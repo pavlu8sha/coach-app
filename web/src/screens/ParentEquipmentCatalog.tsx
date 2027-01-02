@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { tr } from '../i18n';
 import { defaultPhoto } from '../lib/photos';
 import {NavSvg} from '../ui/components';
-import type {ProductPhotoMap,ProductPhotoView} from './useEquipmentProductPhotos';
+import type {ProductPhotoMap,ProductPhotoView} from '../lib/useEquipmentProductPhotos';
 
 // The size catalog (0237) uses «форма», while the club showcase also uses «комплект».
 // Match only these documented aliases. Never change the actual order or size lookup key.

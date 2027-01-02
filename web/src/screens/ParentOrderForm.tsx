@@ -1,7 +1,7 @@
 import { currencySign } from '../lib/currency';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { useOrderCatalog } from './useOrderCatalog';
+import { useOrderCatalog } from '../lib/useOrderCatalog';
 import { tr } from '../i18n';
 import { ParentEquipmentCatalog } from './ParentEquipmentCatalog';
 import ParentOrderReview from './ParentOrderReview';

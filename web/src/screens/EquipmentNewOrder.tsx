@@ -9,7 +9,7 @@ import { Loading } from './Message';
 import { settingNumberError, useClubSettings } from '../lib/clubSettings';
 import { tr } from '../i18n';
 import { gel, num, errText, useNumberNote, knownNumbers } from './equipmentOrder';
-import { useOrderCatalog } from './useOrderCatalog';
+import { useOrderCatalog } from '../lib/useOrderCatalog';
 import { ParentEquipmentCatalog } from './ParentEquipmentCatalog';
 import { EquipmentSizeSuggestions } from './EquipmentSizeSuggestions';
 import { isOneSize } from './ParentOrderForm';
