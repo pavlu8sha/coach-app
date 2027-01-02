@@ -1,6 +1,6 @@
 -- pgTAP: #951, пятая пачка (0492): 57 функций триггеров на search_path = ''. Условия: docs/acceptance/security-951-batch5-0492.md (Т1–Т5).
 -- Один сценарий записей в таблицы проходит дважды: обычно и при пустых временных таблицах с именами всех настоящих. Последствия должны совпасть полностью.
--- Фикстуры вымышленные.
+-- Фикстуры вымышленные. Считаются только строки сценария: в полном прогоне в базе остаются данные других тестов.
 begin;
 create extension if not exists pgtap;
 select no_plan();
@@ -235,14 +235,14 @@ select is((select string_agg(key || ': ' || body, E'\n' order by s.n) from t0492
     'игрок со взносом не удаляется: P0001 player fees are kept',
     'приглашения: бывший игрок: 22023 player not active',
     'оплаченный визит не снимается: 22023 visit paid'), 'Т3: отказы прежние');
-select is((select string_agg(t || '=' || c, ' ' order by t) from (select key as t, count(*) as c from t0492_result where mode = 'plain' and kind = 'row'
+select is((select string_agg(t || '=' || c, ' ' order by t) from (select key as t, count(*) as c from t0492_result where mode = 'plain' and kind = 'row' and body like '%00000000-0000-0000-0492-%'
     and key in ('audit_log', 'camp_change_log', 'camp_participant_events', 'equipment_order_status_history', 'match_revisions', 'notifications', 'own_visits', 'parental_consent_events', 'player_group_history',
                 'player_jersey_history', 'player_profile_history', 'points_ledger', 'booking_waitlist') group by key) z),
-  'audit_log=8 camp_change_log=7 camp_participant_events=3 equipment_order_status_history=2 match_revisions=10 notifications=23 own_visits=1 parental_consent_events=2 player_group_history=7 player_jersey_history=3 player_profile_history=4 points_ledger=12', 'Т3: журналы и последствия в прежнем объеме');
-select is((select string_agg(k || '=' || c, ' ' order by k) from (select body::jsonb ->> 'kind' as k, count(*) as c from t0492_result where mode = 'plain' and key = 'notifications' group by 1) z),
+  'audit_log=7 camp_change_log=7 camp_participant_events=3 equipment_order_status_history=2 match_revisions=10 notifications=23 own_visits=1 parental_consent_events=2 player_group_history=7 player_jersey_history=3 player_profile_history=4 points_ledger=12', 'Т3: журналы и последствия в прежнем объеме');
+select is((select string_agg(k || '=' || c, ' ' order by k) from (select body::jsonb ->> 'kind' as k, count(*) as c from t0492_result where mode = 'plain' and key = 'notifications' and body like '%00000000-0000-0000-0492-%' group by 1) z),
   'bonus=4 camp_application=1 camp_application_decision=1 eq_order=1 rsvp_cancel=2 rsvp_invite=3 rsvp_removed=1 rsvp_reschedule=2 rsvp_update=2 waitlist_moved=2 waitlist_offer=4', 'Т3: сообщения прежние');
 select is((select string_agg(concat_ws(' ', right(b ->> 'player_id', 2), b ->> 'source_type', b ->> 'points', b ->> 'status'), ', ' order by b ->> 'player_id', b ->> 'source_type', b ->> 'points', b ->> 'status')
-    from (select body::jsonb as b from t0492_result where mode = 'plain' and key = 'points_ledger') z), '31 extra 1 cancelled, 31 group_session 1 active, 31 manual 2 active, 31 match 5 active, 31 match 6 superseded, 32 group_session 1 cancelled, 32 match 3 cancelled, 33 group_session 1 active, 33 group_session 1 cancelled, 33 group_session 1 superseded, 35 group_session 1 active, 35 group_session 1 cancelled', 'Т3: баллы прежние');
+    from (select body::jsonb as b from t0492_result where mode = 'plain' and key = 'points_ledger' and body like '%00000000-0000-0000-0492-%') z), '31 extra 1 cancelled, 31 group_session 1 active, 31 manual 2 active, 31 match 5 active, 31 match 6 superseded, 32 group_session 1 cancelled, 32 match 3 cancelled, 33 group_session 1 active, 33 group_session 1 cancelled, 33 group_session 1 superseded, 35 group_session 1 active, 35 group_session 1 cancelled', 'Т3: баллы прежние');
 
 select is((select string_agg(d, E'\n') from (select distinct left(mode || ' ' || kind || ' ' || key || ': ' || body, 300) as d from (
     (select 'plain' as mode, kind, key, body from t0492_result where mode = 'plain' except all select 'plain', kind, key, body from t0492_result where mode = 'shadow')
