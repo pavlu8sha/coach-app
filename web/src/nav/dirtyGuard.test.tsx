@@ -5,11 +5,12 @@ import DirtyGuardHost from './DirtyGuardHost';
 import { dirtyGuard, useDirtyGuard } from './dirtyGuard';
 import { BottomNav } from '../ui/components';
 import { BackNav } from '../ui/nav';
+import { setLangForTests, tr } from '../i18n';
 
 const tg = { enable: vi.fn(), disable: vi.fn() };
 
-function Form({ dirty }: { dirty: boolean }) {
-  useDirtyGuard(dirty);
+function Form({ dirty, attendance = false }: { dirty: boolean; attendance?: boolean }) {
+  useDirtyGuard(dirty, attendance ? 'attendance-draft' : 'ordinary');
   return <p>форма</p>;
 }
 
@@ -24,7 +25,7 @@ describe('dirtyGuard', () => {
     render(<><Form dirty /><DirtyGuardHost /></>);
     const go = vi.fn();
     dirtyGuard.leave(go);
-    expect(await screen.findByRole('dialog', { name: 'Уйти без сохранения?' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Уйти без сохранения?' })).toHaveTextContent('Введенные изменения не сохранятся.');
     fireEvent.click(screen.getByRole('button', { name: 'Отмена' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(go).not.toHaveBeenCalled();
@@ -126,5 +127,68 @@ describe('dirtyGuard', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Назад' }));
     expect(await screen.findByText('открыть')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});
+
+
+describe('optional attendance-specific warning', () => {
+  const msg = 'При уходе локальный ввод будет потерян. Если отметки уже отправлены, после возврата проверьте, сохранились ли они.';
+  it.each([
+    ['ru', 'Уйти?', msg],
+    ['en', 'Leave?', 'Leaving will discard the local input. If attendance marks have already been submitted, check whether they were saved when you return.'],
+    ['ka', 'გასვლა?', 'გასვლისას ლოკალურად შეყვანილი მონაცემები დაიკარგება. თუ დასწრების ნიშნები უკვე გაგზავნილია, დაბრუნების შემდეგ შეამოწმეთ, შეინახა თუ არა ისინი.'],
+  ] as const)('keeps the neutral, conditional warning in %s', async (lang, title, note) => {
+    setLangForTests(lang);
+    try {
+      render(<><Form dirty attendance /><DirtyGuardHost /></>);
+      const go = vi.fn();
+      dirtyGuard.leave(go);
+      const dialog = await screen.findByRole('dialog', { name: title });
+      expect(dialog).toHaveTextContent(note);
+      expect(dialog).not.toHaveTextContent(tr('Введенные изменения не сохранятся.'));
+      fireEvent.click(screen.getByRole('button', { name: tr('Отмена') }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(go).not.toHaveBeenCalled();
+      expect(dirtyGuard.isDirty()).toBe(true);
+    } finally { setLangForTests(null); }
+  });
+
+  it('attendance wording wins with multiple dirty tokens; clearing or changing mode restores ordinary without dropping its guard', async () => {
+    const go = vi.fn();
+    const layout = (attendanceDirty: boolean, attendance: boolean) => <>
+      <Form dirty />
+      <Form dirty={attendanceDirty} attendance={attendance} />
+      <DirtyGuardHost />
+    </>;
+    const { rerender } = render(layout(true, true));
+    const ask = async (title: string, note: string) => {
+      expect(dirtyGuard.isDirty()).toBe(true);
+      dirtyGuard.leave(go);
+      expect(await screen.findByRole('dialog', { name: title })).toHaveTextContent(note);
+      fireEvent.click(screen.getByRole('button', { name: 'Отмена' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    };
+    await ask('Уйти?', msg);
+    rerender(layout(true, false));
+    await ask('Уйти без сохранения?', 'Введенные изменения не сохранятся.');
+    rerender(layout(true, true));
+    await ask('Уйти?', msg);
+    rerender(layout(false, true));
+    await ask('Уйти без сохранения?', 'Введенные изменения не сохранятся.');
+    expect(go).not.toHaveBeenCalled();
+  });
+
+  it('ordinary Asker still receives no argument; optional kind is passed only for attendance', async () => {
+    const ask = vi.fn(async (_kind?: string) => false);
+    dirtyGuard.setAsker(ask);
+    const token = Symbol();
+    try {
+      dirtyGuard.set(token, true);
+      expect(await dirtyGuard.confirmLeave()).toBe(false);
+      expect(ask.mock.calls).toEqual([[]]);
+      dirtyGuard.set(token, true, 'attendance-draft');
+      expect(await dirtyGuard.confirmLeave()).toBe(false);
+      expect(ask.mock.calls).toEqual([[], ['attendance-draft']]);
+    } finally { dirtyGuard.set(token, false); dirtyGuard.setAsker(null); }
   });
 });

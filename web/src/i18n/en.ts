@@ -3,6 +3,8 @@
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
  */
 export const EN: Record<string, string> = {
+  'На сервере — {value}. Подтвердите выбор.': 'On the server — {value}. Confirm your choice.',
+  'Нет сети. Отметки остаются на этом экране. После подключения проверьте их перед выходом.': 'Offline. Your marks remain on this screen. Check them after reconnecting before you leave.',
   'Цена за единицу': 'Unit price',
   'Уменьшить количество': 'Decrease quantity',
   'Увеличить количество': 'Increase quantity',
@@ -6138,4 +6140,6 @@ export const EN: Record<string, string> = {
   'Зачисление связано с карточкой игрока.': 'Enrollment is linked to the player record.',
   'Связь зачисления с карточкой игрока не подтверждена.': 'The link between enrollment and the player record is unconfirmed.',
   'Это не подтверждает оплату или доступ семьи.': 'This does not confirm payment or family access.',
+  'Уйти?': 'Leave?',
+  'При уходе локальный ввод будет потерян. Если отметки уже отправлены, после возврата проверьте, сохранились ли они.': 'Leaving will discard the local input. If attendance marks have already been submitted, check whether they were saved when you return.',
 };
