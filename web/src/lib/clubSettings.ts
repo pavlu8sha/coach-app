@@ -20,6 +20,7 @@ export const PAYMENTS_THANKS_KEY = 'payments.thanks';
 export const BOOKING_NOTIFY_KEY = 'booking.notify';
 export const SCHEDULE_NOTIFY_KEY = 'schedule.notify';
 export const BOOKING_WEEKEND_KEY = 'booking.weekend_reminder';
+export const COMPETITIONS_NOTIFY_KEY = 'competitions.notify';
 export const COACH_NOTIFY_CHANGES_KEY = 'coach.notify_changes';
 export const COACH_NOTIFY_MARKS_KEY = 'coach.notify_marks';
 export const EQUIPMENT_DIGEST_KEY = 'equipment.digest';
@@ -81,6 +82,7 @@ export const SETTINGS: SettingDef[] = [
   { key: 'matches.remindLastHours', title: tr('Последнее напоминание о матче, за сколько часов'), group: tr('Матчи'), kind: 'number', integer: true, def: '24', min: 1, max: 168, hint: tr('Если ответы закрываются раньше, напоминание уйдет за час до закрытия.') },
   { key: 'matches.remindPauseHours', title: tr('Сколько часов после публикации или переноса не напоминать'), group: tr('Матчи'), kind: 'number', integer: true, def: '3', min: 0, max: 48, hint: tr('Чтобы напоминание не пришло сразу за приглашением.') },
   { key: PAYMENTS_THANKS_KEY, title: tr('Спасибо за оплату абонемента'), group: tr('Оплаты'), kind: 'flag', def: 'off', flagLabel: tr('Включить «Спасибо» за оплату'), hint: tr('При включении родители получают одно сообщение, когда абонемент за месяц оплачен полностью. Частичная оплата сообщения не отправляет. При выключении неотправленные сообщения снимаются.') },
+  { key: COMPETITIONS_NOTIFY_KEY, title: tr('Приглашения на соревнования'), group: tr('Соревнования'), kind: 'flag', def: 'off', flagLabel: tr('Включить сообщения о соревнованиях'), hint: tr('При включении родители приглашенных детей получают сообщение в Telegram о приглашении, изменении условий, отзыве приглашения и отмене соревнования. Прежние приглашения заново не рассылаются.') },
   { key: CASH_NOTIFY_KEY, title: tr('Уведомления о передаче наличных'), group: tr('Передача наличных'), kind: 'flag', def: 'off', flagLabel: tr('Включить уведомления о передаче наличных'), hint: tr('При включении получатель наличных получает сообщение в Telegram о новой передаче и просьбу подтвердить, а отправитель сообщение о подтверждении или отклонении.') },
   { key: CAMPS_SIGNUP_NOTIFY_KEY, title: tr('Уведомления о новых записях на кэмпы'), group: tr('Кэмпы'), kind: 'flag', def: 'off', hint: tr('При включении администраторы клуба получают сообщение в Telegram только о новой записи родителя. Отмены, гостевые заявки, документы и рассылки настраиваются отдельно.') },
   { key: CAMPS_NOTIFY_KEY, title: tr('Прочие уведомления по кэмпам'), group: tr('Кэмпы'), kind: 'flag', def: 'off', flagLabel: tr('Включить прочие уведомления по кэмпам'), hint: tr('При включении администраторы получают сообщения об отмене записи родителем, гостевых заявках и документах, а рассылки по кэмпу можно отправлять. Если уведомления о новых записях не заданы отдельно, они тоже следуют этой настройке.') },
