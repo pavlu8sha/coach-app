@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {supabase} from '../lib/supabase';
+import {supabase} from './supabase';
 
 type Product={product_id:string;kit:string;photo_version:string|null};
 type Photo={product_id:string;photo_version:string;photo:string};
