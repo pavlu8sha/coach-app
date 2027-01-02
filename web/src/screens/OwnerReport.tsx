@@ -1,11 +1,10 @@
-import { useOwnerPeriod } from '../lib/useOwnerPeriod';
+import { useOwnerMonths, useOwnerPeriod } from '../lib/useOwnerPeriod';
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useNavState } from '../nav';
 import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
 import { Loading } from './Message';
 import { formatGroupedClubAmount as gel } from '../lib/currency';
-import { monthIso, monthName } from '../lib/monthFormat';
 import { tbilisiToday } from './OwnerExpenses';
 import { lastDay } from './OwnerIncome';
 import { tr } from '../i18n';
@@ -29,12 +28,6 @@ const ERR: [string, string][] = [
   ['network', tr('Нет связи. Попробуйте еще раз.')],
 ];
 const repErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? tr('Не получилось. Попробуйте еще раз.');
-const monthsBack = () => {
-  const out: string[] = [];
-  const [y, m] = tbilisiToday().split('-').map(Number); // месяцы по календарю клуба, как и сервер
-  for (let i = 0; i < 13; i++) out.push(monthIso(new Date(y, m - 1 - i, 1)));
-  return out;
-};
 
 export default function OwnerReport() {
   const [preset, setPreset] = useNavState<'month' | 'custom'>('or.preset', 'month');
@@ -58,7 +51,7 @@ export default function OwnerReport() {
     } catch { setMarkErr(repErr('network')); } finally { setBusy(false); }
   };
 
-  const months = [...new Set([...monthsBack(), from.slice(0, 8) + '01'])].sort().reverse();
+  const months = useOwnerMonths(tbilisiToday(), from);
   const empty = data && [data.received, data.other_income ?? 0, data.expenses, data.salary_paid, data.salary_accrued, data.salary_balance_end].every(v => Number(v) === 0);
   const bal = data?.salary_balance_end ?? 0;
 
@@ -69,7 +62,7 @@ export default function OwnerReport() {
       {preset === 'month' && (
         <label className="field">{tr('Месяц')}
           <select value={from.slice(0, 8) + '01'} onChange={e => pickMonth(e.target.value)}>
-            {months.map(m => <option key={m} value={m}>{monthName(m)}</option>)}
+            {months.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
       )}

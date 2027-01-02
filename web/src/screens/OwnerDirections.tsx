@@ -1,10 +1,9 @@
-import { useOwnerPeriod } from '../lib/useOwnerPeriod';
+import { useOwnerMonths, useOwnerPeriod } from '../lib/useOwnerPeriod';
 import { canonicalLocation } from '../lib/branches';
 import { useNavState } from '../nav';
 import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
 import { Loading } from './Message';
 import { formatGroupedClubAmount as gel } from '../lib/currency';
-import { monthIso, monthName } from '../lib/monthFormat';
 import { tbilisiToday } from './OwnerExpenses';
 import { lastDay } from './OwnerIncome';
 import { tr } from '../i18n';
@@ -33,12 +32,6 @@ const ERR: [string, string][] = [
   ['network', tr('Нет связи. Попробуйте еще раз.')],
 ];
 const dirErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? tr('Не получилось. Попробуйте еще раз.');
-const monthsBack = () => {
-  const out: string[] = [];
-  const [y, m] = tbilisiToday().split('-').map(Number);
-  for (let i = 0; i < 13; i++) out.push(monthIso(new Date(y, m - 1 - i, 1)));
-  return out;
-};
 /** Складывает суммы сервера по каноническому названию филиала (разные написания одного филиала); без названия отдельной строкой. */
 const byBranch = <T extends { location: string | null }>(rows: T[], val: (r: T) => number, none: string) => {
   const m = new Map<string, number>();
@@ -56,7 +49,7 @@ export default function OwnerDirections() {
 
   const { data, err, denied } = useOwnerPeriod<Report>('owner_direction_report', from, to, periodOk, dirErr);
 
-  const months = [...new Set([...monthsBack(), from.slice(0, 8) + '01'])].sort().reverse();
+  const months = useOwnerMonths(tbilisiToday(), from);
   const empty = data && data.directions.length === 0 && data.items.length === 0 && Number(data.expenses_total) === 0 && Number(data.other_income_total ?? 0) === 0;
   const branchIn = data ? byBranch(data.branches, r => Number(r.received), tr('Филиал не определен')) : [];
   const branchOut = data ? byBranch(data.expenses_by_location, r => Number(r.total), tr('Расходы без филиала')) : [];
@@ -68,7 +61,7 @@ export default function OwnerDirections() {
       {preset === 'month' && (
         <label className="field">{tr('Месяц')}
           <select value={from.slice(0, 8) + '01'} onChange={e => pickMonth(e.target.value)}>
-            {months.map(m => <option key={m} value={m}>{monthName(m)}</option>)}
+            {months.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
       )}

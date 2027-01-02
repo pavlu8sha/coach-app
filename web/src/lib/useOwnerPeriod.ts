@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { locale, tr } from '../i18n';
+import { monthIso } from './monthFormat';
+import { monthYear } from './monthYear';
 import { supabase } from './supabase';
 
 type Report = 'owner_direction_report' | 'owner_report_summary';
@@ -47,4 +50,22 @@ export function useOwnerPeriod<T>(rpc: Report, from: string, to: string, valid: 
 
   // Hide the old period even on the render before effect cleanup.
   return snapshot?.request === request ? snapshot.result : {};
+}
+
+const names = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+
+export function useOwnerMonths(today: string, from: string) {
+  const current = today.slice(0, 7);
+  const selected = from.slice(0, 7);
+  const loc = locale();
+  return useMemo(() => {
+    const [year, month] = current.split('-').map(Number);
+    const values = new Set(Array.from({ length: 13 }, (_, i) => monthIso(new Date(year, month - 1 - i, 1))));
+    if (/^\d{4}-\d{2}$/.test(selected)) values.add(selected + '-01');
+    const fallback = loc === 'ka-GE' && Intl.DateTimeFormat.supportedLocalesOf(loc).length === 0;
+    return [...values].sort().reverse().map(value => ({
+      value,
+      label: fallback ? `${tr(names[Number(value.slice(5, 7)) - 1])}, ${value.slice(0, 4)}` : monthYear(value, loc),
+    }));
+  }, [current, selected, loc]);
 }
