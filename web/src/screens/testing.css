@@ -14,5 +14,11 @@
 @media (min-width: 650px) {
   .test-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
 }
-.test-history-row { display: grid; gap: 4px; padding: 10px 0; }
+.test-history-group { min-width: 0; overflow-wrap: anywhere; padding: 12px 0 0; }
+.test-history-group + .test-history-group { margin-top: 8px; border-top: 1px solid var(--ks-border); }
+.test-history-group h3 { font-size: 16px; margin: 0; }
+.test-history-group .test-protocol { font-size: .88rem; margin: 4px 0 0; }
+.test-history-results { padding: 0; margin: 4px 0 0; list-style: none; }
+.test-history-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); align-items: start; gap: 8px; padding: 8px 0; }
+.test-history-row b { min-width: 0; text-align: end; overflow-wrap: anywhere; }
 .test-history-row + .test-history-row { border-top: 1px solid var(--ks-border); }
