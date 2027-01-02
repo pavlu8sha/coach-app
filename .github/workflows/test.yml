@@ -75,3 +75,14 @@ jobs:
         run: node --test scripts/screen-imports.test.mjs && node scripts/screen-imports.mjs
       - name: Тесты экранов (Vitest, заглушка вместо Supabase)
         run: npm test
+      - name: Изолированный мобильный smoke (Chromium, синтетические данные)
+        timeout-minutes: 6
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: |
+          set -euo pipefail
+          npm ci --prefix ../scripts/role-capture --ignore-scripts --no-audit --no-fund
+          CHROME_BIN="$(command -v google-chrome)" || { echo 'Preinstalled google-chrome is required' >&2; exit 1; }
+          test -x "$CHROME_BIN"
+          export CHROME_BIN
+          node --test ../scripts/role-capture/app-smoke.test.cjs

@@ -1,0 +1,76 @@
+// Test-only entry, reached through the isolated loopback smoke build, never the production Vite inputs.
+import { fake } from './fakeSupabase';
+import type { MyChild } from '../lib/myChildren';
+import { createSmokeNetwork, SMOKE_INIT_DATA } from './browser-smoke.network';
+
+if (location.hostname !== '127.0.0.1' || location.pathname !== '/src/test/browser-smoke.html') throw new Error('Synthetic smoke fixture is loopback only');
+const query = new URLSearchParams(location.search);
+const role = query.get('role');
+const language = query.get('lang');
+const theme = query.get('theme');
+const native = query.get('native');
+if ((role !== 'admin' && role !== 'parent') || (language !== 'ru' && language !== 'en') || (theme !== 'light' && theme !== 'dark') || (native !== '0' && native !== '1')) throw new Error('Invalid synthetic smoke mode');
+localStorage.setItem('ks-theme', theme);
+// Install before main.tsx imports: the real App's username-only startup sync
+// receives exactly one in-memory answer; every other non-loopback fetch fails.
+const network = createSmokeNetwork(location.origin, native === '1', window.fetch.bind(window));
+window.fetch = network.fetch;
+
+const club = '11111111-1111-4111-8111-111111111111';
+const user = 'synthetic-browser-' + role;
+const a: MyChild = { player_id: 'synthetic-child-a', full_name: 'Synthetic Child A', group_id: 'synthetic-group-a', group_name: 'U9-A', status: 'active' };
+const b: MyChild = { player_id: 'synthetic-child-b', full_name: 'Synthetic Child B', group_id: 'synthetic-group-b', group_name: 'U11-B', status: 'active' };
+const notice = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', recipient: 'synthetic-notice-recipient', name: 'Synthetic recipient', kind: 'rsvp_invite', state: 'failed', created: '2026-12-14T12:00:00Z', sent: null, attempts: 1, reason: 'blocked', hidden: false, preview: 'Synthetic failed preview', old: false, stalled: false };
+let journalReady = false;
+fake.user = { id: user };
+fake.db.users = [{ id: user, club_id: club, is_admin: role === 'admin', chosen_role: 'parent' }];
+fake.db.clubs = [{ id: club }];
+fake.db.groups = [];
+fake.rpc.owner_me = () => ({ is_owner: false, club_ids: [] });
+fake.rpc.club_profile = () => [{ club_id: club, title: 'Synthetic Football Club', short_title: 'Synthetic FC', logo_url: null, branches: [], time_zone: 'Asia/Tbilisi' }];
+fake.rpc.my_children = () => role === 'parent' ? [a, b] : [];
+fake.rpc.my_link_requests = () => [];
+fake.rpc.my_pending_consents = () => [];
+fake.rpc.parent_match_totals = () => [];
+fake.rpc.player_photo_get = () => null;
+if (role === 'admin') {
+  fake.rpc.notifications_failed_recent = () => 1;
+  fake.rpc.attention_debt_summary = () => [{ debtor_count: 0, debt_total: 0 }];
+  fake.rpc.missed_trainings_list = () => [];
+  fake.rpc.notification_journal_page = () => journalReady ? {
+    updated: notice.created,
+    summary: { total: 1, failed: 1, pending: 0, sent: 0, skipped: 0, old: 0, stalled: 0, oldest: null },
+    rows: [notice], kinds: ['rsvp_invite'], people: [], next_cursor: null,
+  } : { error: { code: '500', message: 'Synthetic private diagnostic' } };
+  fake.rpc.notification_journal_detail = ({ notification_id }) => notification_id === notice.id ? { ...notice, body: 'Synthetic journal detail' } : null;
+} else {
+  fake.db.players = [a, b, { ...a, player_id: 'synthetic-unrelated', full_name: 'Synthetic Unrelated' }].map(c => ({ id: c.player_id, full_name: c.full_name, group_id: c.group_id, groups: { name: c.group_name }, status: c.status }));
+  fake.rpc.eq_parent_orders = () => ({ enabled: true, orders: [] });
+  fake.rpc.eq_product_list = () => [];
+  fake.rpc.eq_kit_sizes = () => [{ kit: 'Synthetic kit A', size: '128', sort: 1 }, { kit: 'Synthetic kit A', size: '140', sort: 2 }];
+  fake.db.equipment_catalog = [{ kit: 'Synthetic kit A', price: 125, valid_from: '2026-01-01' }];
+}
+
+const handlers = new Set<() => void>();
+let backVisible = false;
+let nativePresses = 0;
+if (native === '1') {
+  // An inert synthetic SDK, not real initData. Fake auth already holds the synthetic session.
+  window.Telegram = { WebApp: { initData: SMOKE_INIT_DATA, ready() {}, expand() {}, themeParams: {},
+    BackButton: { show() { backVisible = true; }, hide() { backVisible = false; }, onClick(cb) { handlers.add(cb); }, offClick(cb) { handlers.delete(cb); } },
+  } };
+}
+Object.defineProperty(window, '__coachBrowserSmoke', { value: {
+  rpcCalls: (name: string) => fake.rpcCalls(name),
+  calls: () => fake.calls.slice(),
+  networkStatus: network.status,
+  allowJournal: () => { journalReady = true; },
+  nativeBack: () => {
+    if (!backVisible || handlers.size !== 1) throw new Error('Synthetic native Back is not ready');
+    nativePresses++;
+    for (const handle of handlers) handle();
+  },
+  nativeStatus: () => ({ visible: backVisible, handlers: handlers.size, presses: nativePresses }),
+} });
+// Import the real app entry only after the synthetic role/session and SDK are prepared.
+void import('../main');
